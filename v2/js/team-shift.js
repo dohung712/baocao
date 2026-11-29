@@ -4,12 +4,14 @@ import { sb, S, staffById, setting, isManager } from "./store.js";
 
 export async function openTeamShift(start = vnToday()) {
   const days = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(start, i)), slots = setting("SHIFT_SLOTS", []) || [];
-  const { data } = await sb.from("shifts").select("staff_id,d,slots,pos,private").gte("d", days[0]).lte("d", days[6]);
-  const rows = (data || []).filter((r) => staffById(r.staff_id) && !staffById(r.staff_id).hidden);
+  // D31: máy chủ trả tên + ca (NV xem ca mọi NV, trừ Quản lý / Trưởng ca)
+  const { data } = await sb.rpc("shift_team", { p_from: days[0], p_to: days[6] });
+  const rows = Array.isArray(data) ? data : [];
+  const nameOf = new Map(rows.map((r) => [r.staff_id, r.name]));
   let cur = days[0];
   const body = () => {
     const on = rows.filter((r) => r.d === cur), me = S.me?.staff_id;
-    const who = (r) => `<span class="ts-p ${r.staff_id === me ? "me" : ""}">${esc(shortName(staffById(r.staff_id)?.name || r.staff_id))}${isManager() && r.private ? " 🔒" : ""}</span>`;
+    const who = (r) => `<span class="ts-p ${r.staff_id === me ? "me" : ""}">${esc(shortName(nameOf.get(r.staff_id) || staffById(r.staff_id)?.name || r.staff_id))}${isManager() && r.private ? " 🔒" : ""}</span>`;
     const off = on.filter((r) => !(r.slots || []).length);
     return `<div class="seg ts-days">${days.map((d) => `<button type="button" data-tsd="${d}" class="${d === cur ? "on" : ""}">${dow(d)}<small>${dm(d)}</small></button>`).join("")}</div>
       ${on.length ? `<div class="ts-list">${[1, 2, 3, 4, 5, 6].map((i) => { const l = on.filter((r) => (r.slots || []).includes(i)); return `<div class="ts-ca"><div><b>Ca ${i}</b><small>${esc(slots[i - 1] || "")}</small></div><div class="ts-ps">${l.length ? l.map(who).join("") : '<span class="muted tiny">—</span>'}</div><span class="ts-n">${l.length}</span></div>`; }).join("")}

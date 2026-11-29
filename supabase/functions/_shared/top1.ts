@@ -112,23 +112,25 @@ function body(f: any, ai: string) {
 
 const SYS = "Bạn là 'Trợ Lý top 1' — trợ lý riêng, thân thiện của một nhân viên bán hàng siêu thị Thế Giới Di Động / Topzone. Viết tiếng Việt, xưng 'mình', gọi nhân viên là 'bạn'. " +
   "CHỈ dùng số trong dữ liệu JSON, không bịa. Văn bản thường, không markdown, không dấu * #. Ngắn gọn, đọc trên điện thoại.";
-const PROMPT = "Viết đúng 2 phần, tổng tối đa 110 chữ:\n⭐ Đánh giá: 2–3 câu — khen điểm tốt có số, nhắc thẳng nhưng nhẹ nhàng chỗ chưa tốt (trễ / sót việc, doanh số thấp, chưa nộp báo cáo ngày). Không có việc / số liệu thì động viên ngắn.\n" +
+const PROMPT = "Viết đúng 2 phần, tổng tối đa 110 chữ, viết trọn câu, bắt đầu mỗi phần đúng bằng tiêu đề có emoji:\n⭐ Đánh giá: 2–3 câu — khen điểm tốt có số, nhắc thẳng nhưng nhẹ nhàng chỗ chưa tốt (trễ / sót việc, doanh số thấp, chưa nộp báo cáo ngày). Không có việc / số liệu thì động viên ngắn.\n" +
   "🎯 Ưu tiên ngày mai: 2–3 gạch đầu dòng '•' cụ thể (việc nào, giờ nào, môn thi đua nào cần đẩy). Ngày mai OFF thì chúc nghỉ ngơi và nhắc việc nộp trước (nếu có).";
 
 async function aiPart(key: string, f: any) {
   try {
     const out = await gemini(key, { systemInstruction: { parts: [{ text: SYS }] }, contents: [{ role: "user", parts: [{ text: PROMPT + "\n\nDỮ LIỆU:\n" + JSON.stringify(f) }] }],
-      generationConfig: { temperature: 0.5, maxOutputTokens: 900, thinkingConfig: { thinkingLevel: "low" } } });
+      generationConfig: { temperature: 0.5, maxOutputTokens: 3000, thinkingConfig: { thinkingLevel: "low" } } });
     return String(out || "").replace(/\*\*/g, "").slice(0, 1500);
   } catch { return ""; }
 }
 const summaryOf = (f: any) => [f.tong_viec ? `✅ ${f.dung_han + f.tre}/${f.tong_viec} việc${f.bo_lo ? ` · sót ${f.bo_lo}` : ""}` : "", f.bi?.pct_target !== undefined && f.bi?.pct_target !== null ? `💰 ${f.bi.pct_target}% target` : "", f.sao_hom_nay ? `⭐ ${f.sao_hom_nay > 0 ? "+" : ""}${f.sao_hom_nay}` : "", `📅 Mai: ${f.ca_ngay_mai === "OFF" ? "OFF" : f.ca_ngay_mai.replace(/ \([^)]*\)/g, "")}`].filter(Boolean).join(" · ");
 
 // Soạn + gửi cho tối đa `limit` NV chưa có bản ngày d (only: chỉ 1 NV — chạy thử). Trả về số đã soạn, số còn lại.
-export async function top1Run(opts: { d?: string; limit?: number; only?: string; push?: boolean } = {}) {
+export async function top1Run(opts: { d?: string; limit?: number; only?: string; push?: boolean; at?: string } = {}) {
   const d = opts.d || vnParts().date;
   const G = await gather(d);
-  const have = new Set(((await rest(`top1_reports?select=staff_id&d=eq.${d}`)) as any[]).map((x) => x.staff_id));
+  // bản soạn thử trước giờ chạy chính (QL bấm 🔄) không chặn bản 22:00
+  const from = Date.parse(`${d}T${opts.at || "22:00"}:00+07:00`);
+  const have = new Set(((await rest(`top1_reports?select=staff_id,created_at&d=eq.${d}`)) as any[]).filter((x) => Date.parse(x.created_at) >= from).map((x) => x.staff_id));
   const todo = G.staff.filter((s: any) => (opts.only ? s.id === opts.only : !have.has(s.id)));
   const key = (await rest("private_settings?select=value&key=eq.GEMINI_API_KEY"))[0]?.value as string | undefined;
   const done: string[] = [];

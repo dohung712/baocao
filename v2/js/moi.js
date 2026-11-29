@@ -4,7 +4,7 @@
 //  2. Thanh dưới cho NV: Hôm nay · Việc · Xếp hạng · Lịch ca · Thêm (QL giữ mục cũ, thu gọn cho vừa)
 //  3. Nút nổi "📷 Nộp việc": mở ngay việc gần hạn nhất · 4. Đầu trang gọn: logo + tên trang + ảnh đại diện (các nút khác vào menu ảnh)
 //  5. Bảng rộng → thẻ dọc trên điện thoại
-import { S, sb } from "./store.js";
+import { S, sb, setting } from "./store.js";
 import { openSubmit } from "./jobs-common.js";
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -93,6 +93,9 @@ function today(force) {
       if (jobsBlk) {
         if (hero) hero.after(jobsBlk); else v.prepend(jobsBlk);
         let at = jobsBlk;
+        // D31: ▦ Tất cả chức năng ngay dưới việc, mở sẵn dạng lưới
+        const apps = v.querySelector('[data-blk="moi-apps"]');
+        if (apps) { at.after(apps); at = apps; const det = apps.querySelector("details"); if (det) det.open = true; apps.classList.add("moi-apps"); }
         for (const e of head) if (e !== hero && !e.classList.contains("page-h") && !e.classList.contains("td-nav")) { at.after(e); at = e; }
       }
     }
@@ -112,8 +115,36 @@ function fold(w, id) {
 function applyMode(v) {
   v.classList.toggle("moi-m-jobs", mode === "jobs");
   v.classList.toggle("moi-m-shift", mode === "shift");
-  if (mode === "shift") v.querySelector('[data-blk="moi-shift"]')?.classList.add("open");
+  if (mode === "shift") { const b = v.querySelector('[data-blk="moi-shift"]'); if (b) { b.classList.add("open"); team(b); } }
 }
+
+// ---------- D31 Lịch ca: ca cả nhóm ngay trong trang (NV thấy ca mọi NV, trừ Quản lý / Trưởng ca) ----------
+const TS = { rows: null, day: "", at: 0 };
+const vnDay = (n = 0) => new Date(Date.now() + 7 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
+async function team(blk) {
+  let box = blk.querySelector(".moi-team");
+  if (!box) { box = document.createElement("div"); box.className = "moi-team"; quiet(() => blk.appendChild(box)); }
+  if (!TS.rows || Date.now() - TS.at > 120000) {
+    box.innerHTML = `<p class="small muted">Đang tải ca cả nhóm…</p>`;
+    const { data, error } = await sb.rpc("shift_team", { p_from: vnDay(0), p_to: vnDay(6) });
+    if (error) { box.innerHTML = `<p class="small" style="color:var(--bad)">${error.message}</p>`; return; }
+    TS.rows = Array.isArray(data) ? data : []; TS.at = Date.now();
+  }
+  if (!TS.day) TS.day = vnDay(0);
+  const days = [0, 1, 2, 3, 4, 5, 6].map(vnDay), DOW = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+  const slots = setting("SHIFT_SLOTS", []) || [];
+  const on = TS.rows.filter((r) => r.d === TS.day), me = S.me?.staff_id;
+  const nm = (r) => `<span class="ts-p ${r.staff_id === me ? "me" : ""}">${String(r.name || r.staff_id).trim().split(/\s+/).slice(-2).join(" ")}</span>`;
+  const html = `<h3 class="td-sec" style="margin-top:12px">👥 Ca cả nhóm</h3>
+    <div class="seg ts-days">${days.map((d) => `<button type="button" data-moid="${d}" class="${d === TS.day ? "on" : ""}">${DOW[new Date(d + "T12:00:00Z").getUTCDay()]}<small>${d.slice(8)}/${d.slice(5, 7)}</small></button>`).join("")}</div>
+    ${on.length ? `<div class="ts-list">${[1, 2, 3, 4, 5, 6].map((i) => { const l = on.filter((r) => (r.slots || []).includes(i)); return `<div class="ts-ca"><div><b>Ca ${i}</b><small>${slots[i - 1] || ""}</small></div><div class="ts-ps">${l.length ? l.map(nm).join("") : `<span class="muted tiny">—</span>`}</div><span class="ts-n">${l.length}</span></div>`; }).join("")}
+      ${on.filter((r) => !(r.slots || []).length).length ? `<div class="ts-ca off"><div><b>OFF</b></div><div class="ts-ps">${on.filter((r) => !(r.slots || []).length).map(nm).join("")}</div></div>` : ""}</div>`
+    : `<div class="empty small">Chưa có lịch ca ngày này.</div>`}
+    <p class="tiny muted">${isMgr() ? "Quản lý thấy cả ca Quản lý / Trưởng ca." : "Hiện ca của mọi nhân viên (không gồm Quản lý, Trưởng ca)."}</p>`;
+  quiet(() => { box.innerHTML = html; });
+  box.onclick = (e) => { const b = e.target.closest("[data-moid]"); if (b) { TS.day = b.dataset.moid; team(blk); } };
+}
+const isMgr = () => S.me && ["owner", "manager"].includes(S.me.role);
 
 // ---------- 5. Bảng rộng → thẻ dọc ----------
 function tables() {

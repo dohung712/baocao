@@ -258,7 +258,7 @@ async function top1Auto(cfg: Record<string, any>) {
   if (cfg.TOP1_ON === false) return null;
   const vn = vnParts(), at = String(cfg.TOP1_TIME || "22:00");
   if (vn.hm < at || vn.hm > "23:45") return null;
-  const r = await top1Run({ d: vn.date, limit: Number(cfg.TOP1_BATCH) || 5 });
+  const r = await top1Run({ d: vn.date, limit: Number(cfg.TOP1_BATCH) || 5, at });
   if (r.left === 0 && cfg.TOP1_DIGEST !== vn.date) {
     await rest("settings?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ key: "TOP1_DIGEST", value: vn.date, updated_by: "tu-dong", updated_at: new Date().toISOString() }) });
     const dg = await top1Digest(vn.date);
