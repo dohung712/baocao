@@ -132,6 +132,19 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
     }
   } catch (e) { out.shotError = String((e as Error).message).slice(0, 160); }
 
+  // ---------- 1c. D32: NV xin dời Roadshow / dời hạn / miễn việc → báo ngay trưởng ca / QL vào 📥 Duyệt ----------
+  if (!quiet) try {
+    const rq: any[] = await rest("agent_items?select=id,staff_id,kind,title,detail&kind=in.(rs_move,req_delay,req_excuse)&status=eq.open&alerted_at=is.null&limit=50");
+    if (rq.length) {
+      const by = new Map<string, any[]>(), slot = curSlot(slots, vn.hm);
+      for (const x of rq) for (const b of await bosses(vn.date, [x.staff_id], slot)) by.set(b, [...(by.get(b) || []), x]);
+      const KN: Record<string, string> = { rs_move: "xin dời Roadshow", req_delay: "xin dời hạn", req_excuse: "xin miễn" };
+      await pushMany([...by.entries()].map(([staff_id, l]) => ({ staff_id, data: { title: `🙋 ${l.length} yêu cầu chờ duyệt`, body: l.slice(0, 4).map((x) => `• ${name(x.staff_id)} ${KN[x.kind] || ""}: ${x.detail || x.title}`.slice(0, 120)).join("\n"), url: APP + "#duyet", tag: "agent-req", kind: "escalate" } as PushData })));
+      await rest(`agent_items?id=in.(${rq.map((x) => x.id).join(",")})`, { method: "PATCH", body: JSON.stringify({ alerted_at: nowIso }) });
+      out.requests = rq.length;
+    }
+  } catch (e) { out.reqError = String((e as Error).message).slice(0, 160); }
+
   // ---------- 2. Hết ca: đối soát việc của khung ca ----------
   if (!quiet) try {
     for (const [i, s] of slots.entries()) {
@@ -228,7 +241,7 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
     const t = times.find((x) => toMin(vn.hm) >= toMin(x) && toMin(vn.hm) < toMin(x) + 15);
     if (t && (await once(vn.date, "digest-" + t))) {
       const open: any[] = await rest("agent_items?select=id,kind,title,detail,urgent,needs_decision,digest_at,created_at&status=eq.open&order=urgent.desc,created_at&limit=300");
-      const LABEL: Record<string, string> = { shot_check: "📱 Ảnh báo cáo cần kiểm tra (NV cam kết)", guide: "📖 Hướng dẫn", sys: "🛠️ Lỗi chạy tự động", late: "⏰ Việc trễ — cho nộp bù / ghi trễ", req_delay: "🙋 NV xin dời hạn", req_excuse: "🙋 NV xin miễn việc", no_shift: "🗓️ Lịch ca", rt: "📄 Trang tính việc", bi: "📊 Ảnh BI", bi_stuck: "📊 Số BI kẹt", no_push: "🔕 Chưa bật thông báo", shift_conflict: "⚠️ Lịch ca trùng bận", weekly: "📈 Phân tích tuần" };
+      const LABEL: Record<string, string> = { shot_check: "📱 Ảnh báo cáo cần kiểm tra (NV cam kết)", guide: "📖 Hướng dẫn", sys: "🛠️ Lỗi chạy tự động", late: "⏰ Việc trễ — cho nộp bù / ghi trễ", req_delay: "🙋 NV xin dời hạn", rs_move: "🏃 NV xin dời Roadshow", req_excuse: "🙋 NV xin miễn việc", no_shift: "🗓️ Lịch ca", rt: "📄 Trang tính việc", bi: "📊 Ảnh BI", bi_stuck: "📊 Số BI kẹt", no_push: "🔕 Chưa bật thông báo", shift_conflict: "⚠️ Lịch ca trùng bận", weekly: "📈 Phân tích tuần" };
       // D14b: thưởng nóng / thưởng bán thêm / sửa báo cáo chờ duyệt (trước nằm riêng ở Quản lý) → cùng 1 hộp
       const [hb, xp, cr]: any[][] = await Promise.all([
         rest(`hot_bonuses?select=staff_id,item_name&status=eq.${encodeURIComponent("Chờ duyệt")}&limit=100`).catch(() => []),
