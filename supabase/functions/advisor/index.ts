@@ -10,7 +10,7 @@ import { statsAsk } from "../_shared/statsai.ts";
 import { pushMany } from "../_shared/webpush.ts";
 import { photoTick, fraudDigest } from "../_shared/photoai.ts";
 import { reviewRun, reviewAuto } from "../_shared/review.ts";
-import { commitTick, commitPushOpen, commitSummary } from "../_shared/commit.ts";
+import { commitTick, commitPushOpen, commitSummary, qlJobs } from "../_shared/commit.ts";
 
 const APP = "https://dohung712.github.io/baocao/v2/";
 const toMin = (hm: string) => { const m = String(hm || "").match(/^(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : -1; };
@@ -121,6 +121,7 @@ Deno.serve(async (req) => {
       return json({ status: "success", ...(await reviewRun(kind, m.email)) });
     }
     // D41 🎯 vòng cam kết: báo NV ngay khi QL mở vòng · xem trước bản tổng hợp (không gửi)
+    if (body.mode === "ql_jobs_now") return json({ status: "success", out: await qlJobs(await cfg()) });   // chạy ngay việc nhắc QL (an toàn: không tạo trùng)
     if (body.mode === "commit_push") return json({ status: "success", ...(await commitPushOpen(Number(body.round) || 0)) });
     if (body.mode === "commit_preview") {
       const rd = (await rest(`commit_rounds?select=*&id=eq.${Number(body.round) || 0}`))[0];

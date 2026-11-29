@@ -26,7 +26,7 @@ export async function commitPushOpen(roundId: number) {
 
 // D41b việc nhắc QL (chủ quản 29/11): T2, T5 6:00 "📊 Úp ảnh BI thẻ NV" hạn 8:00 — tự xong khi tool đọc được ảnh BI thẻ NV trong ngày;
 // mỗi ngày (từ 7:00) "⭐ Chọn môn trọng tâm tháng" tới khi PUSH_FOCUS tháng này có môn — chọn xong thì tự xong, thôi nhắc.
-async function qlJobs(cfg: Record<string, any>) {
+export async function qlJobs(cfg: Record<string, any>) {
   const vn = vnParts(), out: Record<string, number> = {};
   const mgr: any[] = await rest("memberships?select=staff_id&active=eq.true&role=in.(owner,manager)&staff_id=not.is.null");
   const ids = [...new Set(mgr.map((m) => String(m.staff_id)))];
