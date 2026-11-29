@@ -156,6 +156,7 @@ export async function openSubmit(j) {
   const own = S.me?.staff_id === j.staff_id, mgr = isManager();
   if (!own && !mgr) { toast("Đây không phải việc của bạn"); return false; }
   // D33: thẻ Roadshow / tờ rơi → nộp ở trang CV tương ứng (nộp xong thẻ tự xong)
+  if (j.src && j.status !== "done" && j.src.startsWith("commit:")) { toast("🎯 Mở trang Cam kết — báo cáo kết quả từng môn", 3500); location.hash = "#commit"; return false; }   // D41
   if (j.src && j.status !== "done") {
     const rs = j.src.startsWith("rs:");
     try { localStorage.setItem("thidua-v2-cv", rs ? "rs" : "flyer"); } catch { /* bỏ qua */ }

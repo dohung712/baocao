@@ -11,6 +11,7 @@ const AIS = () => [
   { k: "photo", ic: "📸", n: "Kiểm tra ảnh báo cáo", d: "Bắt ảnh trùng, ảnh cũ (miễn phí, mọi ảnh) + AI xem ảnh có đúng việc (ngẫu nhiên việc quan trọng, có giới hạn mỗi ngày). Sai → 🚩 gắn cờ vào 📥 Duyệt.", to: "QL quyết ở 📥 Duyệt", set: "PHOTO_AI_ON", go: "duyet", isNew: true },
   { k: "fraud", ic: "🚩", n: "Canh bất thường", d: `${esc(setting("FRAUD_TIME", "22:30"))} mỗi ngày gom: ảnh trùng, ảnh cũ, AI chấm không khớp, nộp dồn ≥ 5 việc / 10 phút.`, to: "Chủ quản (Telegram) + QL", set: "FRAUD_ON", isNew: true },
   { k: "review", ic: "📊", n: "Trợ lý họp & tổng kết", d: `Tổng kết tuần (CN ${esc(setting("REVIEW_WEEK_TIME", "21:00"))}) và tháng (ngày cuối tháng ${esc(setting("REVIEW_MONTH_TIME", "17:00"))}, trước họp 20:00): top, cần cải thiện, kỷ luật việc, mục tiêu, nội dung họp.`, to: "Chủ quản (Telegram) + QL", set: "REVIEW_ON", isNew: true },
+  { k: "commit", ic: "🎯", n: "Vòng cam kết T2 – T5", d: `QL chọn môn trọng tâm + NV → tool lấy % từ ảnh BI, môn thấp hơn tiến độ thì NV cam kết trước ${esc(setting("COMMIT_DEADLINE_HM", "09:00"))} + tự đưa hành động (học / tăng ca / video / RS) → thẻ việc có hạn; ${esc(setting("COMMIT_SUMMARY_HM", "11:30"))} tổng hợp gửi QL; kỳ sau chấm Đạt / Chưa đạt.`, to: "NV + QL (Telegram)", go: "commit", isNew: true },
   { k: "adv", ic: "🧠", n: "Cố vấn Giám đốc", d: "Báo cáo thi đua buổi sáng, công việc cuối ngày, sức khoẻ nhân sự đầu tuần; hỏi đáp bằng lời.", to: "Chủ quản + QL", set: "ADV_ON", go: "advisor" },
   { k: "agent", ic: "🤖", n: "Trợ lý vận hành", d: "Đối soát hết ca, báo việc trễ lên trên, gom mọi việc cần quyết vào 📥 Duyệt, báo nhận việc sau khi giao.", to: "QL", set: "AGENT_ON", go: "duyet" },
   { k: "tg", ic: "💬", n: "Bot Telegram nhắc việc", d: "Nhắn bằng lời → tạo / sửa việc lặp lại, giao việc 1 lần, thông báo, chữ chạy; tự học cách anh giao việc.", to: "Chỉ Admin", go: "admin" },
@@ -94,6 +95,7 @@ function nvView(view) {
   view.innerHTML = `<div class="page-h"><div><h1>🤖 Trợ lý AI</h1><p>Các trợ lý giúp bạn làm việc</p></div></div>
     <div class="grid2">
       <div class="card"><b>🏆 Trợ Lý top 1</b><p class="small">${esc(setting("TOP1_TIME", "22:00"))} mỗi ngày gửi bạn: việc đã làm, kết quả, đánh giá và việc quan trọng ngày mai.</p><button class="btn small" type="button" data-go="top1">Mở ›</button></div>
+      <div class="card"><b>🎯 Cam kết của tôi</b><p class="small">Môn đang yếu: cam kết mục tiêu + hành động thứ 2 và thứ 5 trước 9:00, kỳ sau báo cáo kết quả.</p><button class="btn small" type="button" data-go="commit">Mở ›</button></div>
       <div class="card"><b>📖 Hỏi cách dùng tool</b><p class="small">Hỏi bằng lời, AI chỉ từng bước bấm.</p><button class="btn small" type="button" data-go="guide">Mở ›</button></div>
     </div>`;
   view.onclick = (e) => { const go = e.target.closest("[data-go]"); if (go) location.hash = "#" + go.dataset.go; };

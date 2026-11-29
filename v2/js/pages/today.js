@@ -15,6 +15,7 @@ import { scoreDetail } from "../score-detail.js";
 import { keepTodo } from "../simplify.js";
 import { openTeamShift } from "../team-shift.js";
 import { openStaffInsight } from "../staff-insight.js";
+import { commitCard } from "../commit-card.js";
 
 const APPS = [
   ["report", "📝", "Báo cáo ngày"], ["cv:clean", "🧹", "Đăng ký vệ sinh"], ["cv:flyer", "📄", "Tờ rơi"],
@@ -105,7 +106,7 @@ function draw() {
   const todo = todayAll.filter((j) => j.status === "todo").length + over.length + legBad.length;
   const secs = [["td-jobs", "📌", "Việc", todo || ""], showStore() && ["td-rev", "💰", "Doanh thu"], showStore() && ["td-ct", "🏁", "Thi đua"], showScore() && ["td-rk", "🏅", "Xếp hạng"]].filter(Boolean);
   body.innerHTML = `
-    <div id="tdPush"></div>
+    <div id="tdPush"></div><div id="tdCommit"></div>
     ${me ? `<div class="card td-hero">
       <div class="td-ring" style="--p:${pct}"><b>${doneN}/${todayAll.length}</b><small>hôm nay</small></div>
       <div class="td-who" data-sid="${esc(me)}"><b>${esc(staff?.name || "")}</b><span class="small muted">${esc(staff?.dept || "")} · mã ${esc(me)}</span>
@@ -199,6 +200,7 @@ function rankHtml() {
 
 let pushSt = null;   // trạng thái thông báo: hỏi 1 lần mỗi lần mở trang (draw chạy lại mỗi phút)
 async function drawPush(force = false) {
+  commitCard($("#tdCommit"));   // D41 🎯
   const box = $("#tdPush"); if (!box || !S.me?.staff_id) return;
   if (force || !pushSt) pushSt = await pushState().catch(() => "unsupported");
   const st = pushSt;

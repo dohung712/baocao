@@ -10,6 +10,7 @@ import { statsAsk } from "../_shared/statsai.ts";
 import { pushMany } from "../_shared/webpush.ts";
 import { photoTick, fraudDigest } from "../_shared/photoai.ts";
 import { reviewRun, reviewAuto } from "../_shared/review.ts";
+import { commitTick, commitPushOpen, commitSummary } from "../_shared/commit.ts";
 
 const APP = "https://dohung712.github.io/baocao/v2/";
 const toMin = (hm: string) => { const m = String(hm || "").match(/^(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : -1; };
@@ -39,6 +40,7 @@ async function cron() {
   try { const p = await photoTick(c); if (p) extra.photo = p; } catch (e) { extra.photoError = String((e as Error).message).slice(0, 120); }
   try { const f = await fraudDigest(c); if (f) extra.fraud = { findings: f.findings }; } catch (e) { extra.fraudError = String((e as Error).message).slice(0, 120); }
   try { const r = await reviewAuto(c); if (r) extra.review = r; } catch (e) { extra.reviewError = String((e as Error).message).slice(0, 120); }
+  try { const k = await commitTick(c); if (k) extra.commit = k; } catch (e) { extra.commitError = String((e as Error).message).slice(0, 120); }   // D41 🎯
   if (c.ADV_ON === false) return { skipped: "off", ...extra };
   const vn = vnParts(), n = toMin(vn.hm), done: string[] = [];
   const due = (t: string) => n >= toMin(t) && n < toMin(t) + 30;
@@ -117,6 +119,13 @@ Deno.serve(async (req) => {
     if (body.mode === "review") {
       const kind = body.kind === "month" ? "month" : "week";
       return json({ status: "success", ...(await reviewRun(kind, m.email)) });
+    }
+    // D41 🎯 vòng cam kết: báo NV ngay khi QL mở vòng · xem trước bản tổng hợp (không gửi)
+    if (body.mode === "commit_push") return json({ status: "success", ...(await commitPushOpen(Number(body.round) || 0)) });
+    if (body.mode === "commit_preview") {
+      const rd = (await rest(`commit_rounds?select=*&id=eq.${Number(body.round) || 0}`))[0];
+      if (!rd) throw new Error("Không thấy vòng cam kết.");
+      return json({ status: "success", ...(await commitSummary(rd, await cfg(), false)) });
     }
     if (body.mode === "fraud_now") {
       const r = await fraudDigest(await cfg(), true, false);
