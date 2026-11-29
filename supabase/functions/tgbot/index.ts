@@ -89,7 +89,7 @@ Loại việc:
 - ticker: chữ chạy đầu trang tool tới 1 thời điểm · list: xem danh sách việc lặp lại · help: hỏi cách dùng · unclear: không rõ → question
 - remember: Admin dạy luật ("nhớ:", "lần sau", "từ giờ", "luôn luôn") → memo · forget: "quên luật số N" → forget_no · memory: xem các luật đã nhớ
 TRƯỚC KHI rt_add: nếu đã có việc cùng tên / gần giống trong "Việc lặp lại đang có" → dùng rt_edit dòng đó (không thêm trùng).
-Cột "Mã NV": ghi MÃ số trong danh sách NV (khớp tên), không ghi tên. "Báo cáo gì": câu rõ ràng NV phải nộp gì (không chỉ 1 chữ "Ảnh").
+Cột "Ai nhận": CHỈ ghi đúng 1 lựa chọn (vd "Người cụ thể"), KHÔNG ghi mã / tên vào đây. Giao đích danh → "Ai nhận" = "Người cụ thể" và cột "Mã NV" = các MÃ trong danh sách NV (khớp tên, cách nhau dấu phẩy, kể cả mã ngắn như "3"), không ghi tên. "Báo cáo gì": câu rõ ràng NV phải nộp gì (không chỉ 1 chữ "Ảnh").
 Tin nhắn chê "sai", "không phải", "ý anh là…" sau việc bot vừa làm → sửa lại (thường rt_edit đúng dòng vừa ghi) + điền lesson.
 Quy tắc rt_add / rt_edit: chỉ dùng tên cột trong danh sách, giá trị đúng ô chọn. rt_add tối thiểu: Tên việc, Báo cáo gì, Siêu thị, Ai nhận, Lặp lại (+ Thứ / ngày), Giờ hạn, Cách xác nhận, Nhóm việc.
 Thiếu thông tin quan trọng (giờ hạn, ai làm) thì vẫn trả action đúng loại kèm question để hỏi thêm.
@@ -155,7 +155,16 @@ async function preview(p: any, sh: Awaited<ReturnType<typeof readSheet>> | null,
       for (const [k, v] of Object.entries(def)) put(k, v, k);
     }
     if (A === "rt_off" || A === "rt_on") put("dang dung", A === "rt_on", "Đang dùng");
-    for (const f of p.fields || []) {
+    // AI hay ghi mã NV vào "Ai nhận" ("Người cụ thể (204201, 3)") → tách sang cột "Mã NV"
+    const F: any[] = (p.fields || []).map((f: any) => ({ col: s(f.col), value: s(f.value) }));
+    const fk = (k: string) => F.find((f) => nv(f.col).replace(/\s*\(.*\)\s*$/, "").trim() === k);
+    const wf = fk("ai nhan"), mf = fk("ma nv");
+    if (wf && /cu the|dich danh/.test(nv(wf.value))) {
+      const m = wf.value.match(/\(([^)]*)\)|[:：]\s*(.+)$/), inner = s(m?.[1] ?? m?.[2] ?? "");
+      wf.value = "Người cụ thể";
+      if (inner && !/ghi ma nv/.test(nv(inner)) && !s(mf?.value)) { if (mf) mf.value = inner; else F.push({ col: "Mã NV", value: inner }); }
+    } else if (!wf && s(mf?.value) && A === "rt_add") F.push({ col: "Ai nhận", value: "Người cụ thể" });
+    for (const f of F) {
       const k = nv(f.col).replace(/\s*\(.*\)\s*$/, "").trim();
       if (k === "tool hieu" || k === "stt" || !(k in sh.col)) continue;
       if (k === "ma nv" && s(f.value)) {

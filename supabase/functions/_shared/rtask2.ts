@@ -71,7 +71,9 @@ export function parseRow2(c: string[], rowNo: number, col: Record<string, number
   else if (/chia luot/.test(whoT)) { who = "rotate"; kind = "each"; scope = "rotate"; }
   else if (/ve sinh/.test(whoT)) { who = "cleaning"; kind = "each"; scope = "cleaning"; }
   else if (/nguoi cu the/.test(whoT)) {
-    who = "staff"; kind = "each"; scope = "own"; staff_ids = [...new Set(g("ma nv").split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean))];
+    who = "staff"; kind = "each"; scope = "own"; // Mã NV ở cột riêng; lỡ ghi trong ngoặc ở "Ai nhận" (vd "Người cụ thể (204201, 3)") cũng nhận
+    const inWho = (g("ai nhan").match(/\(([^)]*\d[^)]*)\)/) || [])[1] || "";
+    staff_ids = [...new Set((g("ma nv") || inWho).split(/[,;\s]+/).map((x) => x.trim()).filter((x) => /^[0-9A-Za-z_.-]{1,20}$/.test(x)))];
     if (!staff_ids.length) errs.push("Người cụ thể nhưng chưa ghi Mã NV");
   } else errs.push("chưa chọn Ai nhận");
   if (who === "slots") {
