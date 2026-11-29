@@ -85,11 +85,11 @@ export async function xepTab(body, alive) {
       ${days.map((d) => { const g = X.grid[r.id + "|" + d] || [], b = bmap.get(r.id + "|" + d), bad = b && g.length && (b.type === "OFF" || !b.shifts?.length || g.some((x) => b.shifts.includes(x))), pr2 = counted && pairOf.get(r.id + "|" + d);
         return `<td class="num ${g.length ? "" : "c-off"} ${bad ? "c-bad" : ""}" data-cell="${esc(r.id)}|${d}" style="cursor:pointer" title="${b ? (b.type === "OFF" ? "Đăng ký OFF" : "Bận ca " + (b.shifts?.join(",") || "cả ngày")) : ""}">${g.length ? esc(range(g)) : "OFF"}${b ? `<div class="tiny">${b.type === "OFF" ? "🛌OFF" : "⏳" + (b.shifts?.length ? b.shifts.join(",") : "bận")}</div>` : ""}${pr2 ? " 👥" : ""}</td>`; }).join("")}</tr>`; }).join("")}
     </tbody><tfoot>${[1, 2, 3, 4, 5, 6].map((x) => `<tr><td class="tiny">Ca ${x} <span class="muted">${esc(slots[x - 1] || "")}</span></td><td></td>${days.map((d) => { const c = rep?.cover[d]?.[x - 1] || { need: 0, have: 0 };
-        return `<td class="num tiny" style="${c.have < c.need ? "background:var(--bad-bg,#fde2e2);color:var(--bad,#b42318);font-weight:600" : c.have > c.need ? "color:var(--muted)" : ""}">${c.have}/${c.need}</td>`; }).join("")}</tr>`).join("")}</tfoot></table></div>
-    <p class="tiny muted">Dòng cuối: số người All In One đã xếp / cần. 🛌 OFF · ⏳ bận ca · 👥 cặp trái ca đang trùng giờ · ô đỏ = trùng lịch bận.</p>`}
+        return `<td class="num tiny" style="${c.have < c.need ? "background:var(--bad-bg,#fde2e2);color:var(--bad,#b42318);font-weight:600" : c.have > c.need ? "background:var(--warn-soft,#fff1dc);color:var(--warn,#b26a00);font-weight:600" : ""}">${c.have}/${c.need}</td>`; }).join("")}</tr>`).join("")}</tfoot></table></div>
+    <p class="tiny muted">Dòng cuối: số người All In One đã xếp / cần (đỏ = thiếu, cam = dư). 🛌 OFF · ⏳ bận ca · 👥 cặp trái ca đang trùng giờ · ô đỏ = trùng lịch bận.</p>`}
   </div>
   <div class="card"><div class="card-h"><h3>⚙️ Rule xếp ca</h3><button class="btn small" type="button" id="xpCfgT">${X.showCfg ? "Thu gọn" : "Mở"}</button></div>
-    ${X.showCfg ? cfgForm(cfg, slots) : `<p class="small muted">Giờ ${esc(cfg.min_day_h ?? 4)}–${esc(cfg.max_day_h)}h/ngày · ≥ ${esc(cfg.min_slots ?? 2)} ca/ngày làm · ưu tiên ${esc(patTxt(cfg.prefer) || "—")} · OFF ≥ ${esc(cfg.min_off)} ngày/tuần · ${(cfg.pairs || []).length} cặp trái ca · ${stores.length} siêu thị. Bấm Mở để gõ rule bằng chữ (AI tự hiểu) hoặc sửa thông số.</p>${(cfg.rule_notes || []).length ? `<p class="small" style="margin-bottom:0"><b>📝 Rule đang dùng:</b></p>${ruleNotes(cfg)}` : ""}`}
+    ${X.showCfg ? cfgForm(cfg, slots) : `<p class="small muted">Giờ ${esc(cfg.min_day_h ?? 4)}–${esc(cfg.max_day_h)}h/ngày · ≥ ${esc(cfg.min_slots ?? 2)} ca/ngày làm · ưu tiên ${esc(patTxt(cfg.prefer) || "—")} · OFF ≥ ${esc(cfg.min_off)} ngày/tuần · dư tối đa ${esc(cfg.max_over ?? 0)} người/ca (${({ chat: "chặt", vua: "vừa", mem: "mềm" })[cfg.over_level || "chat"]}) · ${(cfg.pairs || []).length} cặp trái ca · ${stores.length} siêu thị. Bấm Mở để gõ rule bằng chữ (AI tự hiểu) hoặc sửa thông số.</p>${(cfg.rule_notes || []).length ? `<p class="small" style="margin-bottom:0"><b>📝 Rule đang dùng:</b></p>${ruleNotes(cfg)}` : ""}`}
   </div>`;
 
   const save = async () => {
@@ -100,15 +100,21 @@ export async function xepTab(body, alive) {
   };
   const redraw = () => xepTab(body, alive);
 
+  body.oninput = (e) => { const tx = e.target.closest("[data-rtx]"); if (tx && X.rules?.[Number(tx.dataset.rtx)]) X.rules[Number(tx.dataset.rtx)].t = tx.value; };
+  body.onkeydown = (e) => { if (e.target.id === "xcNew" && e.key === "Enter") { e.preventDefault(); $("#xcAdd")?.click(); } };
   body.onclick = async (e) => {
     const w = e.target.closest("[data-wk]"); if (w) { X.week = addDays(X.week, Number(w.dataset.wk)); X.dirty = false; return redraw(); }
     const sc = e.target.closest("[data-store]"); if (sc) { X.store = sc.dataset.store; X.dirty = false; return redraw(); }
     if (e.target.closest("#xpHrmGo")) { await hrmGo(); return; }
     if (e.target.closest("#xpHrm")) { try { const r = await rpc("xepca_hrm_done", { p_id: X.plan.id }); toast(r.message); X.loaded = ""; } catch (x) { err(x); } return redraw(); }
-    if (e.target.closest("#xpCfgT")) { X.showCfg = !X.showCfg; return redraw(); }
+    if (e.target.closest("#xpCfgT")) { X.showCfg = !X.showCfg; X.rules = null; return redraw(); }
+    // D35: danh sách rule — bật / tắt, xoá, thêm (lưu khi AI đọc lại → Áp dụng, hoặc 💾 Lưu rule)
+    const ron = e.target.closest("[data-ron]"); if (ron) { X.rules[Number(ron.dataset.ron)].on = ron.checked; const tx = $(`[data-rtx="${ron.dataset.ron}"]`); if (tx) tx.style.cssText = `width:auto;${ron.checked ? "" : "opacity:.5;text-decoration:line-through"}`; return; }
+    const rdel = e.target.closest("[data-rdel]"); if (rdel) { X.rules.splice(Number(rdel.dataset.rdel), 1); return redraw(); }
+    if (e.target.closest("#xcAdd")) { const v = $("#xcNew").value.trim(); if (!v) return toast("Gõ rule mới trước đã"); X.rules.push({ t: v, on: true }); return redraw(); }
     if (e.target.closest("#xpCfgSave")) return saveCfg(cfg, redraw);
     if (e.target.closest("#xpRuleAI")) {
-      const b = e.target.closest("#xpRuleAI"), text = $("#xcText").value.trim();
+      const b = e.target.closest("#xpRuleAI"), text = (X.rules || []).filter((r) => r.on && r.t.trim()).map((r) => r.t.trim()).join("\n");
       if (!text) return toast("Gõ rule trước đã");
       b.disabled = true; b.textContent = "🤖 AI đang đọc…";
       try { const r = await callFn("tasks", { mode: "xepca_rules", text }); X.preview = { cfg: r.cfg, unsupported: r.unsupported || [] }; if ($("#xpRulePrev")) $("#xpRulePrev").innerHTML = previewBox(X.preview, cfg); }
@@ -118,7 +124,7 @@ export async function xepTab(body, alive) {
     }
     if (e.target.closest("#xpRuleCancel")) { X.preview = null; $("#xpRulePrev").innerHTML = ""; return; }
     if (e.target.closest("#xpRuleApply") && X.preview) {
-      try { const r = await rpc("xepca_cfg_save", { p_cfg: X.preview.cfg }); X.preview = null; await loadSettings(); toast(r.message + " — bấm 🤖 Xếp tự động để xếp theo rule mới", 4000); } catch (x) { err(x); }
+      try { const pc = { ...X.preview.cfg, rule_items: (X.rules || []).filter((r) => r.t.trim()) }; const r = await rpc("xepca_cfg_save", { p_cfg: pc }); X.preview = null; X.rules = null; await loadSettings(); toast(r.message + " — bấm 🤖 Xếp tự động để xếp theo rule mới", 4000); } catch (x) { err(x); }
       return redraw();
     }
     if (e.target.closest("#xpPairAdd")) { const c = readCfg(cfg); c.pairs.push(["", ""]); await rpc("xepca_cfg_save", { p_cfg: c }).catch(err); await loadSettings(); return redraw(); }
@@ -178,7 +184,7 @@ function ruleNotes(cfg) {
 }
 function previewBox(p, cfg) {
   if (!p) return "";
-  const keys = [["max_day_h", "Giờ tối đa / ngày"], ["min_day_h", "Giờ tối thiểu / ngày làm"], ["min_slots", "Số ca tối thiểu / ngày làm"], ["min_off", "Ngày OFF tối thiểu"], ["prefer", "Khối ưu tiên"], ["forbid", "Khối cấm"], ["count_pos", "Bộ phận được đếm"], ["pairs", "Cặp trái ca"]];
+  const keys = [["max_over", "Dư tối đa mỗi ca"], ["over_level", "Mức giữ đúng số người"], ["max_day_h", "Giờ tối đa / ngày"], ["min_day_h", "Giờ tối thiểu / ngày làm"], ["min_slots", "Số ca tối thiểu / ngày làm"], ["min_off", "Ngày OFF tối thiểu"], ["prefer", "Khối ưu tiên"], ["forbid", "Khối cấm"], ["count_pos", "Bộ phận được đếm"], ["pairs", "Cặp trái ca"]];
   const show = (v) => (Array.isArray(v) ? v.map((x) => (Array.isArray(x) ? x.join(" ↔ ") : x)).join(", ") || "(không)" : v ?? "(mặc định)");
   const ch = keys.filter(([k]) => JSON.stringify(p.cfg[k] ?? null) !== JSON.stringify(cfg[k] ?? null)).map(([k, l]) => `<li>${esc(l)}: ${esc(show(cfg[k]))} → <b>${esc(show(p.cfg[k]))}</b></li>`);
   const needCh = (p.cfg.stores || []).some((s, i) => JSON.stringify(s.need) !== JSON.stringify(cfg.stores?.[i]?.need)) ? `<li>Số người cần mỗi ca: <b>có thay đổi</b> (xem bảng sau khi áp dụng)</li>` : "";
@@ -190,10 +196,13 @@ function previewBox(p, cfg) {
 }
 function cfgForm(cfg, slots) {
   const staff = visibleStaff(), opt = (v) => `<option value="">— chọn NV —</option>${staff.map((s) => `<option value="${esc(s.id)}" ${String(v) === s.id ? "selected" : ""}>${esc(s.name)} (${esc(s.id)})</option>`).join("")}`;
-  return `<h4 style="margin:0 0 4px">📝 Rule bằng chữ</h4>
-    <p class="small muted">Gõ rule bằng tiếng Việt, mỗi dòng 1 rule (VD: “ưu tiên sắp ca 123 / 456”, “không xếp 1 ngày chỉ 1 ca”, “T7 CN ca 5 cần 3 người”, “Thy và Nhân trái ca”). Bấm 🤖 AI đọc rule → xem AI hiểu đúng chưa → ✅ Áp dụng. Rule AI chưa làm được sẽ được liệt kê riêng.</p>
-    <textarea id="xcText" rows="6" style="width:100%">${esc(cfg.text_rules || "")}</textarea>
-    <div class="row" style="margin-top:6px"><button class="btn primary small" type="button" id="xpRuleAI">🤖 AI đọc rule</button></div>
+  if (!X.rules) X.rules = ruleItems(cfg);
+  return `<div class="banner info" style="margin-bottom:10px"><div><b>Thứ tự ưu tiên khi xếp:</b> 1. OFF đã đăng ký · 2. Lịch bận · 3. <b>Đủ người mỗi ca</b> · 4. <b>Không dư người</b> (theo mức bên dưới) · 5. Khối ca ưu tiên · 6. Cặp trái ca · 7. Chia đều giờ.</div></div>
+    <h4 style="margin:0 0 4px">📝 Rule bằng chữ</h4>
+    <p class="small muted">Mỗi dòng 1 rule. Tick ☑ để dùng, bỏ tick để tạm tắt, sửa chữ trực tiếp, ✕ để xoá, ô cuối để thêm rule mới. Sửa xong bấm 🤖 AI đọc lại → xem AI hiểu đúng chưa → ✅ Áp dụng.</p>
+    <div id="xcRules">${X.rules.map((r, i) => `<div class="row xc-rule" style="margin-bottom:4px;flex-wrap:nowrap"><input type="checkbox" data-ron="${i}" ${r.on ? "checked" : ""} title="Bật / tắt rule"><input class="grow" data-rtx="${i}" value="${esc(r.t)}" style="width:auto;${r.on ? "" : "opacity:.5;text-decoration:line-through"}"><button class="btn small ghost" type="button" data-rdel="${i}" title="Xoá rule">✕</button></div>`).join("")}</div>
+    <div class="row" style="flex-wrap:nowrap"><input id="xcNew" class="grow" style="width:auto" placeholder="＋ Thêm rule mới, VD: Ca 3 không dư người · T7 CN ca 5 cần 3 người · Thy và Nhân trái ca"><button class="btn small" type="button" id="xcAdd">＋ Thêm</button></div>
+    <div class="row" style="margin-top:6px"><button class="btn primary small" type="button" id="xpRuleAI">🤖 AI đọc lại rule đang bật</button></div>
     <div id="xpRulePrev">${previewBox(X.preview, cfg)}</div>
     <h4 style="margin:14px 0 4px">🔧 Thông số (AI điền, hoặc sửa tay)</h4>
     <div class="fields">
@@ -203,6 +212,8 @@ function cfgForm(cfg, slots) {
       <label>Khối ca ưu tiên (VD 1-3, 4-6)<input id="xcPref" value="${esc(patTxt(cfg.prefer))}"></label>
       <label>Khối ca cấm (VD 1-2)<input id="xcForbid" value="${esc(patTxt(cfg.forbid))}"></label>
       <label>Ngày OFF tối thiểu / tuần<input id="xcOff" type="number" min="0" max="6" value="${esc(cfg.min_off)}"></label>
+      <label>Dư tối đa mỗi ca (người)<input id="xcOverMax" type="number" min="0" max="5" value="${esc(cfg.max_over ?? 0)}"></label>
+      <label>Mức giữ đúng số người<select id="xcOverLv">${[["chat", "Chặt — không dư (ưu tiên hơn khối ca)"], ["vua", "Vừa"], ["mem", "Mềm — cho dư thoải mái"]].map(([v, l]) => `<option value="${v}" ${(cfg.over_level || "chat") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       <label>Bộ phận được đếm số người (cách nhau dấu phẩy)<input id="xcPos" value="${esc((cfg.count_pos || []).join(", "))}"></label></div>
     <h4 style="margin:12px 0 4px">👥 Cặp “trái ca” (không làm chung giờ nếu có thể)</h4>
     ${(cfg.pairs || []).map((p, i) => `<div class="row xc-pair" style="margin-bottom:4px"><select class="xpA">${opt(p[0])}</select> ↔ <select class="xpB">${opt(p[1])}</select><button class="btn small" type="button" data-pdel="${i}">✕</button></div>`).join("")}
@@ -221,7 +232,8 @@ function readCfg(cfg) {
   c.min_slots = Math.max(1, Math.min(6, Number($("#xcSlots").value) || 1));
   const pats = (s) => s.split(/[,;\s]+/).map((x) => parsePat(x)).filter(Boolean).map((p) => `${p[0]}-${p[p.length - 1]}`);
   c.prefer = pats($("#xcPref").value); c.forbid = pats($("#xcForbid").value);
-  c.text_rules = $("#xcText").value;
+  if (X.rules) { c.rule_items = X.rules.filter((r) => r.t.trim()); c.text_rules = c.rule_items.filter((r) => r.on).map((r) => r.t.trim()).join("\n"); }
+  c.max_over = Math.max(0, Math.min(5, Number($("#xcOverMax")?.value) || 0)); c.over_level = $("#xcOverLv")?.value || "chat";
   c.min_off = Number($("#xcOff").value) || 0;
   c.count_pos = $("#xcPos").value.split(",").map((x) => x.trim()).filter(Boolean);
   c.pairs = $$(".xc-pair").map((r) => [r.querySelector(".xpA").value, r.querySelector(".xpB").value]);
@@ -256,4 +268,9 @@ async function hrmGo() {
       <div class="modal-actions"><button class="btn" data-v="cancel">Đóng</button><button class="btn primary" data-v="ok">Đã cài dấu trang</button></div>`);
     if (v === "ok") { try { localStorage.setItem("thidua-v2-hrmbm", "1"); } catch { /* bỏ qua */ } }
   } catch (x) { if (w) w.close(); err(x); }
+}
+// D35: rule bằng chữ dạng danh sách [{ t, on }] (cũ: text_rules nhiều dòng)
+function ruleItems(cfg) {
+  if (Array.isArray(cfg.rule_items) && cfg.rule_items.length) return cfg.rule_items.map((r) => ({ t: String(r.t || ""), on: r.on !== false }));
+  return String(cfg.text_rules || "").split("\n").map((x) => x.trim()).filter(Boolean).map((t) => ({ t, on: true }));
 }

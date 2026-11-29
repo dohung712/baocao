@@ -7,6 +7,8 @@
 // Mỗi ngày NV làm 1 khối ca liền mạch (VD Ca 1–3), min_day_h (mặc định 4) ≤ tổng giờ ≤ max_day_h.
 
 export const W = { short: 1000, off: 50000, pair: 80, over: 30, day: 15, bal: 25, pref: 300 };
+// D35: dư người vượt mức cho phép (cfg.max_over) — "Chặt" nặng hơn luật khối ưu tiên (pref), vẫn nhẹ hơn thiếu người (short)
+export const OVER_LEVEL = { chat: 700, vua: 250, mem: 30 };
 
 // Khối ca "1-3" / "123" / [1,2,3] → [1,2,3] (liền mạch, 1..6); sai → null
 export function parsePat(x) {
@@ -63,6 +65,7 @@ export function solve({ days, staff, busy, cfg, store, slots, fixed = {}, seed =
   const PP = () => P.map((p) => (p.length && prefSet.size && !prefSet.has(patKey(p)) ? W.pref : 0));
   let PPen = PP();
   const need = days.map((d) => needOf(store, isoDow(d)));
+  const maxOver = Math.max(0, Math.min(5, Number(cfg?.max_over ?? 0) || 0)), wEx = OVER_LEVEL[cfg?.over_level] ?? OVER_LEVEL.chat;
   const S = staff.length, D = days.length;
   const idx = new Map(staff.map((s, i) => [String(s.id), i]));
   const pairs = (cfg?.pairs || []).map(([a, b]) => [idx.get(String(a)), idx.get(String(b))]).filter(([a, b]) => a !== undefined && b !== undefined && a !== b);
@@ -97,7 +100,7 @@ export function solve({ days, staff, busy, cfg, store, slots, fixed = {}, seed =
     for (let j = 0; j < D; j++) {
       const cnt = [0, 0, 0, 0, 0, 0];
       for (let i = 0; i < S; i++) { const k = g[i][j]; for (const x of P[k]) cnt[x - 1]++; tot[i] += PH[k]; if (k) c += W.day + PPen[k]; }
-      for (let x = 0; x < 6; x++) { const d = need[j][x] - cnt[x]; c += d > 0 ? d * W.short * hours[x] : -d * W.over * hours[x]; }
+      for (let x = 0; x < 6; x++) { const d = need[j][x] - cnt[x]; if (d > 0) c += d * W.short * hours[x]; else if (d < 0) { const ex = -d; c += Math.min(ex, maxOver) * W.over * hours[x] + Math.max(0, ex - maxOver) * wEx * hours[x]; } }
       for (const [a, b] of pairs) { const pa = P[g[a][j]]; for (const x of P[g[b][j]]) if (pa.includes(x)) c += W.pair * hours[x - 1]; }
     }
     for (let i = 0; i < S; i++) { let w = 0; for (let j = 0; j < D; j++) if (g[i][j]) w++; const ex = w - (D - minOff); if (ex > 0) c += ex * W.off; }
