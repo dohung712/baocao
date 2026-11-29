@@ -9,6 +9,11 @@
 export const W = { short: 1000, off: 50000, pair: 80, over: 30, day: 15, bal: 25, pref: 300 };
 // D35: dư người vượt mức cho phép (cfg.max_over) — "Chặt" nặng hơn luật khối ưu tiên (pref), vẫn nhẹ hơn thiếu người (short)
 export const OVER_LEVEL = { chat: 700, vua: 250, mem: 30 };
+// D36 công bằng (chủ quản 29/11): ngày "sáng" = khối ca không có Ca 5 / Ca 6 (xong trước 18h) · "tối" = có Ca 5 hoặc 6
+// · ngày "ca gãy / đúp" = khối 4 ca khác 1-2-3-4. Số ngày sáng của các NV gần bằng nhau; số ngày ca gãy chênh tối đa 1.
+export const isMorning = (p) => p.length > 0 && !p.some((x) => x >= 5);
+export const isDouble = (p) => p.length === 4 && p.join("") !== "1234";
+const W_FAIR = { morning: 150, double: 600, doubleVar: 40 };
 
 // Khối ca "1-3" / "123" / [1,2,3] → [1,2,3] (liền mạch, 1..6); sai → null
 export function parsePat(x) {
@@ -66,6 +71,8 @@ export function solve({ days, staff, busy, cfg, store, slots, fixed = {}, seed =
   let PPen = PP();
   const need = days.map((d) => needOf(store, isoDow(d)));
   const maxOver = Math.max(0, Math.min(5, Number(cfg?.max_over ?? 0) || 0)), wEx = OVER_LEVEL[cfg?.over_level] ?? OVER_LEVEL.chat;
+  const fairM = cfg?.fair_morning !== false, fairD = cfg?.fair_double !== false;
+  const PM = () => P.map(isMorning), PD = () => P.map(isDouble);
   const S = staff.length, D = days.length;
   const idx = new Map(staff.map((s, i) => [String(s.id), i]));
   const pairs = (cfg?.pairs || []).map(([a, b]) => [idx.get(String(a)), idx.get(String(b))]).filter(([a, b]) => a !== undefined && b !== undefined && a !== b);
@@ -104,6 +111,12 @@ export function solve({ days, staff, busy, cfg, store, slots, fixed = {}, seed =
       for (const [a, b] of pairs) { const pa = P[g[a][j]]; for (const x of P[g[b][j]]) if (pa.includes(x)) c += W.pair * hours[x - 1]; }
     }
     for (let i = 0; i < S; i++) { let w = 0; for (let j = 0; j < D; j++) if (g[i][j]) w++; const ex = w - (D - minOff); if (ex > 0) c += ex * W.off; }
+    if ((fairM || fairD) && S > 1) {   // D36 công bằng ngày sáng / ca gãy
+      const pm = PM(), pd = PD(), m = new Array(S).fill(0), dd = new Array(S).fill(0);
+      for (let i = 0; i < S; i++) for (let j = 0; j < D; j++) { const k = g[i][j]; if (pm[k]) m[i]++; if (pd[k]) dd[i]++; }
+      if (fairM) { const mm = m.reduce((s, x) => s + x, 0) / S; for (const x of m) c += W_FAIR.morning * (x - mm) * (x - mm); }
+      if (fairD) { const gap = Math.max(...dd) - Math.min(...dd); if (gap > 1) c += (gap - 1) * W_FAIR.double; const md = dd.reduce((s, x) => s + x, 0) / S; for (const x of dd) c += W_FAIR.doubleVar * (x - md) * (x - md); }
+    }
     const mean = tot.reduce((s, x) => s + x, 0) / (S || 1);
     for (const t of tot) c += W.bal * (t - mean) * (t - mean);
     return c;
@@ -161,9 +174,10 @@ export function report({ days, staff, grid, cfg, store, slots, busy }) {
     }
   });
   const per = staff.map((s) => {
-    let h = 0, w = 0;
+    let h = 0, w = 0, mo = 0, ev = 0, db = 0;
     for (const d of days) {
       const g = grid[s.id + "|" + d] || [];
+      if (g.length) { const so0 = [...g].map(Number).sort((a, b) => a - b); if (isMorning(so0)) mo++; else ev++; if (isDouble(so0)) db++; }
       const hh = g.reduce((t, x) => t + hours[x - 1], 0); h += hh; if (g.length) w++;
       if (hh > maxH + 1e-9) longDays.push({ id: String(s.id), d, h: hh });
       if (hh > 0 && hh < minH - 1e-9) shortDays.push({ id: String(s.id), d, h: hh });
@@ -178,10 +192,12 @@ export function report({ days, staff, grid, cfg, store, slots, busy }) {
       }
     }
     if (days.length - w < minOff) noOff.push({ id: String(s.id), off: days.length - w });
-    return { id: String(s.id), name: s.name, hours: Math.round(h * 10) / 10, days: w };
+    return { id: String(s.id), name: s.name, hours: Math.round(h * 10) / 10, days: w, morning: mo, evening: ev, double: db };
   });
+  const rng = (k) => { const v = per.map((p) => p[k]); return v.length ? Math.max(...v) - Math.min(...v) : 0; };
+  const fair = { morningGap: rng("morning"), doubleGap: rng("double") };
   const missing = short.reduce((t, x) => t + (x.need - x.have) * hours[x.slot - 1], 0);
-  return { cover, short, over, pairHits, busyHits, longDays, shortDays, fewSlots, nonPref, noOff, gaps, per, missingHours: Math.round(missing * 10) / 10 };
+  return { cover, short, over, pairHits, busyHits, longDays, shortDays, fewSlots, nonPref, noOff, gaps, per, fair, missingHours: Math.round(missing * 10) / 10 };
 }
 
 // Bảng Excel cùng dạng "CA LÀM VIỆC.xlsx" (tool khác & baocao v2 đều đọc được):

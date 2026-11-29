@@ -15,6 +15,8 @@ const SCHEMA = {
     min_slots: { type: "INTEGER", nullable: true },
     max_over: { type: "INTEGER", nullable: true },
     over_level: { type: "STRING", nullable: true, enum: ["chat", "vua", "mem"] },
+    fair_morning: { type: "BOOLEAN", nullable: true },
+    fair_double: { type: "BOOLEAN", nullable: true },
     prefer: { type: "ARRAY", nullable: true, items: { type: "STRING" } },
     forbid: { type: "ARRAY", nullable: true, items: { type: "STRING" } },
     count_pos: { type: "ARRAY", nullable: true, items: { type: "STRING" } },
@@ -34,12 +36,14 @@ Thông số (để null nếu rule không nói tới):
 - prefer: các khối ca ưu tiên, dạng "1-3", "4-6" (VD "ưu tiên 123 / 456" → ["1-3","4-6"]) · forbid: khối ca cấm
 - max_over: số người được DƯ tối đa mỗi ca so với số cần (VD "không dư người", "đủ số là được" → 0; "dư tối đa 1" → 1)
 - over_level: mức giữ đúng số người: "chat" (gần như bắt buộc, ưu tiên hơn khối ca) · "vua" · "mem" (cho dư thoải mái). "phải đảm bảo đúng số người" → chat
+- fair_morning: true = số ngày "làm sáng" (khối ca không có Ca 5 / Ca 6, xong trước 18h) của các NV gần bằng nhau; false = tắt
+- fair_double: true = số ngày "ca gãy / đúp" (khối 4 ca khác 1-2-3-4) mỗi NV trong tuần bằng nhau hoặc chênh tối đa 1; false = tắt
 - count_pos: bộ phận được đếm vào số người mỗi ca
 - pairs: cặp NV hạn chế làm chung giờ (a, b = mã NV trong danh sách, hoặc tên nếu không chắc)
 - need: số người cần: store = mã siêu thị (${(cfg.stores || []).map((s: any) => `${s.code} ${s.name}`).join(", ")}), dows = thứ (1 = T2 … 7 = CN), slots = ca (1–6), people = số người
 "understood": mỗi rule 1 dòng: rule (nguyên văn ngắn) + meaning (bạn hiểu thế nào, thông số nào). Rule chỉ là thao tác (VD "chưa đạt thì bấm sắp lại") → meaning giải thích, không cần thông số.
 Nhân viên: ${staff.map((s) => `${s.id} ${s.name}`).join("; ")}
-Cấu hình hiện tại: ${JSON.stringify({ max_day_h: cfg.max_day_h, min_day_h: cfg.min_day_h, min_off: cfg.min_off, min_slots: cfg.min_slots, max_over: cfg.max_over ?? 0, over_level: cfg.over_level ?? "chat", prefer: cfg.prefer, forbid: cfg.forbid, count_pos: cfg.count_pos, pairs: cfg.pairs })}`;
+Cấu hình hiện tại: ${JSON.stringify({ max_day_h: cfg.max_day_h, min_day_h: cfg.min_day_h, min_off: cfg.min_off, min_slots: cfg.min_slots, max_over: cfg.max_over ?? 0, over_level: cfg.over_level ?? "chat", fair_morning: cfg.fair_morning !== false, fair_double: cfg.fair_double !== false, prefer: cfg.prefer, forbid: cfg.forbid, count_pos: cfg.count_pos, pairs: cfg.pairs })}`;
 }
 
 const norm = (x: string) => String(x || "").replace(/Đ/g, "D").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").toLowerCase().trim();
@@ -56,6 +60,8 @@ export async function xepcaRules(key: string, text: string, cfg: any, staff: { i
   const num = (k: string, lo: number, hi: number) => { const v = r[k]; if (v === null || v === undefined || v === "") return; const n = Number(v); if (isFinite(n) && n >= lo && n <= hi) c[k] = n; else warn.push(`${k} = ${v} ngoài khoảng ${lo}–${hi}, bỏ qua`); };
   num("max_day_h", 1, 15); num("min_day_h", 0, 15); num("min_off", 0, 6); num("min_slots", 1, 6); num("max_over", 0, 5);
   if (["chat", "vua", "mem"].includes(r.over_level)) c.over_level = r.over_level;
+  if (typeof r.fair_morning === "boolean") c.fair_morning = r.fair_morning;
+  if (typeof r.fair_double === "boolean") c.fair_double = r.fair_double;
   for (const k of ["prefer", "forbid"]) if (Array.isArray(r[k])) { const v = r[k].map(okPat).filter(Boolean); if (v.length || !r[k].length) c[k] = [...new Set(v)]; }
   if (Array.isArray(r.count_pos) && r.count_pos.length) c.count_pos = r.count_pos.map(String).filter(Boolean);
   if (Array.isArray(r.pairs)) {   // tên / mã → mã NV; không khớp chắc chắn thì báo, không đoán
