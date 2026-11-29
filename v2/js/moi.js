@@ -173,7 +173,10 @@ async function refreshFab(force) {
     fab.addEventListener("click", async () => { if (nextJob && (await openSubmit(nextJob))) { refreshFab(true); if (page() === "today") location.reload(); } });
     document.body.appendChild(fab);
   }
-  if (!force && Date.now() - lastQ < 60000) return;
+  // Trang có thanh gửi báo cáo riêng (Báo cáo, Báo cáo PG: .sumbar) → ẩn nút nổi để không đè nút 🚀 Gửi báo cáo
+  const bar = !!document.querySelector(".sumbar");
+  if (bar) { fab.hidden = true; return; }
+  if (!force && Date.now() - lastQ < 60000) { fab.hidden = !nextJob; return; }
   lastQ = Date.now();
   const now = new Date().toISOString();
   const { data } = await sb.from("jobs").select("*").eq("staff_id", S.me.staff_id).eq("status", "todo").eq("excused", false)

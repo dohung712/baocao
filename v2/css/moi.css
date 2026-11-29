@@ -213,6 +213,7 @@ tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--bg) 55%,transpare
   /* Nút nổi Nộp việc */
   .moi-fab{position:fixed;z-index:30;right:16px;bottom:calc(var(--tabbar) + 22px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:14px 20px;background:var(--grad);color:#fff;font:inherit;font-weight:800;font-size:15px;box-shadow:0 10px 26px color-mix(in srgb,var(--brand) 45%,transparent);cursor:pointer}
   .moi-fab:active{transform:scale(.96)}
+  html:has(.sumbar) .moi-fab{display:none}
   .moi-fab span{font-size:20px}
   .moi-fab i{font-style:normal;background:#fff;color:var(--brand);border-radius:999px;min-width:22px;height:22px;display:grid;place-items:center;font-size:12px;padding:0 6px}
   .moi-flag{bottom:auto;top:calc(70px + env(safe-area-inset-top));right:8px;padding:5px 9px;font-size:11px;opacity:.92}
