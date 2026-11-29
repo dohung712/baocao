@@ -112,7 +112,7 @@ export function jobCard(j, { who = false, today = vnToday() } = {}) {
   return `<button type="button" class="jb-card st-${st}" data-job="${j.id}">
     <span class="jb-ic">${t?.icon || "📌"}</span>
     <span class="jb-main"><b>${esc(j.title)}</b>
-      <span class="jb-meta">${j.info ? `<b class="jb-info">📢 Thông báo</b> · ` : ""}${j.event_at ? `<b class="jb-ev">📅 Diễn ra ${whenTxt(j.event_at, today)}</b> · ` : ""}${who ? esc(shortName(staffById(j.staff_id)?.name || j.staff_id)) + " · " : ""}${j.start_at && Date.parse(j.start_at) > Date.now() ? `🔒 mở nộp ${whenTxt(j.start_at, today)} · ` : ""}hạn ${whenTxt(j.due_at, today)} · ${byOther(j) ? `✅ ${esc(shortName(staffById(j.done_staff)?.name || j.done_staff))} đã nộp cho cả ca` : j.status === "done" ? (j.info ? `👍 đã nhận${j.done_at ? " lúc " + whenTxt(j.done_at, today) : ""}` : j.excused ? `🙏 ${esc(j.note || "Được miễn")}` : j.links?.length ? `🔗 ${j.links.length} link` : `📷 ${n} ảnh`) : proofTxt(j)}${groupTxt(j) && j.status !== "done" ? ` · ${groupTxt(j)}` : ""}${extra ? ` · <span class="jb-x">${extra}</span>` : ""}</span></span>
+      <span class="jb-meta">${j.info ? `<b class="jb-info">📢 Thông báo</b> · ` : ""}${j.event_at ? `<b class="jb-ev">📅 Diễn ra ${whenTxt(j.event_at, today)}</b> · ` : ""}${who ? esc(shortName(staffById(j.staff_id)?.name || j.staff_id)) + " · " : ""}${j.start_at && Date.parse(j.start_at) > Date.now() ? `🔒 mở nộp ${whenTxt(j.start_at, today)} · ` : ""}hạn ${whenTxt(j.due_at, today)} · ${byOther(j) ? `✅ ${esc(shortName(staffById(j.done_staff)?.name || j.done_staff))} đã nộp cho cả ca` : j.status === "done" ? (j.info ? `👍 đã nhận${j.done_at ? " lúc " + whenTxt(j.done_at, today) : ""}` : j.excused ? `🙏 ${esc(j.note || "Được miễn")}` : j.links?.length ? `🔗 ${j.links.length} link` : `📷 ${n} ảnh`) : proofTxt(j)}${groupTxt(j) && j.status !== "done" ? ` · ${groupTxt(j)}` : ""}${j.ack_req && j.status === "todo" ? (j.ack_at ? " · 👍 đã nhận việc" : ` · <b class="jb-x">👍 bấm Đã nhận việc</b>`) : ""}${extra ? ` · <span class="jb-x">${extra}</span>` : ""}</span></span>
     <span class="pill ${cls}">${ic} ${lb}</span></button>`;
 }
 
@@ -140,6 +140,9 @@ export async function openSubmit(j) {
   const html = `<h3>${typeOf(j.type_id)?.icon || "📌"} ${esc(j.title)}</h3>
     <p class="small muted" style="margin:-4px 0 8px">${esc(typeLabel(j.type_id))} · hạn <b>${whenTxt(j.due_at)}</b> · <span class="pill ${cls}">${ic} ${lb}</span>${!own ? ` · NV: <b>${esc(staffById(j.staff_id)?.name || j.staff_id)}</b>` : ""}</p>
     ${scopeHtml(j)}
+    ${j.ack_req && j.status === "todo" ? (j.ack_at ? `<p class="small" style="margin:0 0 6px">👍 Đã nhận việc lúc ${whenTxt(j.ack_at)}</p>`
+      : own || (j.group_staff || []).includes(S.me?.staff_id) ? `<div class="banner warn" style="margin-bottom:8px"><div>📣 Quản lý cần bạn <b>xác nhận đã nhận việc</b> này. <button class="btn small primary" type="button" id="jbAck">👍 Đã nhận việc</button></div></div>`
+      : `<p class="small" style="margin:0 0 6px;color:var(--bad)">👍 NV chưa bấm Đã nhận việc</p>`) : ""}
     ${j.event_at ? `<div class="jb-evbox">📅 Diễn ra: <b>${whenTxt(j.event_at)}</b>${j.info ? " · chỉ cần bấm 👍 Đã nhận, tool sẽ nhắc trước giờ diễn ra" : ""}</div>` : j.info ? `<div class="jb-evbox">📢 Việc thông báo — đọc nội dung rồi bấm 👍 Đã nhận</div>` : ""}
     ${j.group_staff?.length > 1 ? `<p class="small" style="margin:2px 0 6px">Cả ca: <b>${j.group_staff.map((id) => esc(shortName(staffById(id)?.name || id))).join(", ")}</b></p>` : ""}
     ${D.req}
@@ -198,6 +201,11 @@ export async function openSubmit(j) {
         if (n) { const [b] = fresh.splice(Number(n.dataset.rmn), 1); URL.revokeObjectURL(b._url); draw(); }
       });
       draw();
+      $("#jbAck", body)?.addEventListener("click", async (e) => {
+        const b = e.currentTarget; b.disabled = true;
+        try { const r = await rpc("job_receive", { p_id: j.id }); j.ack_at = new Date().toISOString(); toast(r.message, 3000); b.closest(".banner").innerHTML = "<div>👍 Đã nhận việc — quản lý đã thấy. Làm xong nhớ nộp báo cáo.</div>"; }
+        catch (x) { toast(errMsg(x), 4000); b.disabled = false; }
+      });
       $("#rqType", body)?.addEventListener("change", (e) => { $("#rqDueL", body).hidden = e.target.value !== "delay"; });
       $("#rqSend", body)?.addEventListener("click", async (e) => {
         const btn = e.currentTarget, ty = $("#rqType", body).value, why = $("#rqWhy", body).value.trim(), m2 = (x) => { $("#rqMsg", body).textContent = x; };

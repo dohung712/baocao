@@ -12,6 +12,7 @@ import { rtSync } from "../_shared/rtask.ts";
 import { top1Run, top1Digest } from "../_shared/top1.ts";
 import { tgPlain } from "../_shared/advisor.ts";
 import { agentTick } from "./agent.ts";
+import { receiptAuto, rtErrAlert, rtZeroAlert } from "../_shared/receipt.ts";
 
 const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const dm = (d: string) => d.slice(8, 10) + "/" + d.slice(5, 7);
@@ -251,6 +252,9 @@ export async function jobMaintenance(cfg: Record<string, any>) {
   try { const a = await agentTick(cfg, { rtError: out.rtError as string | undefined }); if (a) { out.agent = a; Object.defineProperty(out, "agentText", { value: { digest: (a as any).digestText, alert: (a as any).alertText }, enumerable: false }); } } catch (e) { out.agentError = String((e as Error).message).slice(0, 160); }
   // D30 🏆 Trợ Lý top 1: từ TOP1_TIME (22:00) mỗi lượt soạn + gửi tối đa TOP1_BATCH NV; xong hết → bản tổng hợp cho QL / Admin
   try { const t = await top1Auto(cfg); if (t) out.top1 = t; } catch (e) { out.top1Error = String((e as Error).message).slice(0, 160); }
+  // D39 📬 báo nhận việc cho người giao · việc lặp lại tới giờ mà không ai nhận
+  try { const r = await receiptAuto(); if (r) out.receipt = r; } catch (e) { out.receiptError = String((e as Error).message).slice(0, 160); }
+  try { const z = await rtZeroAlert(); if (z) out.rtZero = z; } catch (e) { out.rtZeroError = String((e as Error).message).slice(0, 160); }
   return out;
 }
 
@@ -278,7 +282,8 @@ async function rtAuto(cfg: Record<string, any>) {
   const vn = vnParts(), m = Number(vn.hm.slice(3)) % 30;
   if (m < 5 && cfg.RT_SHEET_ID && (await driveReady()) && (await driveVersion()) >= 4) {
     const r = await rtSync("tu-dong");
-    return { sync: r.rows, new: r.new, removed: r.removed };
+    let err = null; try { err = await rtErrAlert(r.errList || []); } catch { /* bỏ qua */ }   // D39 dòng lỗi → báo Admin ngay
+    return { sync: r.rows, new: r.new, removed: r.removed, ...(err ? { errAlert: err } : {}) };
   }
   const tpl: any[] = await rest("job_templates?select=id&active=eq.true&limit=1");
   if (!tpl.length) return null;

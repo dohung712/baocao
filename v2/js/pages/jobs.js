@@ -115,8 +115,9 @@ async function assign(body, alive) {
     <div><b>Minh chứng</b></div>
     <div class="seg" id="asProof"><button type="button" data-p="photo" class="on">📷 Ảnh</button><button type="button" data-p="check">☑️ Checklist + ảnh</button><button type="button" data-p="none">✅ Chỉ bấm hoàn thành</button><button type="button" data-p="info">📢 Thông báo (bấm Đã nhận)</button></div>
     <div id="asProofX"></div>
+    <label class="small" id="asAckL" style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="ack" id="asAck"> 👍 Bắt buộc NV bấm <b>Đã nhận việc</b> (việc quan trọng — 20 phút sau tool báo bạn ai đã nhận / chưa)</label>
     <div class="fields"><label>⭐ Trừ khi nộp trễ<input type="number" name="pen_late" min="0" step="50" value="0"></label><label>⭐ Trừ khi bỏ lỡ<input type="number" name="pen_miss" min="0" step="50" value="0"></label></div>
-    <p class="small muted">Bỏ lỡ = quá hạn ${esc(setting("JOB_MISS_HOURS", 24))} giờ mà chưa nộp. Giao xong NV thấy ngay ở trang 🏠 Hôm nay; máy đã bật thông báo nhận tin trong ≤ 5 phút, ${esc(setting("JOB_REMIND_BEFORE_MIN", 60))} phút trước hạn được nhắc lại.</p>
+    <p class="small muted">Bỏ lỡ = quá hạn ${esc(setting("JOB_MISS_HOURS", 24))} giờ mà chưa nộp. Giao xong NV thấy ngay ở trang 🏠 Hôm nay, khoảng 20 phút sau tool gửi bạn 📬 báo nhận (ai đã xem / đã nhận / chưa bật thông báo); máy đã bật thông báo nhận tin trong ≤ 5 phút, ${esc(setting("JOB_REMIND_BEFORE_MIN", 60))} phút trước hạn được nhắc lại.</p>
     <div class="row"><button class="btn primary" type="submit">📌 Giao việc</button><span class="small muted" id="asMsg"></span></div></form>`;
   const f = $("#asForm");
   async function loadDay() {
@@ -177,13 +178,15 @@ async function assign(body, alive) {
     e.preventDefault();
     const fd = Object.fromEntries(new FormData(f));
     if (!A.sel.size) return toast("Chọn ít nhất 1 nhân viên");
+    const ack = !!fd.ack && A.proof !== "info"; delete fd.ack;
     const p = { ...fd, proof: A.proof, staff_ids: [...A.sel], checklist: String(fd.checklist || "").split("\n").map((x) => x.trim()).filter(Boolean) };
     if (A.proof === "none") { p.photo_min = 0; p.photo_max = 6; }
     if (A.proof === "info") { p.proof = "none"; p.info = true; p.photo_min = 0; p.photo_max = 6; }   // D23 việc thông báo
     const btn = e.submitter; btn.disabled = true;
     try {
       const r = await rpc("job_assign", { p });
-      toast(r.message, 4500);
+      if (ack && r.batch) await rpc("job_ack_require", { p_batch: r.batch }).catch(err);   // D39
+      toast(r.message + " · 📬 20 phút sau tool báo bạn ai đã nhận việc", 4500);
       // D22: báo ngay cho NV được giao để sắp xếp thời gian làm
       if (r.batch) callFn("push", { mode: "job_new", batch: r.batch }).then((x) => toast(`${r.message} · 🔔 ${x.message}`, 5000)).catch(() => {});
       V.day = fd.due_date; tab = "board"; draw();

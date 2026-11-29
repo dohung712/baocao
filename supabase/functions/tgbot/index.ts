@@ -74,7 +74,7 @@ const SCHEMA = {
       title: S_("tên việc ngắn, tối đa 8 chữ"), detail: S_("nội dung / cần nộp gì"), staff_ids: { type: "ARRAY", items: { type: "STRING" } }, all: { type: "BOOLEAN", description: "giao cho mọi NV" },
       depts: { type: "ARRAY", items: { type: "STRING" }, description: "bộ phận: TGDĐ / Topzone / PG" }, due_date: S_("YYYY-MM-DD"), due_hm: S_("HH:MM"),
       proof: { type: "STRING", enum: ["photo", "check", "none"] }, photo_min: { type: "INTEGER" }, checklist: { type: "ARRAY", items: { type: "STRING" } },
-      event_date: S_("YYYY-MM-DD giờ diễn ra (họp, học)"), event_hm: S_("HH:MM"), ticker: { type: "BOOLEAN", description: "notice: đăng thêm chữ chạy đầu trang" } } },
+      ack: { type: "BOOLEAN", description: "job_once: NV phải bấm 👍 Đã nhận việc (mặc định true; false khi anh nói không cần xác nhận)" }, event_date: S_("YYYY-MM-DD giờ diễn ra (họp, học)"), event_hm: S_("HH:MM"), ticker: { type: "BOOLEAN", description: "notice: đăng thêm chữ chạy đầu trang" } } },
     ticker: { type: "OBJECT", properties: { text: S_("nội dung"), link: S_("link nếu có"), to_date: S_("YYYY-MM-DD hiện tới ngày"), to_hm: S_("HH:MM"), depts: { type: "ARRAY", items: { type: "STRING" } } } },
   },
 };
@@ -208,11 +208,12 @@ async function preview(p: any, sh: Awaited<ReturnType<typeof readSheet>> | null,
     const pmin = proof === "none" ? 0 : Math.max(proof === "check" ? 0 : 1, Math.min(10, Number(j.photo_min) || (proof === "check" ? 0 : 1)));
     if (proof === "check" && !checklist.length) return { ok: false, text: "Việc tick cần các mục tick. Anh nhắn các mục giúp mình.", draft: true };
     const ev = info && /^\d{2}:\d{2}$/.test(j.event_hm || "") ? { event_hm: j.event_hm, event_date: /^\d{4}-\d{2}-\d{2}$/.test(j.event_date || "") ? j.event_date : due_date } : {};
-    const payload = { title: s(j.title).slice(0, 200), detail: s(j.detail), staff_ids: who.map((x) => x.id), due_date, due_hm, proof, photo_min: pmin, photo_max: Math.max(6, pmin), checklist, info, ...ev };
+    const ack = !info && j.ack !== false;   // D39: việc 1 lần qua bot mặc định bắt buộc NV bấm Đã nhận
+    const payload = { title: s(j.title).slice(0, 200), detail: s(j.detail), staff_ids: who.map((x) => x.id), due_date, due_hm, proof, photo_min: pmin, photo_max: Math.max(6, pmin), checklist, info, ack, ...ev };
     const names = who.length > 12 ? `${who.slice(0, 12).map((x) => x.name).join(", ")} … (+${who.length - 12})` : who.map((x) => x.name).join(", ");
     const tk = info && j.ticker ? { text: `📢 ${s(j.title)}${ev.event_hm ? ` · ${ev.event_hm} ${fmtD(ev.event_date)}` : ""}`, to_at: new Date(Date.parse(`${ev.event_date || due_date}T${ev.event_hm || due_hm}:00+07:00`) + 3600e3).toISOString(), audience: tickAud(j.depts, staff) } : null;
     return { ok: true, exec: { kind: "job", payload, ticker: tk },
-      text: `${info ? "📢 THÔNG BÁO (NV bấm Đã nhận)" : "📌 GIAO VIỆC 1 LẦN"}: ${payload.title}\n${payload.detail ? `• Nội dung: ${payload.detail}\n` : ""}• Cho ${who.length} NV: ${names}\n• Hạn: ${due_hm} ${fmtD(due_date)}${ev.event_hm ? `\n• Diễn ra: ${ev.event_hm} ${fmtD(ev.event_date)} (nhắc trước 60 / 15 phút)` : ""}\n• Nộp: ${info ? "bấm Đã nhận" : proof === "none" ? "bấm hoàn thành" : proof === "check" ? `tick ${checklist.length} mục${pmin ? ` + ${pmin} ảnh` : ""}` : `${pmin} ảnh`}${tk ? "\n• Kèm chữ chạy đầu trang tới hết giờ diễn ra" : ""}\nNV nhận thông báo đẩy ngay khi lưu.` };
+      text: `${info ? "📢 THÔNG BÁO (NV bấm Đã nhận)" : "📌 GIAO VIỆC 1 LẦN"}: ${payload.title}\n${payload.detail ? `• Nội dung: ${payload.detail}\n` : ""}• Cho ${who.length} NV: ${names}\n• Hạn: ${due_hm} ${fmtD(due_date)}${ev.event_hm ? `\n• Diễn ra: ${ev.event_hm} ${fmtD(ev.event_date)} (nhắc trước 60 / 15 phút)` : ""}\n• Nộp: ${info ? "bấm Đã nhận" : proof === "none" ? "bấm hoàn thành" : proof === "check" ? `tick ${checklist.length} mục${pmin ? ` + ${pmin} ảnh` : ""}` : `${pmin} ảnh`}${ack ? "\n• NV phải bấm 👍 Đã nhận việc" : ""}${tk ? "\n• Kèm chữ chạy đầu trang tới hết giờ diễn ra" : ""}\nNV nhận thông báo đẩy ngay khi lưu · ~20 phút sau mình báo lại ai đã nhận / chưa.` };
   }
   if (A === "ticker") {
     const t = p.ticker || {}, vn = vnParts();
@@ -239,10 +240,13 @@ async function execute(e: any, email: string) {
     const sheet = await setting("RT_SHEET_ID"), tab = String((await setting("RT_SHEET_TAB")) || NEW_TAB);
     const w = await drive({ action: "sheet_row", sheet: String(sheet), tab, row: e.row || 0, cells: e.cells });
     const r = await rtSync("telegram");
-    return `✅ Đã ghi dòng ${w.row} "${e.title}" vào trang tính.\n🔄 Tool đã đọc lại: ${r.rows} việc lặp lại · giao mới ${r.new} việc${r.removed ? ` · gỡ ${r.removed}` : ""}${r.errors ? ` · ⚠️ ${r.errors} dòng lỗi (xem cột Tool hiểu)` : ""}. App cập nhật ngay.`;
+    const mine = (r.errList || []).find((x: any) => x.row === w.row);
+    return `${mine ? "⚠️" : "✅"} Đã ghi dòng ${w.row} "${e.title}" vào trang tính.\n🔄 Tool đã đọc lại: ${r.rows} việc lặp lại · giao mới ${r.new} việc${r.removed ? ` · gỡ ${r.removed}` : ""}${r.errors ? ` · ⚠️ ${r.errors} dòng lỗi` : ""}. App cập nhật ngay.`
+      + (mine ? `\n\n❌ DÒNG NÀY BỊ LỖI, CHƯA GIAO CHO AI: ${String(mine.text).replace(/^LỖI, chưa giao:\s*/, "")}\nAnh nhắn sửa giúp mình (vd "dòng ${w.row} …").` : "")
+      + ((r.errList || []).filter((x: any) => x.row !== w.row).length ? `\nDòng lỗi khác: ${(r.errList || []).filter((x: any) => x.row !== w.row).slice(0, 6).map((x: any) => `${x.row} "${x.title}"`).join(", ")}` : "");
   }
   if (e.kind === "job") {
-    const r = await rpc("_bot_job_assign", { p: e.payload, p_email: email });
+    const r = await rpc("_bot_job_assign2", { p: e.payload, p_email: email });
     let extra = "";
     if (e.ticker) { try { await rpc("_bot_ticker_save", { p: e.ticker, p_email: email }); extra = " · đã đăng chữ chạy"; } catch (x) { extra = ` · chữ chạy lỗi: ${(x as Error).message}`; } }
     const pushed = r.batch ? await pushNew(String(r.batch)) : "";
