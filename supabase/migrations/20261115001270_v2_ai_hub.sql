@@ -38,7 +38,8 @@ insert into public.settings(key, value) values
   ('REVIEW_ON', 'true'::jsonb), ('REVIEW_WEEK_TIME', '"21:00"'::jsonb), ('REVIEW_MONTH_TIME', '"17:00"'::jsonb)
 on conflict (key) do nothing;
 
--- QL quyết: thêm photo_flag (ảnh báo cáo bị gắn cờ) — ↩️ Bắt nộp lại giống shot_checkcreate or replace function public.agent_decide(p_ids bigint[], p_action text, p_due timestamptz default null, p_note text default '')
+-- QL quyết: thêm photo_flag (ảnh báo cáo bị gắn cờ) — ↩️ Bắt nộp lại giống shot_check
+create or replace function public.agent_decide(p_ids bigint[], p_action text, p_due timestamptz default null, p_note text default '')
 returns jsonb language plpgsql security definer set search_path = '' as $$
 #variable_conflict use_variable
 declare m public.memberships; it public.agent_items; j public.jobs; n int := 0; v_due timestamptz; v_notify jsonb := '[]'::jsonb; v_msg text; r public.roadshow;
