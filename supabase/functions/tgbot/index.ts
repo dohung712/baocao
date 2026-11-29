@@ -62,7 +62,7 @@ const rowLine = (x: { row: number; c: string[] }, col: Record<string, number>) =
 // ---------- AI hiểu tin nhắn ----------
 const S_ = (d: string) => ({ type: "STRING", description: d });
 const SCHEMA = {
-  type: "OBJECT", required: ["action", "summary"],
+  type: "OBJECT", required: ["action", "summary"], propertyOrdering: ["action", "summary", "row", "fields", "job", "ticker", "question", "memo", "forget_no", "lesson"],
   properties: {
     action: { type: "STRING", enum: ["rt_add", "rt_edit", "rt_off", "rt_on", "job_once", "notice", "ticker", "list", "help", "remember", "forget", "memory", "unclear"] },
     memo: S_("remember: luật cần nhớ, viết gọn thành 1 câu quy tắc"), forget_no: { type: "INTEGER", description: "forget: số thứ tự luật cần quên" },
@@ -70,8 +70,8 @@ const SCHEMA = {
     summary: S_("1 câu tiếng Việt: sẽ làm gì"), question: S_("khi unclear hoặc thiếu thông tin bắt buộc: hỏi lại ngắn gọn"),
     row: { type: "INTEGER", description: "số dòng trang tính (rt_edit / rt_off / rt_on)" },
     fields: { type: "ARRAY", description: "rt_add / rt_edit: các cột cần ghi", items: { type: "OBJECT", required: ["col", "value"], properties: { col: S_("tên cột đúng như danh sách"), value: S_("giá trị đúng ô chọn") } } },
-    job: { type: "OBJECT", description: "job_once / notice", properties: {
-      title: S_("tên việc ngắn"), detail: S_("nội dung / cần nộp gì"), staff_ids: { type: "ARRAY", items: { type: "STRING" } }, all: { type: "BOOLEAN", description: "giao cho mọi NV" },
+    job: { type: "OBJECT", description: "job_once / notice", propertyOrdering: ["staff_ids", "all", "depts", "due_date", "due_hm", "proof", "photo_min", "checklist", "title", "detail", "event_date", "event_hm", "ticker"], properties: {
+      title: S_("tên việc ngắn, tối đa 8 chữ"), detail: S_("nội dung / cần nộp gì"), staff_ids: { type: "ARRAY", items: { type: "STRING" } }, all: { type: "BOOLEAN", description: "giao cho mọi NV" },
       depts: { type: "ARRAY", items: { type: "STRING" }, description: "bộ phận: TGDĐ / Topzone / PG" }, due_date: S_("YYYY-MM-DD"), due_hm: S_("HH:MM"),
       proof: { type: "STRING", enum: ["photo", "check", "none"] }, photo_min: { type: "INTEGER" }, checklist: { type: "ARRAY", items: { type: "STRING" } },
       event_date: S_("YYYY-MM-DD giờ diễn ra (họp, học)"), event_hm: S_("HH:MM"), ticker: { type: "BOOLEAN", description: "notice: đăng thêm chữ chạy đầu trang" } } },
@@ -106,9 +106,18 @@ Nhóm việc: ${ctx.groups.join(" / ")}`;
     ctx.habits.length ? `Thói quen giao việc gần đây của anh trong app (tên việc | cho ai | giờ hạn | nộp gì):\n${ctx.habits.join("\n")}` : "",
     ctx.last ? `Việc bot vừa làm gần nhất: ${ctx.last}` : "",
     ctx.draft ? `Bản nháp trước (chưa lưu): ${JSON.stringify(ctx.draft)}` : "", `TIN NHẮN: ${text}`].filter(Boolean).join("\n\n");
-  const out = await gemini(await aiKey(), { systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: "user", parts: [{ text: user }] }],
-    generationConfig: { temperature: 0.1, maxOutputTokens: 3000, responseMimeType: "application/json", responseSchema: SCHEMA } });
-  try { return JSON.parse(out); } catch { return { action: "unclear", summary: "", question: "Mình chưa hiểu, anh nói rõ hơn giúp mình nhé." }; }
+  // AI đôi khi "lạc" (chữ dài vô nghĩa, bỏ trống người nhận / hạn) → thử lại 1 lần, nhiệt độ khác
+  const bad = (p: any) => !p || !p.action || [p.summary, p.job?.title, p.job?.detail, ...(p.fields || []).map((f: any) => f?.value)].some((x) => String(x || "").length > 400)
+    || String(p.job?.title || "").length > 120 || (p.action === "job_once" && !(p.job?.staff_ids?.length || p.job?.all || p.job?.depts?.length) && !p.question);
+  let p: any = null;
+  for (const temp of [0.1, 0.5]) {
+    try { p = JSON.parse(await gemini(await aiKey(), { systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: "user", parts: [{ text: user }] }],
+      generationConfig: { temperature: temp, maxOutputTokens: 3000, responseMimeType: "application/json", responseSchema: SCHEMA } })); } catch { p = null; }
+    if (!bad(p)) break;
+  }
+  if (!p) return { action: "unclear", summary: "", question: "Mình chưa hiểu, anh nói rõ hơn giúp mình nhé." };
+  if (p.job?.title) p.job.title = s(p.job.title).slice(0, 120);
+  return p;
 }
 
 // ---------- Bản xem trước ----------
