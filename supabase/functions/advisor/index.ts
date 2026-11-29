@@ -8,6 +8,8 @@ import { runReport, ask, tgPlain } from "../_shared/advisor.ts";
 import { top1Run } from "../_shared/top1.ts";
 import { statsAsk } from "../_shared/statsai.ts";
 import { pushMany } from "../_shared/webpush.ts";
+import { photoTick, fraudDigest } from "../_shared/photoai.ts";
+import { reviewRun, reviewAuto } from "../_shared/review.ts";
 
 const APP = "https://dohung712.github.io/baocao/v2/";
 const toMin = (hm: string) => { const m = String(hm || "").match(/^(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : -1; };
@@ -32,7 +34,12 @@ async function deliver(kind: "biz" | "people" | "day", text: string, c: Record<s
 
 async function cron() {
   const c = await cfg();
-  if (c.ADV_ON === false) return { skipped: "off" };
+  // D40 🤖 Trợ lý AI: kiểm tra ảnh (trùng / cũ / AI lấy mẫu) · bất thường cuối ngày · tổng kết tuần / tháng — bật / tắt riêng, không theo ADV_ON
+  const extra: Record<string, unknown> = {};
+  try { const p = await photoTick(c); if (p) extra.photo = p; } catch (e) { extra.photoError = String((e as Error).message).slice(0, 120); }
+  try { const f = await fraudDigest(c); if (f) extra.fraud = { findings: f.findings }; } catch (e) { extra.fraudError = String((e as Error).message).slice(0, 120); }
+  try { const r = await reviewAuto(c); if (r) extra.review = r; } catch (e) { extra.reviewError = String((e as Error).message).slice(0, 120); }
+  if (c.ADV_ON === false) return { skipped: "off", ...extra };
   const vn = vnParts(), n = toMin(vn.hm), done: string[] = [];
   const due = (t: string) => n >= toMin(t) && n < toMin(t) + 30;
   // 📊 thi đua (07:30): ảnh BI úp 06:30–07:00 → chờ đọc xong (chưa có ảnh nào hôm nay hoặc vừa đọc < 6 phút trước) tối đa 25 phút
@@ -55,7 +62,7 @@ async function cron() {
   if (vn.dow === pd && due(pt) && (await once(vn.date, "people"))) {
     try { const r = await runReport("people", "tu-dong"); await deliver("people", r.text, c); done.push("people"); } catch (e) { done.push("people-error " + String((e as Error).message).slice(0, 120)); }
   }
-  return { done };
+  return { done, ...extra };
 }
 
 Deno.serve(async (req) => {
@@ -105,6 +112,15 @@ Deno.serve(async (req) => {
       const r = await top1Run({ only: sid, push: body.push === true });
       const row = (await rest(`top1_reports?select=text,summary,d&staff_id=eq.${encodeURIComponent(sid)}&d=eq.${r.d}`))[0];
       return json({ status: "success", ...r, report: row || null });
+    }
+    // D40 📊 tổng kết tuần / tháng khi QL bấm · 🚩 xem bất thường hôm nay ngay
+    if (body.mode === "review") {
+      const kind = body.kind === "month" ? "month" : "week";
+      return json({ status: "success", ...(await reviewRun(kind, m.email)) });
+    }
+    if (body.mode === "fraud_now") {
+      const r = await fraudDigest(await cfg(), true, false);
+      return json({ status: "success", findings: r?.findings ?? 0, text: (r as any)?.text || "" });
     }
     // D33 🤖 AI tra cứu Thống kê công việc
     if (body.mode === "stats_ask") {

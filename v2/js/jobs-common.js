@@ -116,6 +116,38 @@ export function jobCard(j, { who = false, today = vnToday() } = {}) {
     <span class="pill ${cls}">${ic} ${lb}</span></button>`;
 }
 
+// D40 📸 "dấu vân tay" ảnh (dHash 64 bit, 16 ký tự hex) + ngày chụp (EXIF DateTimeOriginal, không có thì ngày sửa file) — tính trên máy,
+// lưu kèm ảnh (photos[].h / .t) để tool bắt ảnh trùng / ảnh cũ mà không tốn AI
+async function dHash(blob) {
+  try {
+    const bm = await createImageBitmap(blob), c = document.createElement("canvas"); c.width = 9; c.height = 8;
+    const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(bm, 0, 0, 9, 8); bm.close?.();
+    const d = x.getImageData(0, 0, 9, 8).data, g = (i) => d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114;
+    let bits = ""; for (let r = 0; r < 8; r++) for (let k = 0; k < 8; k++) bits += g(r * 9 + k) < g(r * 9 + k + 1) ? "1" : "0";
+    let hex = ""; for (let i = 0; i < 64; i += 4) hex += parseInt(bits.slice(i, i + 4), 2).toString(16); return hex;
+  } catch { return ""; }
+}
+async function takenAt(file, fromCam) {
+  if (fromCam) return new Date().toISOString();
+  try {
+    const v = new DataView(await file.slice(0, 131072).arrayBuffer());
+    if (v.getUint16(0) === 0xffd8) for (let o = 2; o + 4 < v.byteLength;) {
+      const mk = v.getUint16(o), len = v.getUint16(o + 2);
+      if (mk === 0xffe1 && v.getUint32(o + 4) === 0x45786966) {
+        const t = o + 10, le = v.getUint16(t) === 0x4949, u16 = (p) => v.getUint16(t + p, le), u32 = (p) => v.getUint32(t + p, le);
+        const find = (ifd, tag) => { const n = u16(ifd); for (let i = 0; i < n; i++) { const e = ifd + 2 + i * 12; if (u16(e) === tag) return e; } return 0; };
+        const ex = find(u32(4), 0x8769); if (!ex) break;
+        const e = find(u32(ex + 8), 0x9003); if (!e) break;
+        let s = ""; for (let i = 0; i < 19; i++) s += String.fromCharCode(v.getUint8(t + u32(e + 8) + i));
+        const m = s.match(/^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/); if (m) return new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}+07:00`).toISOString();
+        break;
+      }
+      if ((mk & 0xff00) !== 0xff00) break; o += 2 + len;
+    }
+  } catch { /* bỏ qua */ }
+  return file.lastModified ? new Date(file.lastModified).toISOString() : "";
+}
+
 const b64 = (blob) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1] || ""); fr.onerror = () => rej(new Error("Không đọc được ảnh")); fr.readAsDataURL(blob); });
 
 // Hộp nộp việc. Trả về true nếu đã nộp / cập nhật.
@@ -184,16 +216,16 @@ export async function openSubmit(j) {
         const box = $("#jbCommit", body), sus = fresh.filter((b) => b._sus);
         if (box) { box.hidden = !sus.length; $("#jbSusN", body).textContent = sus.length; $("#jbSusWhy", body).textContent = sus.length ? `(${[...new Set(sus.map((b) => b._sus))].join(", ")})` : ""; }
       };
-      const add = async (files) => {
+      const add = async (files, fromCam = false) => {
         for (const f of [...files]) {
           if (old.length + fresh.length >= j.photo_max) { toast(`Tối đa ${j.photo_max} ảnh`); break; }
           // D13d: ảnh nghi không phải ảnh chụp màn hình → không chặn, NV phải tick xác nhận + QL kiểm tra lại sau
           const c = shot ? await looksLikeScreenshot(f) : { ok: true };
-          try { const b = await compress(f); b._url = URL.createObjectURL(b); if (!c.ok) b._sus = c.why; fresh.push(b); } catch { toast("Có ảnh không đọc được, chụp / chọn lại", 4000); }
+          try { const b = await compress(f); b._url = URL.createObjectURL(b); if (!c.ok) b._sus = c.why; b._t = await takenAt(f, fromCam); b._h = await dHash(b); fresh.push(b); } catch { toast("Có ảnh không đọc được, chụp / chọn lại", 4000); }
         }
         draw();
       };
-      $("#jbCam", body)?.addEventListener("change", (e) => { add(e.target.files); e.target.value = ""; });
+      $("#jbCam", body)?.addEventListener("change", (e) => { add(e.target.files, true); e.target.value = ""; });
       $("#jbPick", body)?.addEventListener("change", (e) => { add(e.target.files); e.target.value = ""; });
       ph?.addEventListener("click", (e) => {
         const o = e.target.closest("[data-rmo]"), n = e.target.closest("[data-rmn]");
@@ -231,7 +263,7 @@ export async function openSubmit(j) {
           for (const [i, b] of fresh.entries()) {
             msg(`Đang tải ảnh ${i + 1}/${fresh.length} lên Google Drive…`);
             const r = await callFn("tasks", { mode: "job_upload", job_id: j.id, idx: old.length + i + 1, data: await b64(b) });
-            files.push(r.file); fresh[i].uploaded = true;
+            const ent = { ...r.file, ...(b._h ? { h: b._h } : {}), ...(b._t ? { t: b._t } : {}) }; files.push(ent); fresh[i].uploaded = ent;
           }
           msg("Đang lưu…");
           const res = await rpc("job_submit", { p_id: j.id, p_photos: files, p_checks: checks, p_note: $("#jbNote", body).value.trim(), p_links: links });
@@ -240,7 +272,8 @@ export async function openSubmit(j) {
           $("#jbClose", body).click();
         } catch (x) {
           // ảnh đã tải xong thì giữ lại, lần bấm sau không tải lại
-          for (let i = fresh.length - 1; i >= 0; i--) if (fresh[i].uploaded) fresh.splice(i, 1);
+          for (let i = fresh.length - 1; i >= 0; i--) if (fresh[i].uploaded) { old.push(fresh[i].uploaded); fresh.splice(i, 1); }
+          draw();
           msg(errMsg(x)); btn.disabled = false;
         }
       });

@@ -13,7 +13,7 @@ const priv = async (k: string) => (await rest("private_settings?select=value&key
 const setSetting = (key: string, value: unknown) => rest("settings?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
   body: JSON.stringify({ key, value, updated_by: "tu-dong", updated_at: new Date().toISOString() }) });
 
-async function tgAdmins(text: string) {
+export async function tgAdmins(text: string) {
   const token = await priv("TELEGRAM_BOT_TOKEN");
   let ids: string[] = []; try { ids = (JSON.parse((await priv("TGBOT_ADMINS")) || "[]") as unknown[]).map(String); } catch { /* bỏ qua */ }
   if (!token || !ids.length) return 0;
