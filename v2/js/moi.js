@@ -96,6 +96,9 @@ function today(force) {
         // D31: ▦ Tất cả chức năng ngay dưới việc, mở sẵn dạng lưới
         const apps = v.querySelector('[data-blk="moi-apps"]');
         if (apps) { at.after(apps); at = apps; const det = apps.querySelector("details"); if (det) det.open = true; apps.classList.add("moi-apps"); }
+        // "✅ Đã xong" thu gọn ở Hôm nay (bấm tiêu đề để mở); mục Việc vẫn hiện đủ
+        const dh = jobsBlk.querySelector("h3.td-sec.ok");
+        if (dh) { dh.classList.add("moi-done-h"); dh.addEventListener("click", () => jobsBlk.classList.toggle("moi-done-open")); }
         for (const e of head) if (e !== hero && !e.classList.contains("page-h") && !e.classList.contains("td-nav")) { at.after(e); at = e; }
       }
     }
