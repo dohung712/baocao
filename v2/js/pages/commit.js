@@ -37,7 +37,7 @@ async function openTab(el) {
   const { data: cards, error } = await sb.from("bi_files").select("staff_id,data_through,data").eq("kind", "staff_card").eq("status", "ok").eq("month", month).not("staff_id", "is", null).order("data_through", { ascending: false }).limit(300);
   if (error) { el.innerHTML = `<div class="banner bad"><div>${esc(errMsg(error))}</div></div>`; return; }
   const latest = new Map(); for (const c of cards || []) if (!latest.has(c.staff_id)) latest.set(c.staff_id, c);
-  const names = [...new Set([...latest.values()].flatMap((c) => (c.data?.programs || []).map((p) => p.name)).filter(Boolean))];
+  const names = [...new Map([...latest.values()].flatMap((c) => (c.data?.programs || []).map((p) => p.name)).filter(Boolean).map((n) => [norm(n), n])).values()];
   const fx = setting("PUSH_FOCUS", {}) || {}, focus = (fx[month] || []);
   const staff = visibleStaff().filter((s) => latest.has(s.id));
   const through = [...latest.values()].map((c) => c.data_through).filter(Boolean).sort().pop();
