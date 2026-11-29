@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css?v=40">
-<link rel="stylesheet" href="css/moi.css?v=2">
+<link rel="stylesheet" href="css/moi.css?v=3">
 <script>try{var t=localStorage.getItem("moi-theme");if(t&&t!=="green")document.documentElement.dataset.theme=t;}catch(e){}</script>
 <!-- D29 bản xem thử giao diện mới: cùng chức năng / dữ liệu với index.html, chỉ thêm moi.css. Đổi phiên bản app.js / app.css ở index.html thì đổi cả ở đây. -->
 </head>
@@ -79,5 +79,6 @@ var cur="green";try{cur=localStorage.getItem("moi-theme")||"green"}catch(e){}set
 box.addEventListener("click",function(e){var b=e.target.closest("[data-t]");if(b)set(b.dataset.t)});})();
 </script>
 <script type="module" src="js/app.js?v=48"></script>
+<script type="module" src="js/moi.js?v=1"></script>
 </body>
 </html>

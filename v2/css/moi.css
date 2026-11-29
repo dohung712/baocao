@@ -163,3 +163,69 @@ tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--bg) 55%,transpare
 .moi-themes{display:flex;gap:6px;align-items:center}
 .moi-themes button{width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.35);cursor:pointer;padding:0}
 .moi-themes button.on{border-color:#fff;box-shadow:0 0 0 2px #7ff0c0}
+/* ---------- D29c Bố cục điện thoại (js/moi.js) ---------- */
+.moi-title{display:none}
+.moi-av{display:none}
+@media (max-width:860px){
+  /* Đầu trang: logo + tên trang + ảnh đại diện; các nút khác trong menu ảnh */
+  .moi-ui .top{gap:10px;padding-top:calc(10px + env(safe-area-inset-top))}
+  .moi-ui .top .brand > div{display:none}
+  .moi-ui .moi-title{display:block;flex:1;min-width:0;font-weight:800;font-size:18px;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .moi-ui .top .me{position:relative;gap:0}
+  .moi-ui .top .me > :not(.moi-av){display:none}
+  .moi-ui .moi-av{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;border:2px solid rgba(255,255,255,.55);background:rgba(255,255,255,.18);color:#fff;font:inherit;font-weight:800;font-size:13px;cursor:pointer}
+  .moi-ui .top .me.moi-open > :not(.moi-av){display:flex}
+  .moi-ui .top .me.moi-open{flex-direction:column;align-items:stretch}
+  .moi-ui .top .me.moi-open::after{content:"";position:fixed;inset:0;z-index:-1}
+  .moi-ui .top .me.moi-open > :not(.moi-av){position:relative}
+  .moi-ui .top .me.moi-open{}
+  .moi-ui .top .me.moi-open > .moi-av{align-self:flex-end}
+  .moi-ui .top .me.moi-open > :not(.moi-av){background:var(--card);color:var(--ink);border:0;border-radius:12px;margin-top:6px;padding:10px 14px;box-shadow:var(--shadow-lg);justify-content:flex-start;white-space:nowrap;min-width:220px}
+  .moi-ui .top .me.moi-open{position:absolute;right:12px;top:calc(10px + env(safe-area-inset-top));z-index:40}
+  .moi-ui .top .me.moi-open .live em{display:inline}
+
+  /* Thanh dưới: QL 6 mục thu gọn cho vừa */
+  .tabbar.moi-mgr button{min-width:0;font-size:10px;padding:6px 1px}
+  .tabbar.moi-mgr button span{font-size:19px}
+  .tabbar .moi-tab{flex:1}
+
+  /* Hôm nay */
+  .moi-ui #tdBody .td-nav{display:none}
+  .moi-ui .td-hero{padding:14px;gap:12px}
+  .moi-ui .td-hero .td-ring{width:64px;height:64px}
+  .moi-blk{margin-bottom:12px}
+  .moi-fold{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:0;overflow:hidden}
+  .moi-fold > :not(.moi-fold-h){display:none}
+  .moi-fold.open{padding:0 14px 14px}
+  .moi-fold.open > :not(.moi-fold-h){display:revert}
+  .moi-fold.open > .td-h2,.moi-fold.open > .td-h3row > h3{display:none}
+  .moi-fold-h{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;font:inherit;color:var(--ink);padding:16px;cursor:pointer;text-align:left;min-height:56px}
+  .moi-fold.open .moi-fold-h{padding:16px 0 10px}
+  .moi-fold-h b{flex:1;font-size:16px;font-weight:800}
+  .moi-fold-h .moi-sum{color:var(--brand);font-weight:800;font-size:15px}
+  .moi-fold-h i{font-style:normal;font-size:22px;color:var(--muted);transition:transform .2s}
+  .moi-fold.open .moi-fold-h i{transform:rotate(90deg)}
+  /* Việc: chỉ thẻ tóm tắt + việc · Lịch ca: chỉ lịch ca */
+  #tdBody.moi-m-jobs > :not(.td-hero):not([data-blk="td-jobs"]){display:none}
+  #tdBody.moi-m-shift > :not([data-blk="moi-shift"]){display:none}
+  #tdBody.moi-m-jobs [data-blk="td-jobs"] .td-done{display:flex}
+
+  /* Nút nổi Nộp việc */
+  .moi-fab{position:fixed;z-index:30;right:16px;bottom:calc(var(--tabbar) + 22px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:14px 20px;background:var(--grad);color:#fff;font:inherit;font-weight:800;font-size:15px;box-shadow:0 10px 26px color-mix(in srgb,var(--brand) 45%,transparent);cursor:pointer}
+  .moi-fab:active{transform:scale(.96)}
+  .moi-fab span{font-size:20px}
+  .moi-fab i{font-style:normal;background:#fff;color:var(--brand);border-radius:999px;min-width:22px;height:22px;display:grid;place-items:center;font-size:12px;padding:0 6px}
+  .moi-flag{bottom:auto;top:calc(70px + env(safe-area-inset-top));right:8px;padding:5px 9px;font-size:11px;opacity:.92}
+
+  /* Bảng → thẻ dọc */
+  .tbl-wrap:has(table.moi-cards){background:transparent;box-shadow:none;overflow:visible}
+  table.moi-cards thead{display:none}
+  table.moi-cards,table.moi-cards tbody{display:block}
+  table.moi-cards tr{display:block;background:var(--card);border-radius:16px;box-shadow:var(--shadow);margin-bottom:10px;padding:10px 14px}
+  table.moi-cards td{display:flex;justify-content:space-between;align-items:center;gap:12px;border:0;padding:6px 0;text-align:right;background:transparent!important;white-space:normal}
+  table.moi-cards td + td{border-top:1px dashed var(--line)}
+  table.moi-cards td::before{content:attr(data-label);color:var(--muted);font-size:12.5px;font-weight:600;text-align:left;flex:none;max-width:45%}
+  table.moi-cards td:first-child{font-weight:800;font-size:15.5px;justify-content:flex-start;text-align:left}
+  table.moi-cards td:first-child::before{display:none}
+  table.moi-cards td:empty{display:none}
+}
