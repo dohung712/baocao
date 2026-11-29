@@ -33,12 +33,12 @@ export async function render(view) {
 // ---------- QL: mở vòng ----------
 async function openTab(el) {
   Q.date ||= roundDay();
-  const month = Q.date.slice(0, 7), next = nextOf(Q.date);
-  const { data: cards, error } = await sb.from("bi_files").select("staff_id,data_through,data").eq("kind", "staff_card").eq("status", "ok").eq("month", month).not("staff_id", "is", null).order("data_through", { ascending: false }).limit(300);
+  const month = Q.date.slice(0, 7), fmonth = addDays(Q.date, 2).slice(0, 7), next = nextOf(Q.date);   // fmonth: tháng của môn trọng tâm (2 ngày cuối tháng → tháng sau)
+  let { data: cards, error } = await sb.from("bi_files").select("staff_id,data_through,data").eq("kind", "staff_card").eq("status", "ok").eq("month", month).not("staff_id", "is", null).order("data_through", { ascending: false }).limit(300);
   if (error) { el.innerHTML = `<div class="banner bad"><div>${esc(errMsg(error))}</div></div>`; return; }
   const latest = new Map(); for (const c of cards || []) if (!latest.has(c.staff_id)) latest.set(c.staff_id, c);
   const names = [...new Map([...latest.values()].flatMap((c) => (c.data?.programs || []).map((p) => p.name)).filter(Boolean).map((n) => [norm(n), n])).values()];
-  const fx = setting("PUSH_FOCUS", {}) || {}, focus = (fx[month] || []);
+  const fx = setting("PUSH_FOCUS", {}) || {}, focus = (fx[fmonth] || []);
   const staff = visibleStaff().filter((s) => latest.has(s.id));
   const through = [...latest.values()].map((c) => c.data_through).filter(Boolean).sort().pop();
   const nextExp = next.slice(0, 7) === month ? prog(next) : 100;
@@ -47,7 +47,7 @@ async function openTab(el) {
     return focus.map((it) => ({ it, pct: pctOf(c, it), exp })).map((x) => ({ ...x, weak: x.pct !== null && x.exp !== null && x.pct < x.exp })); };
   if (!Q.sel) Q.sel = new Set(staff.filter((s) => rowsFor(s).some((x) => x.weak)).map((s) => s.id));
   const old = through && vnToday() > addDays(through, 3);
-  el.innerHTML = `<div class="card" style="margin-bottom:12px"><div class="card-h"><h3>⭐ Môn trọng tâm tháng ${esc(month.slice(5))}/${esc(month.slice(0, 4))}</h3><span class="small muted">Chỉ môn trọng tâm đang yếu mới vào cam kết · môn khác thi đua tự nhiên</span></div>
+  el.innerHTML = `<div class="card" style="margin-bottom:12px"><div class="card-h"><h3>⭐ Môn trọng tâm tháng ${esc(fmonth.slice(5))}/${esc(fmonth.slice(0, 4))}</h3><span class="small muted">Chỉ môn trọng tâm đang yếu mới vào cam kết · môn khác thi đua tự nhiên</span></div>
       ${names.length ? `<div class="chips">${names.map((n) => `<button type="button" class="chip ${focus.some((x) => norm(x) === norm(n)) ? "on" : ""}" data-fc="${esc(n)}">${esc(n)}</button>`).join("")}</div>`
         : `<div class="banner warn"><div>Chưa có ảnh BI thẻ NV tháng này — úp ảnh BI (Siêu thị → Số liệu BI) để tool đọc % từng môn.</div></div>`}</div>
     <div class="card"><div class="card-h"><h3>🚀 Vòng cam kết</h3>
@@ -63,9 +63,9 @@ async function openTab(el) {
   el.onclick = async (e) => {
     const fc = e.target.closest("[data-fc]");
     if (fc) {
-      const cur = new Set((setting("PUSH_FOCUS", {}) || {})[month] || []), n = fc.dataset.fc;
+      const cur = new Set((setting("PUSH_FOCUS", {}) || {})[fmonth] || []), n = fc.dataset.fc;
       [...cur].some((x) => norm(x) === norm(n)) ? [...cur].filter((x) => norm(x) === norm(n)).forEach((x) => cur.delete(x)) : cur.add(n);
-      const value = { ...(setting("PUSH_FOCUS", {}) || {}), [month]: [...cur] };
+      const value = { ...(setting("PUSH_FOCUS", {}) || {}), [fmonth]: [...cur] };
       const { error: er } = await sb.from("settings").upsert({ key: "PUSH_FOCUS", value, updated_by: S.me.email, updated_at: new Date().toISOString() });
       if (er) return toast(errMsg(er), 4000);
       await loadSettings(); Q.sel = null; return openTab(el);

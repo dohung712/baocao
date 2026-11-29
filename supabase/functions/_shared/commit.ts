@@ -24,8 +24,41 @@ export async function commitPushOpen(roundId: number) {
   return { staff: by.size, pushed: r.staff };
 }
 
+// D41b việc nhắc QL (chủ quản 29/11): T2, T5 6:00 "📊 Úp ảnh BI thẻ NV" hạn 8:00 — tự xong khi tool đọc được ảnh BI thẻ NV trong ngày;
+// mỗi ngày (từ 7:00) "⭐ Chọn môn trọng tâm tháng" tới khi PUSH_FOCUS tháng này có môn — chọn xong thì tự xong, thôi nhắc.
+async function qlJobs(cfg: Record<string, any>) {
+  const vn = vnParts(), out: Record<string, number> = {};
+  const mgr: any[] = await rest("memberships?select=staff_id&active=eq.true&role=in.(owner,manager)&staff_id=not.is.null");
+  const ids = [...new Set(mgr.map((m) => String(m.staff_id)))];
+  const staff: any[] = ids.length ? await rest(`staff?select=id&hidden=eq.false&id=in.(${ids.map(encodeURIComponent).join(",")})`) : [];
+  const qls = staff.map((s) => String(s.id));
+  const mk = async (src: string, sid: string, title: string, detail: string, due: string) => {
+    if ((await rest(`jobs?select=id&src=eq.${encodeURIComponent(src)}`)).length) return 0;
+    await rest("jobs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ title, detail, staff_id: sid, due_at: due, proof: "none", photo_min: 0, photo_max: 6, created_by: "tu-dong", src }) });
+    return 1;
+  };
+  const done = (like: string, note: string) => rest(`jobs?src=like.${encodeURIComponent(like)}&status=eq.todo`, { method: "PATCH", body: JSON.stringify({ status: "done", done_at: new Date().toISOString(), done_by: "tu-dong", note }) });
+  // 📊 ảnh BI thẻ NV (T2 = 1, T5 = 4)
+  if ((vn.dow === 1 || vn.dow === 4) && vn.hm >= "06:00") {
+    const bi: any[] = await rest(`bi_files?select=id&kind=eq.staff_card&status=eq.ok&processed_at=gte.${encodeURIComponent(vn.date + "T00:00:00+07:00")}&limit=1`);
+    if (bi.length) await done(`bi:${vn.date}:%`, "Tool đã đọc ảnh BI thẻ NV hôm nay");
+    else { let n = 0; for (const sid of qls) n += await mk(`bi:${vn.date}:${sid}`, sid, "📊 Úp ảnh BI thẻ NV (vòng cam kết)", "Chụp ảnh BI thẻ từng NV (lũy kế tháng, % từng môn) → bỏ vào thư mục Drive \"00 - Nhập doanh thu và thi đua\". Tool tự đọc, đọc xong việc này tự hoàn thành. Cần có trước 8:00 để mở vòng cam kết.", `${vn.date}T08:00:00+07:00`); out.bi = n; }
+  }
+  // ⭐ môn trọng tâm tháng
+  const month = addDays(vn.date, 2).slice(0, 7), focus =   // 2 ngày cuối tháng: nhắc chọn môn cho tháng sau
+    (cfg.PUSH_FOCUS && typeof cfg.PUSH_FOCUS === "object" ? cfg.PUSH_FOCUS[month] : null) || [];
+  if (focus.length) await done("focus:%", "Đã chọn môn trọng tâm");
+  else if (vn.hm >= "07:00") {
+    await rest(`jobs?src=like.focus:%25&src=not.like.focus:${vn.date}:%25&status=eq.todo`, { method: "PATCH", body: JSON.stringify({ status: "done", excused: true, done_at: new Date().toISOString(), done_by: "tu-dong", note: "Thay bằng việc nhắc hôm nay" }) });
+    let n = 0; for (const sid of qls) n += await mk(`focus:${vn.date}:${sid}`, sid, `⭐ Chọn môn trọng tâm tháng ${month.slice(5)}/${month.slice(0, 4)}`, "☰ Thêm → 🎯 Cam kết → bấm chọn các môn trọng tâm cần push số tháng này. Chưa chọn thì tool nhắc mỗi ngày; chọn xong việc tự hoàn thành.", `${vn.date}T12:00:00+07:00`);
+    out.focus = n;
+  }
+  return out;
+}
+
 export async function commitTick(cfg: Record<string, any>) {
   const vn = vnParts(), now = Date.now(), out: Record<string, unknown> = {};
+  try { const q = await qlJobs(cfg); if (Object.keys(q).length) out.ql = q; } catch (e) { out.qlError = String((e as Error).message).slice(0, 120); }
   const rounds: any[] = await rest(`commit_rounds?select=*&round_date=gte.${addDays(vn.date, -10)}&order=round_date.desc&limit=6`);
   for (const rd of rounds) {
     const dl = Date.parse(rd.deadline);

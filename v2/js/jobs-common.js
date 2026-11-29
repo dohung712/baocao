@@ -156,6 +156,7 @@ export async function openSubmit(j) {
   const own = S.me?.staff_id === j.staff_id, mgr = isManager();
   if (!own && !mgr) { toast("Đây không phải việc của bạn"); return false; }
   // D33: thẻ Roadshow / tờ rơi → nộp ở trang CV tương ứng (nộp xong thẻ tự xong)
+  if (j.src && j.status !== "done" && /^(bi|focus):/.test(j.src)) { const bi = j.src.startsWith("bi:"); toast(bi ? "📊 Bỏ ảnh BI vào thư mục Drive \"00 - Nhập doanh thu và thi đua\" — tool đọc xong tự hoàn thành việc này" : "⭐ Mở Cam kết → chọn môn trọng tâm", 5000); location.hash = bi ? "#store" : "#commit"; return false; }   // D41b
   if (j.src && j.status !== "done" && j.src.startsWith("commit:")) { toast("🎯 Mở trang Cam kết — báo cáo kết quả từng môn", 3500); location.hash = "#commit"; return false; }   // D41
   if (j.src && j.status !== "done") {
     const rs = j.src.startsWith("rs:");
