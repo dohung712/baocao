@@ -1067,3 +1067,13 @@ td.jd-cell{cursor:pointer}td.jd-cell:hover{outline:2px solid var(--accent,#2563e
 .jd-chips{display:flex;flex-wrap:wrap;gap:4px;width:100%}.jd-chips .chip{font-size:12px;padding:3px 9px}
 .jd-card{border:2px solid var(--accent,#2563eb)}.jd-tbl td{vertical-align:top}
 .jd-ai{background:var(--soft,#f1f5ff);border-radius:10px;padding:10px 12px;margin:6px 0 10px;font-size:14px;line-height:1.5}
+/* D30 🏆 Trợ Lý top 1 */
+.t1-nav{margin-bottom:12px;gap:10px}
+.t1-nav b{font-size:16px}
+.t1-card{line-height:1.55;font-size:15px}
+.t1-card .t1-h{font-weight:800;margin-top:4px}
+.t1-card .t1-li{padding-left:6px}
+.t1-card .t1-gap{height:8px}
+.t1-list{display:grid;gap:8px}
+.t1-row{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;font:inherit;color:inherit;cursor:pointer;width:100%}
+.t1-row.warn{border-left:4px solid var(--warn)}

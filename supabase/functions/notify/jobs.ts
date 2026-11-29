@@ -9,6 +9,8 @@ import { drive, driveReady, driveVersion } from "../_shared/drive.ts";
 import { parseShiftAoa, matchStaff } from "../_shared/shift.ts";
 import { biSync } from "../_shared/bi.ts";
 import { rtSync } from "../_shared/rtask.ts";
+import { top1Run, top1Digest } from "../_shared/top1.ts";
+import { tgPlain } from "../_shared/advisor.ts";
 import { agentTick } from "./agent.ts";
 
 const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -247,7 +249,28 @@ export async function jobMaintenance(cfg: Record<string, any>) {
   try { const b = await biAuto(); if (b) out.bi = { read: b.read, errors: b.errors, remaining: b.remaining }; } catch (e) { out.biError = String((e as Error).message); }
   // D14 Trợ lý vận hành: báo lên trên, đối soát hết ca, canh lỗi, hộp duyệt theo khung giờ
   try { const a = await agentTick(cfg, { rtError: out.rtError as string | undefined }); if (a) { out.agent = a; Object.defineProperty(out, "agentText", { value: { digest: (a as any).digestText, alert: (a as any).alertText }, enumerable: false }); } } catch (e) { out.agentError = String((e as Error).message).slice(0, 160); }
+  // D30 🏆 Trợ Lý top 1: từ TOP1_TIME (22:00) mỗi lượt soạn + gửi tối đa TOP1_BATCH NV; xong hết → bản tổng hợp cho QL / Admin
+  try { const t = await top1Auto(cfg); if (t) out.top1 = t; } catch (e) { out.top1Error = String((e as Error).message).slice(0, 160); }
   return out;
+}
+
+async function top1Auto(cfg: Record<string, any>) {
+  if (cfg.TOP1_ON === false) return null;
+  const vn = vnParts(), at = String(cfg.TOP1_TIME || "22:00");
+  if (vn.hm < at || vn.hm > "23:45") return null;
+  const r = await top1Run({ d: vn.date, limit: Number(cfg.TOP1_BATCH) || 5 });
+  if (r.left === 0 && cfg.TOP1_DIGEST !== vn.date) {
+    await rest("settings?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ key: "TOP1_DIGEST", value: vn.date, updated_by: "tu-dong", updated_at: new Date().toISOString() }) });
+    const dg = await top1Digest(vn.date);
+    if (dg) {
+      const mgr: any[] = await rest("memberships?select=staff_id&active=eq.true&role=in.(owner,manager)&staff_id=not.is.null");
+      await pushMany([...new Set(mgr.map((m) => m.staff_id))].map((sid) => ({ staff_id: sid, data: { title: "🏆 Trợ Lý top 1 · tổng hợp đội", body: dg.short, url: APP + "#top1", tag: "top1-dg-" + vn.date, kind: "manual" } as PushData }))).catch(() => {});
+      const chats = (Array.isArray(cfg.ADV_PRIVATE_CHAT_IDS) ? cfg.ADV_PRIVATE_CHAT_IDS : []).map(String).filter(Boolean);
+      if (chats.length) await tgPlain(chats, dg.text).catch(() => {});
+      return { ...r, digest: true };
+    }
+  }
+  return r.done ? r : null;
 }
 
 // D13: phút 0–4 và 30–34 đọc lại trang tính việc lặp lại (Apps Script bản 4); mọi lượt giao việc hôm nay theo lịch ca

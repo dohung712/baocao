@@ -5,6 +5,7 @@
 //  • ask  (QL): hỏi đáp bằng lời
 import { json, CORS, rest, member, vnParts, gemini } from "../_shared/common.ts";
 import { runReport, ask, tgPlain } from "../_shared/advisor.ts";
+import { top1Run } from "../_shared/top1.ts";
 import { pushMany } from "../_shared/webpush.ts";
 
 const APP = "https://dohung712.github.io/baocao/v2/";
@@ -95,6 +96,14 @@ Deno.serve(async (req) => {
       const kind = body.kind === "people" ? "people" : body.kind === "day" ? "day" : "biz";
       const r = await runReport(kind, m.email);
       return json({ status: "success", ...r });
+    }
+    // D30 🏆 Trợ Lý top 1: QL soạn lại / chạy thử ngay cho 1 NV (push = false: không gửi thông báo cho NV)
+    if (body.mode === "top1") {
+      const sid = String(body.staff || "").trim();
+      if (!/^[\w.-]{1,40}$/.test(sid)) throw new Error("Thiếu mã NV.");
+      const r = await top1Run({ only: sid, push: body.push === true });
+      const row = (await rest(`top1_reports?select=text,summary,d&staff_id=eq.${encodeURIComponent(sid)}&d=eq.${r.d}`))[0];
+      return json({ status: "success", ...r, report: row || null });
     }
     if (body.mode === "ask") {
       const q = String(body.question || "").trim();
