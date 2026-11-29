@@ -67,7 +67,7 @@ export async function xepTab(body, alive) {
     <div class="row" style="margin-bottom:8px">
       <button class="btn primary" type="button" id="xpRun">${hasGrid ? "🔁 Xếp lại (lịch khác)" : "🤖 Xếp tự động"}</button>
       ${hasGrid ? `<button class="btn" type="button" id="xpApprove" ${st === "approved" ? "disabled" : ""}>✅ Duyệt & lưu vào Drive</button><button class="btn" type="button" id="xpDl">⬇️ Tải file</button><button class="btn" type="button" id="xpClear">🧹 Xoá ca NV All In One</button>` : ""}
-      <span class="small">${st === "approved" ? `✅ Đã duyệt ${esc(dmy((X.plan.approved_at || "").slice(0, 10)))} · ${X.plan.file_url ? `<a href="${esc(X.plan.file_url)}" target="_blank" rel="noopener">file Drive</a>` : ""} · ${X.plan.hrm_at ? "🏢 Đã nhập HRM" : `🏢 Chưa nhập HRM — nhờ trợ lý Claude: <i>“nhập ca tuần ${dm(days[0])} siêu thị ${esc(X.store)} vào HRM”</i> <button class="btn small" type="button" id="xpHrm">🏢 Đánh dấu đã nhập HRM</button>`}` : st === "draft" ? `📝 Bản nháp${X.dirty ? " (đang lưu…)" : ""} — chưa duyệt` : ""}</span></div>
+      <span class="small">${st === "approved" ? `✅ Đã duyệt ${esc(dmy((X.plan.approved_at || "").slice(0, 10)))} · ${X.plan.file_url ? `<a href="${esc(X.plan.file_url)}" target="_blank" rel="noopener">file Drive</a>` : ""} · ${X.plan.hrm_at ? `🏢 Đã nhập HRM ${esc(dmy(X.plan.hrm_at.slice(0, 10)))}${X.plan.hrm_result?.cells ? ` (${X.plan.hrm_result.cells} ô, ${X.plan.hrm_result.saved} ngày)` : ""} <button class="btn small ghost" type="button" id="xpHrmGo">🚀 Nhập lại lên HRM</button>` : `🏢 Chưa nhập HRM <button class="btn small primary" type="button" id="xpHrmGo">🚀 Sắp ca lên HRM</button> <button class="btn small ghost" type="button" id="xpHrm">Đánh dấu đã nhập tay</button>${X.plan.hrm_result?.error ? `<br><span class="small" style="color:var(--bad)">Lần nhập trước dừng: ${esc(X.plan.hrm_result.error)}</span>` : ""}`}` : st === "draft" ? `📝 Bản nháp${X.dirty ? " (đang lưu…)" : ""} — chưa duyệt` : ""}</span></div>
     ${rep && hasGrid ? `<div class="banner ${rep.short.length || rep.busyHits.length ? "warn" : "ok"}"><div>
       ${rep.busyHits.length ? `<b>⛔ ${rep.busyHits.length} chỗ trùng OFF / bận</b>: ${rep.busyHits.map((h) => `${dow(h.d)} ${esc(nm(h.id))}`).join(", ")}<br>` : ""}
       ${rep.short.length ? `<b>⚠️ Thiếu ${rep.missingHours} giờ-người</b> (${rep.short.length} ô đỏ dưới bảng) — không đủ NV cho rule; có thể tăng giờ tối đa / ngày, giảm ngày OFF tối thiểu hoặc giảm số người ca.` : "✅ Đủ người mọi ca."}
@@ -103,6 +103,7 @@ export async function xepTab(body, alive) {
   body.onclick = async (e) => {
     const w = e.target.closest("[data-wk]"); if (w) { X.week = addDays(X.week, Number(w.dataset.wk)); X.dirty = false; return redraw(); }
     const sc = e.target.closest("[data-store]"); if (sc) { X.store = sc.dataset.store; X.dirty = false; return redraw(); }
+    if (e.target.closest("#xpHrmGo")) { await hrmGo(); return; }
     if (e.target.closest("#xpHrm")) { try { const r = await rpc("xepca_hrm_done", { p_id: X.plan.id }); toast(r.message); X.loaded = ""; } catch (x) { err(x); } return redraw(); }
     if (e.target.closest("#xpCfgT")) { X.showCfg = !X.showCfg; return redraw(); }
     if (e.target.closest("#xpCfgSave")) return saveCfg(cfg, redraw);
@@ -231,4 +232,28 @@ function readCfg(cfg) {
 async function saveCfg(cfg, redraw) {
   const c = readCfg(cfg); c.pairs = c.pairs.filter(([a, b]) => a && b && a !== b);
   try { const r = await rpc("xepca_cfg_save", { p_cfg: c }); await loadSettings(); toast(r.message); redraw(); } catch (x) { err(x); }
+}
+
+// ---------- D34 🚀 Sắp ca lên HRM: mã dùng 1 lần → mở Phân ca ngày → dấu trang ⚡ Nhập ca tool tự nhập ----------
+const HRM_URL = "https://newinsite.thegioididong.com/office/phan-ca-ngay";
+const BOOKMARK = `javascript:(function(){var s=document.createElement('script');s.src='https://dohung712.github.io/baocao/v2/hrm-nhapca.js?'+Date.now();document.body.appendChild(s);})()`;
+async function hrmGo() {
+  const w = window.open("about:blank", "_blank");   // mở trước khi chờ mạng để trình duyệt không chặn cửa sổ
+  try {
+    const r = await rpc("hrm_token_create", { p_plan: X.plan.id });
+    const url = `${HRM_URL}#toolca=${r.token}`;
+    if (w) w.location.href = url;
+    let seen = false; try { seen = localStorage.getItem("thidua-v2-hrmbm") === "1"; } catch { /* bỏ qua */ }
+    const v = await modal(`<h3>🚀 Sắp ca lên HRM</h3>
+      <p class="small">Đã mở trang <b>Phân ca ngày</b> (tab mới) cho siêu thị <b>${esc(X.store)}</b>, tuần <b>${esc(dmy(X.week))}</b>.${w ? "" : ` Trình duyệt chặn cửa sổ — <a href="${esc(url)}" target="_blank" rel="noopener">bấm vào đây để mở</a>.`}</p>
+      <ol class="small" style="padding-left:18px;margin:6px 0">
+        <li>Đăng nhập HRM nếu được hỏi (chọn đúng tài khoản có quyền phân ca).</li>
+        <li>Bấm dấu trang <b>⚡ Nhập ca tool</b> trên thanh dấu trang → tool tự chọn siêu thị, nhập 7 ngày (chỉ NV All In One), Cập nhật từng ngày, báo kết quả.</li>
+      </ol>
+      <div class="banner ${seen ? "ok" : "warn"}" style="margin-top:8px"><div>${seen ? "Đã cài dấu trang? Nếu mất, kéo lại nút dưới đây." : "<b>Lần đầu:</b> bật thanh dấu trang (Ctrl+Shift+B) rồi <b>kéo nút dưới đây thả lên thanh dấu trang</b>."}
+        <div style="margin-top:8px"><a class="btn primary" href="${BOOKMARK}" onclick="event.preventDefault()" title="Kéo thả lên thanh dấu trang">⚡ Nhập ca tool</a></div>
+        <p class="tiny muted" style="margin:6px 0 0">Mã dùng trong 12 giờ, chỉ cho bản lịch đã duyệt này. Điện thoại không có thanh dấu trang — làm trên máy tính.</p></div></div>
+      <div class="modal-actions"><button class="btn" data-v="cancel">Đóng</button><button class="btn primary" data-v="ok">Đã cài dấu trang</button></div>`);
+    if (v === "ok") { try { localStorage.setItem("thidua-v2-hrmbm", "1"); } catch { /* bỏ qua */ } }
+  } catch (x) { if (w) w.close(); err(x); }
 }
