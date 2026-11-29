@@ -15,7 +15,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css?v=40">
-<link rel="stylesheet" href="css/moi.css?v=1">
+<link rel="stylesheet" href="css/moi.css?v=2">
+<script>try{var t=localStorage.getItem("moi-theme");if(t&&t!=="green")document.documentElement.dataset.theme=t;}catch(e){}</script>
 <!-- D29 bản xem thử giao diện mới: cùng chức năng / dữ liệu với index.html, chỉ thêm moi.css. Đổi phiên bản app.js / app.css ở index.html thì đổi cả ở đây. -->
 </head>
 <body>
@@ -60,7 +61,23 @@
 <div id="modal" class="modal" hidden><div class="modal-box" role="dialog" aria-modal="true"><div id="modalBody"></div></div></div>
 <div id="toast" class="toast"></div>
 
-<div class="moi-flag">✨ Giao diện mới (bản thử) <a href="./">Về bản cũ</a></div>
+<div class="moi-flag">✨ Bản thử · màu:
+  <span class="moi-themes" id="moiThemes">
+    <button type="button" data-t="mwg" title="1. Xanh MWG" style="background:linear-gradient(135deg,#1a4c95,#3b82e6)"></button>
+    <button type="button" data-t="green" title="2. Xanh lá thi đua" style="background:linear-gradient(135deg,#0d7a57,#2cc28b)"></button>
+    <button type="button" data-t="graphite" title="3. Than chì (Topzone)" style="background:linear-gradient(135deg,#0b0f17,#374151)"></button>
+    <button type="button" data-t="indigo" title="4. Tím hiện đại" style="background:linear-gradient(135deg,#3730a3,#8b5cf6)"></button>
+    <button type="button" data-t="orange" title="5. Cam năng động" style="background:linear-gradient(135deg,#c2410c,#fb923c)"></button>
+  </span>
+  <b id="moiThemeName"></b> <a href="./">Về bản cũ</a>
+</div>
+<script>
+(function(){var N={mwg:"1. Xanh MWG",green:"2. Xanh lá",graphite:"3. Than chì",indigo:"4. Tím",orange:"5. Cam"},box=document.getElementById("moiThemes");
+function set(t){if(t==="green")delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=t;try{localStorage.setItem("moi-theme",t)}catch(e){}
+[].forEach.call(box.children,function(b){b.classList.toggle("on",b.dataset.t===t)});document.getElementById("moiThemeName").textContent=N[t]||"";}
+var cur="green";try{cur=localStorage.getItem("moi-theme")||"green"}catch(e){}set(cur);
+box.addEventListener("click",function(e){var b=e.target.closest("[data-t]");if(b)set(b.dataset.t)});})();
+</script>
 <script type="module" src="js/app.js?v=48"></script>
 </body>
 </html>

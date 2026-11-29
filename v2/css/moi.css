@@ -32,7 +32,7 @@ h2{font-size:19px}h3{font-size:16px}
 .login-card .logo{background:var(--grad)}
 
 /* Logo + đầu trang */
-.logo{width:40px;height:40px;border-radius:13px;background:var(--grad);box-shadow:0 6px 16px rgba(13,122,87,.35);font-size:20px}
+.logo{width:40px;height:40px;border-radius:13px;background:var(--grad);box-shadow:0 6px 16px color-mix(in srgb,var(--brand) 35%,transparent);font-size:20px}
 .brand b{font-size:16.5px;font-weight:800}
 .top{background:color-mix(in srgb,var(--card) 82%,transparent);backdrop-filter:saturate(1.6) blur(14px);-webkit-backdrop-filter:saturate(1.6) blur(14px);border-bottom:1px solid var(--line);padding:10px 22px}
 .nav{gap:2px}
@@ -79,7 +79,7 @@ h2{font-size:19px}h3{font-size:16px}
 /* Nút: cao ≥ 44px, bo 12, nhấn có phản hồi */
 .btn{border-radius:12px;padding:10px 16px;min-height:42px;font-weight:700;border-color:var(--line2);transition:transform .08s,box-shadow .2s,filter .2s}
 .btn:active{transform:scale(.97)}
-.btn.primary{background:var(--grad);border:0;box-shadow:0 6px 16px rgba(13,122,87,.28)}
+.btn.primary{background:var(--grad);border:0;box-shadow:0 6px 16px color-mix(in srgb,var(--brand) 30%,transparent)}
 .btn.small{min-height:34px;padding:6px 12px;border-radius:10px}
 .btn.big{min-height:52px;font-size:16.5px;border-radius:14px}
 .btn.ghost{min-height:auto}
@@ -143,3 +143,23 @@ tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--bg) 55%,transpare
 
 .empty{padding:36px 20px;font-size:15px}
 .spinner{border-top-color:var(--brand2)}
+
+/* ---------- Mẫu màu (chọn ở nhãn góc dưới, lưu trên máy) ---------- */
+/* 1. Xanh MWG — giống trang nội bộ MWG: đầu trang xanh dương đậm, điểm nhấn vàng */
+:root[data-theme="mwg"]{--brand:#1d56a6;--brand2:#2d6fd0;--brand-soft:#e6effb;--accent:#f5b800;--accent-soft:#fff7d6;--info:#2d6fd0;--grad:linear-gradient(135deg,#1a4c95 0%,#2563c4 60%,#3b82e6 100%);--bg:#f3f6fa}
+/* 3. Than chì — tối giản kiểu Topzone: đen / xám, điểm nhấn xanh dương */
+:root[data-theme="graphite"]{--brand:#111827;--brand2:#2563eb;--brand-soft:#eef2f7;--accent:#2563eb;--accent-soft:#e8efff;--grad:linear-gradient(135deg,#0b0f17 0%,#1f2937 70%,#374151 100%);--bg:#f5f6f8}
+/* 4. Tím hiện đại */
+:root[data-theme="indigo"]{--brand:#4338ca;--brand2:#6366f1;--brand-soft:#eef0ff;--accent:#f59e0b;--accent-soft:#fff6e0;--info:#6366f1;--grad:linear-gradient(135deg,#3730a3 0%,#6366f1 60%,#8b5cf6 100%);--bg:#f5f5fc}
+/* 5. Cam năng động */
+:root[data-theme="orange"]{--brand:#c2410c;--brand2:#f97316;--brand-soft:#fff1e6;--accent:#0ea5e9;--accent-soft:#e0f4fd;--grad:linear-gradient(135deg,#c2410c 0%,#f97316 60%,#fb923c 100%);--bg:#fbf7f4}
+@media (prefers-color-scheme:dark){
+  :root[data-theme="mwg"]{--brand:#7fb0ff;--brand2:#9cc2ff;--brand-soft:#15284a;--grad:linear-gradient(135deg,#12345f 0%,#1d56a6 100%);--bg:#0b0f14}
+  :root[data-theme="graphite"]{--brand:#e5e7eb;--brand2:#7aa2ff;--brand-soft:#1f2630;--grad:linear-gradient(135deg,#05070b 0%,#1f2937 100%);--bg:#0b0f14}
+  :root[data-theme="indigo"]{--brand:#a5b4fc;--brand2:#c7d2fe;--brand-soft:#1e1b4b;--grad:linear-gradient(135deg,#1e1b4b 0%,#4338ca 100%);--bg:#0b0f14}
+  :root[data-theme="orange"]{--brand:#fdba74;--brand2:#fed7aa;--brand-soft:#3a1d0b;--grad:linear-gradient(135deg,#7c2d12 0%,#c2410c 100%);--bg:#0b0f14}
+}
+.moi-flag{flex-wrap:wrap;max-width:calc(100vw - 24px)}
+.moi-themes{display:flex;gap:6px;align-items:center}
+.moi-themes button{width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.35);cursor:pointer;padding:0}
+.moi-themes button.on{border-color:#fff;box-shadow:0 0 0 2px #7ff0c0}
