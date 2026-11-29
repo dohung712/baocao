@@ -288,6 +288,14 @@ async function learn(row: any) {   // anh bấm ✅ → nhớ "tin nhắn → vi
   if (s(p.lesson)) await rest("tg_memory", { method: "POST", body: JSON.stringify({ kind: "rule", text: s(p.lesson).slice(0, 500) }) });
 }
 
+async function loadCtx() {
+  const [sh, staff, groupsTab] = await Promise.all([readSheet().catch(() => null), rest("staff?select=id,name,dept&hidden=eq.false&order=name"),
+    (async () => { const sheet = await setting("RT_SHEET_ID"); return sheet ? drive({ action: "sheet_read", sheet: String(sheet), tab: "Hạng mục" }).catch(() => null) : null; })()]);
+  const groups = ((groupsTab?.values || []) as string[][]).slice(1).map((x) => s(x[0])).filter((x) => x && x.length <= 40);
+  return { sh, staff: staff as any[], groups };
+}
+const okKb = (id: number) => ({ reply_markup: { inline_keyboard: [[{ text: "✅ Lưu", callback_data: `ok:${id}` }, { text: "❌ Huỷ", callback_data: `no:${id}` }]] } });
+
 async function onMessage(m: any) {
   const chat = String(m.chat.id), from = String(m.from?.id || ""), text = s(m.text || m.caption || "");
   if (m.chat.type !== "private" || !text) return;
@@ -306,9 +314,7 @@ async function onMessage(m: any) {
   const draftRow = (await rest(`tg_pending?select=id,payload,created_at,msgs&chat_id=eq.${chat}&status=eq.wait&order=id.desc&limit=1`))[0];
   if (/^\/huy\b|^huỷ$|^hủy$/i.test(text)) { if (draftRow) await rest(`tg_pending?id=eq.${draftRow.id}`, { method: "PATCH", body: JSON.stringify({ status: "cancel" }) }); return void (await say(chat, "Đã bỏ bản nháp.")); }
   await tg("sendChatAction", { chat_id: chat, action: "typing" }).catch(() => {});
-  const [sh, staff, groupsTab] = await Promise.all([readSheet().catch(() => null), rest("staff?select=id,name,dept&hidden=eq.false&order=name"),
-    (async () => { const sheet = await setting("RT_SHEET_ID"); return sheet ? drive({ action: "sheet_read", sheet: String(sheet), tab: "Hạng mục" }).catch(() => null) : null; })()]);
-  const groups = ((groupsTab?.values || []) as string[][]).slice(1).map((x) => s(x[0])).filter((x) => x && x.length <= 40);
+  const { sh, staff, groups } = await loadCtx();
   const fresh = draftRow && Date.now() - Date.parse(draftRow.created_at) < 20 * 60e3 ? draftRow.payload?.plan : null;
   const mem = await loadMemory(chat);
   const p = await plan(text, { sheet: sh, staff, groups, draft: fresh, ...mem });
@@ -336,7 +342,7 @@ async function onMessage(m: any) {
   const msgs = [...(fresh && draftRow?.msgs ? draftRow.msgs : []), text].slice(-6);
   const row = (await rest("tg_pending", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ chat_id: chat, msgs, payload: { plan: p, exec: pv.exec || null, text: pv.text.slice(0, 1500) } }) }))[0];
   if (!pv.ok) return void (await say(chat, pv.text));
-  await say(chat, pv.text + (p.question ? `\n\n❓ ${p.question}` : ""), { reply_markup: { inline_keyboard: [[{ text: "✅ Lưu", callback_data: `ok:${row.id}` }, { text: "❌ Huỷ", callback_data: `no:${row.id}` }]] } });
+  await say(chat, pv.text + (p.question ? `\n\n❓ ${p.question}` : ""), okKb(row.id));
 }
 
 async function onCallback(q: any) {
@@ -416,6 +422,24 @@ Deno.serve(async (req) => {
     if (body.mode === "rule_del") {
       await rest(`tg_memory?id=eq.${Number(body.id) || 0}`, { method: "PATCH", body: JSON.stringify({ active: false }) });
       return json({ status: "success" });
+    }
+    if (body.mode === "dry") {   // chạy thử: AI hiểu + bản xem trước, không gửi Telegram, không lưu
+      const t = s(body.text).slice(0, 2000); if (!t) throw new Error("Thiếu tin nhắn.");
+      const { sh, staff, groups } = await loadCtx(), mem = await loadMemory("0");
+      const p = await plan(t, { sheet: sh, staff, groups, draft: body.draft || null, ...mem });
+      const pv = ["rt_add", "rt_edit", "rt_off", "rt_on", "job_once", "notice", "ticker"].includes(p.action) ? await preview(p, sh, staff, groups) : { ok: false, text: p.question || p.summary || p.action };
+      return json({ status: "success", plan: p, ok: !!pv.ok, text: pv.text });
+    }
+    if (body.mode === "resend") {   // dựng lại bản xem trước của bản nháp đang chờ (theo code mới) và gửi lại kèm nút ✅ Lưu
+      const d = (await rest("tg_pending?select=id,chat_id,payload,msgs&status=eq.wait&order=id.desc&limit=1"))[0];
+      if (!d) throw new Error("Không có bản nháp nào đang chờ.");
+      const { sh, staff, groups } = await loadCtx(), p = d.payload?.plan || {};
+      const pv = await preview(p, sh, staff, groups);
+      if (!pv.ok) return json({ status: "success", ok: false, text: pv.text });
+      await rest(`tg_pending?id=eq.${d.id}&status=eq.wait`, { method: "PATCH", body: JSON.stringify({ status: "cancel" }) });
+      const row = (await rest("tg_pending", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ chat_id: d.chat_id, msgs: d.msgs || [], payload: { plan: p, exec: pv.exec || null, text: pv.text.slice(0, 1500) } }) }))[0];
+      await say(d.chat_id, "🔁 Đã sửa lỗi Mã NV — bản nháp của anh giờ lưu được:\n\n" + pv.text, okKb(row.id));
+      return json({ status: "success", ok: true, text: pv.text });
     }
     if (body.mode === "off") {
       await tg("deleteWebhook", {}).catch(() => {});
