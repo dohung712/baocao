@@ -34,8 +34,9 @@ export function parseRow2(c: string[], rowNo: number, col: Record<string, number
   if (!stores.length) errs.push("chưa chọn Siêu thị");
   // Lặp lại
   let days: "daily" | number[] = "daily", dom: number[] | undefined, once: string | undefined;
-  if (/theo thu/.test(rep)) {
-    const t = nv(dayT).replace(/thu\s*([2-7])/g, "t$1").replace(/chu nhat/g, "cn");
+  // "Thứ 2 hàng tuần" / "hàng tuần T2, T5" ghi thẳng ở Lặp lại cũng hiểu là Theo thứ
+  if (/theo thu|hang tuan|moi tuan|\bthu\s*[2-7]\b|chu nhat/.test(rep)) {
+    const t = (nv(dayT) + " " + (/theo thu/.test(rep) ? "" : rep)).replace(/thu\s*([2-7])/g, "t$1").replace(/chu nhat/g, "cn");
     const ds = [...new Set([...t.matchAll(/\b(t[2-7]|cn)\b/g)].map((m) => DOW[m[1]]))].sort();
     if (ds.length) days = ds; else errs.push("Theo thứ nhưng chưa ghi thứ (vd T2, T5)");
   } else if (/ngay trong thang/.test(rep)) {
