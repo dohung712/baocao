@@ -61,7 +61,8 @@ async function load() {
     if (t !== tok || !$("#tdBody")) return;
     if (jr.error) throw jr.error;
     J = jr.data || []; shifts = sr.data || []; biHtml = bh || ""; BI = bi; CT = ct?.data || []; BOARD = Array.isArray(bd) ? bd : [];
-    legacy = keepTodo([...(Array.isArray(td) ? td : []), ...(Array.isArray(fl) ? fl.map((f) => ({ ...f, go: "cv:flyer" })) : [])]);
+    // D33: Roadshow + tờ rơi đã thành thẻ việc → bỏ nhắc cũ trùng
+    legacy = keepTodo((Array.isArray(td) ? td : []).filter((x) => !["cv:rs", "cv:flyer"].includes(x.go)));
     draw();
     // D13b: NV đã thấy việc trên trang Hôm nay → ghi "đã xem" (lần đầu) cho QL theo dõi
     const unseen = J.filter((j) => j.status === "todo" && !j.seen_at).map((j) => j.id);

@@ -6,6 +6,7 @@
 import { json, CORS, rest, member, vnParts, gemini } from "../_shared/common.ts";
 import { runReport, ask, tgPlain } from "../_shared/advisor.ts";
 import { top1Run } from "../_shared/top1.ts";
+import { statsAsk } from "../_shared/statsai.ts";
 import { pushMany } from "../_shared/webpush.ts";
 
 const APP = "https://dohung712.github.io/baocao/v2/";
@@ -104,6 +105,12 @@ Deno.serve(async (req) => {
       const r = await top1Run({ only: sid, push: body.push === true });
       const row = (await rest(`top1_reports?select=text,summary,d&staff_id=eq.${encodeURIComponent(sid)}&d=eq.${r.d}`))[0];
       return json({ status: "success", ...r, report: row || null });
+    }
+    // D33 🤖 AI tra cứu Thống kê công việc
+    if (body.mode === "stats_ask") {
+      const q = String(body.question || "").trim().slice(0, 500);
+      if (!q) throw new Error("Chưa có câu hỏi.");
+      return json({ status: "success", ...(await statsAsk(q)) });
     }
     if (body.mode === "ask") {
       const q = String(body.question || "").trim();

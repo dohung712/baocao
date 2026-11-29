@@ -12,7 +12,7 @@ import { CV_DROPPED } from "../simplify.js";
 import { busyWeek, busyCheck } from "./cv-busy.js";
 
 const TABS = [["tasks", "📋 Việc"], ["tiktok", "📱 TikTok"], ["clean", "🧹 Vệ sinh"], ["busy", "📅 Lịch bận"], ["rs", "🏃 Roadshow"], ["flyer", "📄 Tờ rơi"], ["vio", "📄 Biên bản"], ["fund", "💵 Quỹ"], ["stats", "📊 Thống kê"]];
-const RS_TIMES = (() => { const o = []; const add = (a, b) => { for (let t = a; t <= b; t += 30) o.push(String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0")); }; add(360, 630); add(900, 1080); return o; })();
+const RS_TIMES = (() => { const o = []; const add = (a, b) => { for (let t = a; t <= b; t += 15) o.push(String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0")); }; add(360, 630); add(900, 1080); return o; })();
 let tab = localStorage.getItem("thidua-v2-cv") || "tiktok", ym = ymOf(vnToday()), root;
 const D = { tiktok: [], clean: [], busy: [], rs: [] };
 
@@ -301,6 +301,11 @@ async function rs(body) {
   const pend = (await sb.from("agent_items").select("data,staff_id").eq("kind", "rs_move").eq("status", "open")).data || [];
   const pendOf = (r) => pend.find((p) => Number(p.data?.rs_id) === Number(r.id));
   const on = (d) => D.rs.filter((r) => r.rs_date === d).sort((a, b) => a.rs_time.localeCompare(b.rs_time));
+  // D33: cả siêu thị mỗi lượt cách nhau ≥ RS_GAP_MIN phút — khung bị chặn ghi rõ ai đang chạy giờ nào
+  const gap = Number(setting("RS_GAP_MIN", 45)) || 45, mins = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const blockBy = (d, t, exceptId, sameOk) => D.rs.find((r) => r.rs_date === d && r.id !== exceptId && !(sameOk && r.rs_time === t) && Math.abs(mins(r.rs_time) - mins(t)) < gap);
+  const timeOpts = (d, sel, exceptId, sameOk) => RS_TIMES.filter((x) => d > today || x >= vnHM()).map((x) => { const b = blockBy(d, x, exceptId, sameOk);
+    return `<option value="${x}" ${b ? "disabled" : ""} ${x === sel && !b ? "selected" : ""}>${x}${b ? ` — trùng ${esc(shortName(name(b.staff_id)))} ${b.rs_time}` : ""}</option>`; }).join("");
   const minKm = setting("RS_MIN_KM", 5), minMin = setting("RS_MIN_MIN", 30);
   body.innerHTML = `<div class="card"><div class="card-h"><h2>🏃 Lịch Roadshow</h2><span class="small muted">Sáng 6h–10h30, chiều 15h–18h (30 phút/khung) · mỗi lượt ≥ ${minKm} km & ≥ ${minMin} phút · tối thiểu 3 ảnh</span></div>
     ${calNav()}
@@ -319,7 +324,7 @@ async function rs(body) {
         return `<div class="card" style="padding:10px;box-shadow:none"><div class="row"><b>${r.rs_time}</b><span class="grow">${esc(name(r.staff_id))}${r.source === "QL" ? ' <span class="pill info">QL xếp</span>' : ""}${r.moved_from ? ` <span class="pill mute">↔ dời từ ${esc(r.moved_from)}</span>` : ""}${pendOf(r) ? ` <span class="pill warn">⏳ chờ QL duyệt dời sang ${esc(pendOf(r).data.to_time)} ${esc(String(pendOf(r).data.to_date).slice(8, 10))}/${esc(String(pendOf(r).data.to_date).slice(5, 7))}</span>` : ""}</span>${done ? `<span class="pill ok">✅ ${fmt(r.km, 1)} km · ${fmt(r.minutes)} phút</span>` : ""}
           ${can ? `<button class="btn small primary" data-v="rep:${esc(r.staff_id)}|${r.rs_time}" type="button">Nộp báo cáo</button><button class="btn small" data-v="mv:${esc(r.staff_id)}|${r.rs_time}" type="button">${isManager() ? "↔ Dời lịch" : "↔ Xin dời lịch"}</button>` : ""}${isManager() ? `${done ? `<button class="btn small ghost" data-v="delph:${esc(r.staff_id)}|${r.rs_time}" type="button">Xoá ảnh</button>` : ""}<button class="btn small ghost danger" data-v="del:${esc(r.staff_id)}|${r.rs_time}" type="button">Xoá</button>` : ""}</div>
           ${done ? `<div class="photos" data-ph="${esc(r.staff_id)}|${r.rs_time}" style="margin-top:6px"></div>` : ""}</div>`; }).join("")}</div>` : `<p class="muted">Chưa có lượt nào.</p>`}
-      ${canReg ? `<form class="stack"><div class="fields"><label>Nhân viên${staffPicker("rsStaff")}</label><label>Khung giờ<select id="rsTime">${RS_TIMES.filter((t) => d > today || t >= vnHM()).map((t) => `<option>${t}</option>`).join("")}</select></label></div>
+      ${canReg ? `<form class="stack"><div class="fields"><label>Nhân viên${staffPicker("rsStaff")}</label><label>Khung giờ (cách lượt khác ≥ ${gap} phút)<select id="rsTime">${timeOpts(d, "", null, false)}</select></label></div>
         ${isManager() ? `<details><summary class="small">📌 Xếp lịch nhiều người cùng khung giờ</summary><div class="chips" style="margin-top:6px">${visibleStaff().map((s) => `<label class="chip inline"><input type="checkbox" class="rsMany" value="${esc(s.id)}"> ${esc(shortName(s.name))}</label>`).join("")}</div></details>` : ""}</form>` : ""}
       <div class="modal-actions"><button class="btn" data-v="cancel">Đóng</button>${canReg ? `<button class="btn primary" data-v="reg">Đăng ký</button>` : ""}</div>`,
       { onOpen: (b) => { b.querySelectorAll("[data-ph]").forEach((el) => { const [sid, t] = el.dataset.ph.split("|"); const r = l.find((x) => x.staff_id === sid && x.rs_time === t); fillPhotos(el, r.photos); });
@@ -341,7 +346,8 @@ async function rs(body) {
   // D23: dời lượt chưa báo cáo sang ngày / khung giờ khác
   async function rsMove(d, sid, t) {
     let nd = d, nt = t;
-    const opts = (day) => RS_TIMES.filter((x) => day > today || x >= vnHM()).map((x) => `<option ${x === t ? "selected" : ""}>${x}</option>`).join("");
+    const cur = D.rs.find((r) => r.rs_date === d && r.staff_id === sid && r.rs_time === t);
+    const opts = (day) => timeOpts(day, t, cur?.id, false);
     const v = await modal(`<h3>↔ ${isManager() ? "Dời" : "Xin dời"} Roadshow</h3><p class="small muted">${esc(name(sid))} · đang ở ${t} ${dmy(d)}${isManager() ? "" : " · quản lý duyệt xong mới dời, chưa duyệt thì giữ lịch cũ"}</p>
       <div class="fields"><label>Ngày mới<input type="date" id="mvD" min="${today}" value="${d < today ? today : d}"></label><label>Khung giờ mới<select id="mvT">${opts(d < today ? today : d)}</select></label></div>
       <div class="modal-actions"><button class="btn" data-v="cancel">Huỷ</button><button class="btn primary" data-v="ok" id="mvOk">${isManager() ? "Dời lịch" : "📨 Gửi QL duyệt"}</button></div>`,

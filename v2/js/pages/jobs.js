@@ -5,6 +5,7 @@ import { loadTypes, typeOf, typeLabel, stateOf, STATE, vnAt, whenTxt, nPhotos, t
 import { rtTab } from "./jobs-rt.js";
 import { xepTab } from "./jobs-xepca.js";
 import { KIND, KW_CHIPS, byKind, kwFilter, drillPanel, drillAi } from "../jobs-drill.js";
+import { statsAiCard, bindStatsAi } from "../jobs-statsai.js";
 import { parseShiftAoa, matchStaff, readSheet, slotText } from "../lib-shift.js";
 
 const TABS = [["board", "📊 Hôm nay"], ["assign", "➕ Giao việc"], ["ticker", "📢 Chữ chạy"], ["rt", "🔁 Lặp lại"], ["stats", "📈 Thống kê"], ["types", "🗂️ Hạng mục"], ["shift", "🗓️ Lịch ca"], ["xep", "🤖 Xếp ca"], ["cfg", "⚙️ Cài đặt"]];
@@ -240,6 +241,7 @@ async function stats(body, alive) {
       <div class="stat jd-stat" data-dk="late"><small>Nộp trễ</small><b style="color:var(--warn)">${T.late}</b></div><div class="stat jd-stat" data-dk="miss"><small>Bỏ lỡ</small><b style="color:var(--bad)">${T.miss}</b><span class="tiny muted">${T.pen ? `đã trừ ${T.pen}⭐` : ""}</span></div>
       <div class="stat jd-stat" data-dk="open"><small>Chưa nộp</small><b>${T.open}</b></div><div class="stat jd-stat" data-dk="ph"><small>Ảnh</small><b>${T.ph}</b></div></div>
     ${D ? drillPanel(D.list, D.title, st) : ""}
+    ${statsAiCard()}
     ${!jobs.length ? `<div class="empty">Không có việc trong khoảng này.</div>` : `
     ${W ? whoPanel(W) : ""}
     <div class="card" style="margin-bottom:14px"><div class="card-h"><h3>👥 Theo nhân viên</h3><span class="small muted">bấm tên để xem từng việc và ảnh · bấm số để xem danh sách</span></div>
@@ -253,7 +255,14 @@ async function stats(body, alive) {
     <div class="card"><div class="card-h"><h3>🗂️ Theo hạng mục</h3></div>
       <div class="tbl-wrap"><table><thead><tr><th>Hạng mục</th><th class="num">Việc</th><th class="num">Đã nộp</th><th class="num">Đúng hạn</th><th class="num">Trễ</th><th class="num">Bỏ lỡ</th><th class="num">Ảnh</th></tr></thead><tbody>
       ${types.map(({ id, l }) => { const a = agg(l); return `<tr><td>${esc(typeLabel(id || null))}</td><td class="num">${num(a.n, "all", { t: id })}</td><td class="num">${num(a.done, "sub", { t: id })}</td><td class="num"><b>${pct(a.ontime, a.n)}</b></td><td class="num">${num(a.late, "late", { t: id })}</td><td class="num" style="color:var(--bad)">${num(a.miss, "miss", { t: id })}</td><td class="num">${num(a.ph, "ph", { t: id })}</td></tr>`; }).join("")}
+      </tbody></table></div></div>
+    <div class="card" style="margin-top:14px"><div class="card-h"><h3>🗂️ Hạng mục × nhân viên</h3><span class="small muted">đúng hạn / tổng việc · <span class="c-ok">xanh</span> ≥ 90% · <span class="c-late">vàng</span> 70–89% · <span class="c-miss">đỏ</span> &lt; 70% hoặc có bỏ lỡ · bấm ô xem việc</span></div>
+      <div class="tbl-wrap"><table class="jb-grid nosort"><thead><tr><th>Hạng mục</th>${per.map(({ s }) => `<th class="num">${esc(shortName(s.name))}</th>`).join("")}<th class="num">Cả đội</th></tr></thead><tbody>
+      ${types.map(({ id, l }) => `<tr><td style="white-space:nowrap">${esc(typeLabel(id || null))}</td>${per.map(({ s }) => { const x = l.filter((j) => j.staff_id === s.id); if (!x.length) return `<td class="num muted">·</td>`; const a = agg(x), done = a.n - a.open, p = done ? a.ontime / done : 1;
+        return `<td class="num jd-cell ${a.miss || p < 0.7 ? "c-miss" : p < 0.9 ? "c-late" : "c-ok"}" data-dk="all" data-dw="${esc(s.id)}" data-dt="${id || 0}" title="${a.ontime} đúng hạn · ${a.late} trễ · ${a.miss} bỏ lỡ · ${a.open} chưa tới hạn">${a.ontime}/${a.n}</td>`; }).join("")}
+        <td class="num jd-cell" data-dk="all" data-dt="${id || 0}"><b>${agg(l).ontime}/${l.length}</b></td></tr>`).join("")}
       </tbody></table></div></div>`}`;
+  bindStatsAi($("#saiBox"));
   const range = { today: [vnToday(), vnToday()], week: [weekStart(vnToday()), vnToday()], lastweek: [addDays(weekStart(vnToday()), -7), addDays(weekStart(vnToday()), -1)], month: [monthStart(vnToday()), vnToday()] };
   body.onclick = async (e) => {
     const rg = e.target.closest("[data-rg]"); if (rg) { [V.from, V.to] = range[rg.dataset.rg]; return draw(); }

@@ -123,6 +123,14 @@ export async function openSubmit(j) {
   await loadTypes();
   const own = S.me?.staff_id === j.staff_id, mgr = isManager();
   if (!own && !mgr) { toast("Đây không phải việc của bạn"); return false; }
+  // D33: thẻ Roadshow / tờ rơi → nộp ở trang CV tương ứng (nộp xong thẻ tự xong)
+  if (j.src && j.status !== "done") {
+    const rs = j.src.startsWith("rs:");
+    try { localStorage.setItem("thidua-v2-cv", rs ? "rs" : "flyer"); } catch { /* bỏ qua */ }
+    toast(rs ? "🏃 Mở Roadshow — bấm vào ngày để nộp báo cáo" : "📄 Mở Tờ rơi — bấm 📸 Báo cáo hoàn tất", 4000);
+    location.hash = "#cv";
+    return false;
+  }
   const st = stateOf(j), [ic, lb, cls] = STATE[st];
   const done = j.status === "done", old = Array.isArray(j.photos) ? [...j.photos] : [];
   const fresh = [];   // ảnh mới chọn: Blob đã nén
