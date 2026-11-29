@@ -14,6 +14,9 @@ export const OVER_LEVEL = { chat: 700, vua: 250, mem: 30 };
 export const isMorning = (p) => p.length > 0 && !p.some((x) => x >= 5);
 export const isDouble = (p) => p.length === 4 && p.join("") !== "1234";
 const W_FAIR = { morning: 150, double: 600, doubleVar: 40 };
+// D37 học theo lịch cũ (store.learned, lib-xepca-learn.js): khối ca hay dùng rẻ hơn, khối hiếm / chưa từng dùng đắt hơn (vẫn được dùng khi thiếu người).
+// Bật học thì rule chỉ còn là "hạn chế": khối đã học vượt giờ tối đa / dưới giờ tối thiểu chỉ bị trừ điểm, OFF tối thiểu thành mềm.
+const W_LEARN = { pat: 110, rule: 80, off: 400, pref: 0.25 };
 
 // Khối ca "1-3" / "123" / [1,2,3] → [1,2,3] (liền mạch, 1..6); sai → null
 export function parsePat(x) {
@@ -73,6 +76,23 @@ export function solve({ days, staff, busy, cfg, store, slots, fixed = {}, seed =
   const maxOver = Math.max(0, Math.min(5, Number(cfg?.max_over ?? 0) || 0)), wEx = OVER_LEVEL[cfg?.over_level] ?? OVER_LEVEL.chat;
   const fairM = cfg?.fair_morning !== false, fairD = cfg?.fair_double !== false;
   const PM = () => P.map(isMorning), PD = () => P.map(isDouble);
+  const L = cfg?.use_learned !== false && store?.learned?.pats ? store.learned : null;
+  const RP = P.map(() => 0);
+  if (L) {   // thêm khối NV thật sự hay làm (kể cả ca gãy như 2+45, 12+56), bỏ khối cấm / ít hơn số ca tối thiểu
+    const ban = new Set((cfg?.forbid || []).map(parsePat).filter(Boolean).map(patKey)), have = new Set(P.map(patKey));
+    for (const dt of ["wd", "sat", "sun"]) for (const k of Object.keys(L.pats[dt] || {})) {
+      if (k === "OFF" || have.has(k) || !/^[1-6]+$/.test(k)) continue;
+      const p = [...new Set(k.split("").map(Number))].sort((a, b) => a - b), kk = patKey(p);
+      if (have.has(kk) || ban.has(kk) || p.length < minSlots) continue;
+      const h = p.reduce((s, x) => s + hours[x - 1], 0);
+      have.add(kk); P.push(p); PH.push(h); RP.push((h > maxH + 1e-9 ? W_LEARN.rule : 0) + (h < minH - 1e-9 ? W_LEARN.rule : 0));
+    }
+    PPen = PP().map((x) => x * W_LEARN.pref);
+  }
+  // Chi phí "lạ" của khối k vào ngày j theo lịch đã học: pat × ln(khối hay dùng nhất / khối k)
+  const LC = L ? days.map((d) => { const o = L.pats[isoDow(d) === 6 ? "sat" : isoDow(d) === 7 ? "sun" : "wd"] || {};
+    const sh = P.map((p) => ((o[patKey(p) || "OFF"] || 0) + 0.5)), mx = Math.max(...sh); return sh.map((x) => W_LEARN.pat * Math.log(mx / x)); }) : null;
+  const wOff = L ? W_LEARN.off : W.off;
   const S = staff.length, D = days.length;
   const idx = new Map(staff.map((s, i) => [String(s.id), i]));
   const pairs = (cfg?.pairs || []).map(([a, b]) => [idx.get(String(a)), idx.get(String(b))]).filter(([a, b]) => a !== undefined && b !== undefined && a !== b);
@@ -87,7 +107,7 @@ export function solve({ days, staff, busy, cfg, store, slots, fixed = {}, seed =
       if (fixed[key]) {
         const f = [...fixed[key]].sort((a, b) => a - b);
         let k = P.findIndex((p) => p.length === f.length && p.every((x, t) => x === f[t]));
-        if (k < 0) { P.push(f); PH.push(f.reduce((s, x) => s + hours[x - 1], 0)); PPen = PP(); k = P.length - 1; }
+        if (k < 0) { P.push(f); PH.push(f.reduce((s, x) => s + hours[x - 1], 0)); RP.push(0); if (LC) for (const row of LC) row.push(0); PPen = PP().map((x) => x * (L ? W_LEARN.pref : 1)); k = P.length - 1; }
         allowed[i].push([k]); locked[i].push(true); continue;
       }
       const b = bmap.get(key);
@@ -106,11 +126,11 @@ export function solve({ days, staff, busy, cfg, store, slots, fixed = {}, seed =
     const tot = new Array(S).fill(0);
     for (let j = 0; j < D; j++) {
       const cnt = [0, 0, 0, 0, 0, 0];
-      for (let i = 0; i < S; i++) { const k = g[i][j]; for (const x of P[k]) cnt[x - 1]++; tot[i] += PH[k]; if (k) c += W.day + PPen[k]; }
+      for (let i = 0; i < S; i++) { const k = g[i][j]; for (const x of P[k]) cnt[x - 1]++; tot[i] += PH[k]; if (k) c += W.day + PPen[k] + RP[k]; if (LC) c += LC[j][k]; }
       for (let x = 0; x < 6; x++) { const d = need[j][x] - cnt[x]; if (d > 0) c += d * W.short * hours[x]; else if (d < 0) { const ex = -d; c += Math.min(ex, maxOver) * W.over * hours[x] + Math.max(0, ex - maxOver) * wEx * hours[x]; } }
       for (const [a, b] of pairs) { const pa = P[g[a][j]]; for (const x of P[g[b][j]]) if (pa.includes(x)) c += W.pair * hours[x - 1]; }
     }
-    for (let i = 0; i < S; i++) { let w = 0; for (let j = 0; j < D; j++) if (g[i][j]) w++; const ex = w - (D - minOff); if (ex > 0) c += ex * W.off; }
+    for (let i = 0; i < S; i++) { let w = 0; for (let j = 0; j < D; j++) if (g[i][j]) w++; const ex = w - (D - minOff); if (ex > 0) c += ex * wOff; }
     if ((fairM || fairD) && S > 1) {   // D36 công bằng ngày sáng / ca gãy
       const pm = PM(), pd = PD(), m = new Array(S).fill(0), dd = new Array(S).fill(0);
       for (let i = 0; i < S; i++) for (let j = 0; j < D; j++) { const k = g[i][j]; if (pm[k]) m[i]++; if (pd[k]) dd[i]++; }
@@ -129,7 +149,11 @@ export function solve({ days, staff, busy, cfg, store, slots, fixed = {}, seed =
 
   let best = null, bestC = Infinity;
   for (let r = 0; r < Math.max(1, restarts); r++) {
-    const g = allowed.map((row) => row.map((ok) => (ok.length === 1 ? ok[0] : r === 0 ? 0 : ok[Math.floor(rand() * ok.length)])));
+    // Có lịch đã học: khởi đầu bốc khối theo tần suất NV hay làm (ngày thường / T7 / CN) → lịch gọn như QL xếp
+    const pick = (ok, j) => { if (!LC) return r === 0 ? 0 : ok[Math.floor(rand() * ok.length)];
+      const w = ok.map((k) => Math.exp(-LC[j][k] / W_LEARN.pat)), tot = w.reduce((s, x) => s + x, 0); let u = rand() * tot;
+      for (let t = 0; t < ok.length; t++) { u -= w[t]; if (u <= 0) return ok[t]; } return ok[ok.length - 1]; };
+    const g = allowed.map((row) => row.map((ok, j) => (ok.length === 1 ? ok[0] : pick(ok, j))));
     let cur = cost(g);
     for (let sweep = 0; sweep < 30; sweep++) {
       let improved = false;
