@@ -187,7 +187,7 @@ async function dataJobs(missing: string[], date: string, nm: (id: string) => str
   if (!ids.length) { await done(); return { missing: 0 }; }
   const mgr: any[] = await rest("memberships?select=staff_id&active=eq.true&role=in.(owner,manager)&staff_id=not.is.null");
   const qls = [...new Set(mgr.map((m) => String(m.staff_id)))];
-  const shown: any[] = qls.length ? await rest(`staff?select=id&hidden=eq.false&id=in.(${qls.map(encodeURIComponent).join(",")})`) : [];
+  const shown: any[] = qls.length ? await rest(`staff?select=id&id=in.(${qls.map(encodeURIComponent).join(",")})`) : [];   // QL thường "ẩn" khỏi danh sách NV → vẫn nhận việc
   const detail = `Agent Thi Đua cần ảnh BI thẻ NV mới để so sánh / nhắc thi đua: ${ids.map((i) => `${i} ${nm(i)}`).join(", ")}.\nChụp thẻ BI từng NV → bỏ vào thư mục Drive "00 - Nhập doanh thu và thi đua" (hoặc 🏢 Siêu thị → 📷 Chọn ảnh từ máy). Tool đọc xong đủ NV thì việc này tự hoàn thành.`;
   let n = 0;
   for (const sid of shown.map((s) => String(s.id))) {
