@@ -15,7 +15,12 @@ const roundDay = () => { const t = vnToday(), w = new Date(t + "T00:00:00Z").get
 const localDT = (iso) => new Date(Date.parse(iso) + 7 * 3600e3).toISOString().slice(0, 16);
 const toISO = (v) => new Date(v + ":00+07:00").toISOString();
 const hm = (iso) => localDT(iso).slice(11, 16), dmIso = (iso) => dm(localDT(iso).slice(0, 10));
-let tab = "open", Q = { date: null, sel: null }, VIEW = null;
+// 30/11/2026 môn trọng tâm RIÊNG từng siêu thị: PUSH_FOCUS { "YYYY-MM": { TGD: [môn], AAR: [môn] } } (dạng cũ [môn] = chung cả 2 siêu thị)
+const CHN = { TGD: "TGDĐ", AAR: "Topzone" };
+const stores = () => { const m = setting("BI_STORES", {}) || {}, l = Object.entries(m).map(([code, ch]) => ({ code, ch: String(ch) })).filter((x) => CHN[x.ch]); return l.length ? l : [{ code: "", ch: "TGD" }, { code: "", ch: "AAR" }]; };
+const chOf = (s, card) => (card?.channel && CHN[card.channel] ? card.channel : /topzone|aar/i.test(s?.dept || "") ? "AAR" : "TGD");
+const focusOf = (fm, ch) => (Array.isArray(fm) ? fm : (fm && typeof fm === "object" ? fm[ch] : null)) || [];
+let tab = "open", Q = { date: null, sel: null, ch: null }, VIEW = null;
 
 export async function render(view) {
   VIEW = view;
@@ -34,20 +39,25 @@ export async function render(view) {
 async function openTab(el) {
   Q.date ||= roundDay();
   const month = Q.date.slice(0, 7), fmonth = addDays(Q.date, 2).slice(0, 7), next = nextOf(Q.date);   // fmonth: tháng của môn trọng tâm (2 ngày cuối tháng → tháng sau)
-  let { data: cards, error } = await sb.from("bi_files").select("staff_id,data_through,data").eq("kind", "staff_card").eq("status", "ok").eq("month", month).not("staff_id", "is", null).order("data_through", { ascending: false }).limit(300);
+  let { data: cards, error } = await sb.from("bi_files").select("staff_id,channel,data_through,data").eq("kind", "staff_card").eq("status", "ok").eq("month", month).not("staff_id", "is", null).order("data_through", { ascending: false }).limit(300);
   if (error) { el.innerHTML = `<div class="banner bad"><div>${esc(errMsg(error))}</div></div>`; return; }
   const latest = new Map(); for (const c of cards || []) if (!latest.has(c.staff_id)) latest.set(c.staff_id, c);
-  const names = [...new Map([...latest.values()].flatMap((c) => (c.data?.programs || []).map((p) => p.name)).filter(Boolean).map((n) => [norm(n), n])).values()];
-  const fx = setting("PUSH_FOCUS", {}) || {}, focus = (fx[fmonth] || []);
-  const staff = visibleStaff().filter((s) => latest.has(s.id));
+  const ST = stores(); Q.ch ||= ST[0].ch;
+  const allStaff = visibleStaff().filter((s) => latest.has(s.id)), chS = (s) => chOf(s, latest.get(s.id));
+  const staff = allStaff.filter((s) => chS(s) === Q.ch);   // NV siêu thị đang chọn
+  const names = [...new Map(staff.map((s) => latest.get(s.id)).flatMap((c) => (c.data?.programs || []).map((p) => p.name)).filter(Boolean).map((n) => [norm(n), n])).values()];
+  const fx = setting("PUSH_FOCUS", {}) || {}, fm = fx[fmonth], focus = focusOf(fm, Q.ch), shared = Array.isArray(fm) && fm.length;
   const through = [...latest.values()].map((c) => c.data_through).filter(Boolean).sort().pop();
   const nextExp = next.slice(0, 7) === month ? prog(next) : 100;
   const pctOf = (c, item) => { const p = (c.data?.programs || []).find((x) => norm(x.name) === norm(item)); return p && p.pct !== null && p.pct !== undefined ? Number(p.pct) : null; };
   const rowsFor = (s) => { const c = latest.get(s.id), exp = c.data_through ? prog(c.data_through) : null;
-    return focus.map((it) => ({ it, pct: pctOf(c, it), exp })).map((x) => ({ ...x, weak: x.pct !== null && x.exp !== null && x.pct < x.exp })); };
-  if (!Q.sel) Q.sel = new Set(staff.filter((s) => rowsFor(s).some((x) => x.weak)).map((s) => s.id));
+    return focusOf(fm, chS(s)).map((it) => ({ it, pct: pctOf(c, it), exp })).map((x) => ({ ...x, weak: x.pct !== null && x.exp !== null && x.pct < x.exp })); };
+  if (!Q.sel) Q.sel = new Set(allStaff.filter((s) => rowsFor(s).some((x) => x.weak)).map((s) => s.id));
+  const selBy = ST.map((x) => `${CHN[x.ch]} ${allStaff.filter((s) => chS(s) === x.ch && Q.sel.has(s.id)).length}`).join(" · ");
   const old = through && vnToday() > addDays(through, 3);
-  el.innerHTML = `<div class="card" style="margin-bottom:12px"><div class="card-h"><h3>⭐ Môn trọng tâm tháng ${esc(fmonth.slice(5))}/${esc(fmonth.slice(0, 4))}</h3><span class="small muted">Chỉ môn trọng tâm đang yếu mới vào cam kết · môn khác thi đua tự nhiên</span></div>
+  el.innerHTML = `<div class="seg" style="margin-bottom:10px">${ST.map((x) => `<button type="button" data-ch="${x.ch}" class="${x.ch === Q.ch ? "on" : ""}">🏬 ${CHN[x.ch]}${x.code ? " " + esc(x.code) : ""} <small>(${focusOf(fm, x.ch).length} môn)</small></button>`).join("")}</div>
+    <div class="card" style="margin-bottom:12px"><div class="card-h"><h3>⭐ Môn trọng tâm tháng ${esc(fmonth.slice(5))}/${esc(fmonth.slice(0, 4))} · ${CHN[Q.ch]}</h3><span class="small muted">Mỗi siêu thị chọn riêng · chỉ môn trọng tâm đang yếu mới vào cam kết</span></div>
+      ${shared ? `<p class="small" style="margin:0 0 8px">ℹ️ ${fm.length} môn đang chọn chung cho cả 2 siêu thị — bấm bỏ / thêm môn ở đây là tách thành danh sách riêng cho từng siêu thị.</p>` : ""}
       ${names.length ? `<div class="chips">${names.map((n) => `<button type="button" class="chip ${focus.some((x) => norm(x) === norm(n)) ? "on" : ""}" data-fc="${esc(n)}">${esc(n)}</button>`).join("")}</div>`
         : `<div class="banner warn"><div>Chưa có ảnh BI thẻ NV tháng này — úp ảnh BI (Siêu thị → Số liệu BI) để tool đọc % từng môn.</div></div>`}</div>
     <div class="card"><div class="card-h"><h3>🚀 Vòng cam kết</h3>
@@ -59,23 +69,27 @@ async function openTab(el) {
           ${rs.map((x) => `<td class="num" style="${x.weak ? "background:var(--bad-bg,#fde2e2);color:var(--bad,#b42318);font-weight:700" : ""}">${x.pct === null ? "—" : x.pct + "%"}</td>`).join("")}</tr>`; }).join("")}
       </tbody></table></div>
       <p class="tiny muted">Ô đỏ = môn trọng tâm có % đạt thấp hơn tiến độ chuẩn → NV phải cam kết. Tick NV cần push (tool tick sẵn NV có môn yếu).</p>
-      <div class="row" style="margin-top:8px"><button class="btn primary" type="button" id="cmOpen">🚀 Mở vòng cam kết & báo NV</button><span class="small muted" id="cmMsg"></span></div>`}</div>`;
+      <div class="row" style="margin-top:8px"><button class="btn primary" type="button" id="cmOpen">🚀 Mở vòng cam kết & báo NV</button><span class="small muted" id="cmMsg">Đang tick: ${esc(selBy)} — mở 1 lần cho cả 2 siêu thị, mỗi NV theo môn trọng tâm của siêu thị mình</span></div>`}</div>`;
   el.onclick = async (e) => {
+    const cb = e.target.closest("[data-ch]"); if (cb) { Q.ch = cb.dataset.ch; return openTab(el); }
     const fc = e.target.closest("[data-fc]");
     if (fc) {
-      const cur = new Set((setting("PUSH_FOCUS", {}) || {})[fmonth] || []), n = fc.dataset.fc;
+      const all = setting("PUSH_FOCUS", {}) || {}, old = all[fmonth];
+      const obj = Array.isArray(old) ? Object.fromEntries(ST.map((x) => [x.ch, [...old]])) : { ...(old && typeof old === "object" ? old : {}) };   // dạng chung cũ → tách riêng từng siêu thị
+      const cur = new Set(obj[Q.ch] || []), n = fc.dataset.fc;
       [...cur].some((x) => norm(x) === norm(n)) ? [...cur].filter((x) => norm(x) === norm(n)).forEach((x) => cur.delete(x)) : cur.add(n);
-      const value = { ...(setting("PUSH_FOCUS", {}) || {}), [fmonth]: [...cur] };
+      obj[Q.ch] = [...cur];
+      const value = { ...all, [fmonth]: obj };
       const { error: er } = await sb.from("settings").upsert({ key: "PUSH_FOCUS", value, updated_by: S.me.email, updated_at: new Date().toISOString() });
       if (er) return toast(errMsg(er), 4000);
       await loadSettings(); Q.sel = null; return openTab(el);
     }
     if (e.target.closest("#cmOpen")) {
       const rows = [];
-      for (const s of staff) if (Q.sel.has(s.id)) for (const x of rowsFor(s)) if (x.weak) rows.push({ staff_id: s.id, item: x.it, pct_now: x.pct, pct_expected: x.exp, pct_next_expected: nextExp, data_through: latest.get(s.id).data_through });
+      for (const s of allStaff) if (Q.sel.has(s.id)) for (const x of rowsFor(s)) if (x.weak) rows.push({ staff_id: s.id, item: x.it, pct_now: x.pct, pct_expected: x.exp, pct_next_expected: nextExp, data_through: latest.get(s.id).data_through });
       if (!rows.length) return toast("NV đã chọn không có môn trọng tâm nào yếu");
       const b = e.target.closest("#cmOpen"); b.disabled = true;
-      try { const r = await rpc("commit_round_open", { p_date: Q.date, p_rows: rows, p_items: focus });
+      try { const r = await rpc("commit_round_open", { p_date: Q.date, p_rows: rows, p_items: [...new Set(ST.flatMap((x) => focusOf(fm, x.ch)))] });
         const p = await callFn("advisor", { mode: "commit_push", round: r.id }).catch(() => null);
         toast(`${r.message}${p ? ` · 🔔 đã báo ${p.pushed ?? 0}/${p.staff} NV` : ""}`, 5000); tab = "track"; render(VIEW); }
       catch (x) { toast(errMsg(x), 5000); b.disabled = false; }

@@ -45,12 +45,15 @@ export async function qlJobs(cfg: Record<string, any>) {
     else { let n = 0; for (const sid of qls) n += await mk(`bi:${vn.date}:${sid}`, sid, "📊 Úp ảnh BI thẻ NV (vòng cam kết)", "Chụp ảnh BI thẻ từng NV (lũy kế tháng, % từng môn) → bỏ vào thư mục Drive \"00 - Nhập doanh thu và thi đua\". Tool tự đọc, đọc xong việc này tự hoàn thành. Cần có trước 8:00 để mở vòng cam kết.", `${vn.date}T08:00:00+07:00`); out.bi = n; }
   }
   // ⭐ môn trọng tâm tháng
-  const month = addDays(vn.date, 2).slice(0, 7), focus =   // 2 ngày cuối tháng: nhắc chọn môn cho tháng sau
-    (cfg.PUSH_FOCUS && typeof cfg.PUSH_FOCUS === "object" ? cfg.PUSH_FOCUS[month] : null) || [];
-  if (focus.length) await done("focus:%", "Đã chọn môn trọng tâm");
+  // 30/11/2026 môn trọng tâm riêng từng siêu thị: { TGD: [...], AAR: [...] } — đủ khi MỌI siêu thị (BI_STORES) có ≥ 1 môn; dạng cũ [môn] = chung
+  const month = addDays(vn.date, 2).slice(0, 7), fm = cfg.PUSH_FOCUS && typeof cfg.PUSH_FOCUS === "object" ? cfg.PUSH_FOCUS[month] : null;   // 2 ngày cuối tháng: nhắc chọn môn cho tháng sau
+  const chs = [...new Set(Object.values(cfg.BI_STORES || {}).map(String))].filter((c) => ["TGD", "AAR"].includes(c));
+  const missing = Array.isArray(fm) ? (fm.length ? [] : chs.length ? chs : ["?"]) : fm && typeof fm === "object" ? (chs.length ? chs : Object.keys(fm)).filter((c) => !(fm[c] || []).length) : chs.length ? chs : ["?"];
+  if (fm && !missing.length) await done("focus:%", "Đã chọn môn trọng tâm");
   else if (vn.hm >= "07:00") {
     await rest(`jobs?src=like.focus:%25&src=not.like.focus:${vn.date}:%25&status=eq.todo`, { method: "PATCH", body: JSON.stringify({ status: "done", excused: true, done_at: new Date().toISOString(), done_by: "tu-dong", note: "Thay bằng việc nhắc hôm nay" }) });
-    let n = 0; for (const sid of qls) n += await mk(`focus:${vn.date}:${sid}`, sid, `⭐ Chọn môn trọng tâm tháng ${month.slice(5)}/${month.slice(0, 4)}`, "☰ Thêm → 🎯 Cam kết → bấm chọn các môn trọng tâm cần push số tháng này. Chưa chọn thì tool nhắc mỗi ngày; chọn xong việc tự hoàn thành.", `${vn.date}T12:00:00+07:00`);
+    const nm: Record<string, string> = { TGD: "TGDĐ", AAR: "Topzone" }, which = missing.filter((c) => nm[c]).map((c) => nm[c]).join(" + ");
+    let n = 0; for (const sid of qls) n += await mk(`focus:${vn.date}:${sid}`, sid, `⭐ Chọn môn trọng tâm tháng ${month.slice(5)}/${month.slice(0, 4)}${which ? " · " + which : ""}`, "🏅 Xếp hạng → 🎯 Cam kết → chọn siêu thị → bấm chọn các môn trọng tâm cần push số tháng này (mỗi siêu thị chọn riêng). Chưa chọn đủ thì tool nhắc mỗi ngày; chọn xong việc tự hoàn thành.", `${vn.date}T12:00:00+07:00`);
     out.focus = n;
   }
   return out;

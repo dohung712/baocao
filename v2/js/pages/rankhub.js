@@ -1,12 +1,13 @@
-// 🏅 Xếp hạng (gộp 23/11/2026): 1 trang, 3 tab — Điểm (C10) · Sao (B8, BXH sao) · Của tôi (C11).
+// 🏅 Xếp hạng (gộp 23/11/2026): 1 trang, 4 tab — Điểm (C10) · Sao (B8, BXH sao) · Của tôi (C11) · 🎯 Cam kết (D41, đưa vào 30/11/2026).
 // Địa chỉ cũ #score / #ranking / #me vẫn mở được, vào đúng tab. Tab nào bị ẩn (Cài đặt → Ẩn trang) thì không hiện.
 import { $, esc } from "../ui.js";
 import { isHidden } from "../store.js";
 import * as score from "./score.js";
 import * as ranking from "./ranking.js";
 import * as mePage from "./me.js";
+import * as commitPage from "./commit.js";
 
-const TABS = [["score", "🏅 Điểm", score], ["ranking", "⭐ Sao", ranking], ["me", "👤 Của tôi", mePage]];
+const TABS = [["score", "🏅 Điểm", score], ["ranking", "⭐ Sao", ranking], ["me", "👤 Của tôi", mePage], ["commit", "🎯 Cam kết", commitPage]];
 export const anyOpen = () => TABS.some(([id]) => !isHidden(id));
 let sub = null;
 

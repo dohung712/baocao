@@ -18,7 +18,6 @@ import * as advisor from "./pages/advisor.js";
 import * as guide from "./pages/guide.js";
 import * as top1 from "./pages/top1.js";
 import * as aiHub from "./pages/ai.js";
-import * as commitPage from "./pages/commit.js";
 import * as guideTrack from "./guide-track.js";
 import { roleName } from "./roles.js";
 import { initGuard } from "./guard.js";
@@ -41,13 +40,13 @@ const PAGES = [
   { id: "jobs", icon: "📋", label: "Giao việc", mod: jobs, manager: true, tab: true },
   { id: "duyet", icon: "📥", label: "Duyệt", mod: duyet, manager: true, tab: true },
   { id: "advisor", icon: "🧠", label: "Cố vấn", mod: advisor, manager: true, tab: true },
-  { id: "score", icon: "🏅", label: "Xếp hạng", mod: { render: rankhub.make("score") }, tab: true, ok: hubOk, group: ["ranking", "me"] },
+  { id: "score", icon: "🏅", label: "Xếp hạng", mod: { render: rankhub.make("score") }, tab: true, ok: hubOk, group: ["ranking", "me", "commit"] },
   { id: "store", icon: "🏢", label: "Siêu thị", mod: store, tab: () => !isManager() },
   { id: "admin", icon: "⚙️", label: "Quản lý", mod: admin, manager: true },
   { id: "cv", icon: "🗂️", label: "CV", mod: cv, more: true, nav: () => isManager() || !isHidden("cv.nav") },
   { id: "history", icon: "🕒", label: "Báo cáo đã nộp", mod: historyPage, more: true, nav: () => isManager() },
   { id: "assistant", icon: "🤖", label: "Trợ lý", mod: assistant, more: true },
-  { id: "commit", icon: "🎯", label: "Cam kết", mod: commitPage, more: true, ok: () => true },
+  { id: "commit", icon: "🎯", label: "Cam kết", mod: { render: rankhub.make("commit") }, ok: hubOk, alias: true },   // 30/11/2026: nằm trong 🏅 Xếp hạng
   { id: "ai", icon: "🤖", label: "Trợ lý AI", mod: aiHub, more: true, ok: () => true },
   { id: "top1", icon: "🏆", label: "Trợ Lý top 1", mod: top1, more: true, ok: () => true },
   { id: "guide", icon: "📖", label: "Hướng dẫn", mod: guide, more: true, ok: () => true },
