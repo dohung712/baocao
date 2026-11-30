@@ -5,6 +5,7 @@ import { isAdmin } from "../roles.js";
 
 // go: { tab, sub, focus } = tab trong Quản lý · { page } = trang khác
 export const FEATURES = [
+  { c: "D43", t: "🏁 Agent Nhắc Nhở Thi Đua: so đầu kỳ → cuối kỳ từng NV / từng môn, đánh giá cam kết, hành động đã báo cáo LINE + nộp ảnh chưa, NV chưa có số", w: "🏅 Xếp hạng → 🏁 Agent", k: "agent thi đua so sánh kỳ tăng trưởng môn cam kết hành động line báo cáo chưa có số nhắc", go: { page: "race" } },
   { c: "D12", t: "Giao việc cho NV (theo ca / chọn người / cả bộ phận, hạn giờ, ảnh / checklist, sao trừ khi trễ / bỏ lỡ)", w: "📋 Giao việc → ➕ Giao việc → ⚡ Giao 1 lần", k: "giao việc phân công nhiệm vụ hạn deadline ảnh minh chứng checklist", go: { page: "jobs" } },
   { c: "D42", t: "Theo dõi công việc theo hạng mục: % hoàn thành, điểm việc (hàng ngày / tuần / tháng / phát sinh), từng NV, kết quả báo cáo (ảnh + ghi chú)", w: "📋 Giao việc → 📊 Theo dõi", k: "theo dõi hạng mục phần trăm hoàn thành điểm việc kết quả báo cáo ảnh nhân viên tổng quan", go: { page: "jobs" } },
   { c: "D12", t: "Bảng việc hôm nay: ai đã nộp, quá hạn, nhắc NV qua thông báo điện thoại", w: "📋 Giao việc → 📊 Theo dõi → Bảng hôm nay", k: "bảng việc hôm nay quá hạn nhắc thông báo đẩy điện thoại", go: { page: "jobs" } },

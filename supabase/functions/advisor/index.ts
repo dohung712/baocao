@@ -11,6 +11,7 @@ import { pushMany } from "../_shared/webpush.ts";
 import { photoTick, fraudDigest } from "../_shared/photoai.ts";
 import { reviewRun, reviewAuto } from "../_shared/review.ts";
 import { commitTick, commitPushOpen, commitSummary, qlJobs } from "../_shared/commit.ts";
+import { raceTick, raceAnalyze, raceDefaultFrom, raceText } from "../_shared/race.ts";
 
 const APP = "https://dohung712.github.io/baocao/v2/";
 const toMin = (hm: string) => { const m = String(hm || "").match(/^(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : -1; };
@@ -41,6 +42,7 @@ async function cron() {
   try { const f = await fraudDigest(c); if (f) extra.fraud = { findings: f.findings }; } catch (e) { extra.fraudError = String((e as Error).message).slice(0, 120); }
   try { const r = await reviewAuto(c); if (r) extra.review = r; } catch (e) { extra.reviewError = String((e as Error).message).slice(0, 120); }
   try { const k = await commitTick(c); if (k) extra.commit = k; } catch (e) { extra.commitError = String((e as Error).message).slice(0, 120); }   // D41 🎯
+  try { const k = await raceTick(c); if (k) extra.race = k; } catch (e) { extra.raceError = String((e as Error).message).slice(0, 120); }   // D43 🏁
   if (c.ADV_ON === false) return { skipped: "off", ...extra };
   const vn = vnParts(), n = toMin(vn.hm), done: string[] = [];
   const due = (t: string) => n >= toMin(t) && n < toMin(t) + 30;
@@ -100,6 +102,17 @@ Deno.serve(async (req) => {
         generationConfig: { temperature: 0.1, maxOutputTokens: 800, thinkingConfig: { thinkingLevel: "low" } },
       });
       return json({ status: "success", answer: answer || "Chưa trả lời được — hỏi quản lý giúp nhé." });
+    }
+    // D43 🏁 Agent Thi Đua: so sánh đầu kỳ → cuối kỳ (NV chỉ xem được chính mình) · preview = bản tin Telegram (QL)
+    if (body.mode === "race") {
+      const today = vnParts().date, isD = (x: unknown) => /^\d{4}-\d{2}-\d{2}$/.test(String(x || ""));
+      const to = isD(body.to) ? String(body.to) : today, from = isD(body.from) ? String(body.from) : await raceDefaultFrom(to);
+      const mgr = ["owner", "manager"].includes(m.role);
+      if (!mgr && !m.staff_id) throw new Error("Tài khoản chưa gắn mã NV.");
+      const a = await raceAnalyze({ from, to, only: mgr ? null : m.staff_id });
+      let text = "";
+      if (mgr && body.preview) { const st: any[] = await rest("staff?select=id,name"); text = raceText(a, (id) => String(st.find((s) => s.id === id)?.name || id).trim().split(/\s+/).slice(-2).join(" ")); }
+      return json({ status: "success", ...a, text, role: mgr ? "ql" : "nv" });
     }
     if (!["owner", "manager"].includes(m.role)) throw new Error("Cố vấn AI chỉ dành cho quản lý.");
     if (body.mode === "run") {

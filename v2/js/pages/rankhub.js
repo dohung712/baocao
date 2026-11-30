@@ -6,8 +6,9 @@ import * as score from "./score.js";
 import * as ranking from "./ranking.js";
 import * as mePage from "./me.js";
 import * as commitPage from "./commit.js";
+import * as racePage from "./race.js";
 
-const TABS = [["score", "🏅 Điểm", score], ["ranking", "⭐ Sao", ranking], ["me", "👤 Của tôi", mePage], ["commit", "🎯 Cam kết", commitPage]];
+const TABS = [["score", "🏅 Điểm", score], ["ranking", "⭐ Sao", ranking], ["me", "👤 Của tôi", mePage], ["commit", "🎯 Cam kết", commitPage], ["race", "🏁 Agent", racePage]];
 export const anyOpen = () => TABS.some(([id]) => !isHidden(id));
 let sub = null;
 
