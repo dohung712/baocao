@@ -27,11 +27,12 @@ export function loadTypes(force = false) {
   if (force) typesP = null;
   typesP ||= Promise.all([
     sb.from("job_types").select("*").order("sort").order("id"),
-    sb.from("job_templates").select("id,rule"),   // D13c: ai phải làm, chỉ nhận ảnh chụp màn hình…
+    sb.from("job_templates").select("id,rule,title,active").order("row_no"),   // D13c: ai phải làm, chỉ nhận ảnh chụp màn hình…
   ]).then(([{ data, error }, tp]) => {
     if (error) throw error;
     S.jobTypes = data || [];
     S.jobTpl = Object.fromEntries((tp.data || []).map((t) => [t.id, t.rule || {}]));
+    S.jobTplList = tp.data || [];   // 30/11/2026 Thiết lập → loại tính điểm từng việc lặp lại
     return S.jobTypes;
   });
   return typesP;

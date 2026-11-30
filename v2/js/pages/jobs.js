@@ -6,10 +6,18 @@ import { rtTab } from "./jobs-rt.js";
 import { xepTab } from "./jobs-xepca.js";
 import { KIND, KW_CHIPS, byKind, kwFilter, drillPanel, drillAi } from "../jobs-drill.js";
 import { statsAiCard, bindStatsAi } from "../jobs-statsai.js";
+import { overviewTab, catTab, staffTab, resultsTab, scoreCardHtml, freqTableHtml } from "../jobs-track.js";
 import { parseShiftAoa, matchStaff, readSheet, slotText } from "../lib-shift.js";
 
-const TABS = [["board", "📊 Hôm nay"], ["assign", "➕ Giao việc"], ["ticker", "📢 Chữ chạy"], ["rt", "🔁 Lặp lại"], ["stats", "📈 Thống kê"], ["types", "🗂️ Hạng mục"], ["shift", "🗓️ Lịch ca"], ["xep", "🤖 Xếp ca"], ["cfg", "⚙️ Cài đặt"]];
-let tab = "board", root, folders = {}, busyDraw = 0;
+// 30/11/2026 gom 9 tab thành 3 nhóm (chủ quản chốt): 📊 Theo dõi · ➕ Giao việc · ⚙️ Thiết lập
+const GROUPS = [
+  ["track", "📊 Theo dõi", [["overview", "Tổng quan"], ["cat", "Theo hạng mục"], ["staff", "Theo nhân viên"], ["results", "Kết quả báo cáo"], ["board", "Bảng hôm nay"], ["stats", "Thống kê chi tiết"]]],
+  ["give", "➕ Giao việc", [["assign", "⚡ Giao 1 lần (phát sinh)"], ["rt", "🔁 Việc lặp lại"], ["ticker", "📢 Chữ chạy"]]],
+  ["setup", "⚙️ Thiết lập", [["types", "🗂️ Hạng mục & điểm"], ["shift", "🗓️ Lịch ca"], ["xep", "🤖 Xếp ca"], ["cfg", "⚙️ Cài đặt"]]],
+];
+const TABS = GROUPS.flatMap(([, , l]) => l);
+const groupOf = (t) => GROUPS.find(([, , l]) => l.some(([k]) => k === t)) || GROUPS[0];
+let tab = "overview", root, folders = {}, busyDraw = 0, tabOpt = {};
 const V = { day: vnToday(), dept: "", from: weekStart(vnToday()), to: vnToday(), type: "", who: "", dk: "", dw: "", dt: "", dd: "", q: "", sweek: weekStart(vnToday()) };
 const err = (e) => toast(errMsg(e), 5000);
 const vnStart = (d) => new Date(`${d}T00:00:00+07:00`).toISOString();
@@ -27,20 +35,28 @@ async function loadFolders() {
 export async function render(view) {
   root = view;
   try { tab = localStorage.getItem("thidua-v2-jobs") || tab; } catch { /* bỏ qua */ }
-  view.innerHTML = `<div class="page-h"><div><h1>📋 Giao việc</h1><p>Giao việc cho NV, xem ảnh nộp về Google Drive theo từng NV và hạng mục, thống kê, lịch ca</p></div></div>
-    <div class="subtabs" id="jTabs"></div><div id="jBody"></div>`;
-  $("#jTabs").onclick = (e) => { const b = e.target.closest("[data-t]"); if (!b) return; tab = b.dataset.t; try { localStorage.setItem("thidua-v2-jobs", tab); } catch { /* bỏ qua */ } draw(); };
+  if (!TABS.some(([k]) => k === tab)) tab = "overview";
+  view.innerHTML = `<div class="page-h"><div><h1>📋 Giao việc</h1><p>Theo dõi hoàn thành theo hạng mục và nhân viên · giao việc · thiết lập</p></div></div>
+    <div class="jt-groups" id="jGroups"></div><div class="subtabs jt-sub" id="jTabs"></div><div id="jBody"></div>`;
+  const pick = (t) => { tab = t; tabOpt = {}; try { localStorage.setItem("thidua-v2-jobs", tab); } catch { /* bỏ qua */ } draw(); };
+  $("#jGroups").onclick = (e) => { const b = e.target.closest("[data-g]"); if (!b) return; const g = GROUPS.find(([k]) => k === b.dataset.g); if (g && groupOf(tab)[0] !== g[0]) pick(g[2][0][0]); };
+  $("#jTabs").onclick = (e) => { const b = e.target.closest("[data-t]"); if (!b) return; pick(b.dataset.t); };
   await loadTypes(true).catch(() => {});
   await draw();
-  const off = onChange((w) => { if (w === "jobs" && ["board", "stats"].includes(tab) && $("#jBody")) draw(true); });
+  const off = onChange((w) => { if (w === "jobs" && ["board", "stats", "overview", "cat", "staff"].includes(tab) && $("#jBody")) draw(true); });
   return () => off();
 }
 async function draw(quiet = false) {
-  $("#jTabs").innerHTML = TABS.map(([k, l]) => `<button type="button" data-t="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("");
+  const g = groupOf(tab);
+  $("#jGroups").innerHTML = GROUPS.map(([k, l]) => `<button type="button" data-g="${k}" class="${k === g[0] ? "on" : ""}">${l}</button>`).join("");
+  $("#jTabs").innerHTML = g[2].map(([k, l]) => `<button type="button" data-t="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("");
+  const go = (t, opt = {}) => { tab = t; tabOpt = opt; try { localStorage.setItem("thidua-v2-jobs", tab); } catch { /* bỏ qua */ } draw(); };
   const body = $("#jBody"), t = ++busyDraw;
   if (!quiet) body.innerHTML = `<div class="empty">Đang tải…</div>`;
   body.onclick = null; body.onchange = null; body.oninput = null;
-  try { await ({ board, assign, ticker: (b, a) => import("../ticker.js").then((m) => m.tickerTab(b, a)), rt: rtTab, stats, types, shift, xep: xepTab, cfg })[tab](body, () => t === busyDraw && $("#jBody") === body); }
+  const alive = () => t === busyDraw && $("#jBody") === body;
+  const track = { overview: overviewTab, cat: catTab, staff: staffTab, results: resultsTab }[tab];
+  try { if (track) await track(body, alive, go, tabOpt); else await ({ board, assign, ticker: (b, a) => import("../ticker.js").then((m) => m.tickerTab(b, a)), rt: rtTab, stats, types, shift, xep: xepTab, cfg })[tab](body, alive); }
   catch (e) { if ($("#jBody")) body.innerHTML = `<div class="banner bad"><div>${esc(errMsg(e))}</div></div>`; }
 }
 const deptChips = () => `<div class="chips">${["", ...depts()].map((d) => `<button type="button" class="chip ${V.dept === d ? "on" : ""}" data-dept="${esc(d)}">${d ? esc(d) : "Tất cả bộ phận"}</button>`).join("")}</div>`;
@@ -302,11 +318,20 @@ async function types(body) {
   const row = (t = {}) => `<tr data-id="${t.id || ""}"><td><input name="icon" value="${esc(t.icon || "📌")}" style="width:56px;text-align:center"></td><td><input name="name" value="${esc(t.name || "")}" placeholder="Tên hạng mục"></td>
     <td><input name="sort" type="number" value="${t.sort ?? 0}" style="width:70px"></td><td class="num"><input type="checkbox" name="active" ${t.active !== false ? "checked" : ""}></td><td class="num"><input type="checkbox" name="tg" ${t.tg !== false ? "checked" : ""}></td>
     <td><button class="btn small primary" type="button" data-save>💾</button> ${t.id ? `<button class="btn small ghost danger" type="button" data-del>🗑️</button>` : ""}</td></tr>`;
-  body.innerHTML = `<div class="card"><div class="card-h"><h3>🗂️ Hạng mục công việc</h3><button class="btn small" type="button" id="tyAdd">+ Thêm hạng mục</button></div>
+  const owner = S.me?.role === "owner";
+  body.innerHTML = `${scoreCardHtml(owner)}${freqTableHtml(owner)}<div class="card"><div class="card-h"><h3>🗂️ Hạng mục công việc</h3><button class="btn small" type="button" id="tyAdd">+ Thêm hạng mục</button></div>
     <p class="small muted">Mỗi hạng mục là 1 thư mục con trong thư mục ảnh của từng NV trên Drive. <b>Telegram</b>: đưa vào báo cáo công việc ngày / tuần. Tắt <b>Đang dùng</b> = không hiện khi giao việc mới.</p>
     <div class="tbl-wrap"><table class="nosort"><thead><tr><th>Biểu tượng</th><th>Tên</th><th>Thứ tự</th><th class="num">Đang dùng</th><th class="num">Telegram</th><th></th></tr></thead><tbody id="tyRows">${(S.jobTypes || []).map(row).join("")}</tbody></table></div></div>`;
   $("#tyAdd").onclick = () => $("#tyRows").insertAdjacentHTML("beforeend", row({ sort: ((S.jobTypes || []).at(-1)?.sort || 0) + 1 }));
   body.onclick = async (e) => {
+    if (e.target.closest("#scSave")) {   // ⭐ điểm từng việc
+      const v = {}; body.querySelectorAll("[data-sc]").forEach((i) => { v[i.dataset.sc] = Number(i.value); });
+      try { await saveSetting("JOB_SCORE", v); toast("✅ Đã lưu điểm công việc", 2500); } catch (x) { err(x); } return;
+    }
+    if (e.target.closest("#fqSave")) {   // 🔁 loại tính điểm từng việc lặp lại
+      const v = {}; body.querySelectorAll("[data-fq]").forEach((s) => { if (s.value) v[s.dataset.fq] = s.value; });
+      try { await saveSetting("JOB_FREQ", v); toast("✅ Đã lưu loại việc", 2500); } catch (x) { err(x); } return;
+    }
     const tr = e.target.closest("tr[data-id]"); if (!tr) return;
     const id = tr.dataset.id ? Number(tr.dataset.id) : null, v = (n) => tr.querySelector(`[name=${n}]`);
     try {

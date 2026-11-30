@@ -1077,3 +1077,38 @@ td.jd-cell{cursor:pointer}td.jd-cell:hover{outline:2px solid var(--accent,#2563e
 .t1-list{display:grid;gap:8px}
 .t1-row{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;font:inherit;color:inherit;cursor:pointer;width:100%}
 .t1-row.warn{border-left:4px solid var(--warn)}
+/* ===== 30/11/2026 📋 Giao việc cho QL: 3 nhóm + 📊 Theo dõi (jobs-track.js) ===== */
+.jt-groups{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.jt-groups button{font:inherit;font-size:15px;font-weight:600;border:1px solid var(--line2);background:var(--card);color:var(--muted);border-radius:12px;padding:10px 8px;cursor:pointer}
+.jt-groups button.on{background:var(--brand);border-color:var(--brand);color:#fff;box-shadow:var(--shadow)}
+.jt-sub{border-bottom:1px solid var(--line);padding-bottom:10px}
+.jt-sub button{font-size:13px;padding:5px 12px}
+.jt-filter{padding:10px 12px;margin-bottom:12px}
+.jt-filter select,.jt-filter input[type=date]{font-size:13px}
+.jt-kpi .stat b{font-size:24px}
+.jt-kpi b[class^="c-"],.jt-kpi b[class*=" c-"]{background:none}
+.jt-freq{display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 6px}
+.jt-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.jt-card{font:inherit;text-align:left;cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;display:flex;flex-direction:column;gap:8px;box-shadow:var(--shadow);transition:transform .12s,border-color .12s}
+.jt-card:hover{transform:translateY(-2px);border-color:var(--brand)}
+.jt-card-h{display:flex;align-items:center;gap:8px}.jt-card-h b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jt-ic{font-size:20px}
+.jt-card .bar{height:8px}
+.jt-card-k{display:flex;gap:10px;flex-wrap:wrap;font-size:12.5px;font-variant-numeric:tabular-nums}
+.jt-card-k .c-warn,.jt-card-k .c-bad{background:none}
+.c-warn{color:var(--warn)} .c-mute{color:var(--muted)}
+td.c-ok,td.c-warn,td.c-bad,td.c-mute{background:none}
+td.c-ok{color:var(--ok)}
+.jt-days{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}
+.jt-day{border:1px solid var(--line);border-radius:10px;padding:6px;text-align:center}
+.jt-day small{display:block;font-size:11px;color:var(--muted)}.jt-day b{font-size:15px}
+.jt-day.c-warn{background:var(--warn-soft)}.jt-day.c-mute{background:var(--bg)}
+.jt-res{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.jt-r{border:1px solid var(--line);border-left:4px solid var(--line2);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;background:var(--card)}
+.jt-r.st-done{border-left-color:var(--ok)}.jt-r.st-late{border-left-color:var(--warn)}.jt-r.st-missed,.jt-r.st-over{border-left-color:var(--bad)}
+.jt-r-h{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.jt-r-t{font-weight:600}
+.jt-r .jb-th{width:64px;height:64px}
+.jt-score{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.jt-score label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}
+@media (max-width:600px){.jt-groups button{font-size:13px;padding:9px 4px}.jt-cards{grid-template-columns:1fr 1fr}.jt-kpi .stat b{font-size:20px}}
