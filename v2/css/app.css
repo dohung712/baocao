@@ -1112,3 +1112,6 @@ td.c-ok{color:var(--ok)}
 .jt-score{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .jt-score label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}
 @media (max-width:600px){.jt-groups button{font-size:13px;padding:9px 4px}.jt-cards{grid-template-columns:1fr 1fr}.jt-kpi .stat b{font-size:20px}}
+.jb-chip.st-moved{background:var(--info-soft);border-color:transparent;color:var(--info)}
+.jb-chip.st-excused{background:var(--bg);border-color:transparent;color:var(--muted)}
+.jt-r.st-moved{border-left-color:var(--info)}

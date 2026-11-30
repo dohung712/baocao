@@ -10,10 +10,10 @@ const STOP = new Set(["cv", "viec", "cua", "cac", "nhung", "xem", "tim", "nao", 
 // Loại số bấm được
 export const KIND = {
   all: ["📋", "Tất cả việc"], done: ["✅", "Nộp đúng hạn"], sub: ["📤", "Đã nộp"], late: ["⏰", "Nộp trễ"], miss: ["❌", "Bỏ lỡ"],
-  open: ["⏳", "Chưa nộp"], over: ["🔥", "Quá hạn chưa nộp"], ph: ["📷", "Có ảnh"], pen: ["⭐", "Bị trừ sao"],
+  open: ["⏳", "Chưa nộp"], over: ["🔥", "Quá hạn chưa nộp"], ph: ["📷", "Có ảnh"], pen: ["⭐", "Bị trừ sao"], moved: ["↔", "Dời lịch"],
 };
 export function byKind(l, k, st) {
-  const f = { all: () => true, done: (j) => st(j) === "done", sub: (j) => j.status === "done", late: (j) => st(j) === "late", miss: (j) => j.status === "missed",
+  const f = { all: () => true, done: (j) => st(j) === "done", sub: (j) => j.status === "done" && !j.excused, moved: (j) => j.excused && /dời/i.test(j.note || ""), late: (j) => st(j) === "late", miss: (j) => j.status === "missed",
     open: (j) => j.status === "todo", over: (j) => st(j) === "over", ph: (j) => nPhotos(j) > 0, pen: (j) => (j.penalty || 0) > 0 }[k] || (() => true);
   return l.filter(f);
 }

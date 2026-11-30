@@ -1,7 +1,7 @@
 // 📋 Giao việc (D12, quản lý): 📊 Hôm nay · ➕ Giao việc · 📈 Thống kê (NV × ngày × hạng mục, số ảnh) · 🗂️ Hạng mục · 🗓️ Lịch ca · 🤖 Xếp ca (D17, jobs-xepca.js) · ⚙️ Cài đặt
 import { $, $$, esc, toast, modal, confirmBox, vnToday, addDays, dm, dow, dmy, shortName, csv, download, weekStart, monthStart } from "../ui.js";
 import { sb, S, rpc, callFn, onChange, setting, staffById, visibleStaff, errMsg, depts, loadSettings } from "../store.js";
-import { loadTypes, typeOf, typeLabel, stateOf, STATE, vnAt, whenTxt, nPhotos, thumb, openManage, minsTxt } from "../jobs-common.js";
+import { loadTypes, typeOf, typeLabel, stateOf, xState, STATE, vnAt, whenTxt, nPhotos, thumb, openManage, minsTxt } from "../jobs-common.js";
 import { rtTab } from "./jobs-rt.js";
 import { xepTab } from "./jobs-xepca.js";
 import { KIND, KW_CHIPS, byKind, kwFilter, drillPanel, drillAi } from "../jobs-drill.js";
@@ -77,7 +77,7 @@ async function board(body, alive) {
   const jobs = [...(or.data || []), ...(jr.data || [])].filter((j) => ids.has(j.staff_id));
   const sh = new Map((sr.data || []).map((x) => [x.staff_id, x.slots || []]));
   const now = Date.now(), cnt = (f) => jobs.filter(f).length;
-  const st = (j) => stateOf(j, now);
+  const st = (j) => xState(j, now);
   const slots = setting("SHIFT_SLOTS", []);
   const rows = staff.map((s) => ({ s, js: jobs.filter((j) => j.staff_id === s.id) }))
     .sort((a, b) => b.js.filter((j) => st(j) === "over").length - a.js.filter((j) => st(j) === "over").length || b.js.length - a.js.length);
@@ -85,14 +85,15 @@ async function board(body, alive) {
   body.innerHTML = `<div class="row" style="margin-bottom:10px"><button class="btn small" data-day="-1" type="button">‹</button><input type="date" id="bDay" value="${d}" style="width:auto"><button class="btn small" data-day="1" type="button">›</button><button class="btn small ghost" data-day="0" type="button">Hôm nay</button><span class="grow"></span>${deptChips()}</div>
     <div class="stats">
       <div class="stat"><small>Việc trong ngày</small><b>${cnt((j) => vnAt(j.due_at).date === d)}</b></div>
-      <div class="stat"><small>Đã nộp</small><b style="color:var(--ok)">${cnt((j) => j.status === "done")}</b><span class="tiny muted">${cnt((j) => st(j) === "late")} trễ</span></div>
+      <div class="stat"><small>Đã nộp</small><b style="color:var(--ok)">${cnt((j) => j.status === "done" && !j.excused)}</b><span class="tiny muted">${cnt((j) => st(j) === "late")} trễ</span></div>
       <div class="stat"><small>Chưa nộp</small><b>${cnt((j) => j.status === "todo")}</b><span class="tiny muted">${cnt((j) => st(j) === "over")} quá hạn</span></div>
       <div class="stat"><small>Bỏ lỡ</small><b style="color:var(--bad)">${cnt((j) => j.status === "missed")}</b></div>
+      <div class="stat"><small>↔ Dời lịch</small><b style="color:var(--info)">${cnt((j) => st(j) === "moved")}</b>${cnt((j) => st(j) === "excused") ? `<span class="tiny muted">${cnt((j) => st(j) === "excused")} được miễn</span>` : ""}</div>
       <div class="stat"><small>Ảnh đã nộp</small><b>${jobs.reduce((a, j) => a + nPhotos(j), 0)}</b></div>
     </div>
     ${!jobs.length ? `<div class="empty">Chưa có việc nào ${d === vnToday() ? "hôm nay" : "ngày " + dmy(d)}. <a href="#" class="linkish" data-goassign>➕ Giao việc</a></div>` : ""}
     <div class="jb-board">${shown.map(({ s, js }) => {
-      const over = js.filter((j) => st(j) === "over").length, done = js.filter((j) => j.status === "done").length;
+      const over = js.filter((j) => st(j) === "over").length, done = js.filter((j) => j.status === "done" && !j.excused).length;
       const sl = sh.get(s.id);
       return `<div class="jb-row ${over ? "has-over" : ""}">
         <div class="jb-who" data-sid="${esc(s.id)}"><b>${esc(s.name)}</b><span class="tiny muted">${esc(s.dept)}${sl ? " · " + (sl.length ? esc(slotText(sl, slots)) : "OFF") : ""}${push[s.id] ? " · 🔔" : js.length ? ' · <span class="c-bad" title="Chưa bật thông báo trên điện thoại">🔕</span>' : ""}</span></div>
@@ -214,15 +215,15 @@ async function assign(body, alive) {
 async function stats(body, alive) {
   const { from, to } = V;
   const [jr] = await Promise.all([
-    sb.from("jobs").select("id,type_id,staff_id,title,due_at,status,done_at,late_min,penalty,photos,note").gte("due_at", vnStart(from)).lt("due_at", vnStart(addDays(to, 1))).order("due_at").limit(5000),
+    sb.from("jobs").select("id,type_id,staff_id,title,due_at,status,done_at,late_min,penalty,photos,note,excused,src").gte("due_at", vnStart(from)).lt("due_at", vnStart(addDays(to, 1))).order("due_at").limit(5000),
     loadFolders(),
   ]);
   if (jr.error) throw jr.error;
   if (!alive()) return;
   const staff = staffList(), ids = new Set(staff.map((s) => s.id));
   const jobs = (jr.data || []).filter((j) => ids.has(j.staff_id) && (!V.type || String(j.type_id || "") === V.type));
-  const now = Date.now(), st = (j) => stateOf(j, now);
-  const agg = (l) => ({ n: l.length, done: l.filter((j) => j.status === "done").length, ontime: l.filter((j) => st(j) === "done").length, late: l.filter((j) => st(j) === "late").length,
+  const now = Date.now(), st = (j) => xState(j, now);
+  const agg = (l) => ({ n: l.length, done: l.filter((j) => j.status === "done" && !j.excused).length, moved: l.filter((j) => st(j) === "moved").length, ontime: l.filter((j) => st(j) === "done").length, late: l.filter((j) => st(j) === "late").length,
     miss: l.filter((j) => j.status === "missed").length, open: l.filter((j) => j.status === "todo").length, ph: l.reduce((a, j) => a + nPhotos(j), 0), pen: l.reduce((a, j) => a + (j.penalty || 0), 0) });
   const pct = (a, b) => (b ? Math.round((a * 100) / b) + "%" : "—");
   const T = agg(jobs);
@@ -258,22 +259,22 @@ async function stats(body, alive) {
     <div class="stats" style="margin-top:10px">
       <div class="stat jd-stat" data-dk="all"><small>Việc</small><b>${T.n}</b></div><div class="stat jd-stat" data-dk="sub"><small>Đã nộp</small><b style="color:var(--ok)">${T.done}</b><span class="tiny muted">đúng hạn ${pct(T.ontime, T.n)}</span></div>
       <div class="stat jd-stat" data-dk="late"><small>Nộp trễ</small><b style="color:var(--warn)">${T.late}</b></div><div class="stat jd-stat" data-dk="miss"><small>Bỏ lỡ</small><b style="color:var(--bad)">${T.miss}</b><span class="tiny muted">${T.pen ? `đã trừ ${T.pen}⭐` : ""}</span></div>
-      <div class="stat jd-stat" data-dk="open"><small>Chưa nộp</small><b>${T.open}</b></div><div class="stat jd-stat" data-dk="ph"><small>Ảnh</small><b>${T.ph}</b></div></div>
+      <div class="stat jd-stat" data-dk="open"><small>Chưa nộp</small><b>${T.open}</b></div><div class="stat jd-stat" data-dk="moved"><small>↔ Dời lịch</small><b style="color:var(--info)">${T.moved}</b></div><div class="stat jd-stat" data-dk="ph"><small>Ảnh</small><b>${T.ph}</b></div></div>
     ${D ? drillPanel(D.list, D.title, st) : ""}
     ${statsAiCard()}
     ${!jobs.length ? `<div class="empty">Không có việc trong khoảng này.</div>` : `
     ${W ? whoPanel(W) : ""}
     <div class="card" style="margin-bottom:14px"><div class="card-h"><h3>👥 Theo nhân viên</h3><span class="small muted">bấm tên để xem từng việc và ảnh · bấm số để xem danh sách</span></div>
-      <div class="tbl-wrap"><table><thead><tr><th>Nhân viên</th><th class="num">Việc</th><th class="num">Đã nộp</th><th class="num">Đúng hạn</th><th class="num">Trễ</th><th class="num">Bỏ lỡ</th><th class="num">Ảnh</th><th class="num">⭐ trừ</th><th class="nosort"></th></tr></thead><tbody>
-      ${per.map(({ s, a }) => `<tr class="${V.who === s.id ? "sel" : ""}"><td><a href="#" class="linkish" data-who="${esc(s.id)}">${esc(s.name)}</a> <span class="tiny muted">${esc(s.dept)}</span></td><td class="num">${num(a.n, "all", { w: s.id })}</td><td class="num">${num(a.done, "sub", { w: s.id })}</td><td class="num"><b>${pct(a.ontime, a.n)}</b></td><td class="num">${num(a.late, "late", { w: s.id })}</td><td class="num" style="color:var(--bad)">${num(a.miss, "miss", { w: s.id })}</td><td class="num">${num(a.ph, "ph", { w: s.id })}</td><td class="num">${a.pen ? num("−" + a.pen, "pen", { w: s.id }) : ""}</td><td>${folders[s.id] ? `<a href="${esc(folders[s.id])}" target="_blank" rel="noopener" title="Thư mục ảnh trên Drive">📁</a>` : ""}</td></tr>`).join("")}
+      <div class="tbl-wrap"><table><thead><tr><th>Nhân viên</th><th class="num">Việc</th><th class="num">Đã nộp</th><th class="num">Đúng hạn</th><th class="num">Trễ</th><th class="num">Bỏ lỡ</th><th class="num">↔ Dời</th><th class="num">Ảnh</th><th class="num">⭐ trừ</th><th class="nosort"></th></tr></thead><tbody>
+      ${per.map(({ s, a }) => `<tr class="${V.who === s.id ? "sel" : ""}"><td><a href="#" class="linkish" data-who="${esc(s.id)}">${esc(s.name)}</a> <span class="tiny muted">${esc(s.dept)}</span></td><td class="num">${num(a.n, "all", { w: s.id })}</td><td class="num">${num(a.done, "sub", { w: s.id })}</td><td class="num"><b>${pct(a.ontime, a.n)}</b></td><td class="num">${num(a.late, "late", { w: s.id })}</td><td class="num" style="color:var(--bad)">${num(a.miss, "miss", { w: s.id })}</td><td class="num" style="color:var(--info)">${num(a.moved, "moved", { w: s.id })}</td><td class="num">${num(a.ph, "ph", { w: s.id })}</td><td class="num">${a.pen ? num("−" + a.pen, "pen", { w: s.id }) : ""}</td><td>${folders[s.id] ? `<a href="${esc(folders[s.id])}" target="_blank" rel="noopener" title="Thư mục ảnh trên Drive">📁</a>` : ""}</td></tr>`).join("")}
       </tbody></table></div></div>
     <div class="card" style="margin-bottom:14px"><div class="card-h"><h3>📅 Nhân viên × ngày</h3><span class="small muted">số ảnh đã nộp · <span class="c-ok">xanh</span> đúng hạn · <span class="c-late">vàng</span> trễ · <span class="c-over">cam</span> quá hạn · <span class="c-miss">đỏ</span> bỏ lỡ</span></div>
       <div class="tbl-wrap"><table class="jb-grid nosort"><thead><tr><th>NV</th>${days.map((d) => `<th class="num">${dow(d)}<br>${dm(d)}</th>`).join("")}</tr></thead><tbody>
       ${per.map(({ s, l }) => `<tr><td style="white-space:nowrap">${esc(shortName(s.name))}</td>${days.map((d) => cell(l.filter((j) => vnAt(j.due_at).date === d), s.id, d)).join("")}</tr>`).join("")}
       </tbody></table></div></div>
     <div class="card"><div class="card-h"><h3>🗂️ Theo hạng mục</h3></div>
-      <div class="tbl-wrap"><table><thead><tr><th>Hạng mục</th><th class="num">Việc</th><th class="num">Đã nộp</th><th class="num">Đúng hạn</th><th class="num">Trễ</th><th class="num">Bỏ lỡ</th><th class="num">Ảnh</th></tr></thead><tbody>
-      ${types.map(({ id, l }) => { const a = agg(l); return `<tr><td>${esc(typeLabel(id || null))}</td><td class="num">${num(a.n, "all", { t: id })}</td><td class="num">${num(a.done, "sub", { t: id })}</td><td class="num"><b>${pct(a.ontime, a.n)}</b></td><td class="num">${num(a.late, "late", { t: id })}</td><td class="num" style="color:var(--bad)">${num(a.miss, "miss", { t: id })}</td><td class="num">${num(a.ph, "ph", { t: id })}</td></tr>`; }).join("")}
+      <div class="tbl-wrap"><table><thead><tr><th>Hạng mục</th><th class="num">Việc</th><th class="num">Đã nộp</th><th class="num">Đúng hạn</th><th class="num">Trễ</th><th class="num">Bỏ lỡ</th><th class="num">↔ Dời</th><th class="num">Ảnh</th></tr></thead><tbody>
+      ${types.map(({ id, l }) => { const a = agg(l); return `<tr><td>${esc(typeLabel(id || null))}</td><td class="num">${num(a.n, "all", { t: id })}</td><td class="num">${num(a.done, "sub", { t: id })}</td><td class="num"><b>${pct(a.ontime, a.n)}</b></td><td class="num">${num(a.late, "late", { t: id })}</td><td class="num" style="color:var(--bad)">${num(a.miss, "miss", { t: id })}</td><td class="num" style="color:var(--info)">${num(a.moved, "moved", { t: id })}</td><td class="num">${num(a.ph, "ph", { t: id })}</td></tr>`; }).join("")}
       </tbody></table></div></div>
     <div class="card" style="margin-top:14px"><div class="card-h"><h3>🗂️ Hạng mục × nhân viên</h3><span class="small muted">đúng hạn / tổng việc · <span class="c-ok">xanh</span> ≥ 90% · <span class="c-late">vàng</span> 70–89% · <span class="c-miss">đỏ</span> &lt; 70% hoặc có bỏ lỡ · bấm ô xem việc</span></div>
       <div class="tbl-wrap"><table class="jb-grid nosort"><thead><tr><th>Hạng mục</th>${per.map(({ s }) => `<th class="num">${esc(shortName(s.name))}</th>`).join("")}<th class="num">Cả đội</th></tr></thead><tbody>

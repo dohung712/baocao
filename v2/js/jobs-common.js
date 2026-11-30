@@ -18,7 +18,10 @@ export function stateOf(j, now = Date.now()) {
   const t = Date.parse(j.due_at);
   return t < now ? "over" : t - now <= 2 * 3600e3 ? "soon" : "todo";
 }
+// 30/11/2026 thống kê QL: việc được duyệt DỜI LỊCH / MIỄN không tính là "đã nộp" — trạng thái riêng ↔ Dời lịch · 🆓 Được miễn
+export const xState = (j, now = Date.now()) => (j.excused ? (/dời/i.test(j.note || "") ? "moved" : "excused") : stateOf(j, now));
 export const STATE = {
+  moved: ["↔", "Dời lịch", "info"], excused: ["🆓", "Được miễn", "mute"],
   done: ["✅", "Đã nộp", "ok"], late: ["⏰", "Nộp trễ", "warn"], missed: ["❌", "Bỏ lỡ", "bad"], over: ["⚠️", "Quá hạn", "bad"], soon: ["⏳", "Sắp tới hạn", "warn"], todo: ["⏳", "Chưa nộp", "mute"],
 };
 
