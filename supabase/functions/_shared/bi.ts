@@ -105,11 +105,11 @@ const norm = (s: string) => String(s || "").replace(/Đ/g, "D").normalize("NFD")
 export const cleanProg = (s: string) => String(s || "").replace(/^\s*T\d{1,2}\s*[-–]\s*/i, "").replace(/\s+/g, " ").trim();
 export const IMG = /^image\/(jpeg|jpg|png|webp|heic|heif)$/i;
 
-export async function extract(mime: string, b64: string) {
+export async function extract(mime: string, b64: string, hint = "") {
   const k = await key();
   if (!k) throw new Error("Chưa có khoá AI (GEMINI_API_KEY).");
   const out = await gemini(k, {
-    contents: [{ role: "user", parts: [{ text: BI_PROMPT }, { inline_data: { mime_type: mime || "image/jpeg", data: b64 } }] }],
+    contents: [{ role: "user", parts: [{ text: BI_PROMPT + hint }, { inline_data: { mime_type: mime || "image/jpeg", data: b64 } }] }],
     // thinkingLevel "low": model Gemini 3 bớt "suy nghĩ" → nhanh hơn, không bị cắt câu trả lời (model không hỗ trợ thì gemini() tự bỏ)
     generationConfig: { temperature: 0, maxOutputTokens: 32000, responseMimeType: "application/json", responseSchema: BI_SCHEMA, thinkingConfig: { thinkingLevel: "low" } },
   });
@@ -122,6 +122,98 @@ export function parseJson(out: string) {
   const a = t.indexOf("{"), b = t.lastIndexOf("}");
   if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch { /* bỏ */ } }
   throw new Error(t.length > 200 && b < t.length - 5 ? "AI trả về bị cắt ngang (sẽ tự đọc lại)." : "AI trả về không đúng khuôn (sẽ tự đọc lại).");
+}
+
+// ---------- 30/11/2026 Đọc ảnh ít lỗi: (3) kiểm tra logic · (2) so chéo với số Tesseract đọc trên máy QL ----------
+const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
+// (3) Số tự mâu thuẫn: % = thực hiện / mục tiêu, đạt ≤ tổng, ngày đã qua ≤ số ngày, số âm
+export function checkBi(p: any): string[] {
+  const out: string[] = [], el0 = num(p?.days_elapsed), tot0 = num(p?.days_total);
+  // prog: % trên BI có thể là % SO TIẾN ĐỘ (target chia theo ngày đã qua) → khớp 1 trong 2 cách là được (đã thử trên 61 ảnh thật)
+  const pctOk = (a: unknown, t: unknown, pc: unknown, label: string, prog = false) => {
+    const A = num(a), T = num(t), P = num(pc);
+    if (A === null || !T || P === null) return;
+    const abs = (A * 100) / T;
+    if (near(abs, P, Math.max(1.5, P * 0.04))) return;
+    if (prog) { if (!el0 || !tot0) return; if (near((abs * tot0) / el0, P, Math.max(2, P * 0.06))) return; }
+    out.push(`${label}: ${A} / ${T} = ${r1(abs)}%${prog && el0 && tot0 ? ` (so tiến độ ${r1((abs * tot0) / el0)}%)` : ""} nhưng ảnh ghi ${P}%`);
+  };
+  if (p?.kind === "store_revenue") {
+    const v = p.revenue || {};
+    pctOk(v.dt_qd, v.target, v.pct_target, "DT quy đổi / target", true);
+    if (num(v.dt_qd) === null) out.push("thiếu DT quy đổi");
+  }
+  if (p?.kind === "store_contest" || p?.kind === "staff_card") for (const x of p.programs || []) {
+    if (num(x.actual) !== null && num(x.target)) pctOk(x.actual, x.target, x.pct, `"${x.name}"`);
+    if ((num(x.pct) ?? 0) < 0 || (num(x.actual) ?? 0) < 0) out.push(`"${x.name}": số âm`);
+  }
+  if (p?.kind === "staff_card") {
+    const s = p.staff || {};
+    pctOk(s.revenue_qd, s.revenue_target, s.pct_target, "DT QĐ NV / MT", true);
+    if (num(s.contest_passed) !== null && num(s.contest_total) !== null && num(s.contest_passed)! > num(s.contest_total)!) out.push("thi đua đạt > tổng chương trình");
+    if (num(s.group_rank) && num(s.group_size) && num(s.group_rank)! > num(s.group_size)!) out.push("hạng > số người trong nhóm");
+  }
+  if (el0 !== null && tot0 !== null && (el0 > tot0 || tot0 > 31)) out.push(`ngày ${el0}/${tot0} không hợp lệ`);
+  return out;
+}
+// (2) Số chính của ảnh (để so với số Tesseract đọc được)
+function keyNums(p: any): { label: string; v: number; main: boolean }[] {
+  const L: { label: string; v: number; main: boolean }[] = [], add = (label: string, x: unknown, main = false) => { const v = num(x); if (v !== null && v !== 0) L.push({ label, v, main }); };
+  if (p?.kind === "store_revenue") { const v = p.revenue || {}; add("DT quy đổi", v.dt_qd, true); add("Target", v.target, true); add("% HT target", v.pct_target, true); add("DT dự kiến", v.forecast); }
+  if (p?.kind === "staff_card") { const s = p.staff || {}; add("DT QĐ", s.revenue_qd, true); add("MT", s.revenue_target, true); add("% target", s.pct_target, true); add("Bill", s.bills); add("% thi đua", s.contest_pct); }
+  for (const x of p?.programs || []) { add(`"${x.name}" thực hiện`, x.actual); add(`"${x.name}" target`, x.target); add(`"${x.name}" %`, x.pct); }
+  return L;
+}
+// So với danh sách số Tesseract đọc được: thiếu số chính / quá 1/3 số phụ → giữ lại (không tự ghi vào lũy kế) chờ QL xem
+export function ocrCompare(p: any, ocr: number[]) {
+  const nums = (ocr || []).map(Number).filter((x) => isFinite(x));
+  if (nums.length < 8) return { skip: true, reason: "Tesseract đọc được quá ít số", n: nums.length };
+  const has = (v: number) => nums.some((o) => near(o, v, Math.max(0.051, Math.abs(v) * 0.0005)));
+  const L = keyNums(p), miss = L.filter((x) => !has(x.v));
+  const mainMiss = miss.filter((x) => x.main), sub = L.filter((x) => !x.main), subMiss = miss.filter((x) => !x.main);
+  const bad = mainMiss.length > 0 || (sub.length >= 3 && subMiss.length / sub.length > 1 / 3);
+  return { skip: false, total: L.length, matched: L.length - miss.length, miss: miss.slice(0, 12).map((x) => `${x.label} ${x.v}`), bad };
+}
+// Đọc 1 ảnh: AI đọc → kiểm tra logic (+ so Tesseract nếu có) → còn lỗi thì AI đọc lại 1 lần, chỉ rõ ô nghi sai → lấy lần ít lỗi hơn
+export async function readBi(mime: string, b64: string, ocr?: number[]) {
+  const score = (q: any) => { const iss = checkBi(q), oc = ocr ? ocrCompare(q, ocr) : null; return { iss, oc, n: iss.length + (oc && !oc.skip ? (oc.miss?.length || 0) : 0) }; };
+  let p = await extract(mime, b64), s = score(p), retried = false;
+  if (s.n > 0) {
+    const hint = `\n\nLẦN ĐỌC TRƯỚC CÓ SỐ NGHI SAI — đọc lại thật kỹ từng chữ số các ô sau (không đoán): ${[...s.iss, ...(s.oc?.miss || []).map((m: string) => "ô " + m + " không thấy trên ảnh")].slice(0, 15).join("; ")}.`;
+    try { const p2 = await extract(mime, b64, hint), s2 = score(p2); retried = true; if (s2.n < s.n) { p = p2; s = s2; } } catch { /* giữ lần 1 */ }
+  }
+  const hold = s.iss.length > 0 || !!(s.oc && !s.oc.skip && s.oc.bad);
+  p._check = { issues: s.iss, ocr: s.oc, retried, hold, at: new Date().toISOString() };
+  if (ocr?.length) p._ocr = ocr.slice(0, 1500);   // giữ số Tesseract để lần "Đọc lại" so tiếp
+  return p;
+}
+
+// ---------- Tesseract trên máy QL (ảnh bỏ thẳng vào Drive): lấy ảnh · ghi kết quả so chéo · QL xác nhận số đúng ----------
+const biPath = async () => { const p = await setting("BI_DRIVE_PATH"); return Array.isArray(p) ? p.map(String) : ["Tool Báo Cáo", "00 - Nhập doanh thu và thi đua"]; };
+export async function biImage(fileId: string) {
+  const row = (await rest(`bi_files?select=file_id&file_id=eq.${encodeURIComponent(fileId)}`))[0];
+  if (!row) throw new Error("Không có ảnh này trong danh sách BI.");
+  const g = await drive({ action: "get", id: fileId, path: await biPath() });
+  return { mime: g.file?.mime || "image/jpeg", data: g.data };
+}
+export async function biOcr(fileId: string, ocr: number[], actor: string) {
+  const row = (await rest(`bi_files?select=file_id,status,data&file_id=eq.${encodeURIComponent(fileId)}`))[0];
+  if (!row || row.status !== "ok") return { skip: true };
+  const d = row.data || {}, oc = ocrCompare(d, ocr), was = !!d._check?.hold;
+  const iss = d._check?.issues || [], hold = !d._check?.accepted && (iss.length > 0 || (!oc.skip && !!oc.bad));
+  d._check = { ...(d._check || {}), ocr: oc, hold, ocr_at: new Date().toISOString(), ocr_by: actor };
+  d._ocr = (ocr || []).slice(0, 1500);
+  await rest(`bi_files?file_id=eq.${encodeURIComponent(fileId)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ data: d }) });
+  return { ...oc, hold, newHold: hold && !was };
+}
+// QL xem ảnh, thấy số đúng → bỏ giữ, ghi vào bảng thi đua / lũy kế NV như bình thường
+export async function biAccept(fileId: string, actor: string) {
+  const row = (await rest(`bi_files?select=file_id,data&file_id=eq.${encodeURIComponent(fileId)}`))[0];
+  if (!row) throw new Error("Không có ảnh này.");
+  const d = row.data || {}; d._check = { ...(d._check || {}), hold: false, accepted: true, accepted_by: actor, accepted_at: new Date().toISOString() };
+  await rest(`bi_files?file_id=eq.${encodeURIComponent(fileId)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ data: d }) });
+  const contest = await applyContest(actor).catch(() => null), proposals = await proposeFromCards(actor).catch(() => 0);
+  return { contestRows: contest, proposals };
 }
 
 type FileMeta = { id: string; name: string; updated?: string; url?: string };
@@ -154,11 +246,13 @@ export async function saveExtraction(f: FileMeta, p: any, actor: string) {
   return row;
 }
 // Ảnh đọc lỗi: ghi lỗi + số lần đã thử (data.tries) để lượt sau tự đọc lại (tối đa BI_MAX_TRIES lần)
-async function saveError(f: FileMeta, msg: string, actor: string, tries = 1) {
+// (4) AI hết lượt / quá tải (busy) KHÔNG tính vào số lần thử: chờ 1 giờ rồi tự đọc lại (tối đa 24 lần ≈ 1 ngày)
+async function saveError(f: FileMeta, msg: string, actor: string, tries = 1, busy = 0) {
   await rest("bi_files?on_conflict=file_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-    body: JSON.stringify({ file_id: f.id, name: f.name || "", file_updated: f.updated || "", url: f.url || "", kind: "other", status: "error", error: msg.slice(0, 500), data: { tries }, processed_at: new Date().toISOString(), processed_by: actor }) });
+    body: JSON.stringify({ file_id: f.id, name: f.name || "", file_updated: f.updated || "", url: f.url || "", kind: "other", status: "error",
+      error: (busy ? "⏳ AI hết lượt miễn phí — tool tự đọc lại sau khoảng 1 giờ. " : "") + msg.slice(0, 450), data: { tries, busy }, processed_at: new Date().toISOString(), processed_by: actor }) });
 }
-const BI_MAX_TRIES = 4, RETRY_AFTER_MS = 10 * 60000;
+const BI_MAX_TRIES = 4, RETRY_AFTER_MS = 10 * 60000, BUSY_RETRY_MS = 60 * 60000, BUSY_MAX = 24;
 const aiBusy = (msg: string) => /AI lỗi/.test(msg) && /\b(429|503|500)\b|quota|RESOURCE_EXHAUSTED|overload|UNAVAILABLE|chậm quá/i.test(msg);
 
 // Bảng thi đua siêu thị từ ảnh "BC Thi đua" mới nhất của mỗi kênh trong tháng mới nhất + dòng TỔNG (cộng 2 kênh)
@@ -166,7 +260,7 @@ export async function applyContest(actor: string) {
   const rows: any[] = await rest("bi_files?select=channel,month,data_through,captured_at,data&kind=eq.store_contest&status=eq.ok&channel=not.is.null&order=month.desc.nullslast,data_through.desc.nullslast,captured_at.desc.nullslast&limit=40");
   if (!rows.length) return null;
   const month = rows[0].month, latest = new Map<string, any>();
-  for (const r of rows) if (r.month === month && !latest.has(r.channel)) latest.set(r.channel, r);
+  for (const r of rows) if (r.month === month && !latest.has(r.channel) && !r.data?._check?.hold) latest.set(r.channel, r);   // bỏ qua ảnh số nghi sai
   const rev: any[] = await rest(`bi_files?select=data&kind=eq.store_revenue&status=eq.ok${month ? `&month=eq.${month}` : ""}&order=data_through.desc.nullslast&limit=1`);
   const el = num(rev[0]?.data?.days_elapsed), tot = num(rev[0]?.data?.days_total);
   const out: any[] = [], sum = new Map<string, { name: string; type: string; actual: number; target: number; fc: number[]; rank: string }>();
@@ -212,7 +306,7 @@ export async function proposeFromCards(actor: string) {
   const cards: any[] = await rest("bi_files?select=file_id,staff_id,data_through,data&kind=eq.staff_card&status=eq.ok&staff_id=not.is.null&data_through=not.is.null&order=data_through&limit=500");
   if (!cards.length) return 0;
   const have = new Set(((await rest("bi_proposals?select=file_id&limit=5000")) as any[]).map((x) => x.file_id));
-  const todo = cards.filter((c) => !have.has(c.file_id));
+  const todo = cards.filter((c) => !have.has(c.file_id) && !c.data?._check?.hold);   // số nghi sai → chờ QL xem (✅ Số đúng) mới ghi
   if (!todo.length) return 0;
   const measures = new Map(((await rest("item_measures?select=name,measure")) as any[]).map((x) => [x.name, x.measure]));
   let made = 0, applied = 0; const who: string[] = [];
@@ -255,7 +349,9 @@ export async function biSync(actor: string, limit = 4, force: string[] = [], bud
   const l = await drive({ action: "list", path, limit: 120 });
   const today = vnParts().date, forced = new Set(force.map(String));
   const files: any[] = (l.files || []).filter((f: any) => IMG.test(f.mime));
-  const fresh = files.filter((f) => forced.has(f.id) || (f.updated && vnParts(new Date(f.updated)).date === today));
+  // ảnh hôm nay + ảnh đang chờ AI có lượt lại (busy) dù úp từ hôm qua
+  const busyIds = new Set(((await rest("bi_files?select=file_id&status=eq.error&data->>busy=gt.0&limit=200").catch(() => [])) as any[]).map((x) => x.file_id));
+  const fresh = files.filter((f) => forced.has(f.id) || busyIds.has(f.id) || (f.updated && vnParts(new Date(f.updated)).date === today));
   const ids = fresh.map((f) => f.id);
   const done: any[] = ids.length ? await rest(`bi_files?select=file_id,file_updated,status,data,processed_at&file_id=in.(${ids.map((x) => encodeURIComponent(x)).join(",")})`) : [];
   const seen = new Map(done.map((d) => [d.file_id, d]));
@@ -263,6 +359,7 @@ export async function biSync(actor: string, limit = 4, force: string[] = [], bud
   const todo = fresh.filter((f) => {
     const s = seen.get(f.id);
     if (!s || forced.has(f.id)) return true;
+    if (s.status === "error" && Number(s.data?.busy)) return Number(s.data.busy) < BUSY_MAX && now - Date.parse(s.processed_at) >= BUSY_RETRY_MS;
     if (s.status === "error") return (Number(s.data?.tries) || 1) < BI_MAX_TRIES && now - Date.parse(s.processed_at) >= RETRY_AFTER_MS;
     return s.file_updated !== f.updated && s.file_updated !== "upload";
   });
@@ -270,15 +367,17 @@ export async function biSync(actor: string, limit = 4, force: string[] = [], bud
   for (const f of todo.slice(0, limit)) {
     if (n > 0 && Date.now() - t0 > budgetMs) break;   // hết giờ của lượt → lượt sau đọc tiếp
     n++;
-    const prev = seen.get(f.id), tries = prev?.status === "error" ? (Number(prev.data?.tries) || 1) + 1 : 1;
+    const prev = seen.get(f.id), prevBusy = prev?.status === "error" ? Number(prev.data?.busy) || 0 : 0;
+    const tries = prev?.status === "error" ? (Number(prev.data?.tries) || 1) + (prevBusy ? 0 : 1) : 1;
     try {
       const g = await drive({ action: "get", id: f.id, path });
-      await saveExtraction({ id: f.id, name: f.name, updated: f.updated, url: f.url }, await extract(g.file?.mime || f.mime, g.data), actor);
+      await saveExtraction({ id: f.id, name: f.name, updated: f.updated, url: f.url }, await readBi(g.file?.mime || f.mime, g.data, prev?.data?._ocr), actor);
       ok++;
     } catch (e) {
       const msg = String((e as Error).message); errors++;
       // Đọc lại ảnh đã có số đúng mà lỗi → GIỮ số cũ, không ghi đè bằng lỗi
-      if (prev?.status !== "ok") await saveError({ id: f.id, name: f.name, updated: f.updated, url: f.url }, msg, actor, tries).catch(() => {});
+      const busy = aiBusy(msg);
+      if (prev?.status !== "ok") await saveError({ id: f.id, name: f.name, updated: f.updated, url: f.url }, msg, actor, busy ? (Number(prev?.data?.tries) || 1) : tries, busy ? prevBusy + 1 : 0).catch(() => {});
       else lastErr = msg;
       if (aiBusy(msg)) { stopped = "AI đang quá tải / hết hạn mức — lượt sau đọc tiếp"; break; }
     }
@@ -289,15 +388,15 @@ export async function biSync(actor: string, limit = 4, force: string[] = [], bud
 }
 
 // QL chọn ảnh từ máy: lưu vào thư mục BI trên Drive rồi đọc luôn
-export async function biUpload(actor: string, items: { name: string; mime: string; data: string }[]) {
+export async function biUpload(actor: string, items: { name: string; mime: string; data: string; ocr?: number[] }[]) {
   const p = await setting("BI_DRIVE_PATH");
   const path = Array.isArray(p) ? p.map(String) : ["Tool Báo Cáo", "00 - Nhập doanh thu và thi đua"];
   const res: any[] = [];
   for (const it of items.slice(0, 4)) {
     if (!IMG.test(it.mime) || !it.data || it.data.length > 14_000_000) { res.push({ name: it.name, error: "Không phải ảnh hoặc quá lớn" }); continue; }
     const f = await drive({ action: "upload", path, name: String(it.name || "bi.jpg").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 120), mime: it.mime, data: it.data });
-    try { const row = await saveExtraction({ id: f.id, name: f.name, updated: "upload", url: f.url }, await extract(it.mime, it.data), actor); res.push({ name: f.name, kind: row.kind, staff_id: row.staff_id, channel: row.channel }); }
-    catch (e) { await saveError({ id: f.id, name: f.name, updated: "upload", url: f.url }, String((e as Error).message), actor).catch(() => {}); res.push({ name: f.name, error: String((e as Error).message) }); }
+    try { const row = await saveExtraction({ id: f.id, name: f.name, updated: "upload", url: f.url }, await readBi(it.mime, it.data, it.ocr), actor); res.push({ name: f.name, kind: row.kind, staff_id: row.staff_id, channel: row.channel, hold: !!row.data?._check?.hold }); }
+    catch (e) { const m = String((e as Error).message), busy = aiBusy(m); await saveError({ id: f.id, name: f.name, updated: "upload", url: f.url }, m, actor, 1, busy ? 1 : 0).catch(() => {}); res.push({ name: f.name, error: busy ? "AI hết lượt miễn phí — ảnh đã lưu, tool tự đọc lại sau khoảng 1 giờ" : m }); }
   }
   const applied = res.some((r) => r.kind === "store_contest") ? await applyContest(actor).catch(() => null) : null;
   const proposals = res.some((r) => r.kind === "staff_card") ? await proposeFromCards(actor).catch(() => 0) : 0;

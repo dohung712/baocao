@@ -5,7 +5,7 @@
 //  • apply:    dựng lại bảng thi đua siêu thị từ ảnh "BC Thi đua" mới nhất + tạo / cập nhật số NV còn thiếu
 //  • ai_check: kiểm tra AI — model nào đang dùng được (không in khoá)
 import { json, CORS, member, rest, gemini, geminiModels, lastGoodModel, GEMINI_MODELS } from "../_shared/common.ts";
-import { biSync, biUpload, applyContest, proposeFromCards } from "../_shared/bi.ts";
+import { biSync, biUpload, applyContest, proposeFromCards, biImage, biOcr, biAccept } from "../_shared/bi.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -20,10 +20,16 @@ Deno.serve(async (req) => {
       return json({ status: "success", ...r });
     }
     if (body.mode === "upload") {
-      const items = (Array.isArray(body.files) ? body.files : []).map((f: any) => ({ name: String(f.name || ""), mime: String(f.mime || ""), data: String(f.data || "") }));
+      const items = (Array.isArray(body.files) ? body.files : []).map((f: any) => ({ name: String(f.name || ""), mime: String(f.mime || ""), data: String(f.data || ""),
+        ocr: Array.isArray(f.ocr) ? f.ocr.map(Number).filter((x: number) => isFinite(x)).slice(0, 1500) : undefined }));
       if (!items.length) throw new Error("Chưa chọn ảnh.");
       return json({ status: "success", ...(await biUpload(actor, items)) });
     }
+    // 30/11/2026 so chéo Tesseract (máy QL): img = lấy ảnh · ocr = ghi số Tesseract đọc được · accept = QL xác nhận số đúng
+    const fid = String(body.file_id || ""), okId = /^[\w-]{10,100}$/.test(fid);
+    if (body.mode === "img") { if (!okId) throw new Error("Mã ảnh sai."); return json({ status: "success", ...(await biImage(fid)) }); }
+    if (body.mode === "ocr") { if (!okId) throw new Error("Mã ảnh sai."); const nums = (Array.isArray(body.ocr) ? body.ocr : []).map(Number).filter((x: number) => isFinite(x)).slice(0, 1500); return json({ status: "success", ...(await biOcr(fid, nums, actor)) }); }
+    if (body.mode === "accept") { if (!okId) throw new Error("Mã ảnh sai."); return json({ status: "success", ...(await biAccept(fid, actor)) }); }
     if (body.mode === "apply") {
       const n = await applyContest(actor), p = await proposeFromCards(actor);
       return json({ status: "success", contestRows: n, proposals: p, message: `${n ? `Đã cập nhật ${n} dòng thi đua` : "Chưa có ảnh BC Thi đua nào đọc được"}${p ? ` · ${p} thẻ NV mới` : ""}` });

@@ -103,7 +103,7 @@ async function load() {
     const ap = $("#sBiApprove");
     if (ap && props) { const sel = new Set([...ap.querySelectorAll(".bi-prop")].filter((c) => !c.querySelector(".bp-sel")?.checked).map((c) => c.dataset.pid));
       ap.innerHTML = proposalsHtml(props); sel.forEach((id) => { const c = ap.querySelector(`.bi-prop[data-pid="${id}"] .bp-sel`); if (c) c.checked = false; }); bindProposals(ap, load); }
-    if (tools && !BI.biBusy?.on) { const open = tools.querySelector("details")?.open; tools.innerHTML = biToolsHtml(bi); if (open) tools.querySelector("details").open = true; bindBiTools(tools, load); }
+    if (tools && !BI.biBusy?.on) { const open = tools.querySelector("details")?.open; tools.innerHTML = biToolsHtml(bi); if (open) tools.querySelector("details").open = true; bindBiTools(tools, load, bi); }
   }
   draw();
 }
