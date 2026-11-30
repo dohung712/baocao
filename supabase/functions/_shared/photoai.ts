@@ -123,6 +123,7 @@ Trả JSON {"match":"yes"|"no"|"unsure","reason":"lý do ngắn tiếng Việt"}
 }
 
 export async function photoTick(cfg: Record<string, any>) {
+  if (cfg.PHOTO_FLAG_ON === false) return null;   // 30/11/2026 chủ quản tạm ẩn gắn cờ ảnh (bật lại: settings PHOTO_FLAG_ON = true)
   const out: Record<string, unknown> = {};
   try { const r = await dupOldCheck(cfg); if (r) out.dup = r; } catch (e) { out.dupError = String((e as Error).message).slice(0, 120); }
   if (cfg.PHOTO_AI_ON !== false) try { const r = await aiSample(cfg); if (r) out.ai = r; } catch (e) { out.aiError = String((e as Error).message).slice(0, 120); }

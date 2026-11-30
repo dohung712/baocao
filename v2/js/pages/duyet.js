@@ -49,7 +49,7 @@ async function draw(quiet = false) {
   if (op.error) { body.innerHTML = `<div class="banner bad"><div>${esc(errMsg(op.error))}</div></div>`; return; }
   healthBar(hl?.data);
   const QL = [...(hp.data || []).map((x) => ({ ...x, _k: "hot" })), ...(pp.data || []).map((x) => ({ ...x, _k: "prop" })), ...(cr.data || []).map((x) => ({ ...x, _k: "chg" }))];
-  const open = op.data || [], need = open.filter((x) => x.needs_decision), info = open.filter((x) => !x.needs_decision);
+  const open = (op.data || []).filter((x) => x.kind !== "photo_flag" || setting("PHOTO_FLAG_ON", true) !== false), need = open.filter((x) => x.needs_decision), info = open.filter((x) => !x.needs_decision);
   $("#agF").innerHTML = [["need", `🟠 Chờ duyệt ${need.length + QL.length}`], ["info", `🔵 Cần biết ${info.length}`], ["done", "✔️ Đã xử lý (3 ngày)"]]
     .map(([k, l]) => `<button type="button" class="chip ${F === k ? "on" : ""}" data-f="${k}">${l}</button>`).join("");
   const list = F === "need" ? need : F === "info" ? info : dn.data || [];

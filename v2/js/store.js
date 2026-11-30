@@ -66,7 +66,7 @@ export async function loadPending() {
     sb.from("extra_proposals").select("id", { count: "exact", head: true }).eq("status", "Chờ duyệt"),
     sb.from("change_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
     sb.from("hot_bonuses").select("id", { count: "exact", head: true }).eq("status", "Chờ duyệt"),
-    sb.from("agent_items").select("id", { count: "exact", head: true }).eq("status", "open").eq("needs_decision", true),
+    (setting("PHOTO_FLAG_ON", true) === false ? sb.from("agent_items").select("id", { count: "exact", head: true }).eq("status", "open").eq("needs_decision", true).neq("kind", "photo_flag") : sb.from("agent_items").select("id", { count: "exact", head: true }).eq("status", "open").eq("needs_decision", true)),
   ]);
   S.pending = { proposals: p.count || 0, changes: c.count || 0, hot: h.count || 0, agent: a.count || 0 };
   emit("pending");

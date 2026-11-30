@@ -240,7 +240,8 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
     const times: string[] = (Array.isArray(cfg.AGENT_TIMES) ? cfg.AGENT_TIMES : ["12:00", "17:00", "21:30"]).map(String).filter((t: string) => /^\d{2}:\d{2}$/.test(t)).sort();
     const t = times.find((x) => toMin(vn.hm) >= toMin(x) && toMin(vn.hm) < toMin(x) + 15);
     if (t && (await once(vn.date, "digest-" + t))) {
-      const open: any[] = await rest("agent_items?select=id,kind,title,detail,urgent,needs_decision,digest_at,created_at&status=eq.open&order=urgent.desc,created_at&limit=300");
+      const pfOff = (await rest("settings?select=value&key=eq.PHOTO_FLAG_ON"))[0]?.value === false;   // tạm ẩn 🚩 gắn cờ ảnh
+  const open: any[] = await rest("agent_items?select=id,kind,title,detail,urgent,needs_decision,digest_at,created_at&status=eq.open" + (pfOff ? "&kind=neq.photo_flag" : "") + "&order=urgent.desc,created_at&limit=300");
       const LABEL: Record<string, string> = { photo_flag: "🚩 Ảnh báo cáo bị gắn cờ (trùng / cũ / AI chấm không khớp)", shot_check: "📱 Ảnh báo cáo cần kiểm tra (NV cam kết)", guide: "📖 Hướng dẫn", sys: "🛠️ Lỗi chạy tự động", late: "⏰ Việc trễ — cho nộp bù / ghi trễ", req_delay: "🙋 NV xin dời hạn", rs_move: "🏃 NV xin dời Roadshow", req_excuse: "🙋 NV xin miễn việc", no_shift: "🗓️ Lịch ca", rt: "📄 Trang tính việc", bi: "📊 Ảnh BI", bi_stuck: "📊 Số BI kẹt", no_push: "🔕 Chưa bật thông báo", shift_conflict: "⚠️ Lịch ca trùng bận", weekly: "📈 Phân tích tuần" };
       // D14b: thưởng nóng / thưởng bán thêm / sửa báo cáo chờ duyệt (trước nằm riêng ở Quản lý) → cùng 1 hộp
       const [hb, xp, cr]: any[][] = await Promise.all([
