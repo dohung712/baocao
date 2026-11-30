@@ -5,7 +5,7 @@
 //   4. 🏅 Xếp hạng điểm tháng: hạng của mình + đồng đội, bấm 1 người để xem chi tiết
 // Cuối trang: lịch ca 7 ngày, tất cả chức năng.
 import { $, esc, fmt, toast, vnToday, addDays, dm, dow, dmy } from "../ui.js";
-import { sb, S, rpc, onChange, isManager, isHidden, setting, staffById, errMsg } from "../store.js";
+import { sb, S, rpc, rankFilter, onChange, isManager, isHidden, setting, staffById, errMsg } from "../store.js";
 import { openCum } from "../cumulative.js";
 import { loadTypes, jobCard, openSubmit, stateOf, vnAt, nPhotos, openCv } from "../jobs-common.js";
 import { slotText } from "../lib-shift.js";
@@ -55,7 +55,7 @@ async function load() {
       me && showStore() ? myBiHtml(me).catch(() => "") : "",
       showStore() ? loadBi().catch(() => null) : null,
       showStore() ? sb.from("store_contest").select("name,type,actual,target,rate_month,forecast,branch,updated_at").eq("branch", "TỔNG") : { data: [] },
-      showScore() ? rpc("score_board", { p_from: monthFrom(), p_to: today, p_full: false }).catch(() => []) : [],
+      showScore() ? rpc("score_board", { p_from: monthFrom(), p_to: today, p_full: false }).then(rankFilter).catch(() => []) : [],
       me && showScore() ? sb.from("bi_proposals").select("as_of,reviewed_at").eq("staff_id", me).eq("status", "approved").order("reviewed_at", { ascending: false }).limit(1) : { data: [] },
     ]);
     MYUPD = bu?.data?.[0] || null;

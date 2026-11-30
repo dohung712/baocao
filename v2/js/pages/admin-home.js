@@ -1,6 +1,6 @@
 // Quản lý → 🏠 Tổng quan: việc cần làm ngay, lịch quản lý (ngày / tuần / tháng), tìm chức năng, tuỳ chỉnh nhanh
 import { $, esc, fmt, vnToday, addDays, weekStart, dmy, dm } from "../ui.js";
-import { sb, S, rpc, isOwner, visibleStaff, setting } from "../store.js";
+import { sb, S, rpc, rankFilter, isOwner, visibleStaff, setting } from "../store.js";
 import { isAdmin } from "../roles.js";
 
 // go: { tab, sub, focus } = tab trong Quản lý · { page } = trang khác
@@ -133,7 +133,7 @@ export async function home(body, nav) {
     sb.from("daily_results").select("staff_id").eq("report_date", t),
     sb.from("monthly_targets").select("staff_id,revenue_target,items").eq("month", month),
     sb.from("ratings").select("staff_id").lte("period_start", addDays(lastWs, 6)).gte("period_end", lastWs),
-    rpc("score_board", { p_from: month, p_to: t, p_full: false }).catch(() => []),
+    rpc("score_board", { p_from: month, p_to: t, p_full: false }).then(rankFilter).catch(() => []),
     sb.from("pg_reports").select("staff_id,kind,report_date,qty,revenue").gte("report_date", month).lte("report_date", t),
   ]).then((r) => { pgRows = r[4]?.data || []; return r; });
   if (!body.isConnected) return;

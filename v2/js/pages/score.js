@@ -1,6 +1,6 @@
 // Trang Xếp hạng điểm: Doanh thu QĐ 40% · Thi đua 40% · Phục vụ 20% − vi phạm
 import { $, $$, esc, fmt, toast, modal, vnToday, addDays, weekStart, monthStart, dmy, dm, shiftMonth, monthLabel, initials, copyText, download, csv, sortTh, sorter, applySort } from "../ui.js";
-import { sb, S, rpc, onChange, depts, setting, errMsg, isManager } from "../store.js";
+import { sb, S, rpc, onChange, depts, setting, errMsg, isManager, rankFilter } from "../store.js";
 import { scoreDetail } from "../score-detail.js";
 
 let st;
@@ -48,8 +48,9 @@ async function load() {
   const [from, to] = range();
   $("#scMonth").textContent = monthLabel(st.ym);
   $("#scRange").textContent = `${dmy(from)} → ${dmy(to)}`;
-  try { st.rows = await rpc("score_board", { p_from: from, p_to: to, p_full: st.full }); }
+  try { st.rows = await rankFilter(await rpc("score_board", { p_from: from, p_to: to, p_full: st.full })); }
   catch (e) { $("#scTable").innerHTML = `<div class="banner bad"><div>${esc(errMsg(e))}</div></div>`; return; }
+  document.querySelectorAll("#scDept [data-d]").forEach((b) => { b.hidden = !!b.dataset.d && !st.rows.some((r) => r.dept === b.dataset.d); });
   draw();
 }
 const rows = () => applySort(st.rows.filter((r) => !st.dept || r.dept === st.dept), st.sort);

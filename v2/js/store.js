@@ -75,6 +75,15 @@ export async function loadAll() {
   await Promise.all([loadSettings(), loadStaff(), loadItems(), loadLocked(), loadPending()]);
 }
 
+// 30/11/2026 BXH chỉ xếp bộ phận All In One (RANK_POS): lọc dòng BXH theo rank_pool() — null = không lọc
+export async function rankFilter(rows) {
+  let pool = null; try { pool = await rpc("rank_pool"); } catch { /* máy chủ chưa có hàm → không lọc */ }
+  if (!Array.isArray(pool)) return rows || [];
+  const set = new Set(pool), out = (rows || []).filter((r) => set.has(r.staff_id));
+  // score_board có sẵn hạng → xếp lại sau khi lọc (hạng bằng nhau giữ bằng nhau)
+  if (out.some((r) => typeof r.rank === "number")) { let k = 0, prev = null; [...out].sort((a, b) => a.rank - b.rank).forEach((r, i) => { if (r.rank !== prev) { k = i + 1; prev = r.rank; } r.rank = k; }); }
+  return out;
+}
 export const setting = (k, d) => (S.settings[k] === undefined || S.settings[k] === null ? d : S.settings[k]);
 export const visibleStaff = () => S.staff.filter((s) => !s.hidden);
 export const staffById = (id) => S.staff.find((s) => s.id === id) || S.allStaff?.find((s) => s.id === id);

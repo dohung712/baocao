@@ -5,7 +5,7 @@ import { home } from "./admin-home.js";
 import { starCardHtml, bindStarCard, dailyTarget, dailyPct, dailyMin } from "../star-rules.js";
 import { suggestHtml, bindSuggest } from "./admin-suggest.js";
 import { isAdmin, roleName } from "../roles.js";
-import { sb, S, rpc, notify, callFn, onChange, isOwner, isManager, loadStaff, loadItems, loadSettings, loadLocked, loadPending, depts, staffById, setting, errMsg, roleLabel, visibleStaff } from "../store.js";
+import { sb, S, rpc, rankFilter, notify, callFn, onChange, isOwner, isManager, loadStaff, loadItems, loadSettings, loadLocked, loadPending, depts, staffById, setting, errMsg, roleLabel, visibleStaff } from "../store.js";
 
 const TABS = [
   { id: "home", label: "🏠 Tổng quan" }, { id: "approve", label: "Duyệt" }, { id: "score", label: "Điểm & DT" }, { id: "lock", label: "Khoá sổ" }, { id: "staff", label: "Nhân sự" },
@@ -183,7 +183,7 @@ async function profile(s, o, edit) {
   if (!s) return;
   const today = vnToday(), month = today.slice(0, 8) + "01", in7 = addDaysISO(today, 7);
   const [board, vio, busy] = await Promise.all([
-    rpc("score_board", { p_from: month, p_to: today, p_full: false }).catch(() => []),
+    rpc("score_board", { p_from: month, p_to: today, p_full: false }).then(rankFilter).catch(() => []),
     sb.from("violations").select("v_date,v_time,type,note,points,photos").eq("staff_id", s.id).gte("v_date", month).order("v_date", { ascending: false }),
     sb.from("busy").select("busy_date,type,shifts").eq("staff_id", s.id).gte("busy_date", today).lte("busy_date", in7).order("busy_date"),
   ]);

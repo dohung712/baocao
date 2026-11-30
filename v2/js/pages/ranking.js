@@ -1,13 +1,13 @@
 // Trang Bảng xếp hạng cá nhân
 import { $, $$, esc, fmt, sign, vnToday, addDays, weekStart, monthStart, dmy, sortTh, sorter, applySort, copyText, toast, initials } from "../ui.js";
-import { S, rpc, onChange, depts, setting, errMsg } from "../store.js";
+import { S, rpc, onChange, depts, setting, errMsg, rankFilter } from "../store.js";
 
 let st;
 export async function render(view) {
   const t = vnToday();
   st = { range: "month", from: monthStart(t), to: t, dept: "", rows: [], sort: { key: "total_star", dir: -1 } };
   view.innerHTML = `
-    <div class="page-h"><div><h1>Bảng xếp hạng cá nhân</h1><p>Quỹ sao, tỉ lệ về số, tăng ca, dùng sao, nộp trễ và môn có chuỗi dài nhất</p></div>
+    <div class="page-h"><div><h1>Bảng xếp hạng cá nhân</h1><p>Chỉ xếp NV bộ phận All In One · Quỹ sao, tỉ lệ về số, tăng ca, dùng sao, nộp trễ và môn có chuỗi dài nhất</p></div>
       <button class="btn small" id="rkCopy" type="button">📋 Copy BXH</button></div>
     <div class="row" style="margin-bottom:12px">
       <div class="seg" id="rkRange"><button data-r="week" type="button">Tuần này</button><button data-r="month" class="on" type="button">Tháng này</button><button data-r="last" type="button">Tháng trước</button><button data-r="30" type="button">30 ngày</button></div>
@@ -39,8 +39,9 @@ export async function render(view) {
 async function load() {
   if (!$("#rkTable")) return;
   $("#rkPeriod").textContent = `${dmy(st.from)} → ${dmy(st.to)}`;
-  try { st.rows = await rpc("leaderboard", { p_from: st.from, p_to: st.to }); }
+  try { st.rows = await rankFilter(await rpc("leaderboard", { p_from: st.from, p_to: st.to })); }
   catch (e) { $("#rkTable").innerHTML = `<div class="banner bad"><div>${esc(errMsg(e))}</div></div>`; return; }
+  document.querySelectorAll("#rkDept [data-d]").forEach((b) => { b.hidden = !!b.dataset.d && !st.rows.some((r) => r.dept === b.dataset.d); });
   draw();
 }
 const rows = () => applySort(st.rows.filter((r) => !st.dept || r.dept === st.dept).map((r) => ({ ...r, pct: r.all_items ? Math.round(r.ok_items * 100 / r.all_items) : 0 })), st.sort);

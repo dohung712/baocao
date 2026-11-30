@@ -1,6 +1,6 @@
 // Trang Của tôi: nhân viên xem lại toàn bộ số liệu thi đua của mình (quản lý chọn được nhân viên)
 import { $, $$, esc, fmt, sign, starHtml, toast, modal, vnToday, addDays, weekStart, monthStart, dmy, dm, dow, shiftMonth, monthLabel, initials } from "../ui.js";
-import { sb, S, rpc, onChange, isManager, visibleStaff, staffById, setting, errMsg, isHidden } from "../store.js";
+import { sb, S, rpc, rankFilter, onChange, isManager, visibleStaff, staffById, setting, errMsg, isHidden } from "../store.js";
 import { openCum } from "../cumulative.js";
 import { cumManual } from "../simplify.js";
 
@@ -32,7 +32,7 @@ async function load(quiet = false) {
   $("#meMonth").textContent = monthLabel(st.ym);
   try {
     const [board, form, res, rev, tgt, rat, vio, adj, tt, props, logs] = await Promise.all([
-      rpc("score_board", { p_from: from, p_to: to, p_full: false }),
+      rpc("score_board", { p_from: from, p_to: to, p_full: false }).then(rankFilter),
       rpc("report_form", { p_staff: st.sid, p_date: addDays(today, 1) }),
       q(sb.from("daily_results").select("report_date,item_name,actual,rate_pct,star_change,status,compensation").eq("staff_id", st.sid).gte("report_date", from).lte("report_date", endM).order("report_date", { ascending: false })),
       q(sb.from("revenue_entries").select("*").eq("staff_id", st.sid).gte("entry_date", from).lte("entry_date", endM).order("entry_date", { ascending: false })),
