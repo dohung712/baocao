@@ -29,11 +29,14 @@ export function plan(actual, target, el, tot, forecast = null) {
   return { actual, target, el, tot, left, gap, pace, fc, pct: target ? (actual * 100) / target : null, fcPct: target && fc !== null ? (fc * 100) / target : null, perDay: gap !== null ? (left ? gap / left : gap) : null };
 }
 
-export async function loadBi() {
-  const { data, error } = await sb.from("bi_files").select(COLS).order("processed_at", { ascending: false }).limit(800);
+// asOf = "YYYY-MM-DD": xem LỊCH SỬ — số của ngày đó (ảnh có "số tới hết ngày" ≤ asOf, cùng tháng); null = mới nhất
+export async function loadBi(asOf = null) {
+  const { data, error } = await sb.from("bi_files").select(COLS).order("processed_at", { ascending: false }).limit(2000);
   if (error) throw error;
-  const ok = (data || []).filter((r) => r.status === "ok");
-  const month = ok.map((r) => r.month).filter(Boolean).sort().pop() || null;
+  const okAll = (data || []).filter((r) => r.status === "ok" && !r.data?._check?.hold);
+  const dates = [...new Set(okAll.map((r) => r.data_through).filter(Boolean))].sort().reverse();   // các ngày có số BI
+  const ok = asOf ? okAll.filter((r) => r.data_through && r.data_through <= asOf && r.data_through.slice(0, 7) === asOf.slice(0, 7)) : (data || []).filter((r) => r.status === "ok");
+  const month = asOf ? asOf.slice(0, 7) : ok.map((r) => r.month).filter(Boolean).sort().pop() || null;
   const inM = ok.filter((r) => r.month === month);
   const rev = {}, contest = {}, cards = new Map();
   for (const r of inM) {
@@ -57,12 +60,35 @@ export async function loadBi() {
   // 30/11/2026: ảnh số nghi sai (giữ lại, chờ QL xem) · ảnh 3 ngày gần đây chưa so Tesseract
   const held = ok.filter((r) => r.data?._check?.hold);
   const since = Date.now() - 3 * 864e5, toVerify = ok.filter((r) => ["store_revenue", "store_contest", "staff_card"].includes(r.kind) && !r.data?._check?.ocr && Date.parse(r.processed_at) > since);
-  return { month, rev: P, total, contest, cards: [...cards.values()], errors: (data || []).filter((r) => r.status === "error"), count: (data || []).length, days, through, held, toVerify,
+  return { asOf, dates, contestRows: contestRowsFrom(contest, days), month, rev: P, total, contest, cards: [...cards.values()], errors: (data || []).filter((r) => r.status === "error"), count: (data || []).length, days, through, held, toVerify,
     last: (data || [])[0]?.processed_at || null,
     // thời gian cập nhật: tool đọc ảnh lúc (processed_at) · BI chụp / cập nhật lúc (captured_at)
     revAt: maxOf(Object.values(rev), "processed_at"), revCap: maxOf(Object.values(rev), "captured_at"),
     contestAt: maxOf(Object.values(contest), "processed_at"), contestCap: maxOf(Object.values(contest), "captured_at"),
     cardAt: maxOf([...cards.values()], "processed_at") };
+}
+
+// Bảng thi đua từng môn dựng từ ảnh BC Thi đua (giống máy chủ applyContest) — dùng khi xem lịch sử 1 ngày
+const nk = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/\s+/g, " ").trim();
+const rr1 = (x) => Math.round(x * 10) / 10;
+function contestRowsFrom(contest, days) {
+  const out = [], sum = new Map(), el = days?.el, tot = days?.tot;
+  for (const ch of ["TGD", "AAR"]) {
+    const r = contest[ch]; if (!r) continue;
+    for (const p of r.data?.programs || []) {
+      const name = String(p.name || "").replace(/^\s*T\d{1,2}\s*[-–]\s*/i, "").trim(); if (!name) continue;
+      const type = p.unit === "SL" ? "SỐ LƯỢNG" : "DOANH THU", actual = n(p.actual) ?? 0, target = n(p.target) ?? 0;
+      const rate = n(p.pct) ?? (target ? (actual * 100) / target : 0), fc = n(p.forecast) ?? (el && tot ? (rate * tot) / el : rate);
+      out.push({ name, type, actual, target, rate_month: rr1(rate), forecast: rr1(fc), rank: p.rank ? String(p.rank) : "-", branch: ch, updated_at: r.processed_at });
+      const k = nk(name) + "|" + type, s = sum.get(k) || { name, type, actual: 0, target: 0, fc: [] };
+      s.actual += actual; s.target += target; s.fc.push(fc); sum.set(k, s);
+    }
+  }
+  for (const s of sum.values()) {
+    const rate = s.target ? (s.actual * 100) / s.target : 0, fc = s.target ? (el && tot ? (rate * tot) / el : s.fc.reduce((a, b) => a + b, 0) / s.fc.length) : 0;
+    out.push({ name: s.name, type: s.type, actual: Math.round(s.actual * 100) / 100, target: Math.round(s.target * 100) / 100, rate_month: rr1(rate), forecast: rr1(fc), rank: "-", branch: "TỔNG" });
+  }
+  return out;
 }
 
 // "06:32 23/11" theo giờ Việt Nam
@@ -114,7 +140,7 @@ export function biStaffHtml(bi, nameOf) {
 // Thanh công cụ QL + danh sách ảnh đọc lỗi
 export function biToolsHtml(bi) {
   return `<details class="card" id="biTools" style="margin-bottom:14px"><summary><b>📥 Số liệu BI từ ảnh chụp</b> <span class="muted small">— ${bi.count} ảnh đã đọc${bi.held.length ? ` · <span class="neg">⚠️ ${bi.held.length} cần xem lại</span>` : ""}${bi.errors.length ? ` · <span class="neg">${bi.errors.length} lỗi</span>` : ""}${bi.last ? ` · lần cuối ${new Date(bi.last).toLocaleString("vi-VN")}` : ""}</span></summary>
-    <p class="small muted" style="margin:8px 0">Chụp màn hình app BI (Doanh thu hợp nhất, BC Thi đua lũy kế, thẻ nhân viên) bỏ vào thư mục Drive <b>Tool Báo Cáo / 00 - Nhập doanh thu và thi đua</b>. Tool tự xem thư mục mỗi 5 phút (06:00–23:00) và <b>chỉ đọc ảnh úp trong ngày</b> (ảnh cũ bỏ qua cho nhanh); ảnh đọc lỗi tự đọc lại sau 10 phút, tối đa 4 lần; <b>AI hết lượt miễn phí → tự đọc lại sau khoảng 1 giờ</b>. Ảnh BC Thi đua mới nhất sẽ thay bảng thi đua bên dưới.</p>
+    <p class="small muted" style="margin:8px 0">Chụp màn hình app BI (Doanh thu hợp nhất, BC Thi đua lũy kế, thẻ nhân viên) bỏ vào thư mục Drive <b>Tool Báo Cáo / 00 - Nhập doanh thu và thi đua</b>. Tool tự xem thư mục mỗi 5 phút (06:00–23:00) và <b>chỉ đọc ảnh úp trong ngày</b> (ảnh cũ bỏ qua cho nhanh); ảnh đọc lỗi tự đọc lại sau 10 phút, tối đa 4 lần; <b>AI hết lượt miễn phí → tự đọc lại sau khoảng 1 giờ</b>. Ảnh BC Thi đua mới nhất sẽ thay bảng thi đua bên dưới. <b>Ảnh đã đọc xong + úp số lên tool</b> tự chuyển vào thư mục con <b>Đã úp lên tool / &lt;ngày số liệu&gt;</b> và đổi tên (vd "2026-11-30 09h15 Doanh thu TGDĐ", "… Thẻ NV 29649 Tên NV") — ảnh còn lại trong thư mục chính là ảnh chưa xong (đang đọc / lỗi / số nghi sai).</p>
     <p class="tiny muted" style="margin:0 0 8px">🔎 Kiểm tra 2 lớp: tool tự so % = thực hiện / mục tiêu, và máy anh/chị đọc lại số trên ảnh bằng Tesseract (miễn phí) để so với số AI. Số không khớp → <b>giữ lại, chưa ghi vào lũy kế</b>, hiện ở mục ⚠️ bên dưới: xem ảnh rồi bấm ✅ Số đúng hoặc Đọc lại.</p>
     <div class="row"><button class="btn primary" id="biSync" type="button">📥 Đọc ảnh mới trong Drive</button><label class="btn" for="biFile">📷 Chọn ảnh từ máy</label><input type="file" id="biFile" accept="image/*" multiple hidden><button class="btn ghost small" id="biAi" type="button">🤖 Kiểm tra AI</button><span class="small muted" id="biMsg">${esc(biBusy.last || "")}</span></div>
     ${bi.held.length ? `<div style="margin-top:10px">${bi.held.map((r) => { const c = r.data._check || {}; const why = [...(c.issues || []), ...((c.ocr && !c.ocr.skip && c.ocr.miss?.length) ? ["không thấy trên ảnh: " + c.ocr.miss.slice(0, 4).join(", ")] : [])].slice(0, 4).join(" · ");
@@ -138,13 +164,13 @@ export function bindBiTools(box, reload, bi = null) {
   const msg = (t) => { biBusy.last = t; const m = box.querySelector("#biMsg"); if (m) m.textContent = t; };
   const btn = box.querySelector("#biSync");
   if (btn) btn.onclick = async () => {
-    btn.disabled = true; biBusy.on = true; let read = 0, err = 0, rows = null;
+    btn.disabled = true; biBusy.on = true; let read = 0, err = 0, rows = null, moved = 0, need = "";
     try {
       for (let i = 0; i < 25; i++) {
         msg(`Đang đọc… (${read} ảnh xong)`);
         const r = await callFn("bi", { mode: "sync" });
-        read += r.read; err += r.errors; rows = r.contestRows ?? rows;
-        if (!r.remaining || (!r.read && !r.errors)) { msg(`${r.today ?? r.total} ảnh úp hôm nay · đọc mới ${read}${err ? ` · ${err} lỗi` : ""}${rows ? ` · cập nhật ${rows} dòng thi đua` : ""}${r.stopped ? ` · ${r.stopped}` : ""}`); break; }
+        read += r.read; err += r.errors; rows = r.contestRows ?? rows; moved += r.moved || 0; need = r.moveNeed || need;
+        if (!r.remaining || (!r.read && !r.errors)) { msg(`${r.today ?? r.total} ảnh úp hôm nay · đọc mới ${read}${err ? ` · ${err} lỗi` : ""}${rows ? ` · cập nhật ${rows} dòng thi đua` : ""}${moved ? ` · 📁 chuyển ${moved} ảnh vào "Đã úp lên tool"` : ""}${need ? ` · ⚠️ chuyển ảnh cần ${need}` : ""}${r.stopped ? ` · ${r.stopped}` : ""}`); break; }
       }
       toast(read ? `Đã đọc ${read} ảnh BI` : "Không có ảnh mới hôm nay");
     } catch (e) { msg(""); toast(errMsg(e), 5000); }

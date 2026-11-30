@@ -4,6 +4,7 @@
 // BẢN 4 (D13 Việc lặp lại): đọc trang tính công việc (sheet_read).
 // BẢN 5 (D24): ghi cột 'Tool hiểu' của tab việc lặp lại mẫu mới (sheet_col).
 // BẢN 6 (D27): bot Telegram ghi / sửa 1 dòng việc lặp lại (sheet_row).
+// BẢN 7 (30/11/2026): ảnh BI đọc xong → chuyển sang thư mục con "Đã úp lên tool/<ngày>" + đổi tên (move); get đọc được cả ảnh đã chuyển (path2).
 //
 // Cài đặt / cập nhật:
 //   1. Mở dự án Apps Script đang dùng (địa chỉ = DRIVE_UPLOAD_URL), dán đè toàn bộ file này, bấm Lưu.
@@ -13,7 +14,7 @@
 //   Web app: Execute as: Me · Who has access: Anyone.
 const SECRET = 'ĐẶT_MÃ_BÍ_MẬT';
 const FOLDER_ID = '176C0AxvgopmScYWcD1s_byyCzEgu2ArV';
-const VERSION = 6;
+const VERSION = 7;
 
 function doPost(e) {
   try {
@@ -57,12 +58,20 @@ function doPost(e) {
 
     // Lấy nội dung 1 file — chỉ khi file nằm trong thư mục path (không đọc được file ở chỗ khác)
     if (d.action === 'get') {
-      const gf = walk(root, d.path || []).folder, file = DriveApp.getFileById(d.id), ps = file.getParents();
-      let inside = false;
-      while (ps.hasNext()) if (ps.next().getId() === gf.getId()) inside = true;
+      const file = DriveApp.getFileById(d.id), inside = inFolder(file, root, d.path) || (d.path2 && inFolder(file, root, d.path2, true));
       if (!inside) return out({ ok: false, error: 'file không nằm trong thư mục được phép' });
       return out({ ok: true, version: VERSION, file: { id: file.getId(), name: file.getName(), mime: file.getMimeType(), updated: file.getLastUpdated().toISOString(), size: file.getSize(), url: file.getUrl() },
         data: Utilities.base64Encode(file.getBlob().getBytes()) });
+    }
+
+    // Bản 7: chuyển 1 file (phải đang nằm trong thư mục path) sang thư mục to (tạo nếu chưa có) + đổi tên (name, giữ đuôi file)
+    if (d.action === 'move') {
+      const mf = DriveApp.getFileById(d.id);
+      if (!inFolder(mf, root, d.path) && !(d.path2 && inFolder(mf, root, d.path2, true))) return out({ ok: false, error: 'file không nằm trong thư mục được phép' });
+      const to = walk(root, d.to || []).folder;
+      mf.moveTo(to);
+      if (d.name) { const old = mf.getName(), ext = (old.match(/\.[A-Za-z0-9]{2,5}$/) || [''])[0]; mf.setName(String(d.name).replace(/[\\/:*?"<>|]+/g, '_').slice(0, 150) + (/\.[A-Za-z0-9]{2,5}$/.test(d.name) ? '' : ext)); }
+      return out({ ok: true, version: VERSION, id: mf.getId(), name: mf.getName(), url: mf.getUrl(), folder: { id: to.getId(), url: to.getUrl() } });
     }
 
     // Đọc trang tính (bản 4 — D13 việc lặp lại): sheet = mã trang tính, tab = tên tab (trống = tab đầu) → giá trị hiển thị
@@ -121,6 +130,20 @@ function doPost(e) {
   } catch (err) { return out({ ok: false, error: String(err) }); }
 }
 
+// File có nằm trong thư mục path không (deep = nằm ở thư mục con bất kỳ cấp nào bên dưới path)
+function inFolder(file, root, path, deep) {
+  const target = walk(root, path || []).folder.getId();
+  let level = file.getParents(), depth = 0;
+  while (level.hasNext() && depth < 6) {
+    const next = [];
+    while (level.hasNext()) { const f = level.next(); if (f.getId() === target) return true; next.push(f); }
+    if (!deep) return false;
+    const ps = []; next.forEach(function (f) { const it = f.getParents(); while (it.hasNext()) ps.push(it.next()); });
+    level = { i: 0, a: ps, hasNext: function () { return this.i < this.a.length; }, next: function () { return this.a[this.i++]; } };
+    depth++;
+  }
+  return false;
+}
 // Đi theo đường dẫn tên thư mục, thiếu thì tạo; trả về thư mục cuối + danh sách {name, id, url}
 function walk(root, path) {
   let folder = root; const folders = [];

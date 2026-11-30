@@ -45,10 +45,11 @@ export function suggest(c) {
 const upd = (iso) => { if (!iso) return ""; const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", hourCycle: "h23" }).formatToParts(new Date(iso)).map((x) => [x.type, x.value])); return `${p.hour}:${p.minute} ${p.day}/${p.month}`; };
 let st;
 export async function render(view) {
-  st = { rows: [], branch: "TỔNG", filter: "", sort: { key: "forecast", dir: -1 }, draft: null, updated: null };
+  st = { rows: [], branch: "TỔNG", filter: "", sort: { key: "forecast", dir: -1 }, draft: null, updated: null, asOf: null };
   view.innerHTML = `
     <div class="page-h"><div><h1>Thi đua siêu thị</h1><p>${esc(setting("STORE_NAME", ""))} · TGDĐ (TGD) và Topzone (AAR)</p></div>
       <div class="row"><button class="btn small" id="sCopy" type="button">📋 Copy báo cáo</button><button class="btn small" id="sCopy70" type="button">🎯 Copy môn 70–100%</button></div></div>
+    <div class="row" id="sHist" style="margin-bottom:10px"></div>
     ${isManager() ? `<div id="sBiTools"></div>` : ""}
     <div id="sBi"></div>
     <h3 class="td-sec">🏁 Thi đua từng môn</h3>
@@ -89,12 +90,21 @@ export async function render(view) {
 
 async function load() {
   if (!$("#sTable")) return;
-  const [{ data, error }, bi, props] = await Promise.all([sb.from("store_contest").select("*").order("sort"), loadBi().catch(() => null),
+  const [{ data, error }, bi, props] = await Promise.all([sb.from("store_contest").select("*").order("sort"), loadBi(st.asOf).catch(() => null),
     isManager() ? loadProposals().catch(() => null) : null]);
   if (error) { $("#sTable").innerHTML = `<div class="banner bad"><div>${esc(errMsg(error))}</div></div>`; return; }
   if (!$("#sTable")) return;
-  st.rows = data; st.updated = data.reduce((m, r) => (r.updated_at > m ? r.updated_at : m), "");
+  // 📅 Lịch sử: xem số của 1 ngày đã cập nhật (bảng thi đua dựng lại từ ảnh BC Thi đua của ngày đó)
+  const hist = st.asOf && bi ? bi.contestRows : null;
+  st.rows = hist || data; st.updated = st.rows.reduce((m, r) => (r.updated_at > m ? r.updated_at : m), "");
   st.bi = bi;
+  const hb = $("#sHist");
+  if (hb && bi?.dates?.length) {
+    hb.innerHTML = `<label class="small" style="display:flex;align-items:center;gap:6px">📅 Xem số ngày <select id="sAsOf" style="width:auto"><option value="">Mới nhất</option>${bi.dates.map((d) => `<option value="${d}" ${d === st.asOf ? "selected" : ""}>${dmy(d)}</option>`).join("")}</select></label>
+      ${st.asOf ? `<span class="pill warn">🕒 Đang xem lịch sử — số tới hết ${dmy(st.asOf)}</span><button class="btn small" type="button" id="sAsOfNow">↩️ Về mới nhất</button>` : `<span class="tiny muted">Mỗi ngày có ảnh BI được lưu lại — chọn ngày để xem lại số hôm đó</span>`}`;
+    $("#sAsOf").onchange = (e) => { st.asOf = e.target.value || null; load(); };
+    if ($("#sAsOfNow")) $("#sAsOfNow").onclick = () => { st.asOf = null; load(); };
+  }
   if (bi) {
     $("#sBi").innerHTML = biRevenueHtml(bi);
     $("#sBiStaff").innerHTML = biStaffHtml(bi, (id) => staffById(id)?.name);

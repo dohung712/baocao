@@ -190,10 +190,40 @@ export async function readBi(mime: string, b64: string, ocr?: number[]) {
 
 // ---------- Tesseract trên máy QL (ảnh bỏ thẳng vào Drive): lấy ảnh · ghi kết quả so chéo · QL xác nhận số đúng ----------
 const biPath = async () => { const p = await setting("BI_DRIVE_PATH"); return Array.isArray(p) ? p.map(String) : ["Tool Báo Cáo", "00 - Nhập doanh thu và thi đua"]; };
+// ---------- 30/11/2026 Ảnh đã đọc xong + đã úp số lên tool → chuyển sang "<thư mục BI>/Đã úp lên tool/<ngày số liệu>" + đổi tên dễ nhận (Apps Script bản 7) ----------
+export const DONE_DIR = "Đã úp lên tool";
+// Lấy ảnh: trong thư mục BI hoặc đã chuyển vào thư mục "Đã úp lên tool"
+export const getBiFile = async (id: string, path?: string[]) => { const pth = path || await biPath(); return drive({ action: "get", id, path: pth, path2: [...pth, DONE_DIR] }); };
+const KIND_VN: Record<string, string> = { store_revenue: "Doanh thu", store_contest: "Thi đua", staff_card: "Thẻ NV" };
+const CH_VN: Record<string, string> = { TGD: "TGDĐ", AAR: "Topzone" };
+function doneName(r: any, staffName: (id: string) => string) {
+  const d = r.data_through || vnParts().date, cap = r.captured_at ? vnParts(new Date(r.captured_at)).hm.replace(":", "h") : "";
+  const who = r.kind === "staff_card" ? `${r.staff_id || r.data?.staff?.code || "?"} ${r.staff_id ? staffName(r.staff_id) : (r.data?.staff?.name || "")}`.trim() : (CH_VN[r.channel] || r.channel || "");
+  return [d, cap, KIND_VN[r.kind] || "Ảnh", who].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+}
+// Chuyển các ảnh đọc OK (không bị giữ vì số nghi sai) — rows = dòng bi_files; max ảnh / lần
+export async function moveDone(rows: any[], path?: string[], max = 15) {
+  if ((await driveVersion()) < 7) return { moved: 0, need: "Apps Script bản 7" };
+  const pth = path || await biPath(), todo = rows.filter((r) => r.status === "ok" && r.kind !== "other" && !r.data?._check?.hold && !r.data?._moved).slice(0, max);
+  if (!todo.length) return { moved: 0 };
+  const staff: any[] = await rest("staff?select=id,name").catch(() => []), nm = (id: string) => staff.find((s) => s.id === id)?.name || "";
+  let moved = 0;
+  for (const r of todo) {
+    try {
+      const name = doneName(r, nm), d = r.data_through || vnParts().date;
+      const m = await drive({ action: "move", id: r.file_id, path: pth, path2: [...pth, DONE_DIR], to: [...pth, DONE_DIR, d], name });
+      const data = { ...(r.data || {}), _moved: { at: new Date().toISOString(), name: m.name, from: r.name } };
+      await rest(`bi_files?file_id=eq.${encodeURIComponent(r.file_id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ name: m.name || name, url: m.url || r.url, data }) });
+      moved++;
+    } catch { /* file đã bị xoá / chuyển tay → bỏ qua */ }
+  }
+  return { moved };
+}
+const BI_ROW = "file_id,name,url,kind,channel,staff_id,captured_at,data_through,status,data,file_updated";
 export async function biImage(fileId: string) {
   const row = (await rest(`bi_files?select=file_id&file_id=eq.${encodeURIComponent(fileId)}`))[0];
   if (!row) throw new Error("Không có ảnh này trong danh sách BI.");
-  const g = await drive({ action: "get", id: fileId, path: await biPath() });
+  const g = await getBiFile(fileId);
   return { mime: g.file?.mime || "image/jpeg", data: g.data };
 }
 export async function biOcr(fileId: string, ocr: number[], actor: string) {
@@ -213,7 +243,8 @@ export async function biAccept(fileId: string, actor: string) {
   const d = row.data || {}; d._check = { ...(d._check || {}), hold: false, accepted: true, accepted_by: actor, accepted_at: new Date().toISOString() };
   await rest(`bi_files?file_id=eq.${encodeURIComponent(fileId)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ data: d }) });
   const contest = await applyContest(actor).catch(() => null), proposals = await proposeFromCards(actor).catch(() => 0);
-  return { contestRows: contest, proposals };
+  const mv = await moveDone(await rest(`bi_files?select=${BI_ROW}&file_id=eq.${encodeURIComponent(fileId)}`)).catch(() => ({ moved: 0 }));
+  return { contestRows: contest, proposals, moved: mv.moved };
 }
 
 type FileMeta = { id: string; name: string; updated?: string; url?: string };
@@ -352,6 +383,9 @@ export async function biSync(actor: string, limit = 4, force: string[] = [], bud
   // ảnh hôm nay + ảnh đang chờ AI có lượt lại (busy) dù úp từ hôm qua
   const busyIds = new Set(((await rest("bi_files?select=file_id&status=eq.error&data->>busy=gt.0&limit=200").catch(() => [])) as any[]).map((x) => x.file_id));
   const fresh = files.filter((f) => forced.has(f.id) || busyIds.has(f.id) || (f.updated && vnParts(new Date(f.updated)).date === today));
+  // "Đọc lại" ảnh đã chuyển sang thư mục Đã úp lên tool (không còn trong danh sách thư mục BI)
+  const missing = [...forced].filter((id) => !files.some((f) => f.id === id));
+  if (missing.length) for (const r of (await rest(`bi_files?select=file_id,name,url,file_updated&file_id=in.(${missing.map(encodeURIComponent).join(",")})`)) as any[]) fresh.push({ id: r.file_id, name: r.name, url: r.url, updated: r.file_updated, mime: "image/jpeg" });
   const ids = fresh.map((f) => f.id);
   const done: any[] = ids.length ? await rest(`bi_files?select=file_id,file_updated,status,data,processed_at&file_id=in.(${ids.map((x) => encodeURIComponent(x)).join(",")})`) : [];
   const seen = new Map(done.map((d) => [d.file_id, d]));
@@ -370,7 +404,7 @@ export async function biSync(actor: string, limit = 4, force: string[] = [], bud
     const prev = seen.get(f.id), prevBusy = prev?.status === "error" ? Number(prev.data?.busy) || 0 : 0;
     const tries = prev?.status === "error" ? (Number(prev.data?.tries) || 1) + (prevBusy ? 0 : 1) : 1;
     try {
-      const g = await drive({ action: "get", id: f.id, path });
+      const g = await getBiFile(f.id, path);
       await saveExtraction({ id: f.id, name: f.name, updated: f.updated, url: f.url }, await readBi(g.file?.mime || f.mime, g.data, prev?.data?._ocr), actor);
       ok++;
     } catch (e) {
@@ -384,7 +418,14 @@ export async function biSync(actor: string, limit = 4, force: string[] = [], bud
   }
   const applied = ok ? await applyContest(actor).catch(() => null) : null;
   const proposals = ok ? await proposeFromCards(actor).catch(() => 0) : 0;
-  return { total: files.length, today: fresh.length, read: ok, errors, remaining: stopped ? 0 : Math.max(0, todo.length - n), stopped, lastErr, contestRows: applied, proposals, folder: l.folder?.url || "" };
+  // Ảnh đã đọc OK còn nằm trong thư mục BI (kể cả ảnh cũ) → chuyển sang Đã úp lên tool/<ngày> + đổi tên (ảnh vừa sửa sau lần đọc thì để lượt sau đọc lại trước)
+  let moved = 0, moveNeed = "";
+  try {
+    const inDir = new Map(files.map((f) => [f.id, f]));
+    const cand: any[] = inDir.size ? await rest(`bi_files?select=${BI_ROW}&status=eq.ok&file_id=in.(${[...inDir.keys()].slice(0, 120).map(encodeURIComponent).join(",")})`) : [];
+    const mv = await moveDone(cand.filter((r) => r.file_updated === "upload" || r.file_updated === inDir.get(r.file_id)?.updated), path); moved = mv.moved; moveNeed = (mv as any).need || "";
+  } catch { /* không chuyển được thì lượt sau thử lại */ }
+  return { moved, moveNeed, total: files.length, today: fresh.length, read: ok, errors, remaining: stopped ? 0 : Math.max(0, todo.length - n), stopped, lastErr, contestRows: applied, proposals, folder: l.folder?.url || "" };
 }
 
 // QL chọn ảnh từ máy: lưu vào thư mục BI trên Drive rồi đọc luôn
@@ -395,10 +436,12 @@ export async function biUpload(actor: string, items: { name: string; mime: strin
   for (const it of items.slice(0, 4)) {
     if (!IMG.test(it.mime) || !it.data || it.data.length > 14_000_000) { res.push({ name: it.name, error: "Không phải ảnh hoặc quá lớn" }); continue; }
     const f = await drive({ action: "upload", path, name: String(it.name || "bi.jpg").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 120), mime: it.mime, data: it.data });
-    try { const row = await saveExtraction({ id: f.id, name: f.name, updated: "upload", url: f.url }, await readBi(it.mime, it.data, it.ocr), actor); res.push({ name: f.name, kind: row.kind, staff_id: row.staff_id, channel: row.channel, hold: !!row.data?._check?.hold }); }
+    try { const row = await saveExtraction({ id: f.id, name: f.name, updated: "upload", url: f.url }, await readBi(it.mime, it.data, it.ocr), actor); res.push({ id: f.id, name: f.name, kind: row.kind, staff_id: row.staff_id, channel: row.channel, hold: !!row.data?._check?.hold }); }
     catch (e) { const m = String((e as Error).message), busy = aiBusy(m); await saveError({ id: f.id, name: f.name, updated: "upload", url: f.url }, m, actor, 1, busy ? 1 : 0).catch(() => {}); res.push({ name: f.name, error: busy ? "AI hết lượt miễn phí — ảnh đã lưu, tool tự đọc lại sau khoảng 1 giờ" : m }); }
   }
   const applied = res.some((r) => r.kind === "store_contest") ? await applyContest(actor).catch(() => null) : null;
   const proposals = res.some((r) => r.kind === "staff_card") ? await proposeFromCards(actor).catch(() => 0) : 0;
-  return { files: res, contestRows: applied, proposals };
+  const ids = res.filter((r) => r.id && !r.error && !r.hold).map((r) => r.id);
+  const mv = ids.length ? await moveDone(await rest(`bi_files?select=${BI_ROW}&file_id=in.(${ids.map(encodeURIComponent).join(",")})`), path).catch(() => ({ moved: 0 })) : { moved: 0 };
+  return { files: res, contestRows: applied, proposals, moved: mv.moved };
 }
