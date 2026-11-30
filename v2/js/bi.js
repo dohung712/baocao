@@ -34,8 +34,11 @@ export async function loadBi(asOf = null) {
   const { data, error } = await sb.from("bi_files").select(COLS).order("processed_at", { ascending: false }).limit(2000);
   if (error) throw error;
   const okAll = (data || []).filter((r) => r.status === "ok" && !r.data?._check?.hold);
-  const dates = [...new Set(okAll.map((r) => r.data_through).filter(Boolean))].sort().reverse();   // các ngày có số BI
-  const ok = asOf ? okAll.filter((r) => r.data_through && r.data_through <= asOf && r.data_through.slice(0, 7) === asOf.slice(0, 7)) : (data || []).filter((r) => r.status === "ok");
+  // ngày của số: "số tới hết ngày" → không có thì ngày chụp → ngày tool đọc (giờ VN)
+  const vd = (iso) => (iso ? new Date(Date.parse(iso) + 7 * 36e5).toISOString().slice(0, 10) : null);
+  const dk = (r) => r.data_through || vd(r.captured_at) || vd(r.processed_at);
+  const dates = [...new Set(okAll.map(dk).filter(Boolean))].sort().reverse();   // các ngày có số BI
+  const ok = asOf ? okAll.filter((r) => { const d = dk(r); return d && d <= asOf && d.slice(0, 7) === asOf.slice(0, 7); }) : (data || []).filter((r) => r.status === "ok");
   const month = asOf ? asOf.slice(0, 7) : ok.map((r) => r.month).filter(Boolean).sort().pop() || null;
   const inM = ok.filter((r) => r.month === month);
   const rev = {}, contest = {}, cards = new Map();
