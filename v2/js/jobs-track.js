@@ -10,9 +10,11 @@ import { loadTypes, typeOf, stateOf, xState, STATE, vnAt, whenTxt, nPhotos, thum
 export const FREQ = { daily: ["📅", "Hàng ngày"], weekly: ["🗓️", "Hàng tuần"], monthly: ["📆", "Hàng tháng"], adhoc: ["⚡", "Phát sinh"] };
 export const scoreCfg = () => ({ daily: 1, weekly: 3, monthly: 5, adhoc: 2, late: 0.5, miss: 0, ...(setting("JOB_SCORE", {}) || {}) });
 export function freqOf(j, useOv = true) {
-  if (!j.template_id) return "adhoc";
-  const r = S.jobTpl?.[j.template_id] || {};
-  const ov = useOv ? (setting("JOB_FREQ", {}) || {})[j.template_id] : null;
+  // việc dời lịch / nộp bù: mẫu lặp lại của việc gốc nằm trong src "moved:<id>:t<mẫu>"
+  const tid = j.template_id || Number((String(j.src || "").match(/^(?:moved|late):\d+:t(\d+)/) || [])[1]) || null;
+  if (!tid) return "adhoc";
+  const r = S.jobTpl?.[tid] || {};
+  const ov = useOv ? (setting("JOB_FREQ", {}) || {})[tid] : null;
   if (ov && FREQ[ov]) return ov;
   if (r.freq && FREQ[r.freq]) return r.freq;
   if (r.days === "daily" || (Array.isArray(r.days) && r.days.length >= 5)) return "daily";
