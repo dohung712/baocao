@@ -108,7 +108,7 @@ function summary() {
       rows.forEach((r) => out.push(`  • ${r.name}: ${fmt(r.pct, 1)}% (dự kiến ${fmt(forecast(r.pct), 0)}%)${g === "done" ? "" : ` → +${fmt(r.bonus)} / −${fmt(r.penalty)}⭐`}`));
     }
   }
-  if (pt.hot_stars > 0) out.push("", `🔥 Thưởng nóng ${fmt(pt.hot_stars)}⭐: môn target thấp bán trong ngày ≥ ${fmt(pt.hot_store_pct)}% target siêu thị hoặc > ${fmt(pt.hot_staff_pct)}% target ngày của bạn!`);
+  out.push("", `🔥 Thưởng nóng (tối đa 1.000⭐): môn target thấp bán trong 1 ngày đạt 30% target tháng siêu thị → 600⭐ · 40% → 800⭐ · 50% → 1.000⭐ (QL duyệt)!`);
   return out.join("\n");
 }
 async function apply(btn, onApplied) {

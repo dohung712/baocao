@@ -35,7 +35,7 @@ export async function render(view) {
       <li>🌱 Môn target thấp chạy đầu tháng: <b>${fmt(SP.low)} điểm</b> (+${fmt(SP.low * SP.bonus)} / −${fmt(SP.low * SP.penalty)}⭐)</li>
       <li>⚡ Môn gần về số (dự kiến ${fmt(SP.near_min)}–100%): <b>${fmt(SP.near)} điểm</b> (+${fmt(SP.near * SP.bonus)} / −${fmt(SP.near * SP.penalty)}⭐)</li>
       <li>✅ Môn siêu thị đã về số lũy kế: <b>0 sao</b>, không trừ sao. Môn khác: ${fmt(SP.other)} điểm.</li>
-      <li>🔥 <b>Thưởng nóng ${fmt(SP.hot_stars)}⭐</b>: môn target thấp, bán trong ngày ≥ ${fmt(SP.hot_store_pct)}% target tháng của siêu thị hoặc &gt; ${fmt(SP.hot_staff_pct)}% target ngày của bạn (quản lý duyệt).</li></ul>
+      <li>🔥 <b>Thưởng nóng</b> (tối đa ${fmt(setting("HOT_MAX", 1000))}⭐): môn target thấp, bán trong 1 ngày đạt ${(Array.isArray(setting("HOT_TIERS", null)) ? setting("HOT_TIERS", null) : [[30, 600], [40, 800], [50, 1000]]).map((t) => `${t[0]}% → ${fmt(t[1])}⭐`).join(" · ")} target tháng của siêu thị — quản lý duyệt.</li></ul>
       <p class="small muted">Sao hiện tại từng môn xem ở bảng “Danh mục môn hiện tại” bên dưới.</p></div>
     <div class="card"><h2>6. Công việc (CV)</h2>
       <ul><li><b>TikTok</b>: hạn Thứ 3 & Thứ 6, cần link TikTok + link Facebook cá nhân, link phải mới (không trùng của mình và người khác). Nộp <b>trước</b> ngày hạn <b class="pos">+${n("TIKTOK_REWARD", 100)}⭐</b>; nộp đúng ngày hạn không thưởng, không trừ; quá hạn chưa nộp trừ <b class="neg">−${n("TIKTOK_PENALTY", 300)}⭐/ngày</b> vào báo cáo cuối ngày.</li>

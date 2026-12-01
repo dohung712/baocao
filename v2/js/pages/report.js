@@ -8,6 +8,10 @@ import { keepTodo } from "../simplify.js";
 import { pgReport, isPgStaff } from "./report-pg.js";
 
 const LS_STAFF = "thidua-v2-staff";
+// D48 🎁 thưởng chọn nhanh (setting HOT_PICKS, dựng từ lịch sử tháng trước) + trần HOT_MAX (1000⭐)
+const hotMax = () => Number(setting("HOT_MAX", 1000)) || 1000;
+const hotPicks = () => { const v = setting("HOT_PICKS", []); return Array.isArray(v) ? v.filter((h) => h && h.t).map((h) => ({ t: String(h.t), s: Math.min(hotMax(), Number(h.s) || 0) })) : []; };
+
 let st = null, nav = null;
 const MEDIA = [["posts", "📣 Số lần truyền thông trong ngày"], ["line", "💬 Số lần báo cáo Line truyền thông"]];
 const needMedia = () => !isHidden("report.media");
@@ -156,9 +160,10 @@ function drawBody() {
         <input type="number" min="0" max="99" step="1" inputmode="numeric" data-mi="${k}" placeholder="Khác" value="${Number(st.media[k]) > 3 ? esc(st.media[k]) : ""}" class="${Number(st.media[k]) > 3 ? "on" : ""}"></div></div>`).join("")}</div>` : ""}
     <div id="todoCard"></div>
     <div class="card" style="margin-top:12px" ${isHidden("report.extra") ? "hidden" : ""}>
-      <div class="card-h"><h3>🎁 Bán thêm ngoài danh mục thi đua <span class="muted small">(chờ quản lý duyệt)</span></h3></div>
+      <div class="card-h"><h3>🎁 Bán thêm ngoài danh mục thi đua <span class="muted small">(chờ quản lý duyệt · tối đa ${fmt(hotMax())}⭐)</span></h3></div>
+      ${hotPicks().length ? `<p class="tiny muted" style="margin:0 0 6px">⚡ Chọn nhanh (gợi ý theo thưởng tháng trước):</p><div class="chips hot-picks" id="xPicks">${hotPicks().map((h, i) => `<button type="button" class="chip" data-hp="${i}">${esc(h.t)} · <b>${fmt(h.s)}⭐</b></button>`).join("")}</div>` : ""}
       <div class="fields"><label style="grid-column:span 2">Sản phẩm / nội dung<input id="xItem" value="${esc(st.extra)}" placeholder="VD: Bán thêm 1 tủ lạnh Inverter"></label>
-      <label>Sao đề xuất<input id="xStars" type="number" min="0" step="50" value="${esc(st.extraStars)}" placeholder="0"></label></div>
+      <label>Sao đề xuất<input id="xStars" type="number" min="0" max="${hotMax()}" step="50" value="${esc(st.extraStars)}" placeholder="0"></label></div>
       ${f.proposal && f.proposal.status !== "Chờ duyệt" ? `<p class="small muted" style="margin:8px 0 0">Đề xuất ngày này đã được xử lý: <b>${esc(f.proposal.status)}</b> (${fmt(f.proposal.stars)}⭐).</p>` : ""}
     </div>
     <div class="sumbar" id="rSum"></div>` : `<div class="banner warn"><div><b>Nhân viên chưa có môn thi đua</b>Chủ quản thêm môn trong Quản lý → Môn thi đua.</div></div>`}`;
@@ -181,7 +186,10 @@ function drawBody() {
   });
   $("#xItem").oninput = (e) => { st.extra = e.target.value; };
   $("#xRev")?.addEventListener("input", (e) => { st.revenue = e.target.value; $("#revCard")?.classList.remove("miss"); drawSum(); });
-  $("#xStars").oninput = (e) => { st.extraStars = e.target.value; };
+  $("#xStars").oninput = (e) => { const mx = hotMax(); if (Number(e.target.value) > mx) e.target.value = String(mx); st.extraStars = e.target.value; };
+  $("#xPicks")?.addEventListener("click", (e) => { const b = e.target.closest("[data-hp]"); if (!b) return; const h = hotPicks()[Number(b.dataset.hp)]; if (!h) return;
+    st.extra = h.t; st.extraStars = String(Math.min(hotMax(), Number(h.s) || 0)); $("#xItem").value = st.extra; $("#xStars").value = st.extraStars;
+    $("#xPicks").querySelectorAll(".chip").forEach((c) => c.classList.toggle("on", c === b)); $("#xItem").focus(); });
   $("#mediaCard")?.addEventListener("click", (e) => {
     const b = e.target.closest("[data-mv]"); if (!b) return; const k = b.closest("[data-mk]").dataset.mk;
     st.media[k] = b.dataset.mv; drawMedia(k);
