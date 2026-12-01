@@ -19,7 +19,7 @@ const D = { tiktok: [], clean: [], busy: [], rs: [] };
 export async function render(view) {
   root = view;
   try { tab = localStorage.getItem("thidua-v2-cv") || tab; } catch { /* bỏ qua */ }
-  view.innerHTML = `<div class="page-h"><div><h1>Công việc (CV)</h1><p>TikTok, lịch vệ sinh, lịch bận/OFF, roadshow, phát tờ rơi, biên bản, quỹ thu chi · giao việc dùng 📋 Giao việc</p></div></div>
+  view.innerHTML = `<div class="page-h"><div><h1>Công việc (CV)</h1><p>Lịch vệ sinh, lịch bận / OFF, roadshow, phát tờ rơi, biên bản, quỹ thu chi</p></div></div>
     <div class="subtabs" id="cvTabs"></div><div id="cvBody"></div>`;
   $("#cvTabs").onclick = (e) => { const b = e.target.closest("[data-t]"); if (b) { tab = b.dataset.t; localStorage.setItem("thidua-v2-cv", tab); draw(); } };
   await draw();
@@ -27,6 +27,14 @@ export async function render(view) {
   return () => off();
 }
 
+// D46: QL mở các mục CV ngay trong 📋 Giao việc → 🗂️ CV (1 tab, không dải tab riêng)
+export async function renderTab(view, t) {
+  root = view; tab = t;
+  view.innerHTML = `<div class="subtabs" id="cvTabs" hidden></div><div id="cvBody"></div>`;
+  await draw();
+  const off = onChange((w) => { if (w === "cv" && $("#cvBody")) draw(true); });
+  return () => off();
+}
 const name = (id) => staffById(id)?.name || id;
 const me = () => S.me.staff_id;
 function staffPicker(id = "cvStaff", sel = me()) {

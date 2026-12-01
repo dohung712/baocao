@@ -1,6 +1,6 @@
 // 📋 Giao việc (D12, quản lý): 📊 Hôm nay · ➕ Giao việc · 📈 Thống kê (NV × ngày × hạng mục, số ảnh) · 🗂️ Hạng mục · 🗓️ Lịch ca · 🤖 Xếp ca (D17, jobs-xepca.js) · ⚙️ Cài đặt
 import { $, $$, esc, toast, modal, confirmBox, vnToday, addDays, dm, dow, dmy, shortName, csv, download, weekStart, monthStart } from "../ui.js";
-import { sb, S, rpc, callFn, onChange, setting, staffById, visibleStaff, errMsg, depts, loadSettings } from "../store.js";
+import { sb, S, rpc, callFn, onChange, setting, staffById, visibleStaff, errMsg, depts, loadSettings, isHidden } from "../store.js";
 import { loadTypes, typeOf, typeLabel, stateOf, xState, STATE, vnAt, whenTxt, nPhotos, thumb, openManage, minsTxt } from "../jobs-common.js";
 import { rtTab } from "./jobs-rt.js";
 import { xepTab } from "./jobs-xepca.js";
@@ -13,11 +13,12 @@ import { parseShiftAoa, matchStaff, readSheet, slotText } from "../lib-shift.js"
 const GROUPS = [
   ["track", "📊 Theo dõi", [["overview", "Tổng quan"], ["cat", "Theo hạng mục"], ["staff", "Theo nhân viên"], ["results", "Kết quả báo cáo"], ["board", "Bảng hôm nay"], ["stats", "Thống kê chi tiết"]]],
   ["give", "➕ Giao việc", [["assign", "⚡ Giao 1 lần (phát sinh)"], ["rt", "🔁 Việc lặp lại"], ["ticker", "📢 Chữ chạy"]]],
+  ["cvg", "🗂️ CV", [["cv:clean", "🧹 Vệ sinh"], ["cv:busy", "📅 Lịch bận / OFF"], ["cv:rs", "🏃 Roadshow"], ["cv:flyer", "📄 Tờ rơi"], ["cv:vio", "📄 Biên bản"], ["cv:fund", "💵 Quỹ"]]],   // D46: trang CV gộp vào đây (hết trùng)
   ["setup", "⚙️ Thiết lập", [["types", "🗂️ Hạng mục & điểm"], ["shift", "🗓️ Lịch ca"], ["xep", "🤖 Xếp ca"], ["cfg", "⚙️ Cài đặt"]]],
 ];
 const TABS = GROUPS.flatMap(([, , l]) => l);
 const groupOf = (t) => GROUPS.find(([, , l]) => l.some(([k]) => k === t)) || GROUPS[0];
-let tab = "overview", root, folders = {}, busyDraw = 0, tabOpt = {};
+let tab = "overview", root, folders = {}, busyDraw = 0, tabOpt = {}, cvClean = null;
 const V = { day: vnToday(), dept: "", from: weekStart(vnToday()), to: vnToday(), type: "", who: "", dk: "", dw: "", dt: "", dd: "", q: "", sweek: weekStart(vnToday()) };
 const err = (e) => toast(errMsg(e), 5000);
 const vnStart = (d) => new Date(`${d}T00:00:00+07:00`).toISOString();
@@ -49,13 +50,18 @@ export async function render(view) {
 async function draw(quiet = false) {
   const g = groupOf(tab);
   $("#jGroups").innerHTML = GROUPS.map(([k, l]) => `<button type="button" data-g="${k}" class="${k === g[0] ? "on" : ""}">${l}</button>`).join("");
-  $("#jTabs").innerHTML = g[2].map(([k, l]) => `<button type="button" data-t="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("");
+  $("#jTabs").innerHTML = g[2].filter(([k]) => !k.startsWith("cv:") || (!isHidden("cv") && !isHidden("cv." + k.slice(3)))).map(([k, l]) => `<button type="button" data-t="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("");
   const go = (t, opt = {}) => { tab = t; tabOpt = opt; try { localStorage.setItem("thidua-v2-jobs", tab); } catch { /* bỏ qua */ } draw(); };
   const body = $("#jBody"), t = ++busyDraw;
   if (!quiet) body.innerHTML = `<div class="empty">Đang tải…</div>`;
   body.onclick = null; body.onchange = null; body.oninput = null;
+  if (cvClean) { try { cvClean(); } catch { /* bỏ qua */ } cvClean = null; }
   const alive = () => t === busyDraw && $("#jBody") === body;
   const track = { overview: overviewTab, cat: catTab, staff: staffTab, results: resultsTab }[tab];
+  if (tab.startsWith("cv:")) {   // D46 🗂️ CV
+    try { const m = await import("./cv.js"); if (alive()) cvClean = await m.renderTab(body, tab.slice(3)); } catch (e) { if ($("#jBody")) body.innerHTML = `<div class="banner bad"><div>${esc(errMsg(e))}</div></div>`; }
+    return;
+  }
   try { if (track) await track(body, alive, go, tabOpt); else await ({ board, assign, ticker: (b, a) => import("../ticker.js").then((m) => m.tickerTab(b, a)), rt: rtTab, stats, types, shift, xep: xepTab, cfg })[tab](body, alive); }
   catch (e) { if ($("#jBody")) body.innerHTML = `<div class="banner bad"><div>${esc(errMsg(e))}</div></div>`; }
 }
@@ -121,6 +127,7 @@ async function assign(body, alive) {
   const slots = setting("SHIFT_SLOTS", []);
   const A = { mode: "shift", proof: "photo", sel: new Set(), slots: new Set(), depts: new Set(), date: vnToday(), shifts: new Map(), busy: new Map() };
   body.innerHTML = `<form class="card stack" id="asForm" autocomplete="off">
+    <label class="qk-paste">📥 Dán nội dung việc (tin nhắn, triển khai…) — tool tự điền tên việc, hướng dẫn, hạn, người làm, hạng mục<textarea id="asPaste" rows="2" placeholder="Dán vào đây…"></textarea></label>
     <div class="fields"><label>Hạng mục<select name="type_id">${types.map((t) => `<option value="${t.id}">${esc(t.icon)} ${esc(t.name)}</option>`).join("")}<option value="">📌 Không phân loại</option></select></label>
       <label style="grid-column:span 2">Tên việc<input name="title" required minlength="3" maxlength="150" placeholder="VD: Vệ sinh kệ iPhone, chụp trước và sau"></label></div>
     <label>Hướng dẫn / tiêu chí đạt (NV đọc khi nộp)<textarea name="detail" rows="3" maxlength="2000" placeholder="Làm gì, chụp góc nào, cần thấy rõ điều gì…"></textarea></label>
@@ -179,6 +186,17 @@ async function assign(body, alive) {
   }
   await loadDay(); if (!alive()) return;
   who(); proofX();
+  // D46 📥 dán → tự điền (cũng nhận nội dung chuyển từ nút 📥 Dán nhanh)
+  const fillFrom = async (P) => {
+    if (P.title) f.title.value = P.title.slice(0, 150);
+    if (P.detail || P.raw) f.detail.value = String(P.detail || [P.info?.join("\n"), P.raw].filter(Boolean).join("\n\n")).slice(0, 2000);
+    if (P.type && f.type_id.querySelector(`option[value="${P.type}"]`)) f.type_id.value = String(P.type);
+    if (P.deadline) { f.due_date.value = P.deadline.slice(0, 10); f.due_hm.value = P.deadline.slice(11, 16); if (A.date !== f.due_date.value) { A.date = f.due_date.value; await loadDay(); } }
+    if (P.staff?.length) { A.mode = "pick"; $$("#asMode button").forEach((b) => b.classList.toggle("on", b.dataset.m === "pick")); A.sel = new Set(P.staff); }
+    who(); toast("📥 Đã điền từ nội dung dán — kiểm tra rồi bấm 📌 Giao việc", 3000);
+  };
+  $("#asPaste").addEventListener("input", async (e) => { const { smartParse } = await import("../quick.js"); const P = smartParse(e.target.value); if (P.raw) fillFrom(P); });
+  try { const pre = JSON.parse(sessionStorage.getItem("jobs-prefill") || "null"); if (pre) { sessionStorage.removeItem("jobs-prefill"); fillFrom(pre); } } catch { /* bỏ qua */ }
   $("#asDate").onchange = async (e) => { A.date = e.target.value || vnToday(); A.sel.clear(); await loadDay(); who(); };
   f.onclick = (e) => {
     const m = e.target.closest("[data-m]"); if (m) { A.mode = m.dataset.m; $$("#asMode button").forEach((b) => b.classList.toggle("on", b === m)); A.sel.clear(); who(); return; }

@@ -8,6 +8,7 @@
 import { $, esc, toast, confirmBox, modal } from "../ui.js";
 import { sb, S, callFn, setting, loadSettings, isManager, errMsg } from "../store.js";
 import { compress } from "../photos.js";
+import { parseDeadline } from "../quick.js";   // D46 đọc hạn từ chữ dán
 
 let L = { links: [], files: [], posts: [], q: "", grp: "", showDone: false }, VIEW = null, syncT = null, syncPT = null, pasteBound = null, dragId = null;
 const PRIO = { 1: ["🔴", "Gấp", "bad"], 2: ["🟡", "Quan trọng", "warn"], 3: ["⚪", "Thường", "mute"] };
@@ -58,6 +59,8 @@ export async function render(view) {
   document.addEventListener("paste", pasteBound);
   VIEW.onclick = onClick;
   await load();
+  // D46 📥 Dán nhanh chuyển sang: mở khung thêm triển khai đã điền sẵn
+  try { const pre = JSON.parse(sessionStorage.getItem("qlwork-prefill") || "null"); if (pre) { sessionStorage.removeItem("qlwork-prefill"); setTimeout(() => editPost({ ...pre, deadline: pre.deadline ? new Date(pre.deadline + ":00+07:00").toISOString() : null, _new: true }), 50); } } catch { /* bỏ qua */ }
   return () => { document.removeEventListener("paste", pasteBound); clearTimeout(syncT); clearTimeout(syncPT); };
 }
 
@@ -214,6 +217,8 @@ async function editPost(x = {}) {
     <div class="modal-actions"><button class="btn" type="button" data-v="cancel">Huỷ</button><button class="btn primary" type="button" data-v="submit">💾 Lưu & đồng bộ Drive</button></div></div>`, { onOpen(mb) {
       const b = mb.querySelector("#qpWrap");   // khung mới mỗi lần mở → sự kiện không cộng dồn
       thumbs(b); const ta = b.querySelector("[name=body]"); ta?.focus();
+      // D46: dán / gõ nội dung có hạn → tự điền ô ⏰ Hạn + bật 🔔 nhắc (nếu ô hạn còn trống)
+      ta?.addEventListener("input", () => { const dl = b.querySelector("[name=dl]"); if (dl && !dl.value) { const d = parseDeadline(ta.value); if (d) { dl.value = d; const rm = b.querySelector("[name=remind]"); if (rm) rm.checked = true; b.querySelector("[name=prio]").value = "1"; } } });
       b.addEventListener("paste", (e) => { const fs = [...(e.clipboardData?.files || [])].filter((f) => /^image\//.test(f.type)); if (fs.length) { e.preventDefault(); add(b, fs); } });
       b.addEventListener("dragover", (e) => e.preventDefault());
       b.addEventListener("drop", (e) => { const fs = [...(e.dataTransfer?.files || [])]; if (fs.length) { e.preventDefault(); add(b, fs); } });

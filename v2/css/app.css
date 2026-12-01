@@ -1175,3 +1175,17 @@ body.sr-lock{overflow:hidden}
 .qw-p-b{white-space:pre-wrap;line-height:1.5;font-size:14px}
 .qw-p-b.clamp{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
 .qw-p-f{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+
+/* ===== 01/12/2026 D46 📥 Dán nhanh · 💵 Quỹ nhập nhanh (quick.js) ===== */
+.top-search[hidden]{display:none}
+#btnPaste,#btnFund{margin-left:0}
+.top #btnPaste{margin-left:auto}
+.top #btnPaste[hidden] + #btnFund:not([hidden]){margin-left:auto}
+.top #btnPaste:not([hidden]) ~ #btnSearch,.top #btnFund:not([hidden]) ~ #btnSearch{margin-left:0}
+.qk-fields{display:flex;flex-direction:column;gap:8px;margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.qk-fields small{display:block;color:var(--muted);font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.qk-fields ul{margin:2px 0 0 18px;padding:0;font-size:13.5px}
+.qk-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.qk-dest{display:flex;flex-direction:column;gap:6px}
+.qk-dest .btn{justify-content:flex-start;text-align:left}
+.qk-paste textarea{background:var(--brand-soft,#eef2ff)}

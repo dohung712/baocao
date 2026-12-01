@@ -1,4 +1,4 @@
-// CV → 💵 Quỹ: thu chi của siêu thị (thay tool quỹ cũ dùng Firebase). Mọi thành viên xem & thêm; quản lý sửa/xoá (người tạo được sửa trong 24 giờ).
+// CV → 💵 Quỹ: thu chi của siêu thị (thay tool quỹ cũ dùng Firebase). Mọi thành viên xem & thêm; quản lý sửa/xoá (người nhập sửa / xoá được trong 5 phút).
 import { $, $$, esc, toast, modal, confirmBox, vnToday, dmy, dm, ymOf, shiftMonth, monthLabel, download, csv, copyText } from "../ui.js";
 import { sb, S, rpc, notify, isManager, isOwner, visibleStaff, staffById, setting, errMsg } from "../store.js";
 
@@ -7,7 +7,7 @@ const short = (n) => { const v = Math.abs(Number(n) || 0), s = n < 0 ? "−" : "
 const cats = () => { const c = setting("FUND_CATEGORIES", []); return Array.isArray(c) ? c : []; };
 const people = () => [...new Set([...visibleStaff().map((s) => s.name), ...(setting("FUND_PARTNERS", []) || [])])];
 let F = { ym: "", kind: "", cat: "", person: "", q: "", edit: null }, ROWS = [];
-const canEdit = (r) => isManager() || (r.created_by === S.me.email && Date.now() - new Date(r.created_at).getTime() < 864e5);
+const canEdit = (r) => isManager() || (r.created_by === S.me.email && Date.now() - new Date(r.created_at).getTime() < 5 * 6e4);   // D46: NV sửa / xoá khoản của mình trong 5 phút
 
 export async function fund(body, quiet = false) {
   if (!F.ym) F.ym = ymOf(vnToday());
