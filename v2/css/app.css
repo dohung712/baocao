@@ -1153,3 +1153,10 @@ body.sr-lock{overflow:hidden}
 .sr-jobs{display:flex;flex-direction:column;gap:6px}
 .sr-job{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 .sr-job .pill{align-self:flex-start}
+.sr-und{margin:0 2px -4px}
+.sr-sec{margin:6px 2px 0;font-size:13px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.sr-grp{border:1px solid var(--line);border-radius:12px;padding:6px 10px;margin-bottom:6px;background:var(--card)}
+.sr-grp summary{cursor:pointer;padding:4px 0}
+.sr-grp .sr-jobs{margin:6px 0 4px}
+.sr-job[data-go]:not([data-go=""]){cursor:pointer}
+.sr-job[data-go]:not([data-go=""]):hover{border-color:var(--brand)}
