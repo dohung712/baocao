@@ -1171,9 +1171,23 @@ body.sr-lock{overflow:hidden}
 .qw-p-h .pill{border:0;cursor:pointer;font:inherit;font-size:12px;font-weight:600}
 .qw-drag{cursor:grab;color:var(--muted);font-size:18px;line-height:1;user-select:none}
 .qw-p-n{font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
-.qw-p-t{flex:1 1 220px;min-width:0;font-size:15px}
-.qw-p-b{white-space:pre-wrap;line-height:1.5;font-size:14px}
-.qw-p-b.clamp{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.qw-p-t{flex:1 1 220px;min-width:0;font-size:16.5px;font-weight:800;line-height:1.35;color:var(--ink,inherit)}
+.qw-p-b{line-height:1.55;font-size:14px;overflow-wrap:anywhere}
+.qw-p-b>div{white-space:pre-wrap}
+.qw-p-b.clamp{max-height:14em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
+.qw-p-b .qsp{height:6px}
+.qw-p-b .qh{font-weight:800;font-size:14.5px;color:var(--brand);margin:8px 0 2px;padding-left:8px;border-left:3px solid var(--brand)}
+.qw-p-b .qh:first-child{margin-top:0}
+.qw-p-b .ql{padding:1px 0}
+.qw-p-b .qn,.qw-p-b .qb{padding-left:22px;text-indent:-22px}
+.qw-p-b .qb::before{content:"•";display:inline-block;width:22px;text-indent:0;text-align:center;color:var(--brand);font-weight:900}
+.qw-p-b .qno{display:inline-block;min-width:22px;text-indent:0;color:var(--brand);font-weight:800}
+.qw-p-b .qk{font-weight:800}
+.qw-hi{background:color-mix(in srgb,var(--warn) 28%,transparent);color:inherit;font-weight:800;padding:0 3px;border-radius:4px}
+.qw-dt{color:var(--bad);font-weight:800}
+.qw-mn{color:var(--ok,#16a34a);font-weight:800}
+.qw-a{display:inline-block;text-indent:0;max-width:100%;color:var(--brand);font-weight:700;text-decoration:none;background:color-mix(in srgb,var(--brand) 10%,transparent);border:1px solid color-mix(in srgb,var(--brand) 30%,transparent);border-radius:8px;padding:1px 8px;margin:1px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
+.qw-a:hover{background:color-mix(in srgb,var(--brand) 18%,transparent);text-decoration:underline}
 .qw-p-f{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 
 /* ===== 01/12/2026 D46 📥 Dán nhanh · 💵 Quỹ nhập nhanh (quick.js) ===== */

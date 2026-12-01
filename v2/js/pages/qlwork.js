@@ -156,17 +156,60 @@ function dlBadge(x) {
   return `<span class="pill ${x.done ? "mute" : ms < Date.now() || n <= 0 ? "bad" : n <= 2 ? "warn" : "info"}">⏰ ${d.slice(11, 16)} ${d.slice(8, 10)}/${d.slice(5, 7)}${left}</span>${x.remind && !x.done ? `<span class="pill info" title="Tool nhắc mỗi ngày (Telegram + thông báo) tới khi bấm ✅">🔔</span>` : ""}`;
 }
 const firstLine = (s) => String(s || "").split(/\n/).map((x) => x.trim()).find(Boolean) || "";
+// 01/12: nội dung triển khai → link bấm được, đầu mục / tiêu đề in đậm, thông tin quan trọng (hạn, ngày giờ, tiền, lưu ý…) tô nổi
+const URL_RE = /(https?:\/\/[^\s<>"'）)\]]+|www\.[^\s<>"'）)\]]+|\b(?:bit\.ly|tinyurl\.com|forms\.gle|goo\.gl|t\.me|zalo\.me|drive\.google\.com|docs\.google\.com)\/[^\s<>"'）)\]]+)/gi;
+const HI_RE = /(lưu ý|chú ý|quan trọng|bắt buộc|khẩn|gấp|deadline|hạn chót|hạn nộp|chậm nhất|trước \d{1,2}(?:[:h]\d{0,2})?\s*(?:giờ|h)?|nghiêm cấm|không được|cấm|phạt|cảnh cáo|trừ điểm|100%)/gi;
+const DT_RE = /(\b\d{1,2}[\/\-.]\d{1,2}(?:[\/\-.]\d{2,4})?\b|\b\d{1,2}[:h]\d{2}\b|\b\d{1,2}h\b|\b(?:thứ\s?[2-7]|t[2-7]|chủ nhật|cn|hôm nay|ngày mai)\b)/gi;
+const MONEY_RE = /(\b\d{1,3}(?:[.,]\d{3})+\s*(?:đ|vnđ|vnd|đồng)?|\b\d+(?:[.,]\d+)?\s*(?:k|tr|triệu|nghìn|ngàn|đ|đồng)\b)/gi;
+function hiText(s) {   // s: văn bản thô (không có link) → HTML đã escape + tô nổi
+  let h = esc(s);
+  h = h.replace(HI_RE, '<mark class="qw-hi">$1</mark>');
+  h = h.replace(MONEY_RE, '<b class="qw-mn">$1</b>');
+  h = h.replace(DT_RE, (m) => `<b class="qw-dt">${m}</b>`);
+  return h;
+}
+function richInline(s) {
+  let out = "", last = 0;
+  for (const m of String(s).matchAll(URL_RE)) {
+    let u = m[0].replace(/[.,;:!?]+$/, ""); const i = m.index;
+    out += hiText(s.slice(last, i));
+    const href = /^https?:/i.test(u) ? u : "https://" + u, show = u.replace(/^https?:\/\/(www\.)?/i, "");
+    out += `<a class="qw-a" draggable="false" href="${esc(href)}" target="_blank" rel="noopener" title="${esc(href)}">🔗 ${esc(show.length > 60 ? show.slice(0, 57) + "…" : show)}</a>`;
+    last = i + u.length;
+  }
+  return out + hiText(s.slice(last));
+}
+function rich(body) {
+  return String(body || "").split("\n").map((raw) => {
+    const t = raw.trim();
+    if (!t) return `<div class="qsp"></div>`;
+    const letters = t.replace(/[^A-Za-zÀ-ỹĐđ]/g, "");
+    const num = t.match(/^((?:[IVX]{1,4}|\d{1,2}(?:\.\d{1,2})*|[A-ZĐa-z])[.)]|Bước\s*\d+[:.]?|Phần\s*[\dIVX]+[:.]?)\s+/);
+    const bul = t.match(/^([-–•*+▪●✔✅☑➤►→👉]\s*)/u);
+    const caps = letters.length >= 4 && letters === letters.toUpperCase() && t.length <= 100;
+    const head = caps || (t.length <= 90 && /:\s*$/.test(t)) || (num && t.length <= 90 && !/[.;]\s*$/.test(t)) || /^#+\s/.test(t) || /^\*\*.+\*\*$/.test(t);
+    const clean = t.replace(/^#+\s*/, "").replace(/^\*\*(.+)\*\*$/, "$1");
+    if (head) return `<div class="qh">${richInline(clean)}</div>`;
+    // "Nhãn: nội dung" → nhãn in đậm
+    const pre = num ? num[0] : bul ? bul[0] : "", rest = t.slice(pre.length);
+    const kv = rest.match(/^([^:\n]{2,40}?):\s+(.+)$/);
+    const body2 = kv && !/https?$/i.test(kv[1]) ? `<b class="qk">${esc(kv[1])}:</b> ${richInline(kv[2])}` : richInline(rest);
+    if (num) return `<div class="ql qn"><b class="qno">${esc(num[1])}</b> ${body2}</div>`;
+    if (bul) return `<div class="ql qb">${body2}</div>`;
+    return `<div class="ql">${body2}</div>`;
+  }).join("");
+}
 function drawPosts() {
   const el = $("#qwPosts"); if (!el) return;
   const open = L.posts.filter((x) => !x.done), done = L.posts.filter((x) => x.done);
   if (!L.posts.length) { el.innerHTML = `<div class="empty">Chưa có bài triển khai nào. Bấm ＋ Thêm triển khai, hoặc copy nội dung triển khai rồi dán (Ctrl+V) trên trang này.</div>`; return; }
   const card = (x, i, list) => { const pr = PRIO[x.prio] || PRIO[3], same = list.filter((y) => y.prio === x.prio), k = same.indexOf(x);
     // tiêu đề lấy từ dòng đầu → không lặp lại dòng đó trong nội dung
-    const shown = x.title && firstLine(x.body) === x.title ? String(x.body).replace(/^\s*[^\n]*\n?/, "").trim() : String(x.body || ""), long = shown.length > 280 || shown.split("\n").length > 5;
+    const shown = x.title && firstLine(x.body) === x.title ? String(x.body).replace(/^\s*[^\n]*\n?/, "").trim() : String(x.body || ""), long = shown.length > 500 || shown.split("\n").length > 9;
     return `<div class="qw-post p${x.prio}${x.done ? " done" : ""}" draggable="${x.done ? "false" : "true"}" data-pid="${x.id}">
       <div class="qw-p-h">${x.done ? "" : `<span class="qw-drag" title="Kéo để đổi vị trí">⠿</span>`}<span class="qw-p-n">${i + 1}</span><button type="button" class="pill ${pr[2]}" data-prio="${x.id}" title="Bấm để đổi mức ưu tiên">${pr[0]} ${pr[1]}</button>
-        <b class="qw-p-t">${esc(x.title || firstLine(x.body).slice(0, 90) || "(không tiêu đề)")}</b>${dlBadge(x)}${x.src === "tg" ? `<span class="tiny muted" title="Gửi từ Telegram #quantrong">📲</span>` : ""}</div>
-      ${shown ? `<div class="qw-p-b${long ? " clamp" : ""}">${esc(shown)}</div>${long ? `<button type="button" class="linkish tiny" data-more="${x.id}">Xem thêm ▾</button>` : ""}` : ""}
+        <b class="qw-p-t">${richInline(x.title || firstLine(x.body).slice(0, 90) || "(không tiêu đề)")}</b>${dlBadge(x)}${x.src === "tg" ? `<span class="tiny muted" title="Gửi từ Telegram #quantrong">📲</span>` : ""}</div>
+      ${shown ? `<div class="qw-p-b${long ? " clamp" : ""}">${rich(shown)}</div>${long ? `<button type="button" class="linkish tiny" data-more="${x.id}">Xem thêm ▾</button>` : ""}` : ""}
       ${(x.images || []).length ? `<div class="jb-photos" style="margin-top:6px">${x.images.map((f) => `<span class="jb-th"><a href="${esc(f.url)}" target="_blank" rel="noopener"><img src="https://drive.google.com/thumbnail?id=${encodeURIComponent(f.file_id)}&sz=w300" alt="" loading="lazy"></a></span>`).join("")}</div>` : ""}
       <div class="qw-p-f"><small class="muted">${esc(String(x.updated_by || x.created_by || "").split("@")[0])} · ${when(x.updated_at || x.created_at)}</small><span class="qw-l-act">
         ${!x.done && k > 0 ? `<button type="button" class="btn small ghost" data-pup="${x.id}" title="Lên trên">↑</button>` : ""}${!x.done && k < same.length - 1 ? `<button type="button" class="btn small ghost" data-pdn="${x.id}" title="Xuống dưới">↓</button>` : ""}
