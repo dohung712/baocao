@@ -217,10 +217,11 @@ async function jobsBlock(p, hits, mgr) {
 // Việc lặp lại sẽ tự giao vào 1 ngày (dùng cho ngày tới chưa tạo việc)
 function tplFor(p, tpl, existing) {
   if (!p.from || p.from !== p.to) return "";
-  const dnum = new Date(p.from + "T00:00:00Z").getUTCDay(), chOf = setting("BI_STORES", {}) || {}, want = p.dept === "TGDĐ" ? "TGD" : p.dept === "Topzone" ? "AAR" : null;
+  // mẫu việc lặp lại lưu siêu thị dạng "TGDD" / "TOPZONE" / "PG"
+  const dnum = new Date(p.from + "T00:00:00Z").getUTCDay(), want = p.dept === "TGDĐ" ? "TGDD" : p.dept === "Topzone" ? "TOPZONE" : p.dept === "PG" ? "PG" : null;
   const titles = new Set(existing.map((j) => norm(j.title).replace(/^(↔ |nop bu )/, "")));
   const l = tpl.filter((t) => t.active !== false && (t.days === "daily" || (Array.isArray(t.days) && t.days.includes(dnum))))
-    .filter((t) => !want || !Array.isArray(t.stores) || !t.stores.length || t.stores.some((c) => chOf[c] === want || c === want))
+    .filter((t) => !want || !Array.isArray(t.stores) || !t.stores.length || t.stores.some((c) => norm(c).replace(/\s/g, "") === want.toLowerCase()))
     .filter((t) => !titles.has(norm(t.t)));
   if (!l.length) return "";
   const who = { slots: "NV trong ca", at: "NV có ca lúc đó", all: "mọi NV", cleaning: "NV trực vệ sinh" };
