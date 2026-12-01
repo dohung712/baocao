@@ -64,6 +64,12 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
   const staffAll: any[] = await rest("staff?select=id,name,dept");
   const nm = new Map(staffAll.map((s) => [s.id, s.name]));
   const name = (id: string) => short(nm.get(id) || id);
+  // 01/12: báo cáo ghi rõ ai (họ tên đủ · mã · bộ phận), bỏ tài khoản thử nghiệm (tên / mã bắt đầu "Test")
+  const dep = new Map(staffAll.map((s) => [s.id, s.dept]));
+  const isTest = (id: string) => /^test/i.test(String(id || "")) || /^test/i.test(String(nm.get(id) || ""));
+  const full = (id: string) => `${nm.get(id) || id} (${id}${dep.get(id) ? " · " + dep.get(id) : ""})`;
+  const dm = (d: string) => `${String(d).slice(8, 10)}/${String(d).slice(5, 7)}`;
+  const DOW = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
   let alerts: string[] = [];
 
   // ---------- 1. Việc quá hạn → báo lên trên + hộp duyệt ----------
@@ -84,7 +90,7 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
         const n = Math.max(...l.map((x) => nag.get(x.id) || 0));
         const whoTxt = who.length > 1 ? `Ca (${who.map(name).join(", ")})` : name(j.staff_id);
         items.push({ key: "late:" + k, kind: "late", staff_id: j.staff_id, job_id: j.id, title: j.title,
-          detail: `${whoTxt} · hạn ${hmOf(j.due_at)} · trễ ${late} phút${n ? ` · đã nhắc ${n} lần chưa mở` : ""}`, data: { staff: who, due: j.due_at } });
+          detail: `${who.length > 1 ? whoTxt : full(j.staff_id)} · hạn ${hmOf(j.due_at)} · trễ ${late} phút${n ? ` · đã nhắc ${n} lần chưa mở` : ""}`, data: { staff: who, due: j.due_at } });
         lines.push({ staff: who, text: `• ${whoTxt}: ${j.title} (hạn ${hmOf(j.due_at)}${n ? `, nhắc ${n} lần chưa mở` : ""})` });
       }
       await addItems(items);
@@ -174,26 +180,52 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
     // lịch ca đã có → đóng cảnh báo cũ
     const ns: any[] = await rest("agent_items?select=id,key&status=eq.open&kind=eq.no_shift");
     for (const x of ns) { const d = x.key.split(":")[1]; const h: any[] = await rest(`shifts?select=staff_id&d=eq.${d}&limit=1`); if (h.length) await rest(`agent_items?id=eq.${x.id}`, { method: "PATCH", body: JSON.stringify({ status: "done", note: "Đã có lịch ca", decided_at: nowIso, decided_by: "tro-ly" }) }); }
-    if (vn.hm >= String(cfg.AGENT_BI_CHECK || "09:30")) {
-      const bi: any[] = await rest(`bi_files?select=status,name&processed_at=gte.${dayStart(vn.date)}&limit=200`);
+    const ran = new Set<string>();   // nhóm đã kiểm tra lượt này → mục cũ cùng nhóm không còn đúng thì tự đóng
+    if (vn.hm >= String(cfg.AGENT_BI_CHECK || "09:30")) try {
+      const BK: Record<string, string> = { store_revenue: "📈 Doanh thu siêu thị", store_contest: "🏆 Thi đua siêu thị", staff_card: "🪪 Thẻ NV" };
+      const bi: any[] = await rest(`bi_files?select=status,name,kind,error,processed_at&processed_at=gte.${dayStart(vn.date)}&limit=200`);
       const bad = bi.filter((x) => x.status === "error");
-      if (!bi.length) items.push({ key: "bi:none:" + vn.date, kind: "bi", needs_decision: false, title: "Chưa có ảnh BI nào được đọc hôm nay", detail: "Kiểm tra đã úp ảnh doanh thu / thi đua / thẻ NV vào thư mục 00 chưa." });
-      else if (bad.length) items.push({ key: "bi:err:" + vn.date, kind: "bi", needs_decision: false, title: `${bad.length} ảnh BI đọc lỗi hôm nay`, detail: "Mở Siêu thị → công cụ BI → Đọc lại, hoặc nhập tay." });
-    }
+      const bj: any[] = await rest(`jobs?select=staff_id,title,status,due_at&title=ilike.*${encodeURIComponent("ảnh BI")}*&due_at=gte.${dayStart(vn.date)}&due_at=lt.${dayStart(tomorrow)}&limit=50`).catch(() => []);
+      const ST: Record<string, string> = { todo: "chưa nộp", done: "đã nộp", missed: "bỏ lỡ" };
+      const jobLines = bj.filter((j) => !isTest(j.staff_id)).map((j) => `• ${full(j.staff_id)}: ${j.title} — hạn ${hmOf(j.due_at)}, ${ST[j.status] || j.status}`);
+      if (!bi.length) {
+        const last: any[] = await rest("bi_files?select=kind,processed_at&status=neq.error&processed_at=not.is.null&order=processed_at.desc&limit=200");
+        const lk = Object.keys(BK).map((k) => { const x = last.find((r) => r.kind === k); return `${BK[k]}: ${x ? `${dm(vnParts(new Date(x.processed_at)).date)} ${hmOf(x.processed_at)}` : "chưa từng"}`; });
+        items.push({ key: "bi:none:" + vn.date, kind: "bi", needs_decision: false, title: "Chưa có ảnh BI nào được đọc hôm nay",
+          detail: [`Thư mục 00 chưa có ảnh mới nào đọc được hôm nay (kiểm tra lúc ${vn.hm}).`, `Lần đọc gần nhất — ${lk.join(" · ")}`,
+            ...(jobLines.length ? ["Việc úp ảnh BI hôm nay:", ...jobLines] : ["Hôm nay không giao việc úp ảnh BI cho ai → QL tự úp ảnh doanh thu / thi đua / thẻ NV vào thư mục 00."])].join("\n") });
+      } else if (bad.length)
+        items.push({ key: "bi:err:" + vn.date, kind: "bi", needs_decision: false, title: `${bad.length} ảnh BI đọc lỗi hôm nay`,
+          detail: [...bad.slice(0, 10).map((x) => `• ${x.name}${BK[x.kind] ? ` (${BK[x.kind]})` : ""}: ${String(x.error || "lỗi đọc").slice(0, 120)}`), "→ Mở Siêu thị → công cụ BI → Đọc lại, hoặc nhập tay."].join("\n") });
+      ran.add("bi");
+    } catch { /* bỏ qua */ }
     if (ctx.rtError) items.push({ key: "rt:" + vn.date, kind: "rt", urgent: true, needs_decision: false, title: "Không đọc được trang tính việc lặp lại", detail: ctx.rtError.slice(0, 300) });
-    const todo: any[] = await rest(`jobs?select=staff_id&status=eq.todo&due_at=gte.${dayStart(vn.date)}&due_at=lt.${dayStart(tomorrow)}&limit=2000`);
-    const ids = [...new Set(todo.map((x) => x.staff_id))];
+    const todo: any[] = await rest(`jobs?select=staff_id,title,due_at&status=eq.todo&excused=eq.false&due_at=gte.${dayStart(vn.date)}&due_at=lt.${dayStart(tomorrow)}&order=due_at&limit=2000`);
+    const ids = [...new Set(todo.map((x) => x.staff_id))].filter((id) => !isTest(id));
     if (ids.length) {
       const subs = new Set(((await rest(`push_subs?select=staff_id&staff_id=in.(${inList(ids)})`)) as any[]).map((x) => x.staff_id));
       const off = ids.filter((id) => !subs.has(id));
-      if (off.length) items.push({ key: "no_push:" + vn.date, kind: "no_push", needs_decision: false, title: `${off.length} NV có việc nhưng chưa bật thông báo`, detail: off.map(name).join(", ") + " — nhắc NV mở tool → bật 🔔 thông báo.", data: { staff: off } });
+      if (off.length) items.push({ key: "no_push:" + vn.date, kind: "no_push", needs_decision: false, title: `${off.length} NV có việc nhưng chưa bật thông báo`,
+        detail: [...off.map((id) => { const tl = [...new Set(todo.filter((j) => j.staff_id === id).map((j) => `${j.title} (${hmOf(j.due_at)})`))]; return `• ${full(id)}: ${tl.length} việc chưa nộp hôm nay — ${tl.slice(0, 3).join("; ")}${tl.length > 3 ? "; …" : ""}`; }),
+          "→ Nhắc NV mở tool trên điện thoại → bấm 🔔 Bật thông báo (không bật thì nhắc việc không tới máy)."].join("\n"), data: { staff: off } });
     }
+    ran.add("no_push");
     try {
       const cf = await rpc("_shift_conflicts", { p_from: vn.date, p_to: addDays(vn.date, 6) });
-      if (Array.isArray(cf) && cf.length) items.push({ key: `shift_conflict:${vn.date}:${cf.length}`, kind: "shift_conflict", needs_decision: false, title: `${cf.length} chỗ lịch ca trùng lịch bận / OFF (7 ngày tới)`, detail: "Xem Giao việc → 🗓️ Lịch ca (ô tô đỏ)." });
+      const list = (Array.isArray(cf) ? cf : []).filter((c: any) => !isTest(c.staff_id));
+      const hrs = (ss: number[]) => (ss || []).map((s) => slots[s - 1] || "ca " + s).join(", ");
+      if (list.length) items.push({ key: `shift_conflict:${vn.date}`, kind: "shift_conflict", needs_decision: false, title: `${list.length} chỗ lịch ca trùng lịch bận / OFF (7 ngày tới)`,
+        detail: [...list.slice(0, 15).map((c: any) => { const d = new Date(c.d + "T00:00:00Z"); return `• ${c.name || nm.get(c.staff_id) || c.staff_id} (${c.staff_id}): ${DOW[d.getUTCDay()]} ${dm(c.d)} xếp ca ${hrs(c.overlap?.length ? c.overlap : c.slots)} nhưng ${c.kind === "off" ? "đã đăng ký OFF" : "đăng ký bận" + (c.busy?.length ? " " + c.busy.join(", ") : "")}`; }),
+          "→ Giao việc → 🗓️ Lịch ca (ô tô đỏ): đổi người hoặc xác nhận với NV."].join("\n") });
+      ran.add("shift_conflict");
     } catch { /* bỏ qua */ }
-    const st: any[] = await rest("bi_proposals?select=id&status=eq.pending&limit=50").catch(() => []);
-    if (st.length) items.push({ key: `bi_stuck:${vn.date}`, kind: "bi_stuck", needs_decision: false, title: `${st.length} thẻ số BI của NV đang kẹt chưa áp dụng`, detail: "Mở Quản lý → Duyệt số NV." });
+    try {
+      const st: any[] = await rest("bi_proposals?select=*&status=eq.pending&limit=50");
+      const sl = st.filter((x) => !isTest(x.staff_id));
+      if (sl.length) items.push({ key: `bi_stuck:${vn.date}`, kind: "bi_stuck", needs_decision: false, title: `${sl.length} thẻ số BI của NV đang kẹt chưa áp dụng`,
+        detail: [...sl.slice(0, 12).map((x) => `• ${x.staff_id ? full(x.staff_id) : "Chưa nhận ra NV"}${x.month ? ` — tháng ${x.month}` : ""}${x.created_at ? ` — đọc ${dm(vnParts(new Date(x.created_at)).date)}` : ""}`), "→ Mở Quản lý → Duyệt số NV."].join("\n") });
+      ran.add("bi_stuck");
+    } catch { /* bỏ qua */ }
     // D19: lịch làm việc PG tuần sau — T6, T7 từ 18:00 nhắc PG chưa điền (hạn 22:00 T7); quá hạn → Cần biết cho QL
     try {
       const pgDepts: string[] = (Array.isArray(cfg.PG_DEPTS) ? cfg.PG_DEPTS : ["PG"]).map(String);
@@ -201,11 +233,11 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
       if (pgs.length && [5, 6, 0].includes(vn.dow)) {
         const mon = addDays(vn.date, vn.dow === 0 ? 1 : 8 - vn.dow);
         const have = new Set(((await rest(`pg_schedule?select=staff_id&d=gte.${mon}&d=lte.${addDays(mon, 6)}&limit=2000`)) as any[]).map((x) => x.staff_id));
-        const miss = pgs.filter((s) => !have.has(s.id));
+        const miss = pgs.filter((s) => !have.has(s.id) && !isTest(s.id));
         if (miss.length && [5, 6].includes(vn.dow) && vn.hm >= "18:00" && vn.hm < "22:00" && (await once(vn.date, "pgweek-remind")))
           await pushMany(miss.map((s) => ({ staff_id: s.id, data: { title: "🗓️ Điền lịch làm việc tuần sau", body: `Hạn trước 22:00 thứ 7 — Báo cáo → 🗓️ Lịch làm việc tuần sau (tuần ${mon.slice(8)}/${mon.slice(5, 7)})`, url: APP + "#report", tag: "pg-week", kind: "manual" } as PushData })));
         if (miss.length && ((vn.dow === 6 && vn.hm >= "22:00") || vn.dow === 0))
-          items.push({ key: "pg_week:" + mon, kind: "pg_week", needs_decision: false, title: `${miss.length} PG chưa điền lịch làm việc tuần ${mon.slice(8)}/${mon.slice(5, 7)}`, detail: miss.map((s) => name(s.id)).join(", ") + " — quá hạn 22:00 thứ 7. Xem: Giao việc → 🗓️ Lịch ca → 🗓️ Lịch PG tuần." });
+          items.push({ key: "pg_week:" + mon, kind: "pg_week", needs_decision: false, title: `${miss.length} PG chưa điền lịch làm việc tuần ${mon.slice(8)}/${mon.slice(5, 7)}`, detail: [...miss.map((s) => `• ${full(s.id)}: chưa điền lịch làm việc tuần ${mon.slice(8)}/${mon.slice(5, 7)}`), "→ Quá hạn 22:00 thứ 7. Xem: Giao việc → 🗓️ Lịch ca → 🗓️ Lịch PG tuần."].join("\n") });
       }
     } catch { /* bỏ qua */ }
     // D16: ai chưa đọc "Có gì mới" quá 2 ngày / chưa xong Nhập môn sau 3 ngày kể từ lần đầu mở tool
@@ -216,14 +248,31 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
       const has = (e: string, k: string, i: string) => gp.some((x) => x.email === e && x.kind === k && x.item === i);
       const first = (e: string) => gp.find((x) => x.email === e && x.kind === "seen" && x.item === "first");
       const rk = (r: string) => (r === "owner" ? "gd" : r === "manager" ? "ql" : "nv");
-      const who = (m: any) => m.staff_id ? name(m.staff_id) : String(m.email).split("@")[0];
+      const RL: Record<string, string> = { owner: "Giám đốc", manager: "QL", staff: "NV" };
+      const who = (m: any) => m.staff_id ? full(m.staff_id) : `${String(m.email).split("@")[0]} (${RL[m.role] || m.role}, chưa gắn mã NV)`;
       const d2 = addDays(vn.date, -2), d21 = addDays(vn.date, -21);
-      const unread = mem.filter((m) => first(m.email) && (g.news || []).some((n: any) => { const r = rk(m.role); return n.roles.includes(r) && n.date <= d2 && n.date >= d21 && !has(m.email, "news", n.id); }));
-      const noOb = mem.filter((m) => { const f = first(m.email); return f && Date.parse(f.at) < now - 3 * 864e5 && !has(m.email, "onboard", "done"); });
-      if (unread.length) items.push({ key: "guide_news:" + vn.date, kind: "guide", needs_decision: false, title: `${unread.length} người chưa đọc "Có gì mới" (quá 2 ngày)`, detail: unread.map(who).join(", ") + " — nhắc mở tool → bấm ✅ Đã hiểu." });
-      if (noOb.length) items.push({ key: "guide_onboard:" + vn.date, kind: "guide", needs_decision: false, title: `${noOb.length} người chưa xong bài Nhập môn`, detail: noOb.map(who).join(", ") + " — 📖 Hướng dẫn → ✅ Nhập môn." });
+      const real = mem.filter((m) => !isTest(m.staff_id) && !/^test/i.test(String(m.email)));
+      const unreadOf = (m: any) => (g.news || []).filter((n: any) => n.roles.includes(rk(m.role)) && n.date <= d2 && n.date >= d21 && !has(m.email, "news", n.id));
+      const unread = real.filter((m) => first(m.email) && unreadOf(m).length);
+      const noOb = real.filter((m) => { const f = first(m.email); return f && Date.parse(f.at) < now - 3 * 864e5 && !has(m.email, "onboard", "done"); });
+      if (unread.length) items.push({ key: "guide_news:" + vn.date, kind: "guide", needs_decision: false, title: `${unread.length} người chưa đọc "Có gì mới" (quá 2 ngày)`,
+        detail: [...unread.map((m) => `• ${who(m)}: chưa đọc ${unreadOf(m).map((n: any) => `"${n.title}" (${dm(n.date)})`).join(", ")}`), "→ Nhắc mở tool → 📖 Có gì mới → bấm ✅ Đã hiểu."].join("\n") });
+      if (noOb.length) items.push({ key: "guide_onboard:" + vn.date, kind: "guide", needs_decision: false, title: `${noOb.length} người chưa xong bài Nhập môn`,
+        detail: [...noOb.map((m) => `• ${who(m)}: mở tool lần đầu ${dm(vnParts(new Date(first(m.email).at)).date)}, chưa xong Nhập môn`), "→ 📖 Hướng dẫn → ✅ Nhập môn."].join("\n") });
+      ran.add("guide");
     } catch { /* bỏ qua */ }
     const added = await addItems(items);
+    // 01/12: mục "cần biết" đã có → cập nhật danh sách mới nhất; nhóm đã kiểm tra mà mục cũ không còn đúng (đã úp ảnh BI, NV đã bật thông báo, đã đọc…) → tự đóng
+    const newKeys = new Set(added.map((x) => x.key));
+    for (const x of items) if (!x.urgent && !newKeys.has(x.key) && ran.has(x.kind))
+      await rest(`agent_items?key=eq.${encodeURIComponent(x.key)}&status=eq.open`, { method: "PATCH", body: JSON.stringify({ title: x.title, detail: x.detail || "", data: x.data || {}, updated_at: nowIso }) }).catch(() => {});
+    if (ran.size) {
+      const keys = new Set(items.map((x) => x.key));
+      const stale: any[] = await rest(`agent_items?select=id,key&status=eq.open&kind=in.(${[...ran].join(",")})&limit=200`).catch(() => []);
+      const ids2 = stale.filter((x) => !keys.has(x.key)).map((x) => x.id);
+      if (ids2.length) await rest(`agent_items?id=in.(${ids2.join(",")})`, { method: "PATCH", body: JSON.stringify({ status: "done", note: "Đã xử lý (trợ lý kiểm tra lại, tự đóng)", decided_at: nowIso, decided_by: "tro-ly", updated_at: nowIso }) });
+      out.autoClosed = ids2.length;
+    }
     const urgent = added.filter((x) => x.urgent);
     if (urgent.length) {
       const to = await leaders();
@@ -260,7 +309,12 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
       const kinds = [...new Set(open.map((x) => x.kind))];
       for (const k of kinds) {
         const l = open.filter((x) => x.kind === k);
-        L.push("", `<b>${esc(LABEL[k] || k)}</b> (${l.length})`, ...l.slice(0, 8).map((x) => `${x.urgent ? "❗" : "•"} ${esc(x.title)}${x.detail && x.kind !== "weekly" ? " — " + esc(String(x.detail).slice(0, 140)) : ""}`));
+        // chi tiết nhiều dòng (ai · việc gì) → in đủ từng dòng dưới tiêu đề
+        L.push("", `<b>${esc(LABEL[k] || k)}</b> (${l.length})`, ...l.slice(0, 8).flatMap((x) => {
+          const d = x.detail && x.kind !== "weekly" ? String(x.detail) : "", dl = d.split("\n").filter((s) => s.trim());
+          if (dl.length > 1) return [`${x.urgent ? "❗" : "•"} <b>${esc(x.title)}</b>`, ...dl.slice(0, 15).map((s) => "   " + esc(s.slice(0, 220))), ...(dl.length > 15 ? [`   … và ${dl.length - 15} dòng khác`] : [])];
+          return [`${x.urgent ? "❗" : "•"} ${esc(x.title)}${d ? " — " + esc(d.slice(0, 300)) : ""}`];
+        }));
         if (l.length > 8) L.push(`… và ${l.length - 8} mục khác`);
       }
       // CN, khung cuối: phân tích tuần
@@ -270,6 +324,7 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
       }
       L.push("", `Duyệt nhanh: ${APP}#duyet`);
       digest = L.join("\n");
+      if (digest.length > 3900) digest = digest.slice(0, 3700).replace(/\n[^\n]*$/, "") + `\n… (còn nữa — xem đủ ở ${APP}#duyet)`;
       const ids = open.filter((x) => x.id).map((x) => x.id);
       if (ids.length) await rest(`agent_items?id=in.(${ids.join(",")})&digest_at=is.null`, { method: "PATCH", body: JSON.stringify({ digest_at: nowIso }) });
       if (need.length) {

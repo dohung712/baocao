@@ -97,7 +97,7 @@ function card(x) {
   }
   return `<div class="ag-card ${x.urgent ? "urgent" : ""}">
     <div class="ag-t">${x.urgent ? "❗ " : ""}${who ? `<b>${who}</b>: ` : ""}${esc(x.title)}</div>
-    ${x.detail ? `<div class="ag-d ${x.kind === "weekly" ? "pre" : ""}">${esc(x.detail)}${due}</div>` : due ? `<div class="ag-d">${due}</div>` : ""}
+    ${x.detail ? `<div class="ag-d ${x.kind === "weekly" || String(x.detail).includes("\n") ? "pre" : ""}">${esc(x.detail)}${due}</div>` : due ? `<div class="ag-d">${due}</div>` : ""}
     ${pics}
     <div class="ag-f"><span class="tiny muted">${esc(at(x.created_at))}</span>${st}<span class="grow"></span>${btn}</div></div>`;
 }
