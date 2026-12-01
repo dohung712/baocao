@@ -70,7 +70,7 @@ export function parse(raw) {
   else if (has(q, /\b(thi dua|mon)\b/)) kind = "contest";
   if (!kind && who.ids.length) kind = "person";
   const t = vnToday(), wk = weekStart(t);
-  const def = { shift: [wk, addDays(wk, 6), "tuần này"], busy: [t, addDays(t, 13), "14 ngày tới"], perf: [monthStart(t), t, "tháng này"], jobs: [t, t, "hôm nay"],
+  const def = { shift: [wk, addDays(wk, 6), "tuần này"], busy: [t, addDays(t, 13), "14 ngày tới"], perf: [addDays(t, -29), t, "30 ngày qua"], jobs: [t, t, "hôm nay"],
     viol: [monthStart(t), t, "tháng này"], person: [wk, addDays(wk, 6), "tuần này"] }[kind] || [t, t, ""];
   const from = date?.from || def[0], to = date?.to || def[1];
   return { raw, q, kind, sort, from, to: kind === "perf" && to > t && !date ? t : to, label: date?.label || def[2], ids: who.ids, dept: who.dept, me: who.me, open: has(q, /\bchua nop\b/) };
@@ -185,6 +185,10 @@ async function run(raw, box) {
       if (!CONTEST) CONTEST = (await q("contest", p).catch(() => ({ rows: [] }))).rows || [];
       html = quick(raw) || card("🔎 Chưa tìm thấy", empty("Thử gõ: “lịch PG tuần này”, “ai bận thứ 7”, “ai làm tốt tháng này”, “ai hay trễ”, “Quân tuần sau”, “việc chưa nộp hôm nay”."));
     }
+    // Câu gõ trùng tên chức năng (vd "xếp ca", "giao việc") → thêm nút mở chức năng lên đầu
+    const nq = norm(raw), fx = [...getPages().filter((pg) => norm(pg.label).length >= 3 && (nq === norm(pg.label) || nq.includes(norm(pg.label)))).map((pg) => ({ go: pg.id, l: `${pg.icon} ${pg.label}` })),
+      ...(isManager() && nq.length >= 4 ? (FEATS || []).filter((f) => norm(f.t).startsWith(nq) || norm(f.w).includes(nq)).slice(0, 3).map((f) => ({ go: f.go?.page || "", l: f.t.slice(0, 50), w: f.w })) : [])].filter((x) => x.go);
+    if (fx.length && p.kind) html = card("⚡ Mở chức năng", `<div class="chips">${fx.map((x) => `<button type="button" class="chip" data-go="${esc(x.go)}"${x.w ? ` title="${esc(x.w)}"` : ""}>${esc(x.l)}</button>`).join("")}</div>`) + html;
     if (my === seq) box.innerHTML = html;
   } catch (e) { if (my === seq) box.innerHTML = `<div class="banner bad"><div>${esc(errMsg(e))}</div></div>`; }
 }
