@@ -115,6 +115,7 @@ async function allocPlan(cfg: Record<string, any>, date: string, itemPlus: Map<s
     const act = wb > now ? `⬆️ tăng lên +${fmt(wb)}/−${fmt(wp)}` : wb === 0 ? "⬇️ về 0 (dồn sao sang môn khác)" : `⬇️ giảm còn +${fmt(wb)}/−${fmt(wp)}`;
     out.push(`• ${tag}: ${why} · đang +${cur} → ${act}${got ? ` · hôm nay NV nhận ${fmt(got)}⭐ ở môn này` : ""}`);
   }
+  const st2 = [...new Set(stale)]; stale.length = 0; stale.push(...st2);
   if (stale.length) out.push(`• Chưa có số BI tháng ${ym.slice(5)} cho ${stale.length} môn quan trọng (${stale.slice(0, 4).join(", ")}${stale.length > 4 ? "…" : ""}) → úp ảnh thi đua siêu thị vào thư mục 00 để bot tính.`);
   return out.slice(0, 16);
 }
