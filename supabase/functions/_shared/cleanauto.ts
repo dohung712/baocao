@@ -3,8 +3,9 @@
 //  • Hằng ngày CLEAN_AUTO_HM (09:00): còn NGÀY TRỐNG trong 2 ngày tới → giao việc "🧹 Đăng ký lịch vệ sinh" cho người ĐĂNG KÝ ÍT NHẤT tháng này
 //    (nợ vệ sinh bù tính như đã ít hơn 1 lần); nhiều người cùng ít nhất → mỗi người 1 ngày trống KHÁC NHAU (ngày trống trong 14 ngày tới);
 //    ưu tiên người có ca ngày đó; không giao cho ai đã hơn người ít nhất ≥ 2 lần (chênh lệch ≤ 2). Đăng ký (ngày bất kỳ) xong → việc tự xong.
-//  • Báo cáo TRỄ = nộp ảnh sang ngày hôm sau / không nộp → 📥 Duyệt (clean_late, QL ✅ Bắt bù / 🆓 Miễn bù) + việc "🧹 Đăng ký vệ sinh bù" (mặc định);
-//    QL Miễn bù → việc bù được miễn.
+//  • ĐÚNG HẠN = NV nộp đủ ảnh + bấm xác nhận báo cáo TRONG ngày vệ sinh (clean_report, report_date = ngày vệ sinh).
+//  • TRỄ = qua hôm sau chưa có ảnh (hoặc nộp sang hôm sau) → nhắn Telegram chủ quản + thông báo QL ngay, 📥 Duyệt (clean_late, QL ✅ Bắt bù / 🆓 Miễn bù)
+//    + NV bị giao ĐĂNG KÝ BỔ SUNG 2 NGÀY (2 việc "🧹 Vệ sinh bù 1/2, 2/2" — mỗi lần đăng ký mới xong 1 việc); QL Miễn bù → miễn cả 2. (02/12/2026, chủ quản chốt)
 //  • Ngày 1 và 16 lúc CLEAN_SUM_HM (08:00): Telegram chủ quản + thông báo QL tổng kết nửa tháng trước (số lần, đúng hạn, trễ, chưa nộp, ngày trống, nợ bù).
 import { rest, vnParts, addDays } from "./common.ts";
 import { pushMany } from "./webpush.ts";
@@ -73,16 +74,27 @@ export async function cleanLate(vn = vnParts(), since = "2026-12-01") {   // lu�
   if (!late.length) return { late: 0 };
   const staff: any[] = await rest("staff?select=id,name"), nm = (id: string) => staff.find((s) => s.id === id)?.name || id;
   const lastId = (await rest("cleaning?select=id&order=id.desc&limit=1"))[0]?.id || 0;
+  const N = 2, lines: string[] = [];   // số ngày phải đăng ký bổ sung khi trễ
   for (const r of late) {
     await rest(`cleaning?id=eq.${r.id}`, { method: "PATCH", body: JSON.stringify({ late_at: new Date().toISOString() }) });
-    const why = r.report_date ? `nộp ảnh ${dmTxt(r.report_date)} ${r.report_time || ""} (sau ngày vệ sinh)` : "chưa nộp ảnh vệ sinh";
-    const job = await mkJob({ title: `🧹 Vệ sinh bù: đăng ký thêm 1 ngày`, staff_id: r.staff_id, due_at: ts(addDays(vn.date, 2), "21:00"), src: `clmake:${r.id}:${r.staff_id}:${lastId}`,
-      detail: `Báo cáo vệ sinh ngày ${dowTxt(r.clean_date)} ${dmTxt(r.clean_date)} trễ (${why}) → phải vệ sinh bù 1 lần ở đợt tiếp theo.\nMở 🏠 Hôm nay → ô 🧹 Đăng ký vệ sinh, đăng ký thêm 1 ngày trống. Đăng ký xong việc này tự hoàn thành. QL có thể miễn bù.` });
+    const why = r.report_date ? `nộp ảnh ${dmTxt(r.report_date)} ${r.report_time || ""} (sau ngày vệ sinh)` : "qua hôm sau vẫn chưa có ảnh vệ sinh";
+    const ids: number[] = [];
+    for (let k = 1; k <= N; k++) {
+      const job = await mkJob({ title: `🧹 Vệ sinh bù ${k}/${N}: đăng ký thêm 1 ngày`, staff_id: r.staff_id, due_at: ts(addDays(vn.date, 2), "21:00"), src: `clmake:${r.id}-${k}:${r.staff_id}:${lastId}`,
+        detail: `Báo cáo vệ sinh ngày ${dowTxt(r.clean_date)} ${dmTxt(r.clean_date)} trễ (${why}) → phải ĐĂNG KÝ BỔ SUNG ${N} NGÀY vệ sinh.\nMở 🏠 Hôm nay → ô 🧹 Đăng ký vệ sinh, đăng ký thêm ${N} ngày trống (mỗi ngày đăng ký xong 1 việc bù). QL có thể miễn bù.` });
+      if (job?.id) ids.push(job.id);
+    }
     await rest("agent_items?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=minimal" }, body: JSON.stringify({
-      key: `cl:${r.id}`, kind: "clean_late", staff_id: r.staff_id, job_id: job?.id || null, needs_decision: true, urgent: false,
-      title: `🧹 ${short(nm(r.staff_id))} báo cáo vệ sinh trễ — ${dowTxt(r.clean_date)} ${dmTxt(r.clean_date)}`, detail: `${why[0].toUpperCase()}${why.slice(1)}. Tool đã giao việc đăng ký vệ sinh bù 1 lần.`, data: { clean_id: r.id, date: r.clean_date, name: nm(r.staff_id) } }) });
+      key: `cl:${r.id}`, kind: "clean_late", staff_id: r.staff_id, job_id: ids[0] || null, needs_decision: true, urgent: true,
+      title: `🧹 ${short(nm(r.staff_id))} báo cáo vệ sinh trễ — ${dowTxt(r.clean_date)} ${dmTxt(r.clean_date)}`, detail: `${why[0].toUpperCase()}${why.slice(1)}. Tool đã bắt đăng ký bổ sung ${N} ngày vệ sinh.`, data: { clean_id: r.id, date: r.clean_date, name: nm(r.staff_id), job_ids: ids } }) });
+    lines.push(`• ${short(nm(r.staff_id))} — vệ sinh ${dowTxt(r.clean_date)} ${dmTxt(r.clean_date)}: ${why}`);
   }
-  return { late: late.length };
+  // nhắn QL ngay (Telegram chủ quản + thông báo đẩy QL)
+  const text = `🧹 BÁO CÁO VỆ SINH TRỄ (${late.length})\n${lines.join("\n")}\n\n→ Tool đã bắt mỗi NV đăng ký bổ sung ${N} ngày vệ sinh. Duyệt / miễn bù ở 📥 Duyệt.`;
+  const tg = await tgAdmins(text).catch(() => 0);
+  const mgr: any[] = await rest("memberships?select=staff_id&active=eq.true&role=in.(owner,manager)&staff_id=not.is.null").catch(() => []);
+  if (mgr.length) await pushMany([...new Set(mgr.map((m) => String(m.staff_id)))].map((sid) => ({ staff_id: sid, data: { title: `🧹 ${late.length} báo cáo vệ sinh trễ`, body: lines.slice(0, 4).join("\n").replace(/• /g, ""), url: "https://dohung712.github.io/baocao/v2/#duyet", tag: "clean-late", kind: "manual" } }))).catch(() => {});
+  return { late: late.length, tg };
 }
 
 // ---------- tự xong / miễn ----------
@@ -93,8 +105,8 @@ export async function cleanSync() {
     const minId = Math.min(...open.map((j) => Number(String(j.src).split(":")[3]) || 0));
     const regs: any[] = await rest(`cleaning?select=id,staff_id,clean_date&id=gt.${minId}`);
     // việc bù được QL miễn
-    const rej: any[] = await rest("agent_items?select=job_id&kind=eq.clean_late&status=eq.rejected&job_id=not.is.null");
-    const rejIds = new Set(rej.map((x) => x.job_id));
+    const rej: any[] = await rest("agent_items?select=job_id,data&kind=eq.clean_late&status=eq.rejected");
+    const rejIds = new Set(rej.flatMap((x) => [x.job_id, ...((x.data?.job_ids as number[]) || [])]).filter(Boolean));
     // mỗi lần đăng ký mới chỉ "trả" cho 1 việc (việc bù + việc đăng ký thường cần 2 lần đăng ký)
     const used = new Set<number>();
     for (const j of open.sort((a, b) => String(a.src).localeCompare(String(b.src)))) {
@@ -124,7 +136,7 @@ export async function cleanSummary(vn = vnParts(), send = true) {
   const max = Math.max(...per.map((x: any) => x.n)), min = Math.min(...per.map((x: any) => x.n));
   const text = `🧹 TỔNG KẾT VỆ SINH ${dmTxt(from)} – ${dmTxt(to)}\n${days} ngày · ${rows.length} lượt có người${emptyN ? ` · ⚠️ ${emptyN} ngày TRỐNG` : ""}${outside ? ` · ${outside} lượt QL / ngoài vòng` : ""} · chênh lệch nhiều–ít: ${max - min} lần${max - min > 2 ? " ⚠️ (quá 2)" : ""}\n\n`
     + per.map((x: any, i: number) => `${i + 1}. ${short(x.s.name)}: ${x.n} lần${x.n ? ` (✅ ${x.ok} đúng hạn${x.late ? ` · ⏰ ${x.late} trễ` : ""}${x.none ? ` · ❌ ${x.none} chưa nộp` : ""})` : ""}${x.owe ? ` · nợ bù ${x.owe}` : ""}`).join("\n")
-    + `\n\nTrễ = nộp ảnh sau ngày vệ sinh / không nộp → tool đã giao việc đăng ký vệ sinh bù (QL duyệt / miễn ở 📥 Duyệt).`;
+    + `\n\nĐúng hạn = nộp đủ ảnh + xác nhận trong ngày vệ sinh. Trễ (qua hôm sau chưa có ảnh) → NV phải đăng ký bổ sung 2 ngày (QL duyệt / miễn ở 📥 Duyệt).`;
   if (!send) return { text };
   const tg = await tgAdmins(text).catch(() => 0);
   const mgr: any[] = await rest("memberships?select=staff_id&active=eq.true&role=in.(owner,manager)&staff_id=not.is.null").catch(() => []);

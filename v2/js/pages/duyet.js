@@ -9,7 +9,7 @@ const LABEL = {
   late: ["⏰", "Việc trễ chưa nộp", "Cho nộp bù (Trợ lý tạo việc mới, việc cũ vẫn ghi trễ) hoặc chỉ ghi trễ"],
   req_delay: ["🙋", "NV xin dời hạn", ""], req_excuse: ["🙋", "NV xin miễn việc", ""], rs_move: ["🏃", "NV xin dời Roadshow", "Đồng ý thì lượt Roadshow dời sang giờ mới (ghi ↔ đã dời), NV nhận thông báo kết quả"],
   shot_check: ["📱", "Ảnh báo cáo cần kiểm tra", "Tool nghi không phải ảnh chụp màn hình, NV đã cam kết ĐÃ BÁO CÁO LINE + ĐÚNG. Bấm ảnh để xem, rồi chọn ✅ Ảnh đúng hoặc ↩️ Bắt nộp lại"],
-  clean_late: ["🧹", "Báo cáo vệ sinh trễ", "NV nộp ảnh vệ sinh sau ngày vệ sinh (hoặc không nộp). Tool đã giao việc đăng ký vệ sinh bù 1 lần. ✅ Bắt bù = giữ việc bù · 🆓 Miễn bù = huỷ việc bù"],
+  clean_late: ["🧹", "Báo cáo vệ sinh trễ", "Qua hôm sau NV vẫn chưa có ảnh vệ sinh (hoặc nộp sang hôm sau). Tool đã bắt NV đăng ký bổ sung 2 ngày. ✅ Bắt bù = giữ 2 việc bù · 🆓 Miễn bù = huỷ cả 2"],
   photo_flag: ["🚩", "Ảnh báo cáo bị gắn cờ", "Tool / AI thấy ảnh trùng ảnh cũ, chụp từ nhiều ngày trước hoặc không khớp việc. Bấm ảnh để xem, rồi chọn ✅ Ảnh đạt hoặc ↩️ Bắt nộp lại"],
   no_shift: ["🗓️", "Lịch ca", ""], rt: ["📄", "Trang tính việc lặp lại", ""], bi: ["📊", "Ảnh BI", ""], bi_stuck: ["📊", "Số BI kẹt", ""],
   no_push: ["🔕", "Chưa bật thông báo", ""], pg_week: ["🗓️", "Lịch làm việc PG", ""], guide: ["📖", "Hướng dẫn & nhập môn", ""], shift_conflict: ["⚠️", "Lịch ca trùng lịch bận", ""], sys: ["🛠️", "Lỗi chạy tự động", ""], weekly: ["📈", "Phân tích tuần", ""],
