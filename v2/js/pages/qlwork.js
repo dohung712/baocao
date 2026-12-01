@@ -159,7 +159,7 @@ const firstLine = (s) => String(s || "").split(/\n/).map((x) => x.trim()).find(B
 // 01/12: nội dung triển khai → link bấm được, đầu mục / tiêu đề in đậm, thông tin quan trọng (hạn, ngày giờ, tiền, lưu ý…) tô nổi
 const URL_RE = /(https?:\/\/[^\s<>"'）)\]]+|www\.[^\s<>"'）)\]]+|\b(?:bit\.ly|tinyurl\.com|forms\.gle|goo\.gl|t\.me|zalo\.me|drive\.google\.com|docs\.google\.com)\/[^\s<>"'）)\]]+)/gi;
 const HI_RE = /(lưu ý|chú ý|quan trọng|bắt buộc|khẩn|gấp|deadline|hạn chót|hạn nộp|chậm nhất|trước \d{1,2}(?:[:h]\d{0,2})?\s*(?:giờ|h)?|nghiêm cấm|không được|cấm|phạt|cảnh cáo|trừ điểm|100%)/gi;
-const DT_RE = /(\b\d{1,2}[\/\-.]\d{1,2}(?:[\/\-.]\d{2,4})?\b|\b\d{1,2}[:h]\d{2}\b|\b\d{1,2}h\b|\b(?:thứ\s?[2-7]|t[2-7]|chủ nhật|cn|hôm nay|ngày mai)\b)/gi;
+const DT_RE = /(\b\d{1,2}[\/\-.]\d{4}\b|\btháng\s?\d{1,2}\b|\b\d{1,2}[\/\-.]\d{1,2}(?:[\/\-.]\d{2,4})?\b|\b\d{1,2}[:h]\d{2}\b|\b\d{1,2}h\b|\b(?:thứ\s?[2-7]|t[2-7]|chủ nhật|cn|hôm nay|ngày mai)\b)/gi;
 const MONEY_RE = /(\b\d{1,3}(?:[.,]\d{3})+\s*(?:đ|vnđ|vnd|đồng)?|\b\d+(?:[.,]\d+)?\s*(?:k|tr|triệu|nghìn|ngàn|đ|đồng)\b)/gi;
 function hiText(s) {   // s: văn bản thô (không có link) → HTML đã escape + tô nổi
   let h = esc(s);
