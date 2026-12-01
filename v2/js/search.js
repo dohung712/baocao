@@ -137,8 +137,8 @@ export function parse(raw) {
   if (date?.hit) rest = rest.replace(date.hit, " ");
   const strip = (ph) => { rest = rest.split(" " + ph + " ").join("  "); };
   for (const h of who.hits) rest = rest.replace(new RegExp(`\\s${h}\\s`, "g"), "  ");
-  [...GEN, ...(KW[kind] || []), ...(kind === "jobs" || kind === "perf" ? [...KW.jobs, ...KW.perf] : []), ...(S.jobTypes || []).filter((t) => types.includes(t.id)).map((t) => norm(t.name))]
-    .sort((a, b) => b.length - a.length).forEach(strip);
+  (S.jobTypes || []).filter((t) => types.includes(t.id)).map((t) => norm(t.name)).forEach(strip);   // tên hạng mục bỏ trước ("giao hàng" không thành "việc giao" + "hàng")
+  [...GEN, ...(KW[kind] || []), ...(kind === "jobs" || kind === "perf" ? [...KW.jobs, ...KW.perf] : [])].sort((a, b) => b.length - a.length).forEach(strip);
   const words = rest.split(" ").filter((w) => w.length >= 2 && !FUNC.has(w) && !/^\d{1,4}$/.test(w) && !["pg", "tgdd", "tgd", "topzone", "aar", "tz"].includes(w));
   return { raw, q, kind, sort, st, types, from, to: kind === "perf" && to0 > t && !date ? t : to0, label: date?.label || def?.[2] || "", ids: who.ids, dept: who.dept, me: who.me, words, date: !!date };
 }
