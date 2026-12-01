@@ -11,7 +11,8 @@ import { pushMany } from "../_shared/webpush.ts";
 import { photoTick, fraudDigest } from "../_shared/photoai.ts";
 import { reviewRun, reviewAuto } from "../_shared/review.ts";
 import { commitTick, commitPushOpen, commitSummary, qlJobs } from "../_shared/commit.ts";
-import { qlRemindTick } from "../_shared/qlpost.ts";   // D44c nhắc việc quan trọng của QL
+import { qlRemindTick } from "../_shared/qlpost.ts";
+import { cleanTick, cleanLate, cleanAssign, cleanSummary } from "../_shared/cleanauto.ts";   // D47 🧹   // D44c nhắc việc quan trọng của QL
 import { raceTick, raceAnalyze, raceDefaultFrom, raceText } from "../_shared/race.ts";
 
 const APP = "https://dohung712.github.io/baocao/v2/";
@@ -43,6 +44,7 @@ async function cron() {
   try { const f = await fraudDigest(c); if (f) extra.fraud = { findings: f.findings }; } catch (e) { extra.fraudError = String((e as Error).message).slice(0, 120); }
   try { const r = await reviewAuto(c); if (r) extra.review = r; } catch (e) { extra.reviewError = String((e as Error).message).slice(0, 120); }
   try { const k = await commitTick(c); if (k) extra.commit = k; } catch (e) { extra.commitError = String((e as Error).message).slice(0, 120); }   // D41 🎯
+  try { const k = await cleanTick(c); if (k) extra.clean = k; } catch (e) { extra.cleanError = String((e as Error).message).slice(0, 120); }   // D47 🧹
   try { const q = await qlRemindTick(c); if (q) extra.qlRemind = q; } catch (e) { extra.qlRemindError = String((e as Error).message).slice(0, 120); }   // D44c 📌
   try { const k = await raceTick(c); if (k) extra.race = k; } catch (e) { extra.raceError = String((e as Error).message).slice(0, 120); }   // D43 🏁
   if (c.ADV_ON === false) return { skipped: "off", ...extra };
@@ -136,6 +138,8 @@ Deno.serve(async (req) => {
       return json({ status: "success", ...(await reviewRun(kind, m.email)) });
     }
     // D41 🎯 vòng cam kết: báo NV ngay khi QL mở vòng · xem trước bản tổng hợp (không gửi)
+    if (body.mode === "clean_preview") return json({ status: "success", summary: (await cleanSummary(undefined, false)).text });   // D47 xem trước tổng kết vệ sinh (không gửi)
+    if (body.mode === "clean_now") { const c2 = await cfg(); return json({ status: "success", late: await cleanLate(undefined, String(c2.CLEAN_LATE_FROM || "2026-12-01")), assign: await cleanAssign() }); }   // D47 chạy ngay
     if (body.mode === "ql_remind_now") return json({ status: "success", out: await qlRemindTick(await cfg(), true) });   // D44c gửi nhắc việc quan trọng ngay
     if (body.mode === "ql_jobs_now") return json({ status: "success", out: await qlJobs(await cfg()) });   // chạy ngay việc nhắc QL (an toàn: không tạo trùng)
     if (body.mode === "commit_push") return json({ status: "success", ...(await commitPushOpen(Number(body.round) || 0)) });
