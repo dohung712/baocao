@@ -2,11 +2,15 @@
 //  • 🔗 Link quan trọng phục vụ công việc: thêm / sửa / xoá / sắp xếp, chia nhóm, tìm nhanh (bảng ql_links)
 //  • 📎 Ảnh & file: dán (Ctrl+V / giữ → Dán), kéo thả, chọn file → Google Drive "Tool Báo Cáo / Công việc" (bảng ql_files)
 //  • Đồng bộ Drive: mọi file nằm trong thư mục đó; danh sách link được ghi thành "Link công việc.html" cùng thư mục (tự cập nhật khi đổi link)
+//  • D44b 📌 Triển khai công việc (01/12/2026): dán nguyên văn triển khai + ảnh (dán / kéo thả / chọn) → bài triển khai (bảng ql_posts, ảnh lên Drive);
+//    QL xếp ưu tiên 🔴 Gấp / 🟡 Quan trọng / ⚪ Thường, kéo thả hoặc ↑ ↓ đổi vị trí, đánh dấu ✅ xong, 📋 copy để gửi Zalo / Telegram;
+//    danh sách ghi thành "Triển khai công việc.html" trong thư mục Drive. Dán đoạn chữ dài ở bất kỳ đâu trên trang → mở khung thêm triển khai.
 import { $, esc, toast, confirmBox, modal } from "../ui.js";
 import { sb, S, callFn, setting, loadSettings, isManager, errMsg } from "../store.js";
 import { compress } from "../photos.js";
 
-let L = { links: [], files: [], q: "", grp: "" }, VIEW = null, syncT = null, pasteBound = null;
+let L = { links: [], files: [], posts: [], q: "", grp: "", showDone: false }, VIEW = null, syncT = null, syncPT = null, pasteBound = null, dragId = null;
+const PRIO = { 1: ["🔴", "Gấp", "bad"], 2: ["🟡", "Quan trọng", "warn"], 3: ["⚪", "Thường", "mute"] };
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 const isUrl = (s) => /^https?:\/\/\S+$/i.test(String(s || "").trim());
 const kb = (n) => (!n ? "" : n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
@@ -17,8 +21,11 @@ const b64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.
 export async function render(view) {
   VIEW = view;
   if (!isManager()) { view.innerHTML = `<div class="empty">Trang này chỉ dành cho quản lý.</div>`; return; }
-  view.innerHTML = `<div class="page-h"><div><h1>🗂️ Công việc</h1><p>Link quan trọng + ảnh, file công việc của QL · tất cả lưu trên Google Drive “Tool Báo Cáo / Công việc”</p></div>
+  view.innerHTML = `<div class="page-h"><div><h1>🗂️ Công việc</h1><p>Triển khai công việc + link quan trọng + ảnh, file của QL · tất cả lưu trên Google Drive “Tool Báo Cáo / Công việc”</p></div>
       <div class="row" id="qwTop"></div></div>
+    <div class="card" style="margin-bottom:14px"><div class="card-h"><h3>📌 Triển khai công việc</h3><button class="btn small primary" type="button" id="qwPost">＋ Thêm triển khai</button></div>
+      <p class="tiny muted" style="margin:-4px 0 8px">Copy nguyên văn triển khai (Zalo, Telegram, email…) rồi dán vào trang này — tool tự mở khung thêm. Kéo thả ⠿ hoặc ↑ ↓ để đổi vị trí, bấm mức ưu tiên để đổi 🔴 / 🟡 / ⚪.</p>
+      <div id="qwPosts"><div class="empty">Đang tải…</div></div><p class="tiny muted" id="qwPSync" style="margin:8px 0 0"></p></div>
     <div class="card" style="margin-bottom:14px"><div class="card-h"><h3>🔗 Link quan trọng</h3><button class="btn small primary" type="button" id="qwAdd">＋ Thêm link</button></div>
       <div class="row" style="gap:6px;margin-bottom:8px"><input id="qwQ" type="search" placeholder="🔎 Tìm link (tên, ghi chú, nhóm)" style="flex:1;min-width:160px"><div class="chips" id="qwGrps"></div></div>
       <div id="qwLinks"><div class="empty">Đang tải…</div></div><p class="tiny muted" id="qwSync" style="margin:8px 0 0"></p></div>
@@ -26,6 +33,8 @@ export async function render(view) {
       <div class="qw-drop" id="qwDrop" tabindex="0"><b>📋 Dán ảnh / file vào đây</b><span class="small muted">Máy tính: Ctrl+V hoặc kéo thả · Điện thoại: chạm giữ ô này → Dán, hoặc bấm 📁 Chọn file · tối đa 10MB / file</span><span class="small" id="qwMsg"></span></div>
       <div id="qwFiles" style="margin-top:10px"></div></div>`;
   $("#qwAdd").onclick = () => editLink();
+  $("#qwPost").onclick = () => editPost();
+  bindDrag();
   $("#qwQ").oninput = (e) => { L.q = e.target.value.trim(); drawLinks(); };
   $("#qwFile").onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; upload(f); };
   const drop = $("#qwDrop");
@@ -37,28 +46,34 @@ export async function render(view) {
   // Dán ở bất kỳ đâu trên trang (trừ khi đang gõ trong ô nhập): ảnh / file → tải lên; chữ là link → mở form thêm link
   pasteBound = (e) => {
     if (!$("#qwDrop")) return;
+    if (e.target?.closest?.("#modal") && !$("#modal").hidden) return;   // đang ở khung soạn → khung tự xử lý
     const t = e.target, typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA") && t.id !== "qwDrop";
     const files = [...(e.clipboardData?.files || [])];
     if (files.length) { e.preventDefault(); return upload(files); }
     const txt = e.clipboardData?.getData("text") || "";
     if (!typing && isUrl(txt)) { e.preventDefault(); return editLink({ url: txt.trim() }); }
+    if (!typing && txt.trim().length >= 25 && t !== drop && !drop.contains(t)) { e.preventDefault(); return editPost({ body: txt.trim() }); }   // dán nguyên văn triển khai
     if (t === drop || drop.contains(t)) e.preventDefault();
   };
   document.addEventListener("paste", pasteBound);
   VIEW.onclick = onClick;
   await load();
-  return () => { document.removeEventListener("paste", pasteBound); clearTimeout(syncT); };
+  return () => { document.removeEventListener("paste", pasteBound); clearTimeout(syncT); clearTimeout(syncPT); };
 }
 
 async function load() {
-  const [l, f] = await Promise.all([sb.from("ql_links").select("*").order("grp").order("sort").order("id"), sb.from("ql_files").select("*").order("created_at", { ascending: false }).limit(300)]);
+  const [l, f, p] = await Promise.all([sb.from("ql_links").select("*").order("grp").order("sort").order("id"), sb.from("ql_files").select("*").order("created_at", { ascending: false }).limit(300),
+    sb.from("ql_posts").select("*").order("done").order("prio").order("sort").order("id")]);
   if (l.error || f.error) { $("#qwLinks").innerHTML = `<div class="banner bad"><div>${esc(errMsg(l.error || f.error))}</div></div>`; return; }
-  L.links = l.data || []; L.files = f.data || [];
-  drawTop(); drawLinks(); drawFiles();
+  L.links = l.data || []; L.files = f.data || []; L.posts = p.error ? [] : p.data || [];
+  if (p.error && $("#qwPosts")) $("#qwPosts").innerHTML = `<div class="banner bad"><div>${esc(errMsg(p.error))}</div></div>`;
+  drawTop(); drawLinks(); drawFiles(); if (!p.error) drawPosts();
 }
 function drawTop() {
   const fo = setting("QL_WORK_FOLDER", null), lf = setting("QL_LINKS_FILE", null);
   $("#qwTop").innerHTML = `${fo?.url ? `<a class="btn small" href="${esc(fo.url)}" target="_blank" rel="noopener">📁 Thư mục Drive</a>` : ""}${lf?.url ? `<a class="btn small ghost" href="${esc(lf.url)}" target="_blank" rel="noopener">📄 File link trên Drive</a>` : ""}`;
+  const pf = setting("QL_POSTS_FILE", null), ps = $("#qwPSync");
+  if (ps) ps.innerHTML = pf?.at ? `☁️ Đã lưu lên Drive lúc ${when(pf.at)} (${pf.n ?? "?"} bài) — <a href="${esc(pf.url)}" target="_blank" rel="noopener">file “Triển khai công việc.html”</a>` : "☁️ Thêm bài triển khai đầu tiên — tool tự ghi lên Drive.";
   const s = $("#qwSync"); if (s) s.innerHTML = lf?.at ? `☁️ Danh sách link đã lưu lên Drive lúc ${when(lf.at)} (${lf.n ?? "?"} link) — file “Link công việc.html” trong thư mục Công việc` : "☁️ Thêm link đầu tiên — tool tự ghi danh sách lên Drive.";
 }
 const groups = () => [...new Set(L.links.map((x) => x.grp || "Chung"))];
@@ -72,7 +87,7 @@ function drawLinks() {
   const by = new Map(); for (const x of list) by.set(x.grp || "Chung", [...(by.get(x.grp || "Chung") || []), x]);
   el.innerHTML = [...by.entries()].map(([g, l]) => `<div class="qw-grp"><div class="td-sec" style="margin:10px 2px 6px">${esc(g)} · ${l.length}</div>${l.map((x, i) => `
     <div class="qw-link"><a class="qw-l-main" href="${esc(x.url)}" target="_blank" rel="noopener"><img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(host(x.url))}&sz=32" alt="" loading="lazy" width="20" height="20"><span><b>${esc(x.title)}</b><small>${esc(x.note || host(x.url))}</small></span></a>
-      <span class="qw-l-act"><button type="button" class="btn small ghost" data-cp="${x.id}" title="Copy link">📋</button>${i > 0 ? `<button type="button" class="btn small ghost" data-up="${x.id}" title="Lên trên">↑</button>` : ""}<button type="button" class="btn small ghost" data-ed="${x.id}" title="Sửa">✏️</button><button type="button" class="btn small ghost danger" data-del="${x.id}" title="Xoá">🗑️</button></span></div>`).join("")}</div>`).join("");
+      <span class="qw-l-act"><button type="button" class="btn small ghost" data-cp="${x.id}" title="Copy link">📋</button>${i > 0 ? `<button type="button" class="btn small ghost" data-up="${x.id}" title="Lên trên">↑</button>` : ""}${i < l.length - 1 ? `<button type="button" class="btn small ghost" data-dn="${x.id}" title="Xuống dưới">↓</button>` : ""}<button type="button" class="btn small ghost" data-ed="${x.id}" title="Sửa">✏️</button><button type="button" class="btn small ghost danger" data-del="${x.id}" title="Xoá">🗑️</button></span></div>`).join("")}</div>`).join("");
 }
 function drawFiles() {
   const el = $("#qwFiles"); if (!el) return;
@@ -128,15 +143,115 @@ async function upload(files) {
   msg(ok ? `✅ Đã lưu ${ok} file lên Drive` : ""); if (ok) { await loadSettings(); await load(); }
 }
 
+// ---------- 📌 triển khai ----------
+const firstLine = (s) => String(s || "").split(/\n/).map((x) => x.trim()).find(Boolean) || "";
+function drawPosts() {
+  const el = $("#qwPosts"); if (!el) return;
+  const open = L.posts.filter((x) => !x.done), done = L.posts.filter((x) => x.done);
+  if (!L.posts.length) { el.innerHTML = `<div class="empty">Chưa có bài triển khai nào. Bấm ＋ Thêm triển khai, hoặc copy nội dung triển khai rồi dán (Ctrl+V) trên trang này.</div>`; return; }
+  const card = (x, i, list) => { const pr = PRIO[x.prio] || PRIO[3], same = list.filter((y) => y.prio === x.prio), k = same.indexOf(x), long = String(x.body).length > 280 || String(x.body).split("\n").length > 5;
+    return `<div class="qw-post p${x.prio}${x.done ? " done" : ""}" draggable="${x.done ? "false" : "true"}" data-pid="${x.id}">
+      <div class="qw-p-h">${x.done ? "" : `<span class="qw-drag" title="Kéo để đổi vị trí">⠿</span>`}<span class="qw-p-n">${i + 1}</span><button type="button" class="pill ${pr[2]}" data-prio="${x.id}" title="Bấm để đổi mức ưu tiên">${pr[0]} ${pr[1]}</button>
+        <b class="qw-p-t">${esc(x.title || firstLine(x.body).slice(0, 90) || "(không tiêu đề)")}</b></div>
+      ${x.body ? `<div class="qw-p-b${long ? " clamp" : ""}">${esc(x.body)}</div>${long ? `<button type="button" class="linkish tiny" data-more="${x.id}">Xem thêm ▾</button>` : ""}` : ""}
+      ${(x.images || []).length ? `<div class="jb-photos" style="margin-top:6px">${x.images.map((f) => `<span class="jb-th"><a href="${esc(f.url)}" target="_blank" rel="noopener"><img src="https://drive.google.com/thumbnail?id=${encodeURIComponent(f.file_id)}&sz=w300" alt="" loading="lazy"></a></span>`).join("")}</div>` : ""}
+      <div class="qw-p-f"><small class="muted">${esc(String(x.updated_by || x.created_by || "").split("@")[0])} · ${when(x.updated_at || x.created_at)}</small><span class="qw-l-act">
+        ${!x.done && k > 0 ? `<button type="button" class="btn small ghost" data-pup="${x.id}" title="Lên trên">↑</button>` : ""}${!x.done && k < same.length - 1 ? `<button type="button" class="btn small ghost" data-pdn="${x.id}" title="Xuống dưới">↓</button>` : ""}
+        <button type="button" class="btn small ghost" data-pcp="${x.id}" title="Copy nội dung để gửi">📋</button><button type="button" class="btn small ghost" data-pdone="${x.id}" title="${x.done ? "Mở lại" : "Đánh dấu đã xong"}">${x.done ? "↩️" : "✅"}</button>
+        <button type="button" class="btn small ghost" data-ped="${x.id}" title="Sửa">✏️</button><button type="button" class="btn small ghost danger" data-pdel="${x.id}" title="Xoá">🗑️</button></span></div></div>`; };
+  el.innerHTML = `<div class="qw-posts">${open.map((x, i) => card(x, i, open)).join("") || `<p class="small muted">Không còn bài nào đang triển khai 🎉</p>`}</div>
+    ${done.length ? `<button type="button" class="linkish small" data-showdone style="margin-top:8px">${L.showDone ? "▴ Ẩn" : "▾ Xem"} ${done.length} bài đã xong</button>${L.showDone ? `<div class="qw-posts" style="margin-top:6px">${done.map((x, i) => card(x, i, done)).join("")}</div>` : ""}` : ""}`;
+}
+function syncPosts() {
+  clearTimeout(syncPT); const s = $("#qwPSync"); if (s) s.textContent = "☁️ Đang lưu triển khai lên Drive…";
+  syncPT = setTimeout(async () => {
+    try { await callFn("tasks", { mode: "ql_posts_sync" }); await loadSettings(); drawTop(); }
+    catch (e) { const s2 = $("#qwPSync"); if (s2) s2.textContent = "⚠️ Chưa lưu được lên Drive: " + errMsg(e); }
+  }, 1500);
+}
+// Lưu thứ tự: list = danh sách bài theo thứ tự mới (cùng 1 mức ưu tiên hoặc đổi mức khi kéo sang nhóm khác)
+async function saveOrder(list) {
+  const r = await Promise.all(list.map((y, k) => sb.from("ql_posts").update({ sort: k + 1, prio: y.prio }).eq("id", y.id)));
+  const bad = r.find((x) => x.error); if (bad) toast(errMsg(bad.error), 4000);
+  await load(); syncPosts();
+}
+function bindDrag() {
+  const box = $("#qwPosts"); if (!box) return;
+  box.addEventListener("dragstart", (e) => { const c = e.target.closest?.("[data-pid]"); if (!c) return; dragId = c.dataset.pid; c.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; });
+  box.addEventListener("dragend", () => { dragId = null; box.querySelectorAll(".dragging,.drop-on").forEach((x) => x.classList.remove("dragging", "drop-on")); });
+  box.addEventListener("dragover", (e) => { const c = e.target.closest?.("[data-pid]"); if (!dragId || !c || c.classList.contains("done")) return; e.preventDefault(); box.querySelectorAll(".drop-on").forEach((x) => x.classList.remove("drop-on")); c.classList.add("drop-on"); });
+  box.addEventListener("drop", async (e) => {
+    const c = e.target.closest?.("[data-pid]"); if (!dragId || !c || c.dataset.pid === dragId) return; e.preventDefault();
+    const open = L.posts.filter((x) => !x.done), from = open.find((x) => String(x.id) === dragId), to = open.find((x) => String(x.id) === c.dataset.pid); if (!from || !to) return;
+    const order = open.filter((x) => x !== from); order.splice(order.indexOf(to), 0, { ...from, prio: to.prio });   // thả lên bài nào → đứng trước bài đó, nhận mức ưu tiên của bài đó
+    await saveOrder(order.filter((x) => x.prio === to.prio).concat(from.prio !== to.prio ? open.filter((x) => x.prio === from.prio && x !== from) : []));
+  });
+}
+async function editPost(x = {}) {
+  const pending = [], keep = [...(x.images || [])];
+  const thumbs = (b) => { const el = b.querySelector("#qpImgs"); if (!el) return;
+    el.innerHTML = keep.map((f, i) => `<span class="jb-th"><img src="https://drive.google.com/thumbnail?id=${encodeURIComponent(f.file_id)}&sz=w200" alt=""><button type="button" data-rk="${i}" title="Bỏ ảnh">✕</button></span>`).join("")
+      + pending.map((f, i) => `<span class="jb-th new"><img src="${URL.createObjectURL(f)}" alt=""><button type="button" data-rp="${i}" title="Bỏ ảnh">✕</button></span>`).join(""); };
+  const add = (b, files) => { for (const f of files) if (/^image\//.test(f.type) && pending.length + keep.length < 12) pending.push(f); thumbs(b); };
+  const v = await modal(`<div id="qpWrap"><h3>${x.id ? "✏️ Sửa triển khai" : "📌 Thêm triển khai công việc"}</h3><form onsubmit="return false">
+      <label>Nội dung triển khai (dán nguyên văn)<textarea name="body" rows="9" placeholder="Dán nội dung triển khai vào đây (Ctrl+V)… Dán ảnh vào ô này cũng được.">${esc(x.body || "")}</textarea></label>
+      <label>Tiêu đề <span class="tiny muted">(trống = lấy dòng đầu)</span><input name="title" value="${esc(x.title || "")}" placeholder="VD: Triển khai trưng bày Tết"></label>
+      <label>Mức ưu tiên<select name="prio">${[1, 2, 3].map((k) => `<option value="${k}" ${(x.prio || 3) === k ? "selected" : ""}>${PRIO[k][0]} ${PRIO[k][1]}</option>`).join("")}</select></label></form>
+    <div class="row" style="gap:6px;margin-top:6px"><label class="btn small" for="qpFile">🖼️ Thêm ảnh</label><input type="file" id="qpFile" accept="image/*" multiple hidden><span class="tiny muted">hoặc dán / kéo thả ảnh vào khung · tối đa 12 ảnh</span></div>
+    <div class="jb-photos" id="qpImgs" style="margin-top:8px"></div>
+    <div class="modal-actions"><button class="btn" type="button" data-v="cancel">Huỷ</button><button class="btn primary" type="button" data-v="submit">💾 Lưu & đồng bộ Drive</button></div></div>`, { onOpen(mb) {
+      const b = mb.querySelector("#qpWrap");   // khung mới mỗi lần mở → sự kiện không cộng dồn
+      thumbs(b); const ta = b.querySelector("[name=body]"); ta?.focus();
+      b.addEventListener("paste", (e) => { const fs = [...(e.clipboardData?.files || [])].filter((f) => /^image\//.test(f.type)); if (fs.length) { e.preventDefault(); add(b, fs); } });
+      b.addEventListener("dragover", (e) => e.preventDefault());
+      b.addEventListener("drop", (e) => { const fs = [...(e.dataTransfer?.files || [])]; if (fs.length) { e.preventDefault(); add(b, fs); } });
+      b.querySelector("#qpFile").onchange = (e) => { add(b, [...e.target.files]); e.target.value = ""; };
+      b.addEventListener("click", (e) => { const rk = e.target.closest("[data-rk]"), rp = e.target.closest("[data-rp]"); if (rk) { keep.splice(+rk.dataset.rk, 1); thumbs(b); } if (rp) { pending.splice(+rp.dataset.rp, 1); thumbs(b); } });
+    } });
+  if (!v) return;
+  const body = String(v.body || "").trim(), title = String(v.title || "").trim() || firstLine(body).slice(0, 90), prio = Number(v.prio) || 3;
+  if (!body && !pending.length && !keep.length) return toast("Chưa có nội dung hay ảnh", 3000);
+  const msg = (t) => { const s = $("#qwPSync"); if (s) s.textContent = t; };
+  const imgs = [...keep];
+  for (const [i, f] of pending.entries()) {
+    try {
+      msg(`⏳ Đang tải ảnh ${i + 1}/${pending.length} lên Drive…`);
+      const blob = f.size > 400 * 1024 ? await compress(f, 2400, 0.88) : f;
+      const name = `trien-khai_${new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 16).replace(/[-:T]/g, "")}_${i + 1}.jpg`;
+      const r = await callFn("tasks", { mode: "ql_upload", name, mime: blob.type && blob.type !== "image/png" ? blob.type : "image/jpeg", data: await b64(blob), note: "📌 " + title.slice(0, 120) });
+      imgs.push({ file_id: r.file.file_id, url: r.file.url, name: r.file.name });
+    } catch (e) { toast(`Ảnh ${i + 1}: ${errMsg(e)}`, 5000); }
+  }
+  const row = { title, body, prio, images: imgs, updated_by: S.me.email, updated_at: new Date().toISOString() };
+  const same = L.posts.filter((y) => !y.done && y.prio === prio && y.id !== x.id);
+  const r = x.id ? await sb.from("ql_posts").update(x.prio !== prio ? { ...row, sort: 0 } : row).eq("id", x.id)
+    : await sb.from("ql_posts").insert({ ...row, sort: Math.min(0, ...same.map((y) => y.sort || 0)) - 1, created_by: S.me.email });   // bài mới đứng đầu nhóm ưu tiên
+  if (r.error) return toast(errMsg(r.error), 4500);
+  toast(x.id ? "Đã sửa triển khai" : "Đã thêm triển khai", 2000); await loadSettings(); await load(); syncPosts();
+}
+
 async function onClick(e) {
+  const fp = (id) => L.posts.find((x) => String(x.id) === id);
+  if (e.target.closest("[data-showdone]")) { L.showDone = !L.showDone; return drawPosts(); }
+  const mo = e.target.closest("[data-more]"); if (mo) { const b = mo.previousElementSibling; b?.classList.toggle("clamp"); mo.textContent = b?.classList.contains("clamp") ? "Xem thêm ▾" : "Thu gọn ▴"; return; }
+  const pr = e.target.closest("[data-prio]"); if (pr) { const x = fp(pr.dataset.prio); const np = x.prio === 1 ? 3 : x.prio - 1; const r = await sb.from("ql_posts").update({ prio: np, sort: 0 }).eq("id", x.id); if (r.error) return toast(errMsg(r.error), 4000); toast(`${PRIO[np][0]} ${PRIO[np][1]}`, 1200); await load(); return syncPosts(); }
+  const pu = e.target.closest("[data-pup]"), pdn = e.target.closest("[data-pdn]");
+  if (pu || pdn) { const x = fp((pu || pdn).dataset.pup || (pu || pdn).dataset.pdn), same = L.posts.filter((y) => !y.done && y.prio === x.prio), i = same.indexOf(x), j = pu ? i - 1 : i + 1; if (j < 0 || j >= same.length) return;
+    const order = [...same]; [order[i], order[j]] = [order[j], order[i]]; return saveOrder(order); }
+  const pc = e.target.closest("[data-pcp]"); if (pc) { const x = fp(pc.dataset.pcp); const txt = [x.title && x.title !== firstLine(x.body) ? x.title : "", x.body, ...(x.images || []).map((f) => f.url)].filter(Boolean).join("\n");
+    try { await navigator.clipboard.writeText(txt); toast("Đã copy nội dung — dán vào Zalo / Telegram để gửi", 2500); } catch { toast("Không copy được trên trình duyệt này", 3000); } return; }
+  const pdo = e.target.closest("[data-pdone]"); if (pdo) { const x = fp(pdo.dataset.pdone); const r = await sb.from("ql_posts").update({ done: !x.done, sort: 0, updated_by: S.me.email, updated_at: new Date().toISOString() }).eq("id", x.id); if (r.error) return toast(errMsg(r.error), 4000); toast(x.done ? "Đã mở lại" : "✅ Đã xong", 1500); await load(); return syncPosts(); }
+  const pe = e.target.closest("[data-ped]"); if (pe) return editPost(fp(pe.dataset.ped));
+  const pdl = e.target.closest("[data-pdel]"); if (pdl) { const x = fp(pdl.dataset.pdel); if (!(await confirmBox("Xoá bài triển khai?", `${x.title || firstLine(x.body)} — ảnh vẫn giữ trong mục 📎 Ảnh & file trên Drive.`, "Xoá", true))) return;
+    const r = await sb.from("ql_posts").delete().eq("id", x.id); if (r.error) return toast(errMsg(r.error), 4000); await load(); return syncPosts(); }
   const g = e.target.closest("[data-grp]"); if (g) { L.grp = g.dataset.grp; return drawLinks(); }
   const find = (id) => L.links.find((x) => String(x.id) === id);
   const cp = e.target.closest("[data-cp]"); if (cp) { const x = find(cp.dataset.cp); try { await navigator.clipboard.writeText(x.url); toast("Đã copy link", 1500); } catch { toast(x.url, 4000); } return; }
   const ed = e.target.closest("[data-ed]"); if (ed) return editLink(find(ed.dataset.ed));
-  const up = e.target.closest("[data-up]");
-  if (up) {
-    const x = find(up.dataset.up), same = L.links.filter((y) => (y.grp || "") === (x.grp || "")), i = same.indexOf(x); if (i < 1) return;
-    const order = [...same]; [order[i - 1], order[i]] = [order[i], order[i - 1]];
+  const up = e.target.closest("[data-up]"), dn = e.target.closest("[data-dn]");
+  if (up || dn) {
+    const x = find((up || dn).dataset.up || (up || dn).dataset.dn), same = L.links.filter((y) => (y.grp || "") === (x.grp || "")), i = same.indexOf(x), j = up ? i - 1 : i + 1; if (j < 0 || j >= same.length) return;
+    const order = [...same]; [order[i], order[j]] = [order[j], order[i]];
     await Promise.all(order.map((y, k) => sb.from("ql_links").update({ sort: k + 1 }).eq("id", y.id)));
     await load(); return syncLinks();
   }

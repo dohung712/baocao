@@ -1160,3 +1160,18 @@ body.sr-lock{overflow:hidden}
 .sr-grp .sr-jobs{margin:6px 0 4px}
 .sr-job[data-go]:not([data-go=""]){cursor:pointer}
 .sr-job[data-go]:not([data-go=""]):hover{border-color:var(--brand)}
+
+/* ===== 01/12/2026 D44b 📌 Triển khai công việc (qlwork.js) ===== */
+.qw-posts{display:flex;flex-direction:column;gap:8px}
+.qw-post{border:1px solid var(--line);border-left:5px solid var(--line2);border-radius:12px;padding:10px 12px;background:var(--card);display:flex;flex-direction:column;gap:6px}
+.qw-post.p1{border-left-color:var(--bad)}.qw-post.p2{border-left-color:var(--warn)}
+.qw-post.done{opacity:.6}
+.qw-post.dragging{opacity:.4}.qw-post.drop-on{outline:2px dashed var(--brand);outline-offset:2px}
+.qw-p-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.qw-p-h .pill{border:0;cursor:pointer;font:inherit;font-size:12px;font-weight:600}
+.qw-drag{cursor:grab;color:var(--muted);font-size:18px;line-height:1;user-select:none}
+.qw-p-n{font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+.qw-p-t{flex:1;min-width:0}
+.qw-p-b{white-space:pre-wrap;line-height:1.5;font-size:14px}
+.qw-p-b.clamp{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.qw-p-f{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
