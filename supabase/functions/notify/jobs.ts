@@ -282,7 +282,7 @@ async function rtAuto(cfg: Record<string, any>) {
   const vn = vnParts(), m = Number(vn.hm.slice(3)) % 30;
   if (m < 5 && cfg.RT_SHEET_ID && (await driveReady()) && (await driveVersion()) >= 4) {
     const r = await rtSync("tu-dong");
-    let err = null; try { err = await rtErrAlert(r.errList || []); } catch { /* bỏ qua */ }   // D39 dòng lỗi → báo Admin ngay
+    let err = null; try { err = await rtErrAlert(r.errList || [], (r as any).fixList || []); } catch { /* bỏ qua */ }   // D39 dòng lỗi → báo Admin ngay
     return { sync: r.rows, new: r.new, removed: r.removed, ...(err ? { errAlert: err } : {}) };
   }
   const tpl: any[] = await rest("job_templates?select=id&active=eq.true&limit=1");

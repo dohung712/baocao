@@ -92,12 +92,13 @@ export async function rtSync(actor: string) {
   let r = await drive({ action: "sheet_read", sheet: String(sheet), tab }).catch(() => null);
   if (!r || !isNewLayout((r.values || []) as string[][])) r = await drive({ action: "sheet_read", sheet: String(sheet) });
   const values = (r.values || []) as string[][];
-  let rows: any[], errors = 0, errList: { row: number; title: string; text: string }[] = [];
+  let rows: any[], errors = 0, errList: { row: number; title: string; text: string }[] = [], fixList: { row: number; title: string; text: string }[] = [];
   if (isNewLayout(values)) {
     const p = parseSheet2(values);
     rows = p.rows; errors = p.understood.filter((u) => /^LỖI/.test(u.text)).length;
     const ti = (values[p.header] || []).findIndex((h) => s(h).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase() === "ten viec");
     errList = p.understood.filter((u) => /^LỖI/.test(u.text)).map((u) => ({ row: u.row, title: s(values[u.row - 1]?.[ti]), text: u.text }));
+    fixList = p.understood.filter((u) => u.text.includes("⚠️ Tool tự sửa:")).map((u) => ({ row: u.row, title: s(values[u.row - 1]?.[ti]), text: u.text.split("⚠️ Tool tự sửa:")[1].trim() }));
     // ghi ngược cột "Tool hiểu" (Apps Script bản 5) — chỉ khi có ô đổi
     if (ver >= 5 && p.col >= 0 && p.understood.length && p.understood.some((u) => s(values[u.row - 1]?.[p.col]) !== u.text)) {
       await drive({ action: "sheet_col", sheet: String(sheet), tab: r.tab, col: p.col + 1, row: p.header + 2,
@@ -121,5 +122,5 @@ export async function rtSync(actor: string) {
   if (!rows.length) throw new Error("Trang tính không có dòng công việc nào dùng được (xem cột Tool hiểu).");
   const saved = await rpc("_rt_save_templates", { p_rows: rows, p_actor: actor });
   const gen = await rpc("rt_generate", { p_date: vnParts().date });
-  return { title: r.title || "", tab: r.tab || "", rows: rows.length, errors, errList, off: saved?.off ?? 0, new: gen?.new ?? 0, removed: gen?.removed ?? 0 };
+  return { title: r.title || "", tab: r.tab || "", rows: rows.length, errors, errList, fixList, off: saved?.off ?? 0, new: gen?.new ?? 0, removed: gen?.removed ?? 0 };
 }

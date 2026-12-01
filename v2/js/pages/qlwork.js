@@ -24,7 +24,7 @@ export async function render(view) {
   view.innerHTML = `<div class="page-h"><div><h1>🗂️ Công việc</h1><p>Triển khai công việc + link quan trọng + ảnh, file của QL · tất cả lưu trên Google Drive “Tool Báo Cáo / Công việc”</p></div>
       <div class="row" id="qwTop"></div></div>
     <div class="card" style="margin-bottom:14px"><div class="card-h"><h3>📌 Triển khai công việc</h3><button class="btn small primary" type="button" id="qwPost">＋ Thêm triển khai</button></div>
-      <p class="tiny muted" style="margin:-4px 0 8px">Copy nguyên văn triển khai (Zalo, Telegram, email…) rồi dán vào trang này — tool tự mở khung thêm. Kéo thả ⠿ hoặc ↑ ↓ để đổi vị trí, bấm mức ưu tiên để đổi 🔴 / 🟡 / ⚪.</p>
+      <p class="tiny muted" style="margin:-4px 0 8px">📲 Việc có deadline: dán vào bot Telegram kèm <b>#quantrong</b> → tự vào đây (🔴 Gấp) và nhắc mỗi ngày tới khi bấm ✅. Copy nguyên văn triển khai (Zalo, Telegram, email…) rồi dán vào trang này — tool tự mở khung thêm. Kéo thả ⠿ hoặc ↑ ↓ để đổi vị trí, bấm mức ưu tiên để đổi 🔴 / 🟡 / ⚪.</p>
       <div id="qwPosts"><div class="empty">Đang tải…</div></div><p class="tiny muted" id="qwPSync" style="margin:8px 0 0"></p></div>
     <div class="card" style="margin-bottom:14px"><div class="card-h"><h3>🔗 Link quan trọng</h3><button class="btn small primary" type="button" id="qwAdd">＋ Thêm link</button></div>
       <div class="row" style="gap:6px;margin-bottom:8px"><input id="qwQ" type="search" placeholder="🔎 Tìm link (tên, ghi chú, nhóm)" style="flex:1;min-width:160px"><div class="chips" id="qwGrps"></div></div>
@@ -144,6 +144,14 @@ async function upload(files) {
 }
 
 // ---------- 📌 triển khai ----------
+// D44c ⏰ hạn + 🔔 nhắc hằng ngày (việc từ Telegram #quantrong hoặc QL tự đặt)
+const toLocal = (iso) => (iso ? new Date(Date.parse(iso) + 7 * 36e5).toISOString().slice(0, 16) : "");
+function dlBadge(x) {
+  if (!x.deadline) return x.remind && !x.done ? `<span class="pill info">🔔 nhắc hằng ngày</span>` : "";
+  const ms = Date.parse(x.deadline), d = toLocal(x.deadline), today = new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10), n = Math.round((Date.parse(d.slice(0, 10)) - Date.parse(today)) / 864e5);
+  const left = x.done ? "" : ms < Date.now() ? " · ⛔ QUÁ HẠN" : n === 0 ? " · 🔥 hôm nay" : n === 1 ? " · ngày mai" : ` · còn ${n} ngày`;
+  return `<span class="pill ${x.done ? "mute" : ms < Date.now() || n <= 0 ? "bad" : n <= 2 ? "warn" : "info"}">⏰ ${d.slice(11, 16)} ${d.slice(8, 10)}/${d.slice(5, 7)}${left}</span>${x.remind && !x.done ? `<span class="pill info" title="Tool nhắc mỗi ngày (Telegram + thông báo) tới khi bấm ✅">🔔</span>` : ""}`;
+}
 const firstLine = (s) => String(s || "").split(/\n/).map((x) => x.trim()).find(Boolean) || "";
 function drawPosts() {
   const el = $("#qwPosts"); if (!el) return;
@@ -154,7 +162,7 @@ function drawPosts() {
     const shown = x.title && firstLine(x.body) === x.title ? String(x.body).replace(/^\s*[^\n]*\n?/, "").trim() : String(x.body || ""), long = shown.length > 280 || shown.split("\n").length > 5;
     return `<div class="qw-post p${x.prio}${x.done ? " done" : ""}" draggable="${x.done ? "false" : "true"}" data-pid="${x.id}">
       <div class="qw-p-h">${x.done ? "" : `<span class="qw-drag" title="Kéo để đổi vị trí">⠿</span>`}<span class="qw-p-n">${i + 1}</span><button type="button" class="pill ${pr[2]}" data-prio="${x.id}" title="Bấm để đổi mức ưu tiên">${pr[0]} ${pr[1]}</button>
-        <b class="qw-p-t">${esc(x.title || firstLine(x.body).slice(0, 90) || "(không tiêu đề)")}</b></div>
+        <b class="qw-p-t">${esc(x.title || firstLine(x.body).slice(0, 90) || "(không tiêu đề)")}</b>${dlBadge(x)}${x.src === "tg" ? `<span class="tiny muted" title="Gửi từ Telegram #quantrong">📲</span>` : ""}</div>
       ${shown ? `<div class="qw-p-b${long ? " clamp" : ""}">${esc(shown)}</div>${long ? `<button type="button" class="linkish tiny" data-more="${x.id}">Xem thêm ▾</button>` : ""}` : ""}
       ${(x.images || []).length ? `<div class="jb-photos" style="margin-top:6px">${x.images.map((f) => `<span class="jb-th"><a href="${esc(f.url)}" target="_blank" rel="noopener"><img src="https://drive.google.com/thumbnail?id=${encodeURIComponent(f.file_id)}&sz=w300" alt="" loading="lazy"></a></span>`).join("")}</div>` : ""}
       <div class="qw-p-f"><small class="muted">${esc(String(x.updated_by || x.created_by || "").split("@")[0])} · ${when(x.updated_at || x.created_at)}</small><span class="qw-l-act">
@@ -198,7 +206,9 @@ async function editPost(x = {}) {
   const v = await modal(`<div id="qpWrap"><h3>${x.id ? "✏️ Sửa triển khai" : "📌 Thêm triển khai công việc"}</h3><form onsubmit="return false">
       <label>Nội dung triển khai (dán nguyên văn)<textarea name="body" rows="9" placeholder="Dán nội dung triển khai vào đây (Ctrl+V)… Dán ảnh vào ô này cũng được.">${esc(x.body || "")}</textarea></label>
       <label>Tiêu đề <span class="tiny muted">(trống = lấy dòng đầu)</span><input name="title" value="${esc(x.title || "")}" placeholder="VD: Triển khai trưng bày Tết"></label>
-      <label>Mức ưu tiên<select name="prio">${[1, 2, 3].map((k) => `<option value="${k}" ${(x.prio || 3) === k ? "selected" : ""}>${PRIO[k][0]} ${PRIO[k][1]}</option>`).join("")}</select></label></form>
+      <div class="row" style="gap:10px;align-items:flex-end"><label style="flex:1">Mức ưu tiên<select name="prio">${[1, 2, 3].map((k) => `<option value="${k}" ${(x.prio || 3) === k ? "selected" : ""}>${PRIO[k][0]} ${PRIO[k][1]}</option>`).join("")}</select></label>
+        <label style="flex:1">⏰ Hạn (deadline)<input type="datetime-local" name="dl" value="${esc(toLocal(x.deadline))}"></label></div>
+      <label class="chk" style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" name="remind" ${x.remind ? "checked" : ""}> 🔔 Nhắc hằng ngày (Telegram + thông báo) tới khi bấm ✅ xong</label></form>
     <div class="row" style="gap:6px;margin-top:6px"><label class="btn small" for="qpFile">🖼️ Thêm ảnh</label><input type="file" id="qpFile" accept="image/*" multiple hidden><span class="tiny muted">hoặc dán / kéo thả ảnh vào khung · tối đa 12 ảnh</span></div>
     <div class="jb-photos" id="qpImgs" style="margin-top:8px"></div>
     <div class="modal-actions"><button class="btn" type="button" data-v="cancel">Huỷ</button><button class="btn primary" type="button" data-v="submit">💾 Lưu & đồng bộ Drive</button></div></div>`, { onOpen(mb) {
@@ -224,7 +234,7 @@ async function editPost(x = {}) {
       imgs.push({ file_id: r.file.file_id, url: r.file.url, name: r.file.name });
     } catch (e) { toast(`Ảnh ${i + 1}: ${errMsg(e)}`, 5000); }
   }
-  const row = { title, body, prio, images: imgs, updated_by: S.me.email, updated_at: new Date().toISOString() };
+  const row = { title, body, prio, images: imgs, deadline: v.dl ? new Date(v.dl + ":00+07:00").toISOString() : null, remind: !!v.remind, updated_by: S.me.email, updated_at: new Date().toISOString() };
   const same = L.posts.filter((y) => !y.done && y.prio === prio && y.id !== x.id);
   const r = x.id ? await sb.from("ql_posts").update(x.prio !== prio ? { ...row, sort: 0 } : row).eq("id", x.id)
     : await sb.from("ql_posts").insert({ ...row, sort: Math.min(0, ...same.map((y) => y.sort || 0)) - 1, created_by: S.me.email });   // bài mới đứng đầu nhóm ưu tiên
@@ -242,7 +252,7 @@ async function onClick(e) {
     const order = [...same]; [order[i], order[j]] = [order[j], order[i]]; return saveOrder(order); }
   const pc = e.target.closest("[data-pcp]"); if (pc) { const x = fp(pc.dataset.pcp); const txt = [x.title && x.title !== firstLine(x.body) ? x.title : "", x.body, ...(x.images || []).map((f) => f.url)].filter(Boolean).join("\n");
     try { await navigator.clipboard.writeText(txt); toast("Đã copy nội dung — dán vào Zalo / Telegram để gửi", 2500); } catch { toast("Không copy được trên trình duyệt này", 3000); } return; }
-  const pdo = e.target.closest("[data-pdone]"); if (pdo) { const x = fp(pdo.dataset.pdone); const r = await sb.from("ql_posts").update({ done: !x.done, sort: 0, updated_by: S.me.email, updated_at: new Date().toISOString() }).eq("id", x.id); if (r.error) return toast(errMsg(r.error), 4000); toast(x.done ? "Đã mở lại" : "✅ Đã xong", 1500); await load(); return syncPosts(); }
+  const pdo = e.target.closest("[data-pdone]"); if (pdo) { const x = fp(pdo.dataset.pdone); const r = await sb.from("ql_posts").update({ done: !x.done, done_at: x.done ? null : new Date().toISOString(), done_by: x.done ? null : S.me.email, sort: 0, updated_by: S.me.email, updated_at: new Date().toISOString() }).eq("id", x.id); if (r.error) return toast(errMsg(r.error), 4000); toast(x.done ? "Đã mở lại" : "✅ Đã xong", 1500); await load(); return syncPosts(); }
   const pe = e.target.closest("[data-ped]"); if (pe) return editPost(fp(pe.dataset.ped));
   const pdl = e.target.closest("[data-pdel]"); if (pdl) { const x = fp(pdl.dataset.pdel); if (!(await confirmBox("Xoá bài triển khai?", `${x.title || firstLine(x.body)} — ảnh vẫn giữ trong mục 📎 Ảnh & file trên Drive.`, "Xoá", true))) return;
     const r = await sb.from("ql_posts").delete().eq("id", x.id); if (r.error) return toast(errMsg(r.error), 4000); await load(); return syncPosts(); }

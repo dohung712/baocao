@@ -3,6 +3,8 @@
 //      Mở nộp | Giờ mở nộp | Quá hạn | Trừ sao khi trễ | Cách xác nhận | Chi tiết xác nhận | Giờ diễn ra | Nhóm việc | Báo Telegram |
 //      Ngày không giao | Đang dùng | Tool hiểu (tool tự ghi)
 // Không dùng AI: chữ trong ô chọn cố định → quy tắc. Dòng lỗi không giao việc, ghi lỗi vào cột "Tool hiểu".
+// 01/12/2026 (chủ quản: "báo lỗi phải rà lại link mất thời gian — fix nhanh, đưa công việc chạy luôn"): ô thiếu / ghi chưa chuẩn mà có cách hiểu
+// mặc định an toàn → TOOL TỰ SỬA (fixes) và VẪN GIAO; cột "Tool hiểu" ghi "⚠️ Tool tự sửa: …". Chỉ báo LỖI khi không đoán được (ai nhận, ngày…).
 const s = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
 const nv = (v: unknown) => s(v).replace(/Đ/g, "D").replace(/đ/g, "d").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -26,12 +28,12 @@ const STORE_TXT: Record<string, string> = { TGDD: "TGDĐ", TOPZONE: "Topzone", P
 
 export function parseRow2(c: string[], rowNo: number, col: Record<string, number>) {
   const g = (k: string) => s(c[col[k]] ?? "");
-  const title = g("ten viec"), errs: string[] = [];
+  const title = g("ten viec"), errs: string[] = [], fixes: string[] = [];
   const report = g("bao cao gi"), storeT = nv(g("sieu thi")), whoT = nv(g("ai nhan")), rep = nv(g("lap lai")), dayT = g("thu / ngay");
   // Siêu thị
   const stores = /tat ca/.test(storeT) ? ["TGDD", "TOPZONE", "PG"]
     : [/tgd/.test(storeT) && "TGDD", /topzone/.test(storeT) && "TOPZONE", /\bpg\b/.test(storeT) && "PG"].filter(Boolean) as string[];
-  if (!stores.length) errs.push("chưa chọn Siêu thị");
+  if (!stores.length) { stores.push("TGDD", "TOPZONE"); fixes.push("chưa chọn Siêu thị → giao TGDĐ + Topzone"); }
   // Lặp lại
   let days: "daily" | number[] = "daily", dom: number[] | undefined, once: string | undefined;
   // "Thứ 2 hàng tuần" / "hàng tuần T2, T5" ghi thẳng ở Lặp lại cũng hiểu là Theo thứ
@@ -46,7 +48,7 @@ export function parseRow2(c: string[], rowNo: number, col: Record<string, number
   } else if (/1 lan/.test(rep)) {
     const m = dayT.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
     if (m) once = `${m[3]}-${pad(Number(m[2]))}-${pad(Number(m[1]))}`; else errs.push("1 lần nhưng chưa ghi ngày dd/mm/yyyy");
-  } else if (rep && !/hang ngay/.test(rep)) errs.push("Lặp lại không hiểu");
+  } else if (rep && !/hang ngay/.test(rep)) fixes.push(`Lặp lại "${g("lap lai")}" chưa hiểu → giao hằng ngày`);
   // Ca + giờ hạn
   const slots = [...new Set([...nv(g("ca ap dung")).matchAll(/ca\s*([1-6])/g)].map((m) => Number(m[1])))];
   const dueT = nv(g("gio han"));
@@ -61,8 +63,9 @@ export function parseRow2(c: string[], rowNo: number, col: Record<string, number
   } else {
     const bad: string[] = [];
     for (const x of hmList(g("gio han"))) { const h = hmOf(x); if (h) times.push({ hm: h }); else bad.push(x); }
-    if (bad.length) errs.push(`Giờ hạn không hiểu: ${bad.join(", ")}`);
-    if (!times.length && !bad.length) errs.push("chưa ghi Giờ hạn");
+    if (bad.length && times.length) fixes.push(`bỏ giờ hạn không hiểu: ${bad.join(", ")}`);
+    else if (bad.length) errs.push(`Giờ hạn không hiểu: ${bad.join(", ")}`);
+    if (!times.length && !bad.length) { times.push({ hm: "21:00" }); fixes.push("chưa ghi Giờ hạn → hạn 21:00"); }
   }
   // Ai nhận
   let who = "at", kind = "group", need_shift = false, scope = "group", staff_ids: string[] | undefined;
@@ -77,12 +80,17 @@ export function parseRow2(c: string[], rowNo: number, col: Record<string, number
     staff_ids = [...new Set((g("ma nv") || inWho).split(/[,;\s]+/).map((x) => x.trim()).filter((x) => /^[0-9A-Za-z_.-]{1,20}$/.test(x)))];
     if (!staff_ids.length) errs.push("Người cụ thể nhưng chưa ghi Mã NV");
   } else errs.push("chưa chọn Ai nhận");
+  // "Hết ca" + Ca áp dụng: ai cũng làm → theo hết ca của từng NV · 1 người là xong → hạn cuối từng ca đã chọn
+  if (who === "slots" && shift_end) {
+    if (kind === "each") { who = "all"; need_shift = true; fixes.push("'Hết ca' kèm Ca áp dụng → bỏ Ca áp dụng, hạn hết ca của từng NV"); }
+    else { shift_end = null; times = slots.map((sl) => ({ slot: sl })); fixes.push("'Hết ca' kèm Ca áp dụng → hạn cuối từng ca đã chọn"); }
+  }
   if (who === "slots") {
     if (shift_end) times = slots.map((sl) => ({ slot: sl }));
     else if (times.length === slots.length) times = slots.map((sl, i) => ({ slot: sl, hm: times[i].hm }));
     else if (times.length === 1) times = slots.map((sl) => ({ slot: sl, hm: times[0].hm }));
     else errs.push(`${slots.length} ca nhưng ${times.length} giờ hạn (mỗi ca 1 giờ, theo thứ tự)`);
-    if (shift_end) { errs.push("'Hết ca' không dùng chung với Ca áp dụng — để trống Ca áp dụng"); }
+
   }
   if ((who === "at" || who === "rotate") && shift_end) errs.push("'Hết ca' chỉ dùng với Ai nhận = ai cũng làm / Mọi NV");
   // Mở nộp
@@ -91,8 +99,8 @@ export function parseRow2(c: string[], rowNo: number, col: Record<string, number
   const ob = openT.match(/truoc han\s*(\d+)\s*(phut|p|gio|g)/), od = openT.match(/tu\s*(\d+)\s*ngay truoc/);
   if (ob) open = { before: Number(ob[1]) * (/^g/.test(ob[2]) ? 60 : 1) };
   else if (od) { early_days = Math.min(7, Number(od[1])); open = { days: early_days }; }
-  else if (/gio co dinh/.test(openT)) { const h = hmOf(g("gio mo nop")); if (h) open = { fixed: h }; else errs.push("Từ giờ cố định nhưng chưa ghi Giờ mở nộp"); }
-  else if (openT && !/ngay khi giao/.test(openT)) errs.push("Mở nộp không hiểu");
+  else if (/gio co dinh/.test(openT)) { const h = hmOf(g("gio mo nop")); if (h) open = { fixed: h }; else fixes.push("Từ giờ cố định nhưng chưa ghi Giờ mở nộp → nộp ngay khi giao"); }
+  else if (openT && !/ngay khi giao/.test(openT)) fixes.push(`Mở nộp "${g("mo nop")}" chưa hiểu → nộp ngay khi giao`);
   // Quá hạn
   const lateT = nv(g("qua han"));
   let late: Record<string, number | boolean> | undefined;
@@ -100,7 +108,7 @@ export function parseRow2(c: string[], rowNo: number, col: Record<string, number
   if (la) late = { after: Number(la[1]) * (/^g/.test(la[2]) ? 60 : 1) };
   else if (/khoa cuoi ngay/.test(lateT)) late = { eod: true };
   else if (/khoa ngay/.test(lateT)) late = { after: 0 };
-  else if (lateT && !/van nop/.test(lateT)) errs.push("Quá hạn không hiểu");
+  else if (lateT && !/van nop/.test(lateT)) fixes.push(`Quá hạn "${g("qua han")}" chưa hiểu → trễ vẫn nộp`);
   const pen_late = Math.max(0, Math.min(20, Number(g("tru sao khi tre").replace(",", ".")) || 0));
   // Cách xác nhận
   const pT = nv(g("cach xac nhan")), detT = g("chi tiet xac nhan"), detN = nv(detT);
@@ -113,16 +121,16 @@ export function parseRow2(c: string[], rowNo: number, col: Record<string, number
   else if (/tick/.test(pT)) {
     checklist = items(); proof = "check";
     photo_min = /anh/.test(pT) ? nIn(/(\d+)\s*(?:anh|hinh)/, 1) : 0; screenshot = /man hinh/.test(pT);
-    if (!checklist.length) errs.push("Có tick nhưng chưa ghi các mục tick ở Chi tiết xác nhận (cách nhau dấu ;)");
+    if (!checklist.length) { checklist = [`Đã làm xong: ${title}`.slice(0, 120)]; fixes.push("có tick nhưng chưa ghi mục tick → dùng 1 mục \"Đã làm xong\""); }
   } else if (/anh/.test(pT)) { photo_min = nIn(/(\d+)\s*(?:anh|hinh)/, 1); screenshot = /man hinh/.test(pT); }
-  else if (pT) errs.push("Cách xác nhận không hiểu"); else errs.push("chưa chọn Cách xác nhận");
+  else if (pT) fixes.push(`Cách xác nhận "${g("cach xac nhan")}" chưa hiểu → nộp 1 ảnh`); else fixes.push("chưa chọn Cách xác nhận → nộp 1 ảnh");
   // Giờ diễn ra
   const evT = nv(g("gio dien ra"));
   let event: { hm: string; day: string } | undefined;
   if (evT) {
     const h = hmOf((evT.match(/\d{1,2}\s*[:h]\s*\d{0,2}/) || [""])[0].replace(/\s/g, ""));
     const dn = evT.match(/ngay\s*(\d{1,2})/);
-    if (!h) errs.push("Giờ diễn ra không hiểu (vd 20:00 hoặc 20:00 cuối tháng)");
+    if (!h) fixes.push(`Giờ diễn ra "${g("gio dien ra")}" chưa hiểu → bỏ qua`);
     else event = { hm: h, day: /cuoi thang/.test(evT) ? "last" : dn ? dn[1] : "same" };
   }
   // Ngày không giao
@@ -141,7 +149,7 @@ export function parseRow2(c: string[], rowNo: number, col: Record<string, number
   };
   rule.text = describe2(rule);
   return { key: nv(title).replace(/[^a-z0-9]+/g, " ").trim().slice(0, 120), row: rowNo, title, type: g("nhom viec") || "Việc lặp lại", rule,
-    raw: Object.fromEntries(Object.keys(col).map((k) => [k, g(k)])), errs, active };
+    raw: Object.fromEntries(Object.keys(col).map((k) => [k, g(k)])), errs, fixes, active };
 }
 
 export function describe2(r: Record<string, any>) {
@@ -177,8 +185,8 @@ export function parseSheet2(values: string[][]) {
     seen.set(p.key, rowNo);
     if (!p.active) { understood.push({ row: rowNo, text: "Đang tắt (bỏ tick Đang dùng)" }); return; }
     if (p.errs.length) { understood.push({ row: rowNo, text: "LỖI, chưa giao: " + p.errs.join("; ") }); return; }
-    understood.push({ row: rowNo, text: String(p.rule.text) });
-    const { errs: _e, active: _a, ...keep } = p;
+    understood.push({ row: rowNo, text: String(p.rule.text) + (p.fixes.length ? " · ⚠️ Tool tự sửa: " + p.fixes.join("; ") : "") });
+    const { errs: _e, fixes: _f, active: _a, ...keep } = p;
     rows.push(keep);
   });
   return { rows, understood, col: col["tool hieu"] ?? -1, header: hi };

@@ -10,6 +10,7 @@
 import { json, CORS, rest, member, gemini, vnParts } from "../_shared/common.ts";
 import { SCHEMA, systemPrompt, toFields } from "./prompt.ts";
 import { driveVersion } from "../_shared/drive.ts";
+import { qlPostsSync } from "../_shared/qlpost.ts";
 import { rtSync } from "../_shared/rtask.ts";
 import { xepcaRules } from "./xepca-rules.ts";
 
@@ -49,22 +50,6 @@ ${[...groups.entries()].map(([g, l]) => `<h2>${escH(g)}</h2><ul>${l.map((x) => `
   const folder = (f.folders || []).at(-1);
   if (folder?.url) await saveSet("QL_WORK_FOLDER", { id: folder.id, url: folder.url }, by);
   return { id: f.id, url: f.url, n: links.length, folder: folder?.url || "" };
-}
-// D44b 📌 Triển khai công việc → "Triển khai công việc.html" (tải bản mới rồi bỏ bản cũ vào thùng rác)
-async function qlPostsSync(by: string) {
-  const posts: any[] = await rest("ql_posts?select=title,body,images,prio,done,updated_at&order=done,prio,sort,id");
-  const vn = vnParts(), P: Record<number, string> = { 1: "🔴 Gấp", 2: "🟡 Quan trọng", 3: "⚪ Thường" };
-  const html = `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Triển khai công việc</title>
-<style>body{font-family:system-ui,Arial,sans-serif;max-width:820px;margin:24px auto;padding:0 16px;color:#1f2937}h1{font-size:22px}.p{border:1px solid #e5e7eb;border-radius:12px;padding:12px 14px;margin:12px 0}.p.done{opacity:.55}.t{font-weight:700;font-size:16px}.b{white-space:pre-wrap;margin:8px 0;line-height:1.5}small{color:#6b7280}img{max-width:180px;max-height:180px;border-radius:8px;margin:4px 6px 0 0;border:1px solid #e5e7eb}</style></head><body>
-<h1>📌 Triển khai công việc</h1><small>Cập nhật ${vn.hm} ${vn.date.split("-").reverse().join("/")} từ tool Thi đua (trang 🗂️ Công việc) · ${posts.length} bài · xếp theo ưu tiên</small>
-${posts.map((x, i) => `<div class="p${x.done ? " done" : ""}"><div class="t">${i + 1}. ${escH(P[x.prio] || "")} ${escH(x.title || "(không tiêu đề)")}${x.done ? " ✅" : ""}</div><div class="b">${escH(x.body)}</div>${(x.images || []).map((f: any) => `<a href="${escH(f.url)}" target="_blank" rel="noopener"><img src="https://drive.google.com/thumbnail?id=${encodeURIComponent(f.file_id)}&sz=w400" alt="${escH(f.name)}"></a>`).join("")}</div>`).join("")}
-</body></html>`;
-  const data = btoa(Array.from(new TextEncoder().encode(html), (b) => String.fromCharCode(b)).join(""));
-  const f = await drive({ action: "upload", path: await qlPath(), name: "Triển khai công việc.html", mime: "text/html", data });
-  const old = await setting("QL_POSTS_FILE");
-  if (old?.id && old.id !== f.id) await drive({ action: "delete", ids: [String(old.id)] }).catch(() => {});
-  await saveSet("QL_POSTS_FILE", { id: f.id, url: f.url, at: new Date().toISOString(), n: posts.length }, by);
-  return { id: f.id, url: f.url, n: posts.length };
 }
 const cleanName = (s: string) => s.replace(/[\\/:*?"<>|#\n\r\t]+/g, " ").replace(/\s+/g, " ").trim();
 

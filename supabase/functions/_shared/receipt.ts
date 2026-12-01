@@ -87,15 +87,19 @@ export async function receiptAuto() {
 }
 
 // ---------- ⚠️ Dòng việc lặp lại bị lỗi ----------
-export async function rtErrAlert(errList: { row: number; title: string; text: string }[]) {
-  const sig = errList.map((e) => `${e.row}:${e.text}`).join("|");
+export async function rtErrAlert(errList: { row: number; title: string; text: string }[], fixList: { row: number; title: string; text: string }[] = []) {
+  const sig = errList.map((e) => `${e.row}:${e.text}`).join("|") + "#" + fixList.map((e) => `${e.row}:${e.text}`).join("|");
   const old = (await rest("settings?select=value&key=eq.RT_ERR_SIG"))[0]?.value;
   if (old === sig) return null;
   await setSetting("RT_ERR_SIG", sig);
-  if (!errList.length) return { cleared: true };
-  const text = `⚠️ ${errList.length} DÒNG VIỆC LẶP LẠI BỊ LỖI — CHƯA GIAO CHO AI:\n` + errList.slice(0, 15).map((e) => `• Dòng ${e.row} "${e.title}": ${e.text.replace(/^LỖI, chưa giao:\s*/, "")}`).join("\n")
-    + `\n\nSửa trong trang tính (cột Tool hiểu ghi lỗi) hoặc nhắn bot: "dòng ${errList[0].row} …".`;
-  return tellOwner(text, `⚠️ ${errList.length} việc lặp lại bị lỗi, chưa giao`, errList.slice(0, 3).map((e) => `Dòng ${e.row}: ${e.title}`).join(" · "), "rt-err");
+  if (!errList.length && !fixList.length) return { cleared: true };
+  // 01/12/2026: ô thiếu / chưa chuẩn có cách hiểu an toàn → tool TỰ SỬA và vẫn giao (chỉ báo để biết); còn LỖI thật mới chưa giao
+  const fixTxt = fixList.length ? `✅ ${fixList.length} dòng tool ĐÃ TỰ SỬA và VẪN GIAO:\n` + fixList.slice(0, 15).map((e) => `• Dòng ${e.row} "${e.title}": ${e.text}`).join("\n")
+    + `\nMuốn khác: sửa ô đó trong trang tính, hoặc nhắn bot "dòng ${fixList[0].row} …".` : "";
+  const errTxt = errList.length ? `⚠️ ${errList.length} DÒNG CHƯA GIAO ĐƯỢC (tool không đoán được):\n` + errList.slice(0, 15).map((e) => `• Dòng ${e.row} "${e.title}": ${e.text.replace(/^LỖI, chưa giao:\s*/, "")}`).join("\n")
+    + `\nSửa nhanh: nhắn bot "dòng ${errList[0].row} <nội dung cần sửa>" (vd "dòng ${errList[0].row} ai cũng làm") — bot sửa trang tính rồi giao luôn.` : "";
+  const text = [errTxt, fixTxt].filter(Boolean).join("\n\n");
+  return tellOwner(text, errList.length ? `⚠️ ${errList.length} việc lặp lại chưa giao được` : `✅ Tool tự sửa ${fixList.length} việc lặp lại`, (errList.length ? errList : fixList).slice(0, 3).map((e) => `Dòng ${e.row}: ${e.title}`).join(" · "), "rt-err");
 }
 
 // ---------- ⚠️ Việc lặp lại tới giờ mà không ai nhận ----------

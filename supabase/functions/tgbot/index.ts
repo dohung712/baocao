@@ -9,6 +9,7 @@ import { drive, driveVersion } from "../_shared/drive.ts";
 import { rtSync } from "../_shared/rtask.ts";
 import { NEW_TAB, parseRow2 } from "../_shared/rtask2.ts";
 import { pushMany } from "../_shared/webpush.ts";
+import { QL_TAG, qlAddFromText, qlDone, dlTxt, leftTxt, doneKb } from "../_shared/qlpost.ts";   // D44c #quantrong
 
 const APP_URL = "https://dohung712.github.io/baocao/v2/";
 const s = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
@@ -269,6 +270,7 @@ const HELP = `🤖 Bot nhắc việc — nhắn bằng lời, mình soạn bản
 • Việc lặp lại: "thêm việc kiểm kê phụ kiện T7 hàng tuần 17h, Topzone, cả ca 1 người làm, 2 ảnh"
 • Sửa: "dòng 5 đổi giờ hạn 21:00" · Tắt / bật: "tắt việc chạy tủ LED" · "bật lại dòng 12"
 • Việc 1 lần: "giao Trâm kiểm kho trước 17h mai, 3 ảnh"
+• 📌 Việc quan trọng của QL (có deadline): dán nguyên văn + thêm #quantrong → lưu ngay vào trang 🗂️ Công việc, nhắc mỗi ngày tới khi bấm ✅ Xong
 • Thông báo: "thông báo cả siêu thị họp 8h sáng mai, nhớ có mặt đúng giờ"
 • Chữ chạy: "chữ chạy: tuần này đẩy mạnh trả góp 0%, hiện tới chủ nhật"
 • "danh sách" — xem việc lặp lại và số dòng · /huy — bỏ bản nháp
@@ -324,6 +326,13 @@ async function onMessage(m: any) {
   }
   if (!(await admins()).includes(from)) return;   // người lạ: im lặng
   if (/^\/(start|help|huongdan)\b/i.test(text)) return void (await say(chat, HELP));
+  // D44c 📌 #quantrong: việc có deadline của QL → trang 🗂️ Công việc (🔴 Gấp) + nhắc hằng ngày tới khi bấm ✅
+  if (QL_TAG.test(text)) {
+    try {
+      const r = await qlAddFromText(text, String((await priv("TGBOT_EMAIL")) || "telegram"));
+      return void (await say(chat, `📌 Đã đưa vào 🗂️ Công việc (🔴 Gấp):\n“${r.title}”\n${r.deadline ? `⏰ Hạn ${dlTxt(r.deadline)} · ${leftTxt(r.deadline)}` : "⏰ Không thấy hạn trong tin — vẫn nhắc hằng ngày (sửa hạn ở trang Công việc)"}\n🔔 Tool nhắc mỗi sáng (và chiều nếu sắp tới hạn) cho tới khi báo xong.`, { reply_markup: doneKb([{ id: r.id, title: r.title }]) }));
+    } catch (x) { return void (await say(chat, "⚠️ Chưa lưu được: " + (x as Error).message)); }
+  }
   const draftRow = (await rest(`tg_pending?select=id,payload,created_at,msgs&chat_id=eq.${chat}&status=eq.wait&order=id.desc&limit=1`))[0];
   if (/^\/huy\b|^huỷ$|^hủy$/i.test(text)) { if (draftRow) await rest(`tg_pending?id=eq.${draftRow.id}`, { method: "PATCH", body: JSON.stringify({ status: "cancel" }) }); return void (await say(chat, "Đã bỏ bản nháp.")); }
   await tg("sendChatAction", { chat_id: chat, action: "typing" }).catch(() => {});
@@ -362,6 +371,12 @@ async function onCallback(q: any) {
   const from = String(q.from?.id || ""), chat = String(q.message?.chat?.id || ""), msgId = q.message?.message_id;
   const [act, id] = String(q.data || "").split(":");
   if (!(await admins()).includes(from) || !/^\d+$/.test(id || "")) return void (await tg("answerCallbackQuery", { callback_query_id: q.id, text: "Không có quyền." }).catch(() => {}));
+  if (act === "qd") {   // D44c ✅ báo xong việc quan trọng
+    const r = await qlDone(Number(id), String((await priv("TGBOT_EMAIL")) || "telegram")).catch(() => null);
+    await tg("answerCallbackQuery", { callback_query_id: q.id, text: r ? "✅ Đã báo xong — thôi nhắc việc này" : "Không tìm thấy việc" }).catch(() => {});
+    if (r) await say(chat, `✅ Đã xong: “${r.title}” — tool thôi nhắc việc này.`).catch(() => {});
+    return;
+  }
   const claimed = await rest(`tg_pending?id=eq.${id}&chat_id=eq.${chat}&status=eq.wait`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ status: act === "ok" ? "done" : "cancel", done_at: new Date().toISOString() }) });
   const old = String(q.message?.text || "");
   if (!claimed.length) { await tg("answerCallbackQuery", { callback_query_id: q.id, text: "Bản này đã xử lý hoặc đã hết hạn." }).catch(() => {}); return; }
