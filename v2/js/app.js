@@ -18,6 +18,7 @@ import * as advisor from "./pages/advisor.js";
 import * as guide from "./pages/guide.js";
 import * as top1 from "./pages/top1.js";
 import * as aiHub from "./pages/ai.js";
+import * as qlwork from "./pages/qlwork.js";
 import * as guideTrack from "./guide-track.js";
 import { roleName } from "./roles.js";
 import { initGuard } from "./guard.js";
@@ -48,6 +49,7 @@ const PAGES = [
   { id: "assistant", icon: "🤖", label: "Trợ lý", mod: assistant, more: true },
   { id: "commit", icon: "🎯", label: "Cam kết", mod: { render: rankhub.make("commit") }, ok: hubOk, alias: true },   // 30/11/2026: nằm trong 🏅 Xếp hạng
   { id: "race", icon: "🏁", label: "Agent Thi Đua", mod: { render: rankhub.make("race") }, ok: hubOk, alias: true },   // D43: nằm trong 🏅 Xếp hạng
+  { id: "qlwork", icon: "🗂️", label: "Công việc", mod: qlwork, manager: true, more: true, ok: () => true },   // D44: link + file của QL → Drive "Tool Báo Cáo / Công việc"
   { id: "ai", icon: "🤖", label: "Trợ lý AI", mod: aiHub, more: true, ok: () => true },
   { id: "top1", icon: "🏆", label: "Trợ Lý top 1", mod: top1, more: true, ok: () => true },
   { id: "guide", icon: "📖", label: "Hướng dẫn", mod: guide, more: true, ok: () => true },

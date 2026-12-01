@@ -5,6 +5,7 @@
 //  • job_upload:   NV nộp ảnh việc → <thư mục ảnh>/<Mã - Tên NV>/<Hạng mục>/<ngày giờ>_<việc>_n.jpg  (NV của việc / quản lý)
 //  • shift_latest: lấy file lịch ca mới nhất trong thư mục Drive của tool sắp ca                      (quản lý)
 //  • shift_put:    D17 lưu file lịch ca .xlsx đã duyệt (🤖 Xếp ca) vào thư mục lịch ca                 (quản lý)
+//  • ql_upload / ql_delete / ql_links_sync: D44 🗂️ Công việc — file + danh sách link của QL vào Drive "Tool Báo Cáo / Công việc"  (quản lý)
 //  • xepca_rules:  D17c rule xếp ca bằng chữ → AI → bản xem trước cấu hình (chưa lưu)                  (quản lý)
 import { json, CORS, rest, member, gemini, vnParts } from "../_shared/common.ts";
 import { SCHEMA, systemPrompt, toFields } from "./prompt.ts";
@@ -24,6 +25,31 @@ async function drive(payload: Record<string, unknown>) {
   return j;
 }
 const OLD_SCRIPT = "Apps Script trên Google Drive còn bản cũ: chủ quản cập nhật bản 2 (supabase/apps-script/drive-upload.gs) rồi thử lại.";
+// ---------- D44 🗂️ Công việc (QL) ----------
+const qlPath = async () => { const p = await setting("QL_WORK_PATH"); return Array.isArray(p) && p.length ? p.map(String) : ["Tool Báo Cáo", "Công việc"]; };
+const escH = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+async function saveSet(key: string, value: unknown, by: string) {
+  await rest("settings?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ key, value, updated_by: by, updated_at: new Date().toISOString() }) });
+}
+// Ghi danh sách link thành "Link công việc.html" trong thư mục Drive (tải bản mới rồi bỏ bản cũ vào thùng rác)
+async function qlLinksSync(by: string) {
+  const links: any[] = await rest("ql_links?select=grp,title,url,note&order=grp,sort,id");
+  const groups = new Map<string, any[]>(); for (const l of links) groups.set(l.grp || "Chung", [...(groups.get(l.grp || "Chung") || []), l]);
+  const vn = vnParts();
+  const html = `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Link công việc</title>
+<style>body{font-family:system-ui,Arial,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;color:#1f2937}h1{font-size:22px}h2{font-size:16px;margin:22px 0 8px;color:#2563eb}li{margin:6px 0}a{color:#1d4ed8}small{color:#6b7280}</style></head><body>
+<h1>🔗 Link công việc</h1><small>Cập nhật ${vn.hm} ${vn.date.split("-").reverse().join("/")} từ tool Thi đua (trang 🗂️ Công việc) · ${links.length} link</small>
+${[...groups.entries()].map(([g, l]) => `<h2>${escH(g)}</h2><ul>${l.map((x) => `<li><a href="${escH(x.url)}" target="_blank" rel="noopener">${escH(x.title)}</a>${x.note ? ` <small>— ${escH(x.note)}</small>` : ""}</li>`).join("")}</ul>`).join("")}
+</body></html>`;
+  const data = btoa(String.fromCharCode(...new TextEncoder().encode(html)));
+  const f = await drive({ action: "upload", path: await qlPath(), name: "Link công việc.html", mime: "text/html", data });
+  const old = await setting("QL_LINKS_FILE");
+  if (old?.id && old.id !== f.id) await drive({ action: "delete", ids: [String(old.id)] }).catch(() => {});
+  await saveSet("QL_LINKS_FILE", { id: f.id, url: f.url, at: new Date().toISOString(), n: links.length }, by);
+  const folder = (f.folders || []).at(-1);
+  if (folder?.url) await saveSet("QL_WORK_FOLDER", { id: folder.id, url: folder.url }, by);
+  return { id: f.id, url: f.url, n: links.length, folder: folder?.url || "" };
+}
 const cleanName = (s: string) => s.replace(/[\\/:*?"<>|#\n\r\t]+/g, " ").replace(/\s+/g, " ").trim();
 
 async function summarize(text: string, files: { mime: string; data: string }[]) {
@@ -81,6 +107,25 @@ Deno.serve(async (req) => {
       const f = await drive({ action: "upload", name, mime, data, sub: String(body.sub || "").slice(0, 60) });
       return json({ status: "success", file: { id: f.id, name: f.name, mime, url: f.url, size: f.size } });
     }
+    if (body.mode === "ql_upload") {   // D44: ảnh / file QL dán lên → Drive "Tool Báo Cáo / Công việc" + ghi ql_files
+      if ((await driveVersion()) < 2) throw new Error(OLD_SCRIPT);
+      const name = String(body.name || "file").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 150), mime = String(body.mime || "application/octet-stream"), data = String(body.data || "");
+      if (!data || data.length > 14_000_000) throw new Error("File trống hoặc quá lớn (tối đa ~10MB).");
+      const f = await drive({ action: "upload", path: await qlPath(), name, mime, data });
+      const folder = (f.folders || []).at(-1);
+      if (folder?.url && !(await setting("QL_WORK_FOLDER"))?.url) await saveSet("QL_WORK_FOLDER", { id: folder.id, url: folder.url }, m.email);
+      const row = (await rest("ql_files", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ file_id: f.id, name: f.name || name, mime, size: f.size || null, url: f.url, note: String(body.note || "").slice(0, 300), created_by: m.email }) }))[0];
+      return json({ status: "success", file: row, folder: folder?.url || "" });
+    }
+    if (body.mode === "ql_delete") {
+      const id = Number(body.id) || 0;
+      const row = (await rest(`ql_files?select=id,file_id&id=eq.${id}`))[0];
+      if (!row) throw new Error("Không tìm thấy file.");
+      await drive({ action: "delete", ids: [row.file_id] }).catch(() => {});
+      await rest(`ql_files?id=eq.${id}`, { method: "DELETE" });
+      return json({ status: "success" });
+    }
+    if (body.mode === "ql_links_sync") return json({ status: "success", ...(await qlLinksSync(m.email)) });
     if (body.mode === "delete") {
       const ids = (Array.isArray(body.ids) ? body.ids : []).map(String).filter((x: string) => /^[\w-]{10,}$/.test(x)).slice(0, 20);
       if (ids.length) await drive({ action: "delete", ids });
