@@ -21,9 +21,22 @@ let STAFF = null, CONTEST = null, FEATS = null, getPages = () => [], goFn = () =
 // Cụm từ thường gặp — bỏ trước khi dò tên người (để "nhân viên" không thành NV "… Nhân")
 const PHRASES = ["nhan vien", "quan ly", "chu quan", "giao viec", "cong viec", "bao cao", "hang hoa", "hinh anh", "truyen thong", "giao hang", "sieu thi", "thi dua",
   "lich ca", "ca lam", "lich lam", "ho tro", "thuong nong", "de xuat", "cam ket", "to roi", "ve sinh", "doanh thu", "lap lai", "chu chay", "thong bao", "bien ban", "vi pham", "xep hang"];
-const STOP = new Set(("ca lich ban off tre tot viec nay tuan thang ngay hom ai nao la cua toi minh lam nghi sai top thi dua mon pg nhat giao cho cac nhung voi va o tai " +
+const NAMESTOP = new Set(("ca lich ban off tre tot viec nay tuan thang ngay hom ai nao la cua toi minh lam nghi sai top thi dua mon pg nhat giao cho cac nhung voi va o tai " +
   "trong ngoai cua nhan vien quan ly hang hoa anh hinh truyen thong sieu bao cao da chua dang co khong duoc xong nop qua han bo lo muon nhieu it hay " +
   "tim xem kiem tra danh sach gi may bao nhieu tu den toi sau truoc mai mot kia nam lan thu chu tz tgdd tgd topzone aar em anh chi ban").split(" "));
+
+// Từ hư (bỏ khi lấy chữ để tìm trên mọi bảng) — KHÔNG gồm từ có nghĩa như "giao", "hàng", "xuất"
+const FUNC = new Set("khong bi thi ma nhe voi ai nao la cua toi minh cho cac nhung voi va o tai trong ngoai gi may tu den sau truoc co khong duoc dang da chua roi nhe a oi xem tim kiem danh sach hay nhieu it ngay hom nay qua mai mot kia tuan thang nam lan thu chu nhat em anh chi ban ve cua".split(" "));
+// Cụm từ của từng chủ đề — bỏ khỏi chữ tìm kiếm khi đã nhận ra chủ đề
+const KW = { viol: ["bien ban", "vi pham"], fund: ["thu chi", "tien quy", "chi quy", "quy"], revenue: ["doanh thu", "doanh so", "dtqd", "dt qd", "chi tieu thang", "anh bi", "so bi", "the bi"],
+  rs: ["roadshow", "road show", "chay rs", "rs"], flyer: ["phat to roi", "to roi", "flyer", "tuyen"], clean: ["ve sinh", "don dep"], tiktok: ["tiktok", "tik tok"], commit: ["cam ket"],
+  star: ["de xuat sao", "thuong nong", "cong sao", "tru sao", "dieu chinh sao", "bao nhieu sao", "sao thuong", "thuong sao", "sao"], ticker: ["thong bao", "chu chay"], tpl: ["viec lap lai", "lap lai", "mau viec"],
+  qlwork: ["link", "tai lieu", "file", "duong dan"], daily: ["bao cao ngay", "ve so", "bao cao chi tieu"],
+  perf: ["bao cao sai", "bc sai", "bi tu choi", "sai", "tre", "muon", "bo lo", "khong nop", "qua han", "kem", "yeu", "lam tot", "tot", "gioi", "cham chi", "xuat sac", "hieu qua", "diem cao", "diem", "xep hang", "top", "lam viec"],
+  jobs: ["viec giao", "giao viec", "cong viec", "nhiem vu", "viec", "chua nop", "chua lam", "chua xong", "con lai", "can lam", "da nop", "da lam", "da xong", "hoan thanh", "bao cao sai", "bi tu choi", "tre", "muon", "bo lo", "qua han", "sai"],
+  busy: ["lich ban", "ai ban", "ban viec", "ban ca", "dang ky ban", "xin nghi", "nghi", "vang", "off", "ban"], shift: ["lich lam", "ca lam", "lam ca", "ai lam", "di lam", "truc", "lich", "ca"],
+  contest: ["thi dua", "mon"], person: [] };
+const GEN = ["tai sao", "ca doi", "tat ca", "nhu the nao", "the nao", "bao nhieu", "o dau", "khi nao", "co khong", "duoc khong", "nhan vien", "quan ly", "chu quan", "sieu thi", "cho toi", "giup toi", "tim kiem", "danh sach"];
 
 // ---------- NGÀY ----------
 const WD = [[/\b(chu nhat|cn)\b/, 0], [/\b(thu 2|thu hai|t2)\b/, 1], [/\b(thu 3|thu ba|t3)\b/, 2], [/\b(thu 4|thu tu|t4)\b/, 3], [/\b(thu 5|thu nam|t5)\b/, 4], [/\b(thu 6|thu sau|t6)\b/, 5], [/\b(thu 7|thu bay|t7)\b/, 6]];
@@ -75,10 +88,11 @@ function parseWho(q, raw) {
   const mai = has(q, /\bngay mai\b/);
   for (const s of STAFF || []) {
     const n = norm(s.name), parts = n.split(" "), last = parts[parts.length - 1], two = parts.slice(-2).join(" ");
-    if (qq.includes(" " + n + " ") || (parts.length > 1 && qq.includes(" " + two + " ")) || new RegExp(`\\b${s.id}\\b`).test(raw)) { out.add(s.id); hits.push(...parts, s.id); continue; }
+    const idHit = String(s.id).length >= 3 && /\d/.test(s.id) && new RegExp(`(^|[^\\d/])${s.id}($|[^\\d/])`).test(raw);   // mã NV ngắn (vd 1, 12) dễ trùng ngày → bỏ
+    if (qq.includes(" " + n + " ") || (parts.length > 1 && qq.includes(" " + two + " ")) || idHit) { out.add(s.id); hits.push(...parts, String(s.id)); continue; }
     if (last.length < 2 || (last === "mai" && mai)) continue;
     const word = new RegExp(`\\s${last}\\s`).test(qq);
-    if (word && (caps.has(last) || !STOP.has(last))) { out.add(s.id); hits.push(last); }
+    if (word && (caps.has(last) || !NAMESTOP.has(last))) { out.add(s.id); hits.push(last); }
   }
   return { ids: [...out], dept, me, hits };
 }
@@ -121,8 +135,11 @@ export function parse(raw) {
   // chữ còn lại để tìm trên mọi bảng
   let rest = " " + q + " ";
   if (date?.hit) rest = rest.replace(date.hit, " ");
-  for (const h of who.hits) rest = rest.replace(new RegExp(`\\s${h}\\s`, "g"), " ");
-  const words = rest.split(" ").filter((w) => w.length >= 2 && !STOP.has(w) && !/^\d{1,2}$/.test(w) && !["tiktok", "roadshow", "rs", "quy", "link", "file", "sao", "ve", "sinh", "roi", "cam", "ket", "lap", "lai", "chu", "chay", "doanh", "thu", "bi", "tuyen", "flyer", "bien", "vi", "pham", "thong", "diem", "kem", "yeu", "gioi", "tuong", "phat", "ngay", "lich", "don", "dep", "xuat", "nong", "dieu", "chinh", "tai", "lieu", "duong", "dan", "mau", "so", "chi", "tieu", "off", "vang", "truc", "nghi"].includes(w));
+  const strip = (ph) => { rest = rest.split(" " + ph + " ").join("  "); };
+  for (const h of who.hits) rest = rest.replace(new RegExp(`\\s${h}\\s`, "g"), "  ");
+  [...GEN, ...(KW[kind] || []), ...(kind === "jobs" || kind === "perf" ? [...KW.jobs, ...KW.perf] : []), ...(S.jobTypes || []).filter((t) => types.includes(t.id)).map((t) => norm(t.name))]
+    .sort((a, b) => b.length - a.length).forEach(strip);
+  const words = rest.split(" ").filter((w) => w.length >= 2 && !FUNC.has(w) && !/^\d{1,4}$/.test(w) && !["pg", "tgdd", "tgd", "topzone", "aar", "tz"].includes(w));
   return { raw, q, kind, sort, st, types, from, to: kind === "perf" && to0 > t && !date ? t : to0, label: date?.label || def?.[2] || "", ids: who.ids, dept: who.dept, me: who.me, words, date: !!date };
 }
 
@@ -285,7 +302,7 @@ async function run(raw, box) {
     else if (p.kind === "busy") { const b = await sq("busy", p); html = card(`🛌 Lịch bận / OFF · ${esc(scopeTxt(p))}`, busyList(p, b.rows), "OFF ✅ đã duyệt · ⏳ chờ duyệt · ⛔ không duyệt"); }
     else if (p.kind === "perf") { const r = await sq("perf", p, p.ids); const t = { good: "⭐ Làm tốt nhất", late: "⏰ Hay nộp trễ", miss: "❌ Hay bỏ lỡ", wrong: "🚫 Báo cáo sai", bad: "📉 Cần cố gắng" }[p.sort || "good"]; html = card(`${t} · ${esc(scopeTxt(p))}`, await perfTable(p, r.rows, r), "Điểm việc: hàng ngày 1 · tuần 3 · tháng 5 · phát sinh 2 · trễ ×0.5 · bỏ lỡ 0 · báo cáo sai −50%"); }
     else if (p.kind === "jobs") {
-      const [hits, tpl] = await Promise.all([sa(p, ["jobs"]), p.from && p.from === p.to && p.from >= vnToday() ? sa(p, ["tpl"], { words: [], nodate: true, staff: null }) : []]);
+      const [hits, tpl] = await Promise.all([sa(p, ["jobs"]), p.from && p.from === p.to && p.from > vnToday() ? sa(p, ["tpl"], { words: [], nodate: true, staff: null }) : []]);
       const jb = await jobsBlock(p, hits, mgr), jobsAll = hits.filter((h) => h.src === "jobs").map(toJob);
       html = card(`📋 Công việc · ${esc(scopeTxt(p))}`, jb.html) + tplFor(p, tpl, jobsAll); skip = ["jobs"];
     }
@@ -297,7 +314,7 @@ async function run(raw, box) {
       const src = { rs: ["rs"], clean: ["clean", "zone"], tiktok: ["tiktok"], flyer: ["flyer"], commit: ["commit"], star: ["star"], ticker: ["ticker"], tpl: ["tpl"], qlwork: ["qlwork"], daily: ["daily"] }[p.kind];
       const nodate = ["ticker", "tpl", "qlwork"].includes(p.kind) && !p.date;
       const h = await sa(p, src, { nodate });
-      html = hitsHtml(h) || card(`${SRC[src[0]]?.[0] || "🔎"} ${esc(understood(p).replace(/<[^>]+>/g, "").replace("Tool hiểu: ", ""))}`, empty("Không có dữ liệu khớp trong khoảng này."));
+      html = hitsHtml(h) || card(esc(understood(p).replace(/<[^>]+>/g, "").replace("Tool hiểu: ", "")), empty("Không có dữ liệu khớp trong khoảng này."));
       skip = [...new Set(h.map((x) => x.src))];
     }
     else if (p.kind === "contest") { if (!CONTEST) CONTEST = (await sq("contest", p)).rows || []; const ws = p.words; let l = CONTEST.filter((r) => r.branch === "TỔNG"); if (ws.length) { const f = CONTEST.filter((r) => ws.every((w) => norm(r.name).includes(w))); if (f.length) l = f; }
