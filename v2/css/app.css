@@ -1171,7 +1171,7 @@ body.sr-lock{overflow:hidden}
 .qw-p-h .pill{border:0;cursor:pointer;font:inherit;font-size:12px;font-weight:600}
 .qw-drag{cursor:grab;color:var(--muted);font-size:18px;line-height:1;user-select:none}
 .qw-p-n{font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
-.qw-p-t{flex:1;min-width:0}
+.qw-p-t{flex:1 1 220px;min-width:0;font-size:15px}
 .qw-p-b{white-space:pre-wrap;line-height:1.5;font-size:14px}
 .qw-p-b.clamp{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
 .qw-p-f{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}

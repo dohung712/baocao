@@ -149,11 +149,13 @@ function drawPosts() {
   const el = $("#qwPosts"); if (!el) return;
   const open = L.posts.filter((x) => !x.done), done = L.posts.filter((x) => x.done);
   if (!L.posts.length) { el.innerHTML = `<div class="empty">Chưa có bài triển khai nào. Bấm ＋ Thêm triển khai, hoặc copy nội dung triển khai rồi dán (Ctrl+V) trên trang này.</div>`; return; }
-  const card = (x, i, list) => { const pr = PRIO[x.prio] || PRIO[3], same = list.filter((y) => y.prio === x.prio), k = same.indexOf(x), long = String(x.body).length > 280 || String(x.body).split("\n").length > 5;
+  const card = (x, i, list) => { const pr = PRIO[x.prio] || PRIO[3], same = list.filter((y) => y.prio === x.prio), k = same.indexOf(x);
+    // tiêu đề lấy từ dòng đầu → không lặp lại dòng đó trong nội dung
+    const shown = x.title && firstLine(x.body) === x.title ? String(x.body).replace(/^\s*[^\n]*\n?/, "").trim() : String(x.body || ""), long = shown.length > 280 || shown.split("\n").length > 5;
     return `<div class="qw-post p${x.prio}${x.done ? " done" : ""}" draggable="${x.done ? "false" : "true"}" data-pid="${x.id}">
       <div class="qw-p-h">${x.done ? "" : `<span class="qw-drag" title="Kéo để đổi vị trí">⠿</span>`}<span class="qw-p-n">${i + 1}</span><button type="button" class="pill ${pr[2]}" data-prio="${x.id}" title="Bấm để đổi mức ưu tiên">${pr[0]} ${pr[1]}</button>
         <b class="qw-p-t">${esc(x.title || firstLine(x.body).slice(0, 90) || "(không tiêu đề)")}</b></div>
-      ${x.body ? `<div class="qw-p-b${long ? " clamp" : ""}">${esc(x.body)}</div>${long ? `<button type="button" class="linkish tiny" data-more="${x.id}">Xem thêm ▾</button>` : ""}` : ""}
+      ${shown ? `<div class="qw-p-b${long ? " clamp" : ""}">${esc(shown)}</div>${long ? `<button type="button" class="linkish tiny" data-more="${x.id}">Xem thêm ▾</button>` : ""}` : ""}
       ${(x.images || []).length ? `<div class="jb-photos" style="margin-top:6px">${x.images.map((f) => `<span class="jb-th"><a href="${esc(f.url)}" target="_blank" rel="noopener"><img src="https://drive.google.com/thumbnail?id=${encodeURIComponent(f.file_id)}&sz=w300" alt="" loading="lazy"></a></span>`).join("")}</div>` : ""}
       <div class="qw-p-f"><small class="muted">${esc(String(x.updated_by || x.created_by || "").split("@")[0])} · ${when(x.updated_at || x.created_at)}</small><span class="qw-l-act">
         ${!x.done && k > 0 ? `<button type="button" class="btn small ghost" data-pup="${x.id}" title="Lên trên">↑</button>` : ""}${!x.done && k < same.length - 1 ? `<button type="button" class="btn small ghost" data-pdn="${x.id}" title="Xuống dưới">↓</button>` : ""}
