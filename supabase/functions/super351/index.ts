@@ -3,6 +3,7 @@ import { drive } from "../_shared/drive.ts";
 import { shareSummary } from "./share-summary.mjs";
 import { isFanpage,photoIds,canReview,normalizeAI,parseLineCommand,lineMessage } from "./core.mjs";
 import { digestEvent,digestHighlights,isLineAuthor } from "./line-digest.mjs";
+import { pickerEvent,validGroupId,withLinkedGroup } from "./line-group-picker.mjs";
 const APP="https://dohung712.github.io/baocao/v3/#super";
 const WEBHOOK=URL_BASE+"/functions/v1/super351";
 const enc=new TextEncoder();
@@ -14,6 +15,7 @@ const delPriv=async(k:string)=>rest("private_settings?key=eq."+encodeURIComponen
 const setting=async(k:string)=>(await rest("settings?select=value&key=eq."+encodeURIComponent(k)))[0]?.value;
 const lineCfg=async()=>{try{return JSON.parse(await priv("SUPER351_LINE")||"null");}catch{return null;}};
 const DIGEST_KEY="SUPER351_LINE_DIGEST";
+const PICKER_KEY="SUPER351_LINE_GROUP_PICKER";
 async function digestCfg(group:string){
   const room=await hash(group);
   let c;try{c=JSON.parse(await priv(DIGEST_KEY)||"null");}catch{c=null;}
@@ -49,7 +51,7 @@ async function status(m:any) {
   const admin=m.role==="owner"&&me?.is_admin===true;
   const c=admin?await lineCfg():null;
   const digest=c?.group?(await digestCfg(c.group)).config:null;
-  return {admin,ai_ready:!!(await priv("GEMINI_API_KEY")),ai_auto:(await priv("SUPER351_AI_AUTO"))==="true",line_configured:!!(c?.token&&c?.secret),line_linked:!!c?.group,line_enabled:!!c?.enabled,line_time:c?.time||"22:30",line_digest_enabled:digest?.enabled===true,line_digest_started:digest?.started||null,webhook:admin?WEBHOOK:null};
+  return {admin,ai_ready:!!(await priv("GEMINI_API_KEY")),ai_auto:(await priv("SUPER351_AI_AUTO"))==="true",line_configured:!!(c?.token&&c?.secret),line_linked:!!c?.group,line_enabled:!!c?.enabled,line_time:c?.time||"22:30",line_digest_enabled:digest?.enabled===true,line_digest_started:digest?.started||null,line_picker_ready:true,webhook:admin?WEBHOOK:null};
 }
 const SCHEMA={type:"OBJECT",properties:{verdict:{type:"STRING",enum:["likely","unclear","needs_review"]},post_match:{type:"BOOLEAN"},shared_visible:{type:"BOOLEAN"},visible_group_count:{type:"INTEGER",nullable:true},reason:{type:"STRING"}},required:["verdict","post_match","shared_visible","visible_group_count","reason"]};
 async function inspectJob(j:any,retry=false) {
@@ -88,6 +90,59 @@ async function lineApi(token:string,path:string,body?:any,method="POST",retry?:s
 }
 async function reply(c:any,e:any,text:string){if(e.replyToken)await lineApi(c.token,"message/reply",{replyToken:e.replyToken,messages:[{type:"text",text:lineMessage(text)}]});}
 async function push(c:any,text:string,retry?:string){await lineApi(c.token,"message/push",{to:c.group,messages:[{type:"text",text:lineMessage(text)}]},"POST",retry);}
+
+async function pickerConfig(channel:string) {
+  try {
+    const p=JSON.parse(await priv(PICKER_KEY)||"null");
+    return p?.channel===channel&&p.expires>Date.now()?p:null;
+  } catch { return null; }
+}
+async function lookupGroup(c:any,id:string) {
+  try {
+    const summary=await lineApi(c.token,`group/${id}/summary`,undefined,"GET",undefined,4000);
+    const name=String(summary.groupName||"").trim().slice(0,120);
+    if(summary.groupId!==id||!name)return null;
+    const members=await lineApi(c.token,`group/${id}/members/count`,undefined,"GET",undefined,3000).catch(()=>null);
+    return {id,name,count:Number.isSafeInteger(members?.count)?members.count:null};
+  } catch { return null; }
+}
+async function setLinkedGroup(c:any,group:string) {
+  if (group!==c.group) await delPriv(DIGEST_KEY);
+  const next=withLinkedGroup(c,group);
+  await setPriv("SUPER351_LINE",JSON.stringify(next));
+  return next;
+}
+async function lineGroupPicker(c:any,b:any) {
+  const channel=await hash(c.secret);
+  let p=await pickerConfig(channel);
+  if(b.mode==="line_group_start"){
+    if(!p){
+      const started=Date.now();
+      p={channel,started,expires:started+600000};
+      await setPriv(PICKER_KEY,JSON.stringify(p));
+    }
+    return json({status:"success",expires:p.expires});
+  }
+  if(b.mode==="line_group_cancel"){if(p)await delPriv(PICKER_KEY);return json({status:"success"});}
+  if(!p){
+    if(b.mode==="line_group_select")throw Error("Phiên tìm nhóm đã hết hạn.");
+    return json({status:"success",expires:null,groups:[]});
+  }
+  const rows="v3_line_group_candidates?select=group_id&channel_key=eq."+channel+"&present=eq.true&event_at=gte."
+    +encodeURIComponent(new Date(p.started).toISOString())+"&event_at=lt."+encodeURIComponent(new Date(p.expires).toISOString());
+  if(b.mode==="line_group_select"){
+    if(!validGroupId(b.group)||!(await rest(rows+"&group_id=eq."+b.group+"&limit=1")).length)
+      throw Error("Chưa tìm thấy nhóm đã chọn. Mời bot lại rồi kiểm tra.");
+    const group=await lookupGroup(c,b.group);
+    if(!group||group.name!==b.name)throw Error("Chưa xác nhận được đúng tên nhóm. Hãy kiểm tra lại danh sách.");
+    await setLinkedGroup(c,group.id);
+    await delPriv(PICKER_KEY);
+    return json({status:"success",group:{name:group.name}});
+  }
+  const list=await rest(rows+"&order=event_at.desc,group_id&limit=8");
+  const found=await Promise.all(list.map((row:any)=>validGroupId(row.group_id)?lookupGroup(c,row.group_id):null));
+  return json({status:"success",expires:p.expires,groups:found.filter(Boolean).map((group:any)=>({...group,current:group.id===c.group}))});
+}
 async function lineText(cmd:string,d=vnParts().date) {
   if(cmd==="help")return "⚡ SUPER APP 351\n/fanpage — tổng kết bài chia sẻ\n/doanhthu — doanh thu ngày và lũy kế BI\n/thidua — môn thi đua cần đẩy\n"+APP;
   if(cmd==="fanpage"){
@@ -112,11 +167,24 @@ async function handleLine(raw:string,signature:string){
   let c=await lineCfg();if(!c?.secret||!c?.token||!await validLine(raw,signature,c.secret))return new Response("forbidden",{status:403});
   let body:any;try{body=JSON.parse(raw);}catch{return new Response("bad request",{status:400});}
   let digest=c.group?await digestCfg(c.group):null, failed=false;
+  let picker:Promise<any>|null=null;
   for(const e of (Array.isArray(body.events)?body.events:[])){
     if(e?.source?.type!=="group"||!/^C[0-9a-f]{32}$/i.test(String(e.source.groupId||"")))continue;
     const group=e.source.groupId,text=String(e.message?.text||"").trim(),p=/^\/noi ([0-9a-f]{32})$/i.exec(text);
     try{
-      if(p&&c.pair?.code===p[1].toLowerCase()&&c.pair.exp>Date.now()){c={...c,group,enabled:false,pair:null};await delPriv(DIGEST_KEY);digest=null;await setPriv("SUPER351_LINE",JSON.stringify(c));await reply(c,e,"✅ Nhóm quản lý đã liên kết. Admin bật lịch gửi tại Super App 351. Gõ /help để xem lệnh.");continue;}
+      if(p&&c.pair?.code===p[1].toLowerCase()&&c.pair.exp>Date.now()){
+        if(group!==c.group)digest=null;
+        c=await setLinkedGroup(c,group);
+        await delPriv(PICKER_KEY);
+        await reply(c,e,"✅ Nhóm quản lý đã liên kết. Xem cài đặt lịch gửi tại Super App 351.");continue;
+      }
+      if(e.type==="join"||e.type==="leave"){
+        picker??=hash(c.secret).then(pickerConfig);
+        const active=await picker,row=pickerEvent(e,active);
+        if(row)await rpc("v3_line_group_event",{p_channel:active.channel,p_group:row.group,p_at:row.at,p_present:row.present})
+          .catch(()=>{failed=true;});
+        continue;
+      }
       const linked=c.group&&group===c.group;
       if(e.type==="unsend"||(linked&&digest?.config?.enabled)){
         const row=digestEvent(e);
@@ -217,19 +285,21 @@ Deno.serve(async(req)=>{
       if(token.length<20||token.length>3000||!/^([0-9a-f]{32})$/i.test(secret))throw Error("Kiểm tra Channel access token và Channel secret.");
       const bot=await lineApi(token,"info",undefined,"GET");
       await delPriv(DIGEST_KEY);
+      await delPriv(PICKER_KEY);
       await setPriv("SUPER351_LINE",JSON.stringify({token,secret,group:null,enabled:false,time:"22:30",pair:null}));await delPriv("SUPER351_LINE_SENT");
       return json({status:"success",bot:String(bot.displayName||"LINE Bot").slice(0,80),webhook:WEBHOOK});
     }
-    if(b.mode==="line_off"){await delPriv(DIGEST_KEY);await delPriv("SUPER351_LINE");await delPriv("SUPER351_LINE_SENT");return json({status:"success"});}
+    if(b.mode==="line_off"){await delPriv(PICKER_KEY);await delPriv(DIGEST_KEY);await delPriv("SUPER351_LINE");await delPriv("SUPER351_LINE_SENT");return json({status:"success"});}
     const c=await lineCfg();if(!c?.token||!c.secret)throw Error("Chưa nối LINE.");
     if(["line_digest_toggle","line_digest_people","line_digest"].includes(b.mode))return await lineDigest(c,b);
-    if(b.mode==="line_pair"){const code=crypto.randomUUID().replaceAll("-","").toLowerCase();await setPriv("SUPER351_LINE",JSON.stringify({...c,enabled:false,pair:{code,exp:Date.now()+600000}}));return json({status:"success",code,webhook:WEBHOOK});}
+    if(["line_group_start","line_group_cancel","line_group_candidates","line_group_select"].includes(b.mode))return await lineGroupPicker(c,b);
+    if(b.mode==="line_pair"){const code=crypto.randomUUID().replaceAll("-","").toLowerCase();await setPriv("SUPER351_LINE",JSON.stringify({...c,pair:{code,exp:Date.now()+600000}}));return json({status:"success",code,webhook:WEBHOOK});}
     if(b.mode==="line_schedule"){const hm=String(b.time||"22:30");if(!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(hm))throw Error("Giờ không hợp lệ.");if(b.enabled===true&&!c.group)throw Error("Chưa liên kết nhóm LINE.");await setPriv("SUPER351_LINE",JSON.stringify({...c,time:hm,enabled:b.enabled===true}));return json({status:"success",...(await status(m))});}
     if(b.mode==="line_test"){if(!c.group)throw Error("Chưa liên kết nhóm.");await push(c,"✅ SUPER APP 351 · LINE kết nối thành công. Gõ /help trong nhóm.");return json({status:"success"});}
     return json({status:"error",message:"Chế độ không hợp lệ."},400);
   }catch(e){
     // Allow only short curated user-facing errors. Never echo credential-bearing provider errors.
-    const msg=String((e as Error).message||"");const safe=/^(Ngày không hợp lệ|Mã việc không hợp lệ|Việc chưa|Chưa |Kiểm tra Channel|LINE API HTTP \d+\.|Giờ không hợp lệ|Chỉ quản lý|Quá nhiều việc|Phiên đăng nhập|Tài khoản chưa|Chưa đăng nhập)/.test(msg);
+    const msg=String((e as Error).message||"");const safe=/^(Ngày không hợp lệ|Mã việc không hợp lệ|Việc chưa|Chưa |Kiểm tra Channel|LINE API HTTP \d+\.|Giờ không hợp lệ|Chỉ quản lý|Quá nhiều việc|Phiên đăng nhập|Phiên tìm nhóm|Tài khoản chưa|Chưa đăng nhập)/.test(msg);
     return json({status:"error",message:safe?msg.slice(0,180):"Không xử lý được yêu cầu. Kiểm tra cấu hình hoặc thử lại."},400);
   }
 });

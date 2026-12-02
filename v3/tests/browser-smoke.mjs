@@ -13,6 +13,8 @@ try{
  for(const role of ["owner","employee"]){
   const context=await browser.newContext({viewport:role==="owner"?{width:1366,height:900}:{width:390,height:844},serviceWorkers:"block"});
   const sender = "U" + "a".repeat(32);
+  const testGroup = { id: "C" + "b".repeat(32), name: "Nhóm LINE mẫu", count: 12, current: false };
+  let pickerExpires = 0;
   await context.route("**/*",async route=>{
     const u=route.request().url();
     if(u.startsWith(base))return route.continue();
@@ -20,11 +22,17 @@ try{
     if(u.includes("/functions/v1/super351")){
       const b=route.request().postDataJSON(), replies={
         status:{admin:true,ai_ready:true,ai_auto:false,line_configured:true,line_linked:true,line_enabled:false,line_time:"22:30",
-          line_digest_enabled:true,line_digest_started:"2026-12-01T00:00:00Z"},
+          line_digest_enabled:true,line_digest_started:"2026-12-01T00:00:00Z",line_picker_ready:true},
         line_digest_people:{people:[{id:sender,name:"Người gửi mẫu",messages:2}]},
         line_digest:{total:2,sampled:2,active_days:1,authors:1,from:"2026-11-04",to:"2026-12-03",
           sections:[{title:"Việc đã chốt / kết quả",items:[{day:"2026-12-03",text:"Đã gửi báo cáo thử."}]}]},
       };
+      if(b.mode==="line_group_start"){pickerExpires=Date.now()+600000;replies[b.mode]={expires:pickerExpires};}
+      if(b.mode==="line_group_candidates") replies[b.mode]={expires:pickerExpires,groups:pickerExpires?[testGroup]:[]};
+      if(b.mode==="line_group_select"){
+        assert.equal(b.group,testGroup.id);assert.equal(b.name,testGroup.name);assert.equal(b.url,undefined);
+        replies[b.mode]={group:{name:testGroup.name}};pickerExpires=0;
+      }
       if(b.mode==="line_digest"){assert.equal(b.period,"month");assert.equal(b.author,sender);}
       return route.fulfill({contentType:"application/json",headers:{"Access-Control-Allow-Origin":"*"},
         body:JSON.stringify({status:"success",...(replies[b.mode]||{rows:[]})})});
@@ -53,6 +61,15 @@ try{
     await p.getByLabel("Tài khoản LINE",{exact:true}).selectOption(sender);
     await p.getByRole("button",{name:"Tạo tóm tắt"}).click();
     await p.getByText("Đã gửi báo cáo thử.",{exact:false}).waitFor();
+    await p.getByLabel("Link mời nhóm (tùy chọn)").fill("https://line.me.attacker.invalid/R/ti/g/mockGroup");
+    assert.equal(await p.getByRole("link",{name:"Mở link LINE"}).count(),0);
+    await p.getByLabel("Link mời nhóm (tùy chọn)").fill("https://line.me/R/ti/g/mockGroup?tracking=1");
+    assert.equal(await p.getByRole("link",{name:"Mở link LINE"}).getAttribute("href"),"https://line.me/R/ti/g/mockGroup");
+    await p.getByRole("button",{name:"Tìm nhóm",exact:true}).click();
+    await p.getByText("Nhóm LINE mẫu",{exact:true}).waitFor();
+    p.once("dialog", async dialog=>{assert.match(dialog.message(),/Nhóm LINE mẫu/);await dialog.accept();});
+    await p.getByRole("button",{name:"Xác nhận nhóm",exact:true}).click();
+    await p.getByText("Đã liên kết nhóm Nhóm LINE mẫu.",{exact:true}).waitFor();
     await p.locator('[data-fanpage-tab=overview]').click();
     const tomorrow = new Date(Date.now() + 31 * 3600000).toISOString().slice(0,10);
     await p.getByLabel("Tên bài",{exact:true}).fill("Giao Fanpage mẫu");
