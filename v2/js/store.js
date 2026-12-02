@@ -108,18 +108,21 @@ let channel, liveCb = () => {};
 export function onLive(fn) { liveCb = fn; }
 export function startRealtime() {
   if (channel) sb.removeChannel(channel);
+  // D55: nhiều người nộp báo cáo cùng lúc → gom lại, tối đa 1 lần tải danh sách nhân viên + sao mỗi 10 giây
+  let stT = null, stAt = 0;
+  const staffSoon = () => { if (stT) return; stT = setTimeout(() => { stT = null; stAt = Date.now(); loadStaff().catch(console.error); }, Math.max(0, stAt + 10000 - Date.now())); };
   const refresh = {
     staff: loadStaff, items: loadItems, settings: loadSettings, locked_dates: loadLocked,
-    daily_results: () => { loadStaff(); emit("results"); },
-    extra_proposals: () => { loadPending(); loadStaff(); emit("proposals"); },
+    daily_results: () => { staffSoon(); emit("results"); },
+    extra_proposals: () => { loadPending(); staffSoon(); emit("proposals"); },
     change_requests: () => { loadPending(); emit("changes"); },
     store_contest: () => emit("contest"), bi_files: () => emit("contest"), bi_proposals: () => { emit("contest"); emit("score"); },
     hot_bonuses: () => { loadPending(); emit("proposals"); },
     fund_tx: () => emit("cv"),
     tasks: () => emit("cv"), task_acks: () => emit("cv"),
-    tiktok_submissions: () => { loadStaff(); emit("cv"); }, cleaning: () => emit("cv"), clean_zones: () => emit("cv"), clean_zone_checks: () => emit("cv"), busy: () => emit("cv"), roadshow: () => emit("cv"),
+    tiktok_submissions: () => { staffSoon(); emit("cv"); }, cleaning: () => emit("cv"), clean_zones: () => emit("cv"), clean_zone_checks: () => emit("cv"), busy: () => emit("cv"), roadshow: () => emit("cv"),
     staff_targets: () => emit("targets"),
-    star_adjustments: () => { loadStaff(); emit("score"); }, revenue_entries: () => emit("score"), item_adjustments: () => emit("score"), media_reports: () => emit("score"), monthly_targets: () => emit("score"),
+    star_adjustments: () => { staffSoon(); emit("score"); }, revenue_entries: () => emit("score"), item_adjustments: () => emit("score"), media_reports: () => emit("score"), monthly_targets: () => emit("score"),
     ratings: () => emit("score"), violations: () => emit("score"),
     jobs: () => emit("jobs"), job_types: () => emit("jobs"), shifts: () => emit("jobs"),
     agent_items: () => { loadPending(); emit("agent"); },

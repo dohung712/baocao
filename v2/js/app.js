@@ -3,22 +3,7 @@ import { $, esc, toast, modal, enableAutoSort } from "./ui.js";
 import { initHelp, helpOn, setHelp } from "./help.js";
 import { renderReminders } from "./reminders.js";
 import { sb, S, loadMe, loadAll, startRealtime, stopRealtime, onLive, onChange, isManager, roleLabel, errMsg, setting, SUPABASE_URL, staffEmail, isHidden } from "./store.js";
-import * as report from "./pages/report.js";
-import * as historyPage from "./pages/history.js";
-import * as store from "./pages/store.js";
-import * as admin from "./pages/admin.js";
-import * as cv from "./pages/cv.js";
-import * as rules from "./pages/rules.js";
-import * as assistant from "./pages/assistant.js";
 import * as rankhub from "./pages/rankhub.js";
-import * as today from "./pages/today.js";
-import * as jobs from "./pages/jobs.js";
-import * as duyet from "./pages/duyet.js";
-import * as advisor from "./pages/advisor.js";
-import * as guide from "./pages/guide.js";
-import * as top1 from "./pages/top1.js";
-import * as aiHub from "./pages/ai.js";
-import * as qlwork from "./pages/qlwork.js";
 import * as guideTrack from "./guide-track.js";
 import { roleName } from "./roles.js";
 import { initGuard } from "./guard.js";
@@ -33,6 +18,23 @@ import { setViewAs } from "./viewas.js";
 import { initSearch } from "./search.js";   // D45 🔎 tìm kiếm
 import { initQuick } from "./quick.js";
 import { initNotif } from "./notif.js";   // D50 🔔 hộp thông báo   // D46 📥 dán nhanh · 💵 quỹ nhập nhanh
+
+// D55: trang nào mở mới tải file của trang đó (mở tool nhanh hơn)
+const lazy = (load) => ({ render: async (...a) => (await load()).render(...a) });const report = lazy(() => import("./pages/report.js"));
+const historyPage = lazy(() => import("./pages/history.js"));
+const store = lazy(() => import("./pages/store.js"));
+const admin = lazy(() => import("./pages/admin.js"));
+const cv = lazy(() => import("./pages/cv.js"));
+const rules = lazy(() => import("./pages/rules.js"));
+const assistant = lazy(() => import("./pages/assistant.js"));
+const today = lazy(() => import("./pages/today.js"));
+const jobs = lazy(() => import("./pages/jobs.js"));
+const duyet = lazy(() => import("./pages/duyet.js"));
+const advisor = lazy(() => import("./pages/advisor.js"));
+const guide = lazy(() => import("./pages/guide.js"));
+const top1 = lazy(() => import("./pages/top1.js"));
+const aiHub = lazy(() => import("./pages/ai.js"));
+const qlwork = lazy(() => import("./pages/qlwork.js"));
 
 // Menu gọn (23/11/2026): chức năng chính trên menu, phần còn lại trong "☰ Thêm".
 // tab: hiện ở thanh dưới (điện thoại) · more: chỉ nằm trong ☰ Thêm · nav: có liệt kê không (vẫn mở được bằng địa chỉ / nút)
@@ -103,7 +105,13 @@ async function go(id, params = {}) {
     guideTrack.visit(page.id);   // D16: bước nhập môn "mở trang …"
   } catch (e) {
     if (token !== navToken) return;
-    console.error(e); view.innerHTML = `<div class="banner bad"><div><b>Không tải được trang</b>${esc(errMsg(e))}</div></div>`;
+    console.error(e);
+    // vừa có bản mới (file cũ / mới lệch nhau) → tự tải lại trang 1 lần
+    if (/dynamically imported module|Importing a module script|does not provide an export/i.test(String(e?.message))) {
+      let last = 0; try { last = Number(sessionStorage.getItem("v2-reload")) || 0; } catch { /* bỏ qua */ }
+      if (navigator.onLine !== false && Date.now() - last > 60000) { try { sessionStorage.setItem("v2-reload", String(Date.now())); } catch { /* bỏ qua */ } return location.reload(); }
+    }
+    view.innerHTML = `<div class="banner bad"><div><b>Không tải được trang</b>${esc(errMsg(e))}</div></div>`;
   }
   window.scrollTo(0, 0);
 }
@@ -260,7 +268,12 @@ window.addEventListener("hashchange", () => { const id = location.hash.slice(1).
 onLive((ok) => { $("#live").classList.toggle("off", !ok); $("#live em").textContent = ok ? "Trực tuyến" : "Mất kết nối"; });
 onChange((what) => { if (what === "pending") renderNav(); if (what === "settings") { $("#storeName").textContent = setting("STORE_NAME", ""); renderNav(); } });
 sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") { stopRealtime(); show("login"); } });
-document.addEventListener("visibilitychange", () => { if (!document.hidden && S.me) loadAll().catch(() => {}); });
+// D55: quay lại màn hình sau khi rời ≥ 30 giây mới tải lại (chuyển app qua lại nhanh thì thôi)
+let hidAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { hidAt = Date.now(); return; }
+  if (S.me && hidAt && Date.now() - hidAt >= 30000) loadAll().catch(() => {});
+});
 
 enableAutoSort();
 initHelp();

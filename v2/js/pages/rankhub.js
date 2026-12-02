@@ -2,13 +2,8 @@
 // Địa chỉ cũ #score / #ranking / #me vẫn mở được, vào đúng tab. Tab nào bị ẩn (Cài đặt → Ẩn trang) thì không hiện.
 import { $, esc } from "../ui.js";
 import { isHidden } from "../store.js";
-import * as score from "./score.js";
-import * as ranking from "./ranking.js";
-import * as mePage from "./me.js";
-import * as commitPage from "./commit.js";
-import * as racePage from "./race.js";
 
-const TABS = [["score", "🏅 Điểm", score], ["ranking", "⭐ Sao", ranking], ["me", "👤 Của tôi", mePage], ["commit", "🎯 Cam kết", commitPage], ["race", "🏁 Agent", racePage]];
+const TABS = [["score", "🏅 Điểm", () => import("./score.js")], ["ranking", "⭐ Sao", () => import("./ranking.js")], ["me", "👤 Của tôi", () => import("./me.js")], ["commit", "🎯 Cam kết", () => import("./commit.js")], ["race", "🏁 Agent", () => import("./race.js")]];   // D55: tải khi mở
 export const anyOpen = () => TABS.some(([id]) => !isHidden(id));
 let sub = null;
 
@@ -23,7 +18,8 @@ export function make(defTab) {
       tab = id;
       view.querySelectorAll("[data-hub]").forEach((b) => b.classList.toggle("on", b.dataset.hub === id));
       try { history.replaceState(null, "", "#" + id); } catch { /* bỏ qua */ }
-      const mod = TABS.find(([x]) => x === id)?.[2];
+      const mod = await TABS.find(([x]) => x === id)?.[2]?.();
+      if (tab !== id || !$("#hubBody")) return;   // đã bấm tab khác trong lúc tải
       sub = mod ? (await mod.render($("#hubBody"), {}, ctx)) || null : null;
     };
     $("#hubTabs").onclick = (e) => { const b = e.target.closest("[data-hub]"); if (b && b.dataset.hub !== tab) open(b.dataset.hub); };
