@@ -23,7 +23,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const body = readFileSync(new URL(f, dir), "utf8");
     const name = f.replace(/'/g, "''");
     process.stdout.write("→ đang áp " + f + " ... ");
-    const res = await sql(`begin;\n${body}\n;insert into public.v2_migrations(name) values ('${name}');\ncommit;`);
+    const run = (q) => sql(q).catch((e) => { console.log("::error::" + f + ": " + String(e.message).split("\n")[0].slice(0, 300)); throw e; });   // chỉ in dòng lỗi đầu, không in dữ liệu
+    const res = await run(`begin;\n${body}\n;insert into public.v2_migrations(name) values ('${name}');\ncommit;`);
     console.log("xong");
     // In kết quả của câu lệnh cuối nếu là số liệu tổng hợp (vd migrate_legacy trả về số dòng)
     if (Array.isArray(res) && res.length && JSON.stringify(res).length < 1500) console.log("   kết quả:", JSON.stringify(res));
