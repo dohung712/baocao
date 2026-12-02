@@ -12,7 +12,25 @@ const browser=await chromium.launch({headless:true});
 try{
  for(const role of ["owner","employee"]){
   const context=await browser.newContext({viewport:role==="owner"?{width:1366,height:900}:{width:390,height:844},serviceWorkers:"block"});
-  await context.route("**/*",async route=>{const u=route.request().url();if(u.startsWith(base))return route.continue();if(u.includes("@supabase/supabase-js"))return route.fulfill({contentType:"text/javascript",body:mock});if(u.includes("/functions/v1/super351")){const b=route.request().postDataJSON();return route.fulfill({contentType:"application/json",headers:{"Access-Control-Allow-Origin":"*"},body:JSON.stringify(b.mode==="status"?{status:"success",admin:true,ai_ready:true,ai_auto:false,line_configured:false,line_linked:false,line_enabled:false,line_time:"22:30"}:{status:"success",rows:[]})});}return route.abort();});
+  const sender = "U" + "a".repeat(32);
+  await context.route("**/*",async route=>{
+    const u=route.request().url();
+    if(u.startsWith(base))return route.continue();
+    if(u.includes("@supabase/supabase-js"))return route.fulfill({contentType:"text/javascript",body:mock});
+    if(u.includes("/functions/v1/super351")){
+      const b=route.request().postDataJSON(), replies={
+        status:{admin:true,ai_ready:true,ai_auto:false,line_configured:true,line_linked:true,line_enabled:false,line_time:"22:30",
+          line_digest_enabled:true,line_digest_started:"2026-12-01T00:00:00Z"},
+        line_digest_people:{people:[{id:sender,name:"Người gửi mẫu",messages:2}]},
+        line_digest:{total:2,sampled:2,active_days:1,authors:1,from:"2026-11-04",to:"2026-12-03",
+          sections:[{title:"Việc đã chốt / kết quả",items:[{day:"2026-12-03",text:"Đã gửi báo cáo thử."}]}]},
+      };
+      if(b.mode==="line_digest"){assert.equal(b.period,"month");assert.equal(b.author,sender);}
+      return route.fulfill({contentType:"application/json",headers:{"Access-Control-Allow-Origin":"*"},
+        body:JSON.stringify({status:"success",...(replies[b.mode]||{rows:[]})})});
+    }
+    return route.abort();
+  });
   const p=await context.newPage();const errors=[];p.on("pageerror",e=>errors.push(e.message));
   await p.goto(base+"v3/");await p.locator("#login:not([hidden])").waitFor({timeout:15000});
   await p.fill("#lEmail",role==="owner"?"admin@example.invalid":"demo01");await p.fill("#lPass","wrong");await p.click("#fPass button[type=submit]");await p.locator("#loginMsg").filter({hasText:/Sai/}).waitFor();
@@ -30,6 +48,11 @@ try{
     await p.getByRole("link",{name:"TopZone Content Studio",exact:true}).waitFor();
     await p.locator('[data-fanpage-tab=integrations]').click();
     await p.locator("#s351config").getByText("LINE Messaging API").waitFor();
+    await p.getByLabel("Khoảng thời gian",{exact:true}).selectOption("month");
+    await p.getByLabel("Phạm vi",{exact:true}).selectOption("person");
+    await p.getByLabel("Tài khoản LINE",{exact:true}).selectOption(sender);
+    await p.getByRole("button",{name:"Tạo tóm tắt"}).click();
+    await p.getByText("Đã gửi báo cáo thử.",{exact:false}).waitFor();
     await p.locator('[data-fanpage-tab=overview]').click();
     const tomorrow = new Date(Date.now() + 31 * 3600000).toISOString().slice(0,10);
     await p.getByLabel("Tên bài",{exact:true}).fill("Giao Fanpage mẫu");

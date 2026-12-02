@@ -2,6 +2,7 @@
 import { callFn } from "../../v2/js/store.js";
 import { isAdmin } from "../../v2/js/roles.js";
 import { esc, toast, copyText } from "../../v2/js/ui.js";
+import { mountLineDigest } from "./line-digest.js";
 const api=(mode,more={})=>callFn("super351",{mode,...more});
 const verdict=r=>r.status==="done"?({likely:"🟢 Có căn cứ",unclear:"🟡 Cần kiểm tra",needs_review:"🟠 Cần xem lại"}[r.result?.verdict]||"Cần kiểm tra"):({pending:"⏳ Chờ AI",processing:"⏳ Đang đọc",error:"⚠️ Lỗi đọc"}[r.status]||"Chờ AI");
 export function mountIntegrations(host, day, name, scopedIds){
@@ -18,6 +19,10 @@ export function mountIntegrations(host, day, name, scopedIds){
     if(st.status==="fulfilled"){
       const s=st.value;banner("Gemini: "+(s.ai_ready?"đã có khóa":"chưa có khóa")+" · AI tự động: "+(s.ai_auto?"Bật":"Tắt"));
       c.innerHTML=admin&&s.admin?'<div class="card stack"><div class="row"><b>AI tự động</b><button class="btn small" type="button" data-ai="'+(!s.ai_auto)+'">'+(s.ai_auto?"Tắt":"Bật")+'</button></div><p class="tiny muted">Bật: kiểm tra tối đa 1 lượt việc mỗi 5 phút trong 2 ngày gần nhất; ảnh được gửi tới Gemini bằng cấu hình hiện có. Không tự duyệt ảnh, không thay đổi điểm/sao.</p><hr><b>LINE Messaging API</b><p class="small">'+(s.line_linked?"✅ Đã liên kết nhóm":s.line_configured?"Đã lưu khóa, chưa liên kết nhóm":"Chưa kết nối")+'</p><p class="small muted">Chỉ liên kết nhóm quản lý được phép xem số liệu toàn siêu thị. Khóa không được hiển thị lại.</p><form id="s351line" class="stack" autocomplete="off"><label>Channel access token<input type="password" name="token" required autocomplete="new-password"></label><label>Channel secret<input type="password" name="secret" required autocomplete="new-password"></label><button class="btn" type="submit">'+(s.line_configured?"Thay cấu hình LINE":"Kết nối LINE")+'</button></form>'+(s.line_configured?'<label>Webhook URL<input readonly id="s351webhook" value="'+esc(s.webhook||"")+'"></label><button class="btn small" data-line="pair" type="button">Tạo mã liên kết nhóm</button><p class="small muted">Trong LINE Developers: dán Webhook URL, bật Use webhook và cho phép bot tham gia nhóm. Mời bot vào nhóm quản lý, gửi lệnh /noi do tool tạo.</p><div id="s351pair" class="small"></div><label>Giờ gửi báo cáo mỗi ngày (VN)<input type="time" id="s351time" value="'+esc(s.line_time)+'"></label><div class="row"><button class="btn primary small" data-line="schedule" data-enabled="true" type="button" '+(s.line_linked?"":"disabled")+'>Bật gửi tự động</button><button class="btn small" data-line="schedule" data-enabled="false" type="button">Tắt tự động</button><button class="btn small" data-line="test" type="button" '+(s.line_linked?"":"disabled")+'>Gửi tin thử</button><button class="btn small danger" data-line="off" type="button">Ngắt LINE</button></div><p class="small muted">Lịch: '+(s.line_enabled?"Đang bật":"Đang tắt")+' · /fanpage · /doanhthu · /thidua · /help</p>':"")+'</div>':"";
+      if(admin&&s.admin&&s.line_digest_enabled!==undefined){
+        const digest=document.createElement("section");digest.className="card stack";
+        c.append(digest);mountLineDigest(digest,s,api);
+      }
     }else{banner("Chưa kết nối được module AI/LINE: "+String(st.reason?.message||"kiểm tra deploy"));}
     if(rr.status==="fulfilled"){
       const rows=(rr.value.rows||[]).filter(x=>scopedIds.has(String(x.staff_id)));

@@ -7,6 +7,7 @@ on:
       - "supabase/functions/super351/**"
       - "supabase/migrations/*super351.sql"
       - "supabase/migrations/*v3_tool_catalog.sql"
+      - "supabase/migrations/*v3_line_digest.sql"
       - ".github/workflows/v3-preview-check.yml"
   workflow_dispatch:
 permissions:
@@ -36,12 +37,14 @@ jobs:
           find v3/js -type f \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
           node v3/tests/share-summary.test.mjs
           node v3/tests/integrations.test.mjs
+          node v3/tests/line-digest.test.mjs
       - name: Isolated SQL permission and claim tests
         env:
           PGPASSWORD: test-only
         run: |
           psql -h localhost -U postgres -d postgres -f v3/tests/ai-sql.test.sql
           psql -h localhost -U postgres -d postgres -f v3/tests/tools-sql.test.sql
+          psql -h localhost -U postgres -d postgres -f v3/tests/line-digest-sql.test.sql
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
