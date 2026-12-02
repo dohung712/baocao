@@ -1275,3 +1275,6 @@ body.sr-lock{overflow:hidden}
 .bq-pick{display:flex;flex-direction:row;align-items:center;gap:8px;width:100%;cursor:pointer;margin:0;color:var(--ink)}.bq-ic{font-size:24px}.bq-nm{flex:1;min-width:0;display:flex;flex-direction:column}.bq-nm small{color:var(--muted);font-weight:400}
 .bq-th{display:flex;flex-wrap:wrap;gap:6px}.bq-th span{position:relative}.bq-th img{width:54px;height:54px;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block}.bq-th button{position:absolute;top:-7px;right:-7px;width:22px;height:22px;border-radius:50%;border:0;background:var(--bad);color:#fff;font-size:11px;cursor:pointer;padding:0}
 .bq-box .bq-r{width:100%}
+
+/* D56 */
+.ia-row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line)}.ia-n{flex:1 1 200px;min-width:0}

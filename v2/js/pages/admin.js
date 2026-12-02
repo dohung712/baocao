@@ -18,7 +18,8 @@ let tab = "home", root, offs = [];
 export async function render(view) {
   root = view;
   view.innerHTML = `<div class="page-h"><div><h1>Quản lý</h1><p>Bắt đầu ở <b>🏠 Tổng quan</b>: việc cần làm, lịch quản lý và ô tìm chức năng</p></div></div>
-    <div class="subtabs" id="aTabs"></div><div id="aBody"></div>`;
+    <div id="aInactive"></div><div class="subtabs" id="aTabs"></div><div id="aBody"></div>`;
+  import("../inactive.js").then((m) => m.inactiveCard($("#aInactive"))).catch(() => {});   // D56 💤 chỉ Admin
   $("#aTabs").onclick = (e) => { const b = e.target.closest("[data-t]"); if (b) { tab = b.dataset.t; draw(); } };
   offs.push(onChange((w) => {
     if ((tab === "approve" || tab === "home") && ["pending", "proposals", "changes"].includes(w)) draw();

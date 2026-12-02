@@ -2,7 +2,7 @@
 import { $, esc, toast, modal, enableAutoSort } from "./ui.js";
 import { initHelp, helpOn, setHelp } from "./help.js";
 import { renderReminders } from "./reminders.js";
-import { sb, S, loadMe, loadAll, startRealtime, stopRealtime, onLive, onChange, isManager, roleLabel, errMsg, setting, SUPABASE_URL, staffEmail, isHidden } from "./store.js";
+import { sb, S, rpc, loadMe, loadAll, startRealtime, stopRealtime, onLive, onChange, isManager, roleLabel, errMsg, setting, SUPABASE_URL, staffEmail, isHidden } from "./store.js";
 import * as rankhub from "./pages/rankhub.js";
 import * as guideTrack from "./guide-track.js";
 import { roleName } from "./roles.js";
@@ -144,6 +144,7 @@ async function enterApp() {
   initSearch(() => allowed().filter((p) => !p.alias), go);   // D45 🔎 tìm kiếm (phân quyền ở máy chủ)
   initQuick(go);   // D46
   initNotif();   // D50 🔔
+  seenPing();   // D56 💤
   renderViewAs();
   initGuard(); initSnap(); initLayoutBtn();   // D18: bảo mật NV · 📸 chụp trang (QL/Admin) · 📱/💻
   initHide(PAGES.map((p) => ({ id: p.id, label: p.label })));
@@ -270,6 +271,10 @@ onChange((what) => { if (what === "pending") renderNav(); if (what === "settings
 sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") { stopRealtime(); show("login"); } });
 // D55: quay lại màn hình sau khi rời ≥ 30 giây mới tải lại (chuyển app qua lại nhanh thì thôi)
 let hidAt = 0;
+// D56 ghi lần mở tool gần nhất (≤ 10 phút / lần) để biết tài khoản nào lâu không dùng
+let seenAt = 0;
+function seenPing() { if (Date.now() - seenAt < 6e5) return; seenAt = Date.now(); rpc("seen_ping").catch(() => {}); }
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S.me) seenPing(); });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { hidAt = Date.now(); return; }
   if (S.me && hidAt && Date.now() - hidAt >= 30000) loadAll().catch(() => {});

@@ -14,6 +14,7 @@ import { commitTick, commitPushOpen, commitSummary, qlJobs } from "../_shared/co
 import { qlRemindTick } from "../_shared/qlpost.ts";
 import { cleanTick, cleanLate, cleanAssign, cleanSummary } from "../_shared/cleanauto.ts";   // D47 🧹   // D44c nhắc việc quan trọng của QL
 import { starTick, starDay, hotAlert } from "../_shared/starbot.ts";   // D48 ⭐ bot sao
+import { inactiveTick } from "../_shared/inactive.ts";   // D56 💤
 import { raceTick, raceAnalyze, raceDefaultFrom, raceText } from "../_shared/race.ts";
 
 const APP = "https://dohung712.github.io/baocao/v2/";
@@ -48,6 +49,7 @@ async function cron() {
   try { const k = await cleanTick(c); if (k) extra.clean = k; } catch (e) { extra.cleanError = String((e as Error).message).slice(0, 120); }   // D47 🧹
   try { const q = await qlRemindTick(c); if (q) extra.qlRemind = q; } catch (e) { extra.qlRemindError = String((e as Error).message).slice(0, 120); }   // D44c 📌
   try { const k = await starTick(c); if (k) extra.star = k; } catch (e) { extra.starError = String((e as Error).message).slice(0, 120); }   // D48 ⭐
+  try { const k = await inactiveTick(c); if (k) extra.inactive = k; } catch (e) { extra.inactiveError = String((e as Error).message).slice(0, 120); }   // D56 💤
   try { const k = await raceTick(c); if (k) extra.race = k; } catch (e) { extra.raceError = String((e as Error).message).slice(0, 120); }   // D43 🏁
   if (c.ADV_ON === false) return { skipped: "off", ...extra };
   const vn = vnParts(), n = toMin(vn.hm), done: string[] = [];

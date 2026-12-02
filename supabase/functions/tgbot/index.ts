@@ -377,6 +377,23 @@ async function onCallback(q: any) {
     if (r) await say(chat, `✅ Đã xong: “${r.title}” — tool thôi nhắc việc này.`).catch(() => {});
     return;
   }
+  if (/^ia[hdkxc]$/.test(act)) {   // D56 💤 tài khoản không hoạt động: ẩn · xoá (hỏi lại) · giữ
+    const ans = (text: string) => tg("answerCallbackQuery", { callback_query_id: q.id, text: text.slice(0, 190) }).catch(() => {});
+    if (act === "iac") { await ans("Không xoá"); return void (await tg("editMessageText", { chat_id: chat, message_id: msgId, text: "❌ Đã huỷ, không xoá tài khoản." }).catch(() => {})); }
+    if (act === "iad") {
+      const a = (await rest(`account_seen?select=email&id=eq.${id}`))[0], m = a ? (await rest(`memberships?select=staff_id&email=eq.${encodeURIComponent(a.email)}`))[0] : null;
+      if (!m) return void (await ans("Tài khoản đã xử lý rồi"));
+      const nm = m.staff_id ? (await rest(`staff?select=name&id=eq.${encodeURIComponent(m.staff_id)}`))[0]?.name : a.email.split("@")[0];
+      await ans("Xác nhận xoá?");
+      return void (await tg("sendMessage", { chat_id: chat, text: `🗑️ Xoá tài khoản đăng nhập của ${nm}?\nKhông hoàn lại được. Báo cáo và sao cũ vẫn giữ.`, reply_markup: { inline_keyboard: [[{ text: "🗑️ Xoá luôn", callback_data: `iax:${id}` }, { text: "Huỷ", callback_data: `iac:${id}` }]] } }).catch(() => {}));
+    }
+    try {
+      const r: any = await rest("rpc/_account_act", { method: "POST", body: JSON.stringify({ p_id: Number(id), p_act: act === "iah" ? "hide" : act === "iax" ? "delete" : "keep", p_actor: String((await priv("TGBOT_EMAIL")) || "telegram") }) });
+      await ans(r.message);
+      if (act === "iax") await tg("editMessageText", { chat_id: chat, message_id: msgId, text: "✅ " + r.message }).catch(() => {}); else await say(chat, "✅ " + r.message).catch(() => {});
+    } catch (e) { await ans((e as Error).message); await say(chat, "⚠️ " + (e as Error).message).catch(() => {}); }
+    return;
+  }
   const claimed = await rest(`tg_pending?id=eq.${id}&chat_id=eq.${chat}&status=eq.wait`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ status: act === "ok" ? "done" : "cancel", done_at: new Date().toISOString() }) });
   const old = String(q.message?.text || "");
   if (!claimed.length) { await tg("answerCallbackQuery", { callback_query_id: q.id, text: "Bản này đã xử lý hoặc đã hết hạn." }).catch(() => {}); return; }
