@@ -7,5 +7,5 @@ assert.equal(normalizeAI({verdict:"likely",post_match:true,shared_visible:false,
 assert.equal(normalizeAI({verdict:"likely",post_match:true,shared_visible:true,visible_group_count:3},1).visible_group_count,3);
 assert.equal(normalizeAI({verdict:"needs_review",visible_group_count:2000},1).visible_group_count,null);
 assert.equal(parseLineCommand("@Fanpage"),"fanpage");assert.equal(parseLineCommand("/doanhthu"),"doanhthu");assert.equal(parseLineCommand("fanpage"),null);assert.equal(parseLineCommand("/fanpage x"),null);
-assert.equal(Array.from(lineMessage("😀".repeat(5000))).length,4500);assert.equal(shareSummary([j]).totalGroups,4);
+assert.equal(lineMessage("😀".repeat(5000)).length,4500);assert.equal(shareSummary([j]).totalGroups,4);
 console.log("Super351 AI/LINE pure tests OK");

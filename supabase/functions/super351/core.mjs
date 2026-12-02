@@ -12,4 +12,4 @@ export function parseLineCommand(s) {
   const t=String(s||"").trim().toLowerCase();
   return /^(?:\/|@)(fanpage|doanhthu|thidua|help)$/.exec(t)?.[1]||null;
 }
-export function lineMessage(s) {return Array.from(String(s)).slice(0,4500).join("");}
+export function lineMessage(s) {return String(s).slice(0,4500).replace(/[\uD800-\uDBFF]$/,"");}

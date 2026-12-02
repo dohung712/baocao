@@ -32,7 +32,7 @@ async function reviewRows(jobs:any[]) {
   for(let i=0;i<eligible.length;i+=100){const part=eligible.slice(i,i+100),ids=part.map(j=>Number(j.id)).filter(Number.isSafeInteger);
     if(!ids.length)continue;
     const rows=await rest("super_fanpage_ai?select=job_id,sig,status,attempts,result,updated_at&job_id=in.("+ids.join(",")+")&order=updated_at.desc&limit=1000");
-    const by=new Map(rows.map((r:any)=>[String(r.job_id)+":"+r.sig,r]));
+    const by=new Map<string,any>(rows.map((r:any)=>[String(r.job_id)+":"+r.sig,r]));
     for(const j of part){const s=await sig(j),r=by.get(String(j.id)+":"+s);out.push({job_id:j.id,staff_id:j.staff_id,title:j.title,...(r||{status:"pending",attempts:0,result:{}})});}
   }
   return out;
@@ -89,13 +89,13 @@ async function lineText(cmd:string,d=vnParts().date) {
   }
   if(cmd==="doanhthu"){
     const [r,bi,u]=await Promise.all([rest("revenue_entries?select=staff_id,amount&kind=eq.daily&entry_date=eq."+d+"&limit=1000"),rest("bi_files?select=channel,data,data_through,processed_at&kind=eq.store_revenue&status=eq.ok&month=eq."+d.slice(0,7)+"&order=data_through.desc.nullslast,processed_at.desc&limit=250"),setting("REVENUE_UNIT")]);
-    const b=new Map();for(const x of bi){if(x.data?._check?.hold||!x.channel||b.has(x.channel))continue;b.set(x.channel,x);}
+    const b=new Map<string,any>();for(const x of bi){if(x.data?._check?.hold||!x.channel||b.has(x.channel))continue;b.set(x.channel,x);}
     const total=r.reduce((s:number,x:any)=>s+(num(x.amount)||0),0);
     return ["💰 DOANH THU 351 · "+d,"Ngày theo NV báo cáo: "+(r.length?fmt(total)+" "+String(u||"đơn vị tool"):"chưa có")+" · "+new Set(r.map((x:any)=>x.staff_id)).size+" NV"+(r.length>=1000?" (có thể thiếu dữ liệu)":""),"Lũy kế BI theo kênh (triệu):",...[...b.values()].map((x:any)=>String(x.channel)+": "+fmt(x.data?.revenue?.dt_qd)+"/"+fmt(x.data?.revenue?.target)+" · đến "+String(x.data_through||"chưa rõ ngày")),...(!b.size?["Chưa có BI hợp lệ tháng này."]:[]),APP].join("\n");
   }
   const c=await rest("store_contest?select=name,actual,target,rate_month,forecast,updated_at&branch=eq."+encodeURIComponent("TỔNG")+"&limit=500");
-  const rows=c.filter((x:any)=>String(x.updated_at||"").slice(0,7)===d.slice(0,7)&&num(x.target)>0),att=rows.filter((x:any)=>num(x.forecast)!==null&&num(x.forecast)<100).sort((a:any,b:any)=>Number(a.forecast)-Number(b.forecast));
-  return ["🏁 THI ĐUA 351 · "+d,rows.length?rows.filter((x:any)=>num(x.rate_month)>=100).length+"/"+rows.length+" môn đạt target lũy kế":"Chưa có thi đua cập nhật tháng này.",...att.slice(0,12).map((x:any)=>x.name+" · dự kiến "+fmt(x.forecast)+"% · thiếu "+fmt(Math.max(0,Number(x.target)-Number(x.actual)))),APP].join("\n");
+  const rows=c.filter((x:any)=>String(x.updated_at||"").slice(0,7)===d.slice(0,7)&&(num(x.target)??0)>0),att=rows.filter((x:any)=>num(x.forecast)!==null&&(num(x.forecast)??100)<100).sort((a:any,b:any)=>Number(a.forecast)-Number(b.forecast));
+  return ["🏁 THI ĐUA 351 · "+d,rows.length?rows.filter((x:any)=>(num(x.rate_month)??0)>=100).length+"/"+rows.length+" môn đạt target lũy kế":"Chưa có thi đua cập nhật tháng này.",...att.slice(0,12).map((x:any)=>x.name+" · dự kiến "+fmt(x.forecast)+"% · thiếu "+fmt(Math.max(0,Number(x.target)-Number(x.actual)))),APP].join("\n");
 }
 async function validLine(raw:string,signature:string,secret:string) {
   try{const key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["verify"]);const sig=Uint8Array.from(atob(signature),x=>x.charCodeAt(0));return await crypto.subtle.verify("HMAC",key,sig,enc.encode(raw));}catch{return false;}
@@ -127,7 +127,7 @@ async function tick(){
     out.ai="idle";
     if(Number(await priv("SUPER351_AI_PAUSE")||0)>Date.now())out.ai="paused";
     else if(await priv("GEMINI_API_KEY")){
-      const jobs=(await jobRows(addDays(now.date,-1),now.date)).filter(canReview),rs=await reviewRows(jobs),by=new Map(rs.map(r=>[String(r.job_id),r]));
+      const jobs=(await jobRows(addDays(now.date,-1),now.date)).filter(canReview),rs=await reviewRows(jobs),by=new Map<string,any>(rs.map(r=>[String(r.job_id),r]));
       const next=jobs.find(j=>{const r=by.get(String(j.id));return !r||r.status==="pending"||(r.attempts<3&&((r.status==="error"&&Date.parse(r.updated_at)<Date.now()-1800000)||(r.status==="processing"&&Date.parse(r.updated_at)<Date.now()-720000)));});
       if(next){const x=await inspectJob(next);out.ai=x.error?"error":x.skipped?"busy":"done";}
     }else out.ai="no_key";

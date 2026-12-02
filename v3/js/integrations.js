@@ -1,7 +1,7 @@
 // UI for LINE setup and AI evidence reviews. Credentials only travel to the authenticated Edge Function.
-import { callFn, S } from "../../../v2/js/store.js";
-import { isAdmin } from "../../../v2/js/roles.js";
-import { esc, toast, copyText } from "../../../v2/js/ui.js";
+import { callFn } from "../../v2/js/store.js";
+import { isAdmin } from "../../v2/js/roles.js";
+import { esc, toast, copyText } from "../../v2/js/ui.js";
 const api=(mode,more={})=>callFn("super351",{mode,...more});
 const verdict=r=>r.status==="done"?({likely:"🟢 Có căn cứ",unclear:"🟡 Cần kiểm tra",needs_review:"🟠 Cần xem lại"}[r.result?.verdict]||"Cần kiểm tra"):({pending:"⏳ Chờ AI",processing:"⏳ Đang đọc",error:"⚠️ Lỗi đọc"}[r.status]||"Chờ AI");
 export function mountIntegrations(host, day, name, scopedIds){
@@ -35,7 +35,7 @@ export function mountIntegrations(host, day, name, scopedIds){
     busy=true;b.disabled=true;try{
       if(b.dataset.review){banner("AI đang đọc ảnh…");const a=await api("review",{job_id:Number(b.dataset.review)});toast(a.error|| (a.skipped?"Đang xử lý hoặc đã đọc.":"Đã đọc ảnh."),5000);}
       else if(b.dataset.ai!==undefined){await api("ai_auto",{enabled:b.dataset.ai==="true"});toast("Đã cập nhật AI tự động.");}
-      else if(action==="pair"){const a=await api("line_pair");const cmd="/noi "+a.code,p=node.querySelector("#s351pair");p.innerHTML='<p><b>Mã hiệu lực 10 phút:</b></p><input readonly value="'+esc(cmd)+'"><button type="button" class="btn small" id="s351copyPair">Copy lệnh</button>';p.querySelector("#s351copyPair").onclick=()=>copyText(cmd);toast("Gửi lệnh này trong nhóm LINE quản lý.");return;}
+      else if(action==="pair"){const a=await api("line_pair");const cmd="/noi "+a.code,p=node.querySelector("#s351pair");p.innerHTML='<p><b>Mã hiệu lực 10 phút:</b></p><input readonly value="'+esc(cmd)+'"><button type="button" class="btn small" id="s351copyPair">Copy lệnh</button>';p.querySelector("#s351copyPair").onclick=()=>copyText(cmd);toast("Gửi lệnh này trong nhóm LINE quản lý, sau đó bấm Làm mới.");return;}
       else if(action==="schedule"){await api("line_schedule",{enabled:b.dataset.enabled==="true",time:node.querySelector("#s351time").value});toast("Đã cập nhật lịch LINE.");}
       else if(action==="test"){await api("line_test");toast("Đã gửi tin thử.");}
       else if(action==="off"){await api("line_off");toast("Đã ngắt LINE.");}

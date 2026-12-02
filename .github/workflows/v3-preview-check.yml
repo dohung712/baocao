@@ -1,0 +1,51 @@
+name: Super App V3 checks
+on:
+  push:
+    branches: [main]
+    paths:
+      - "v3/**"
+      - "supabase/functions/super351/**"
+      - "supabase/migrations/*super351.sql"
+      - ".github/workflows/v3-preview-check.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax and pure tests
+        run: |
+          find v3/js -type f \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
+          node v3/tests/share-summary.test.mjs
+          node v3/tests/integrations.test.mjs
+      - name: Isolated SQL permission and claim tests
+        env:
+          PGPASSWORD: test-only
+        run: psql -h localhost -U postgres -d postgres -f v3/tests/ai-sql.test.sql
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Edge type check
+        run: deno check supabase/functions/super351/index.ts
+      - name: Browser mock login and role tests
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          node v3/tests/browser-smoke.mjs
