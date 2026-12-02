@@ -1261,3 +1261,7 @@ body.sr-lock{overflow:hidden}
 .nd-jobs{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .nd-job{display:flex;flex-direction:column;gap:3px;padding:10px 12px}.nd-job + .nd-job{border-top:1px solid var(--line)}
 .nd-jt{font-weight:700;font-size:14px}.nd-jm{font-size:12.5px;color:var(--muted)}
+
+/* D52 thống kê PG */
+.pg-cell{font-size:12.5px;white-space:nowrap}.pg-cell b{font-weight:800}
+.pg-who{display:flex;flex-direction:column;gap:6px;margin-top:10px}.pg-who>div{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:13px}

@@ -13,7 +13,7 @@ export async function pgReport(body, staffId, date) {
   try { f = await rpc("pg_report_form", { p_staff: staffId, p_date: date }); }
   catch (e) { body.innerHTML = `<div class="banner bad"><div><b>Không tải được</b>${esc(errMsg(e))}</div></div>`; return; }
   if (!body.isConnected) return;
-  const s = staffById(staffId) || {}, unit = setting("REVENUE_UNIT", ""), mm = date.slice(5, 7);
+  const s = staffById(staffId) || {}, unit = setting("PG_REV_UNIT", "nghìn đ"), mm = date.slice(5, 7);
   const ADD = Array.isArray(f.addons) ? f.addons : [];
   const day = f.day, cum0 = f.cum_before || { qty: 0, revenue: 0, addons: [] };
   // Trạng thái nhập: số hôm nay + món bán kèm đang chọn
@@ -32,7 +32,7 @@ export async function pgReport(body, staffId, date) {
         <label class="pg-in"><span>Số lượng</span><input id="pgQty" type="number" min="0" step="1" inputmode="numeric" enterkeyhint="next" placeholder="0" value="${esc(st.qty)}"></label>
         <label class="pg-in"><span>Doanh thu${unit ? ` <small>(${esc(unit)})</small>` : ""}</span><input id="pgRev" type="number" min="0" step="any" inputmode="decimal" enterkeyhint="done" placeholder="0" value="${esc(st.rev)}"></label>
       </div>
-      <p class="tiny muted" style="margin:4px 0 0">Không bán được thì ghi 0.</p>
+      <p class="tiny muted" style="margin:4px 0 0">Không bán được thì ghi 0. Doanh thu nhập theo <b>nghìn đồng</b> (VD máy 4.190.000đ → ghi 4190); lỡ nhập đủ số đồng tool tự đổi.</p>
       <h3 class="pg-h">Bán kèm được gì?</h3>
       <div class="pg-chips" id="pgChips">${ADD.map((n) => `<button type="button" class="pg-chip" data-addon="${esc(n)}" aria-pressed="false">${esc(n)}</button>`).join("") || `<span class="small muted">Chưa cài món bán kèm (Quản lý → Cài đặt).</span>`}</div>
       <div id="pgAddRows" class="pg-add-rows"></div>
