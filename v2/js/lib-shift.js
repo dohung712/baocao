@@ -84,8 +84,15 @@ export async function readSheet(buf) {
   return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: "" });
 }
 
-// Giờ của từng ca (cài đặt SHIFT_SLOTS) → "Ca 3–5 · 12:00–21:00"
-export function slotText(slots, cfg) {
+// D51b: ca kèm giờ làm thật của PG (shifts.ranges) — mảng ca có thêm thuộc tính .ranges
+export const withR = (x) => Object.assign([...((x && x.slots) || [])], { ranges: (x && x.ranges) || null });
+export const rangeText = (r) => (r || []).map((x) => `${x[0]}–${x[1]}`).join(", ");
+// "13–21" gọn cho ô bảng tuần
+export const rangeShort = (r) => (r || []).map((x) => `${String(x[0]).replace(/:00$/, "")}–${String(x[1]).replace(/:00$/, "")}`).join(", ");
+// Giờ của từng ca (cài đặt SHIFT_SLOTS) → "Ca 3–5 · 12:00–21:00"; PG (có giờ đăng ký) → "PG · 13:00–21:00"
+export function slotText(slots, cfg, ranges) {
+  const rg = ranges || slots?.ranges;
+  if (Array.isArray(rg)) return rg.length ? `PG · ${rangeText(rg)}` : "OFF";
   if (!slots?.length) return "OFF";
   const times = Array.isArray(cfg) ? cfg : [];
   const groups = [];

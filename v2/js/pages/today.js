@@ -49,7 +49,7 @@ async function load() {
     await loadTypes();
     const [jr, sr, td, fl, bh, bi, ct, bd, bu] = await Promise.all([
       me ? sb.from("jobs").select("*").eq("staff_id", me).gte("due_at", new Date(Date.now() - 3 * 864e5).toISOString()).lte("due_at", new Date(Date.now() + 8 * 864e5).toISOString()).order("due_at") : { data: [] },
-      me ? sb.from("shifts").select("d,slots,hours").eq("staff_id", me).gte("d", today).lte("d", addDays(today, 6)).order("d") : { data: [] },
+      me ? sb.from("shifts").select("d,slots,hours,ranges").eq("staff_id", me).gte("d", today).lte("d", addDays(today, 6)).order("d") : { data: [] },
       me ? rpc("todo_list", { p_staff: me, p_date: today }).catch(() => []) : [],
       me ? rpc("flyer_todo", { p_staff: me, p_date: today }).catch(() => []) : [],
       me && showStore() ? myBiHtml(me).catch(() => "") : "",
@@ -110,7 +110,7 @@ function draw() {
     ${me ? `<div class="card td-hero">
       <div class="td-ring" style="--p:${pct}"><b>${doneN}/${todayAll.length}</b><small>hôm nay</small></div>
       <div class="td-who" data-sid="${esc(me)}"><b>${esc(staff?.name || "")}</b><span class="small muted">${esc(staff?.dept || "")} · mã ${esc(me)}</span>
-        <span class="td-shift ${sh && !sh.slots?.length ? "off" : ""}">🕑 ${sh ? (sh.slots?.length ? esc(slotText(sh.slots, slots)) : "OFF hôm nay") : "Chưa có lịch ca"}</span></div>
+        <span class="td-shift ${sh && !sh.slots?.length ? "off" : ""}">🕑 ${sh ? (sh.slots?.length ? esc(slotText(sh.slots, slots, sh.ranges)) : "OFF hôm nay") : "Chưa có lịch ca"}</span></div>
       <div class="td-nums"><span><b>${todayAll.filter((j) => j.status === "todo").length}</b>cần nộp</span><span class="bad"><b>${over.length + legBad.length}</b>quá hạn</span><span><b>${todayAll.reduce((a, j) => a + nPhotos(j), 0)}</b>ảnh đã nộp</span></div>
     </div>` : `<div class="banner info"><div>Tài khoản chưa gắn mã nhân viên nên không có việc cá nhân.</div></div>`}
     <nav class="td-nav">${secs.map(([id, i, l, b]) => `<button type="button" data-sec="${id}">${i} ${l}${b ? `<i class="badge">${b}</i>` : ""}</button>`).join("")}</nav>
@@ -128,7 +128,7 @@ function draw() {
     ${showScore() ? rankHtml() : ""}
 
     <div class="td-h3row"><h3 class="td-sec">🗓️ Lịch ca 7 ngày</h3><button class="btn small" type="button" data-team>👥 Ca cả nhóm</button></div>
-    ${shifts.length ? `<div class="td-week">${shifts.map((x) => `<span class="${x.d === today ? "on" : ""} ${x.slots?.length ? "" : "off"}"><b>${dow(x.d)} ${dm(x.d)}</b>${x.slots?.length ? esc(slotText(x.slots, slots).replace(/ · /g, "\n")) : "OFF"}</span>`).join("")}</div>` : ""}
+    ${shifts.length ? `<div class="td-week">${shifts.map((x) => `<span class="${x.d === today ? "on" : ""} ${x.slots?.length ? "" : "off"}"><b>${dow(x.d)} ${dm(x.d)}</b>${x.slots?.length ? esc(slotText(x.slots, slots, x.ranges).replace(/ · /g, "\n")) : "OFF"}</span>`).join("")}</div>` : ""}
     ${isManager() ? `<div class="card td-mgr"><div><b>📋 Điều hành công việc</b><span class="small muted">Giao việc, xem ảnh từng NV, thống kê, lịch ca</span></div><button class="btn primary small" type="button" data-page="jobs">Mở Giao việc ›</button></div>` : ""}
     <details class="td-allapps"><summary><h3 class="td-sec" style="display:inline">▦ Tất cả chức năng</h3></summary>
       <div class="td-apps">${APPS.filter(([k]) => appOk(k)).map(([k, i, l]) => { const b = legacy.filter((x) => x.go === k && x.lv !== "info").length; return `<button type="button" class="td-app" data-go="${k}"><span>${i}</span>${esc(l)}${b ? `<i class="badge">${b}</i>` : ""}</button>`; }).join("")}</div></details>`;

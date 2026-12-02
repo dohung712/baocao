@@ -7,7 +7,7 @@ import { xepTab } from "./jobs-xepca.js";
 import { KIND, KW_CHIPS, byKind, kwFilter, drillPanel, drillAi } from "../jobs-drill.js";
 import { statsAiCard, bindStatsAi } from "../jobs-statsai.js";
 import { overviewTab, catTab, staffTab, resultsTab, scoreCardHtml, freqTableHtml } from "../jobs-track.js";
-import { parseShiftAoa, matchStaff, readSheet, slotText } from "../lib-shift.js";
+import { parseShiftAoa, matchStaff, readSheet, slotText, withR, rangeShort } from "../lib-shift.js";
 
 // 30/11/2026 gom 9 tab thành 3 nhóm (chủ quản chốt): 📊 Theo dõi · ➕ Giao việc · ⚙️ Thiết lập
 const GROUPS = [
@@ -73,7 +73,7 @@ async function board(body, alive) {
   const [jr, or, sr, push] = await Promise.all([
     sb.from("jobs").select("*").gte("due_at", from).lt("due_at", to).order("due_at"),
     sb.from("jobs").select("*").eq("status", "todo").lt("due_at", from).gte("due_at", new Date(Date.parse(from) - 3 * 864e5).toISOString()).order("due_at"),
-    sb.from("shifts").select("staff_id,slots").eq("d", d),
+    sb.from("shifts").select("staff_id,slots,ranges").eq("d", d),
     rpc("push_overview").catch(() => ({})),
     loadFolders(),
   ]);
@@ -81,7 +81,7 @@ async function board(body, alive) {
   if (!alive()) return;
   const staff = staffList(), ids = new Set(staff.map((s) => s.id));
   const jobs = [...(or.data || []), ...(jr.data || [])].filter((j) => ids.has(j.staff_id));
-  const sh = new Map((sr.data || []).map((x) => [x.staff_id, x.slots || []]));
+  const sh = new Map((sr.data || []).map((x) => [x.staff_id, withR(x)]));
   const now = Date.now(), cnt = (f) => jobs.filter(f).length;
   const st = (j) => xState(j, now);
   const slots = setting("SHIFT_SLOTS", []);
@@ -145,8 +145,8 @@ async function assign(body, alive) {
     <div class="row"><button class="btn primary" type="submit">📌 Giao việc</button><span class="small muted" id="asMsg"></span></div></form>`;
   const f = $("#asForm");
   async function loadDay() {
-    const [sr, br] = await Promise.all([sb.from("shifts").select("staff_id,slots").eq("d", A.date), sb.from("busy").select("staff_id,type,shifts").eq("busy_date", A.date)]);
-    A.shifts = new Map((sr.data || []).map((x) => [x.staff_id, x.slots || []]));
+    const [sr, br] = await Promise.all([sb.from("shifts").select("staff_id,slots,ranges").eq("d", A.date), sb.from("busy").select("staff_id,type,shifts").eq("busy_date", A.date)]);
+    A.shifts = new Map((sr.data || []).map((x) => [x.staff_id, withR(x)]));
     A.busy = new Map((br.data || []).map((x) => [x.staff_id, x]));
   }
   const offTxt = (id) => { const b = A.busy.get(id), s = A.shifts.get(id); return s && !s.length ? "OFF" : b ? (b.type === "OFF" ? "đăng ký OFF" : "bận ca " + (b.shifts || []).join(",")) : ""; };
@@ -174,7 +174,7 @@ async function assign(body, alive) {
     const skip = $("#asSkipOff")?.checked !== false;
     A.sel = new Set(visibleStaff().filter((s) => A.depts.has(s.dept) && !(skip && /OFF/.test(offTxt(s.id)))).map((s) => s.id));
   }
-  const pick = (s) => { const o = offTxt(s.id); return `<label class="as-p ${o ? "off" : ""}"><input type="checkbox" data-pp="${esc(s.id)}" ${A.sel.has(s.id) ? "checked" : ""}> ${esc(s.name)}${o ? ` <small>(${esc(o)})</small>` : ""}${A.mode === "shift" ? ` <small>${esc(slotText(A.shifts.get(s.id), slots).replace(/ · .*/, ""))}</small>` : ""}</label>`; };
+  const pick = (s) => { const o = offTxt(s.id); return `<label class="as-p ${o ? "off" : ""}"><input type="checkbox" data-pp="${esc(s.id)}" ${A.sel.has(s.id) ? "checked" : ""}> ${esc(s.name)}${o ? ` <small>(${esc(o)})</small>` : ""}${A.mode === "shift" ? ` <small>${esc(((x) => x.startsWith("PG") ? x.replace("PG · ", "") : x.replace(/ · .*/, ""))(slotText(A.shifts.get(s.id), slots)))}</small>` : ""}</label>`; };
   const count = () => { const c = $("#asCount"); if (c) c.textContent = A.sel.size ? `· đã chọn ${A.sel.size} người` : "· chưa chọn ai"; };
   function proofX() {
     const x = $("#asProofX"); if (!x) return;
@@ -364,10 +364,10 @@ async function types(body) {
 async function shift(body, alive) {
   const last = setting("SHIFT_LAST", null), slots = setting("SHIFT_SLOTS", []);
   const wk = V.sweek, days = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(wk, i));
-  const [{ data, error }, cf] = await Promise.all([sb.from("shifts").select("staff_id,d,slots,pos,private").gte("d", days[0]).lte("d", days[6]), rpc("shift_conflicts", { p_from: days[0], p_to: days[6] }).catch(() => [])]);
+  const [{ data, error }, cf] = await Promise.all([sb.from("shifts").select("staff_id,d,slots,pos,private,ranges").gte("d", days[0]).lte("d", days[6]), rpc("shift_conflicts", { p_from: days[0], p_to: days[6] }).catch(() => [])]);
   if (error) throw error;
   if (!alive()) return;
-  const map = new Map((data || []).map((x) => [x.staff_id + "|" + x.d, x.slots || []])), priv = new Set((data || []).filter((x) => x.private).map((x) => x.staff_id));
+  const map = new Map((data || []).map((x) => [x.staff_id + "|" + x.d, withR(x)])), priv = new Set((data || []).filter((x) => x.private).map((x) => x.staff_id));
   const conf = Array.isArray(cf) ? cf : [], cmap = new Map(conf.map((c) => [c.staff_id + "|" + c.d, c]));   // D12d: xếp ca trùng lịch bận / OFF
   const staff = staffList().filter((s) => days.some((d) => map.has(s.id + "|" + d)));
   const P = { parsed: null, file: null };
@@ -380,7 +380,7 @@ async function shift(body, alive) {
     <div class="card" style="margin-bottom:14px"><div class="card-h"><h3>🗓️ Lịch ca tuần ${dm(days[0])} – ${dm(days[6])}</h3><button class="btn small" type="button" data-wk="-7">‹</button><button class="btn small" type="button" data-wk="7">›</button>${deptChips()}</div>
       ${conf.length ? `<div class="banner bad"><div><b>⚠️ ${conf.length} chỗ xếp ca trùng lịch bận / OFF</b> (ô đỏ): ${conf.slice(0, 6).map((c) => `${dow(c.d)} ${dm(c.d)} ${esc(shortName(c.name))} — ${c.kind === "off" ? "OFF" : c.kind === "ban" ? "bận Ca " + c.busy.join(",") : "bận chưa ghi ca"}, xếp Ca ${c.slots.join(",")}`).join(" · ")}${conf.length > 6 ? " …" : ""}. Xem đủ ở CV → Lịch bận → ⚠️ Đối chiếu ca.</div></div>` : (staff.length ? `<div class="banner ok"><div>✅ Tuần này không xếp ca trùng lịch bận / OFF.</div></div>` : "")}
       ${staff.length ? `<div class="tbl-wrap"><table class="nosort jb-grid"><thead><tr><th>NV</th>${days.map((d) => `<th class="num">${dow(d)}<br>${dm(d)}</th>`).join("")}</tr></thead><tbody>
-      ${staff.map((s) => `<tr><td style="white-space:nowrap">${esc(shortName(s.name))}${priv.has(s.id) ? ` <span title="Quản lý / Trưởng ca — nhân viên không thấy ca này">🔒</span>` : ""}</td>${days.map((d) => { const x = map.get(s.id + "|" + d), c = cmap.get(s.id + "|" + d); return `<td class="num ${x && !x.length ? "c-off" : ""} ${c ? "c-bad" : ""}" title="${x ? esc(slotText(x, slots)) : "chưa có"}${c ? " — trùng lịch " + (c.kind === "off" ? "OFF" : "bận") : ""}">${x ? (x.length ? esc(slotRange(x)) : "OFF") : "·"}${c ? " ⚠️" : ""}</td>`; }).join("")}</tr>`).join("")}
+      ${staff.map((s) => `<tr><td style="white-space:nowrap">${esc(shortName(s.name))}${priv.has(s.id) ? ` <span title="Quản lý / Trưởng ca — nhân viên không thấy ca này">🔒</span>` : ""}</td>${days.map((d) => { const x = map.get(s.id + "|" + d), c = cmap.get(s.id + "|" + d); return `<td class="num ${x && !x.length ? "c-off" : ""} ${c ? "c-bad" : ""}" title="${x ? esc(slotText(x, slots)) : "chưa có"}${c ? " — trùng lịch " + (c.kind === "off" ? "OFF" : "bận") : ""}">${x ? (x.ranges?.length ? `<span title="Giờ PG đăng ký">${esc(rangeShort(x.ranges))}</span>` : x.length ? esc(slotRange(x)) : "OFF") : "·"}${c ? " ⚠️" : ""}</td>`; }).join("")}</tr>`).join("")}
       </tbody></table></div>` : `<div class="empty small">Chưa có lịch ca tuần này.</div>`}</div>
     <div class="card"><div class="card-h"><h3>⏰ Giờ của từng ca</h3><button class="btn small primary" type="button" id="slSave">💾 Lưu</button></div>
       <div class="fields">${[1, 2, 3, 4, 5, 6].map((i) => `<label>Ca ${i}<input class="sl" placeholder="07:30-09:00" value="${esc(slots[i - 1] || "")}"></label>`).join("")}</div></div>`;

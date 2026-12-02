@@ -167,8 +167,9 @@ function shiftGrid(p, sh, busy, pg = []) {
   if (!ids.length) return empty("Không có lịch ca trong khoảng này.");
   const rng = (r) => (r.off ? "OFF" : Array.isArray(r.ranges) ? r.ranges.map((x) => (Array.isArray(x) ? x.join("–") : typeof x === "object" ? `${x.from || x.start || ""}–${x.to || x.end || ""}` : x)).join(", ") : "");
   const cell = (id, d) => { const r = sh.find((x) => x.staff_id === id && x.d === d), b = busy.find((x) => x.staff_id === id && x.d === d), g = pg.find((x) => x.staff === id && x.d === d);
-    const txt = r ? (r.slots?.length ? esc(slotText(r.slots, slots)) : "OFF") : g ? esc(rng(g)) || "·" : "·";
-    return `<td class="num ${(r && !r.slots?.length) || g?.off ? "muted" : ""}" style="white-space:nowrap">${txt}${g && r ? `<div class="tiny muted">PG: ${esc(rng(g))}</div>` : ""}${b ? `<div class="tiny" style="color:var(--warn)">${b.type === "OFF" ? "🛌 xin OFF" : "⏳ bận"}</div>` : ""}</td>`; };
+    // D51b: PG có giờ đăng ký → hiện đúng giờ đó (không quy ra ca All In One)
+    const txt = g ? (g.off ? "OFF" : esc(rng(g)) || "·") : r ? (r.slots?.length ? esc(slotText(r.slots, slots)) : "OFF") : "·";
+    return `<td class="num ${(r && !r.slots?.length) || g?.off ? "muted" : ""}" style="white-space:nowrap">${txt}${g ? `<div class="tiny muted">giờ PG đăng ký</div>` : ""}${b ? `<div class="tiny" style="color:var(--warn)">${b.type === "OFF" ? "🛌 xin OFF" : "⏳ bận"}</div>` : ""}</td>`; };
   return `<div class="tbl-wrap"><table class="nosort"><thead><tr><th>NV</th>${ds.map((d) => `<th class="num">${dow(d)}<br>${dm(d)}</th>`).join("")}</tr></thead><tbody>
     ${ids.map((id) => `<tr><td style="white-space:nowrap"><b>${sn(id)}</b></td>${ds.map((d) => cell(id, d)).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
