@@ -297,7 +297,11 @@ async function shiftStartNudges(vn: { date: string; hm: string }) {
   const slots: string[] = ((await rest("settings?select=value&key=eq.SHIFT_SLOTS"))[0]?.value || []).map(String);
   const shifts: any[] = await rest(`shifts?select=staff_id,slots&d=eq.${vn.date}`);
   const now = toMin(vn.hm);
-  const starting = shifts.filter((x) => (x.slots || []).length).filter((x) => { const st = toMin(String(slots[Math.min(...x.slots) - 1] || "").split("-")[0]); return st >= 0 && now >= st - 15 && now < st + 15; });
+  // D51: PG vào ca theo giờ đăng ký (pg_schedule), không theo khung ca All In One
+  const pg: any[] = await rest(`pg_schedule?select=staff_id,off,ranges&d=eq.${vn.date}`).catch(() => []);
+  const pgStart = new Map(pg.map((p) => [String(p.staff_id), p.off || !(p.ranges || []).length ? -1 : Math.min(...(p.ranges as string[][]).map((r) => toMin(r[0])))]));
+  const startOf = (x: any) => pgStart.has(String(x.staff_id)) ? pgStart.get(String(x.staff_id))! : toMin(String(slots[Math.min(...x.slots) - 1] || "").split("-")[0]);
+  const starting = shifts.filter((x) => (x.slots || []).length).filter((x) => { const st = startOf(x); return st >= 0 && now >= st - 15 && now < st + 15; });
   if (!starting.length) return [];
   const ids = starting.map((x) => encodeURIComponent(x.staff_id)).join(",");
   const sent = new Set(((await rest(`job_nudges?select=staff_id&d=eq.${vn.date}&kind=eq.shift&staff_id=in.(${ids})`)) as any[]).map((x) => x.staff_id));
