@@ -19,8 +19,13 @@ const vnAt = (iso) => { const d = new Date(Date.parse(iso) + 7 * 36e5).toISOStri
 const DOW = ["Chủ nhật", "Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7"];
 const dm = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 const dayLabel = (d) => { const t = vnToday(); if (d === t) return "Hôm nay"; if (d === addDays(t, -1)) return "Hôm qua"; return `${DOW[new Date(d + "T00:00:00Z").getUTCDay()]}, ${dm(d)}`; };
-const ago = (iso) => { const m = Math.floor((Date.now() - Date.parse(iso)) / 60000); if (m < 1) return "Vừa xong"; if (m < 60) return `${m} phút trước`; const t = vnAt(iso); return t.date === vnToday() ? t.hm : `${t.hm} · ${dm(t.date)}`; };
-const goHash = (url) => { try { return new URL(url, location.href).hash || ""; } catch { return ""; } };
+const ago = (iso) => { const m = Math.floor((Date.now() - Date.parse(iso)) / 60000); if (m < 1) return "Vừa xong"; if (m < 60) return `${m} phút trước`; return vnAt(iso).hm; };
+const DEFPAGE = { new: "#today", soon: "#today", near: "#today", over: "#today", nag: "#today", shift: "#today", manual: "#today", escalate: "#duyet", agent: "#duyet", slotend: "#jobs", advisor: "#advisor" };
+const goHash = (url, kind) => { let h = ""; try { h = url ? new URL(url, location.href).hash || "" : ""; } catch { /* bỏ qua */ } return h || DEFPAGE[kind] || ""; };
+// biểu tượng đã có ở ô màu bên trái → bỏ emoji đầu tiêu đề cho gọn
+const clean = (s) => String(s || "").replace(/^(?:\p{Extended_Pictographic}|\p{Emoji_Presentation}|\uFE0F|\u200D|\s)+/u, "").trim();
+const ST = { todo: ["Chưa nộp", "warn"], done: ["Đã nộp", "ok"], missed: ["Bỏ lỡ", "bad"] };
+const jobCache = new Map();
 const PAGE = { "#today": "🏠 Hôm nay", "#jobs": "📋 Giao việc", "#duyet": "📥 Duyệt", "#report": "📝 Báo cáo", "#advisor": "📊 Cố vấn", "#qlwork": "🗂️ Công việc", "#store": "🏪 Siêu thị", "#ranking": "🏆 Xếp hạng" };
 // nội dung: link bấm được, giờ / ngày / tiền nổi bật, dòng "• …" thành danh sách
 function richBody(s) {
@@ -40,7 +45,7 @@ let list = [], unread = 0, tab = "unread", cat = "all", timer = null, view = nul
 async function load() {
   const sid = myId(); if (!sid) { list = []; unread = 0; return; }
   const from = new Date(Date.now() - 30 * 864e5).toISOString();
-  const { data, error } = await sb.from("push_log").select("id,at,kind,title,body,url,read_at").eq("staff_id", sid).gte("at", from).order("at", { ascending: false }).limit(300);
+  const { data, error } = await sb.from("push_log").select("id,at,kind,title,body,url,read_at,job_ids").eq("staff_id", sid).gte("at", from).order("at", { ascending: false }).limit(300);
   if (error) throw error;
   list = data || []; unread = list.filter((x) => !x.read_at).length;
 }
@@ -64,7 +69,7 @@ function rowHtml(x) {
   return `<button type="button" class="nt-row${x.read_at ? "" : " unread"}" data-nid="${x.id}">
     <span class="nt-ic" style="--c:${col}">${ic}</span>
     <span class="nt-b"><span class="nt-top"><span class="nt-k" style="color:${col}">${esc(lb)}</span><span class="nt-time">${esc(ago(x.at))}</span></span>
-      <span class="nt-t">${esc(x.title || lb)}</span>
+      <span class="nt-t">${esc(clean(x.title) || lb)}</span>
       ${x.body ? `<span class="nt-m">${esc(String(x.body).replace(/\s*\n\s*/g, " · "))}</span>` : ""}</span>
     <span class="nt-chev">›</span></button>`;
 }
@@ -83,13 +88,15 @@ function listHtml() {
 
 // ---------- chi tiết ----------
 function detailHtml(x) {
-  const [ic, lb, , col] = kindOf(x.kind), t = vnAt(x.at), h = goHash(x.url || ""), pg = PAGE[h] || "trang liên quan";
+  const [ic, lb, , col] = kindOf(x.kind), t = vnAt(x.at), h = goHash(x.url, x.kind), pg = PAGE[h] || "trang liên quan", jobs = jobCache.get(x.id);
   return `<div class="nt-head"><button type="button" class="nt-back" data-act="back" aria-label="Quay lại">‹</button><h2>Chi tiết thông báo</h2><span class="grow"></span><button type="button" class="nt-x" data-v="cancel" aria-label="Đóng">✕</button></div>
     <div class="nt-scroll"><div class="nd-card">
       <div class="nd-hero" style="--c:${col}"><span class="nd-ic">${ic}</span><span class="nd-kind">${esc(lb)}</span></div>
-      <h3 class="nd-title">${esc(x.title || lb)}</h3>
+      <h3 class="nd-title">${esc(clean(x.title) || lb)}</h3>
       <div class="nd-time">🕑 ${t.hm} · ${dayLabel(t.date)}${t.date !== vnToday() && dayLabel(t.date).indexOf("/") < 0 ? ` (${dm(t.date)})` : ""}</div>
-      <div class="nd-body">${x.body ? richBody(x.body) : `<span class="muted">Thông báo này chỉ có tiêu đề (gửi trước khi tool lưu nội dung).</span>`}</div>
+      ${x.body ? `<div class="nd-body">${richBody(x.body)}</div>` : ""}
+      ${jobs?.length ? `<div class="nd-sec">Việc liên quan · ${jobs.length}</div><div class="nd-jobs">${jobs.map((j) => { const s = ST[j.status] || [j.status, "mute"], d = vnAt(j.due_at); return `<div class="nd-job"><span class="nd-jt">${esc(j.title)}</span><span class="nd-jm">Hạn ${d.hm} ${dm(d.date)} · <span class="pill ${s[1]}">${esc(s[0])}</span></span></div>`; }).join("")}</div>` : ""}
+      ${!x.body && !jobs?.length ? `<div class="nd-body"><span class="muted">${(x.job_ids || []).length ? "Đang tải việc liên quan…" : "Thông báo này chỉ có tiêu đề (gửi trước khi tool lưu nội dung)."}</span></div>` : ""}
       ${h ? `<button type="button" class="btn nd-go" data-v="go:${x.id}">Mở ${esc(pg)} ›</button>` : ""}
     </div>
     <div class="nd-nav">${navBtn(x, -1)}${navBtn(x, 1)}</div></div>`;
@@ -100,7 +107,12 @@ function navBtn(x, d) {
 }
 
 function paint() { const w = $("#ntWrap"); if (!w) return; const x = view ? list.find((y) => y.id === view) : null; w.className = "nt-wrap" + (x ? " detail" : ""); w.innerHTML = x ? detailHtml(x) : listHtml(); w.scrollTop = 0; }
-async function openDetail(id) { const x = list.find((y) => y.id === id); if (!x) return; view = id; paint(); if (!x.read_at) await markRead([id]); }
+async function loadJobs(x) {
+  const ids = (x.job_ids || []).slice(0, 30); if (!ids.length || jobCache.has(x.id)) return;
+  const { data } = await sb.from("jobs").select("id,title,due_at,status").in("id", ids).order("due_at");
+  jobCache.set(x.id, data || []); if (view === x.id) paint();
+}
+async function openDetail(id) { const x = list.find((y) => y.id === id); if (!x) return; view = id; paint(); loadJobs(x); if (!x.read_at) await markRead([id]); }
 
 export async function openNotif(focus = null) {
   try { await load(); } catch (e) { toast(errMsg(e)); return; }
@@ -109,7 +121,7 @@ export async function openNotif(focus = null) {
   const v = await modal(`<div id="ntWrap" class="nt-wrap"></div>`, { onOpen: () => {} });
   view = null; tab = unread ? "unread" : tab;
   if (typeof v === "string" && v.startsWith("go:")) {
-    const x = list.find((y) => y.id === Number(v.slice(3))); const h = goHash(x?.url || "");
+    const x = list.find((y) => y.id === Number(v.slice(3))); const h = goHash(x?.url, x?.kind);
     if (h) { if (location.hash === h) window.dispatchEvent(new HashChangeEvent("hashchange")); else location.hash = h; }
   }
   badge();
@@ -117,7 +129,7 @@ export async function openNotif(focus = null) {
 function bindBox() {
   const m = $("#modal"); if (!m || m.dataset.ntBound) return; m.dataset.ntBound = "1";
   // modal() điền nội dung rồi mới hiện → vẽ ngay khi thấy #ntWrap rỗng
-  new MutationObserver(() => { const w = $("#ntWrap"); if (w && !w.childElementCount) { paint(); if (view) { const x = list.find((y) => y.id === view); if (x && !x.read_at) markRead([view]); } } }).observe($("#modalBody"), { childList: true });
+  new MutationObserver(() => { const w = $("#ntWrap"); if (w && !w.childElementCount) { paint(); if (view) { const x = list.find((y) => y.id === view); if (x) { loadJobs(x); if (!x.read_at) markRead([view]); } } } }).observe($("#modalBody"), { childList: true });
   m.addEventListener("click", async (e) => {
     const box = e.target.closest("#ntWrap"); if (!box || e.target.closest("[data-v]")) return;
     const g = (s) => e.target.closest(s);
