@@ -106,7 +106,7 @@ function draw() {
   const todo = todayAll.filter((j) => j.status === "todo").length + over.length + legBad.length;
   const secs = [["td-jobs", "📌", "Việc", todo || ""], showStore() && ["td-rev", "💰", "Doanh thu"], showStore() && ["td-ct", "🏁", "Thi đua"], showScore() && ["td-rk", "🏅", "Xếp hạng"]].filter(Boolean);
   body.innerHTML = `
-    <div id="tdPush"></div><div id="tdCommit"></div>
+    <div id="tdPush"></div><div id="tdBi"></div><div id="tdCommit"></div>
     ${me ? `<div class="card td-hero">
       <div class="td-ring" style="--p:${pct}"><b>${doneN}/${todayAll.length}</b><small>hôm nay</small></div>
       <div class="td-who" data-sid="${esc(me)}"><b>${esc(staff?.name || "")}</b><span class="small muted">${esc(staff?.dept || "")} · mã ${esc(me)}</span>
@@ -133,12 +133,17 @@ function draw() {
     <details class="td-allapps"><summary><h3 class="td-sec" style="display:inline">▦ Tất cả chức năng</h3></summary>
       <div class="td-apps">${APPS.filter(([k]) => appOk(k)).map(([k, i, l]) => { const b = legacy.filter((x) => x.go === k && x.lv !== "info").length; return `<button type="button" class="td-app" data-go="${k}"><span>${i}</span>${esc(l)}${b ? `<i class="badge">${b}</i>` : ""}</button>`; }).join("")}</div></details>`;
   drawPush();
+  if (isManager() && showStore()) {   // D53: giữ nguyên thẻ khi trang tự vẽ lại mỗi phút
+    if (!biCard.el || biCard.root !== root) { biCard = { el: document.createElement("div"), root }; import("../bi-quick.js").then((m) => m.biQuickCard(biCard.el, () => load())).catch(() => {}); }
+    $("#tdBi").replaceWith(biCard.el);
+  }
 }
+let biCard = { el: null, root: null };
 
 // 2. Doanh thu siêu thị
 function revHtml() {
   const more = `<button class="btn small" type="button" data-go="store">Chi tiết ›</button>`;
-  if (!BI?.total) return `${secH(2, "td-rev", "💰", "Doanh thu siêu thị", more)}<div class="empty small">Chưa có số doanh thu từ BI${isManager() ? " — bỏ ảnh chụp app BI vào thư mục Drive 00 hoặc bấm Đọc ảnh ở trang Siêu thị" : ""}.</div>${biHtml}`;
+  if (!BI?.total) return `${secH(2, "td-rev", "💰", "Doanh thu siêu thị", more)}<div class="empty small">Chưa có số doanh thu từ BI${isManager() ? " — bấm 📤 Tải ảnh lên ở thẻ 📊 Cập nhật số hôm nay" : ""}.</div>${biHtml}`;
   const t = BI.total;
   const mini = (label, p) => p ? `<div class="td-mini"><small>${label}</small><b>${money(p.actual)}<span class="muted"> / ${money(p.target)}</span></b>
     <div class="bar ${barCls(p.fcPct ?? 0)}"><i style="width:${Math.min(100, p.pct ?? 0)}%"></i></div>

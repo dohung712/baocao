@@ -428,14 +428,23 @@ export async function biSync(actor: string, limit = 4, force: string[] = [], bud
   return { moved, moveNeed, total: files.length, today: fresh.length, read: ok, errors, remaining: stopped ? 0 : Math.max(0, todo.length - n), stopped, lastErr, contestRows: applied, proposals, folder: l.folder?.url || "" };
 }
 
+// D53: link thư mục BI trên Drive (lưu vào cài đặt BI_FOLDER để lần sau mở ngay)
+export async function biFolder() {
+  const l = await drive({ action: "list", path: await biPath(), limit: 1 }), url = String(l.folder?.url || "");
+  if (url) await rest("settings?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ key: "BI_FOLDER", value: { id: l.folder.id, url } }]) });
+  return url;
+}
+
 // QL chọn ảnh từ máy: lưu vào thư mục BI trên Drive rồi đọc luôn
 export async function biUpload(actor: string, items: { name: string; mime: string; data: string; ocr?: number[] }[]) {
   const p = await setting("BI_DRIVE_PATH");
   const path = Array.isArray(p) ? p.map(String) : ["Tool Báo Cáo", "00 - Nhập doanh thu và thi đua"];
   const res: any[] = [];
   for (const it of items.slice(0, 4)) {
-    if (!IMG.test(it.mime) || !it.data || it.data.length > 14_000_000) { res.push({ name: it.name, error: "Không phải ảnh hoặc quá lớn" }); continue; }
-    const f = await drive({ action: "upload", path, name: String(it.name || "bi.jpg").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 120), mime: it.mime, data: it.data });
+    if (!IMG.test(it.mime) || !it.data || it.data.length > 14_000_000) { res.push({ name: it.name, saved: false, error: "Không phải ảnh hoặc quá lớn" }); continue; }
+    let f: any;
+    try { f = await drive({ action: "upload", path, name: String(it.name || "bi.jpg").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 120), mime: it.mime, data: it.data }); }
+    catch (e) { res.push({ name: it.name, saved: false, error: "Chưa lưu được lên Drive: " + String((e as Error).message).slice(0, 120) }); continue; }
     try { const row = await saveExtraction({ id: f.id, name: f.name, updated: "upload", url: f.url }, await readBi(it.mime, it.data, it.ocr), actor); res.push({ id: f.id, name: f.name, kind: row.kind, staff_id: row.staff_id, channel: row.channel, hold: !!row.data?._check?.hold }); }
     catch (e) { const m = String((e as Error).message), busy = aiBusy(m); await saveError({ id: f.id, name: f.name, updated: "upload", url: f.url }, m, actor, 1, busy ? 1 : 0).catch(() => {}); res.push({ name: f.name, error: busy ? "AI hết lượt miễn phí — ảnh đã lưu, tool tự đọc lại sau khoảng 1 giờ" : m }); }
   }

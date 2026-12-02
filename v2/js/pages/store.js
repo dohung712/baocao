@@ -50,7 +50,7 @@ export async function render(view) {
     <div class="page-h"><div><h1>Thi đua siêu thị</h1><p>${esc(setting("STORE_NAME", ""))} · TGDĐ (TGD) và Topzone (AAR)</p></div>
       <div class="row"><button class="btn small" id="sCopy" type="button">📋 Copy báo cáo</button><button class="btn small" id="sCopy70" type="button">🎯 Copy môn 70–100%</button></div></div>
     <div class="row" id="sHist" style="margin-bottom:10px"></div>
-    ${isManager() ? `<div id="sBiTools"></div>` : ""}
+    ${isManager() ? `<div id="sBiQuick"></div><div id="sBiTools"></div>` : ""}
     <div id="sBi"></div>
     <h3 class="td-sec">🏁 Thi đua từng môn</h3>
     <div class="stats" id="sStats"></div>
@@ -83,6 +83,7 @@ export async function render(view) {
       catch (e) { toast(errMsg(e), 4000); }
     };
   }
+  if (isManager()) import("../bi-quick.js").then((m) => m.biQuickCard($("#sBiQuick"), load)).catch(() => {});   // D53
   await load();
   const off = onChange((w) => { if (w === "contest") load(); });
   return () => off();

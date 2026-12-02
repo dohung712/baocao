@@ -160,13 +160,14 @@ export async function openSubmit(j) {
   const own = S.me?.staff_id === j.staff_id, mgr = isManager();
   if (!own && !mgr) { toast("Đây không phải việc của bạn"); return false; }
   // D33: thẻ Roadshow / tờ rơi → nộp ở trang CV tương ứng (nộp xong thẻ tự xong)
-  if (j.src && j.status !== "done" && /^(bi|focus):/.test(j.src)) { const bi = j.src.startsWith("bi:"); toast(bi ? "📊 Bỏ ảnh BI vào thư mục Drive \"00 - Nhập doanh thu và thi đua\" — tool đọc xong tự hoàn thành việc này" : "⭐ Mở Cam kết → chọn môn trọng tâm", 5000); location.hash = bi ? "#store" : "#commit"; return false; }   // D41b
-  if (j.src && j.status !== "done" && j.src.startsWith("commit:")) { toast("🎯 Mở trang Cam kết — báo cáo kết quả từng môn", 3500); location.hash = "#commit"; return false; }   // D41
-  if (j.src && j.status !== "done") {
-    const rs = j.src.startsWith("rs:");
-    try { localStorage.setItem("thidua-v2-cv", rs ? "rs" : "flyer"); } catch { /* bỏ qua */ }
-    toast(rs ? "🏃 Mở Roadshow — bấm vào ngày để nộp báo cáo" : "📄 Mở Tờ rơi — bấm 📸 Báo cáo hoàn tất", 4000);
-    location.hash = "#cv";
+  // D53: mỗi loại việc tự động mở đúng chỗ làm (moved: / late: là việc dời lịch, nộp bù → nộp ảnh bình thường)
+  const kind = j.status !== "done" && j.status !== "missed" ? String(j.src || "").split(":")[0] : "";
+  if (kind === "bi" || kind === "race") return (await import("./bi-quick.js")).openBiQuick();   // 📊 tải ảnh BI ngay
+  if (kind === "focus" || kind === "commit") { toast(kind === "focus" ? "⭐ Mở Cam kết → chọn môn trọng tâm" : "🎯 Mở trang Cam kết — báo cáo kết quả từng môn", 3500); location.hash = "#commit"; return false; }
+  if (["clreg", "clmake", "rs", "fl"].includes(kind)) {
+    const sub = kind === "rs" ? "rs" : kind === "fl" ? "flyer" : "clean";
+    toast({ rs: "🏃 Mở Roadshow — bấm vào ngày để nộp báo cáo", flyer: "📄 Mở Tờ rơi — bấm 📸 Báo cáo hoàn tất", clean: "🧹 Mở lịch vệ sinh — chọn 1 ngày trống để đăng ký" }[sub], 4000);
+    openCv((p) => { location.hash = "#" + p; }, sub);
     return false;
   }
   const st = stateOf(j), [ic, lb, cls] = STATE[st];

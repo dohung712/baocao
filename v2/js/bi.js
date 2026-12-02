@@ -157,6 +157,25 @@ const b64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.
 // Đang đọc ảnh → trang không vẽ lại thanh công cụ (giữ dòng tiến độ)
 export const biBusy = { on: false };
 
+// Tải ảnh lên thư mục BI trên Drive + đọc số (dùng chung: trang Siêu thị và hộp 📊 Cập nhật số hôm nay)
+export async function uploadBi(files, msg = () => {}) {
+  const out = []; biBusy.on = true;
+  try {
+    for (let i = 0; i < files.length; i += 2) {
+      const to = Math.min(files.length, i + 2), part = [];
+      for (const f of files.slice(i, i + 2)) {
+        msg(`Đang chuẩn bị ảnh ${to}/${files.length}…`);
+        const b = await compress(f, 2800, 0.9), ocr = await ocrNums(b).catch(() => undefined);
+        part.push({ name: f.name.replace(/\.\w+$/, "") + ".jpg", mime: "image/jpeg", data: await b64(b), ocr });
+      }
+      msg(`Đang tải lên Drive và đọc số ${to}/${files.length}…`);
+      try { out.push(...(await callFn("bi", { mode: "upload", files: part })).files); }
+      catch (e) { out.push(...part.map((x) => ({ name: x.name, error: errMsg(e), lost: true }))); }
+    }
+  } finally { biBusy.on = false; }
+  return { files: out, done: out.filter((x) => !x.error).length, saved: out.filter((x) => !x.lost && x.saved !== false).length, held: out.filter((x) => x.hold).length };
+}
+
 // Gắn sự kiện cho thanh công cụ QL (gọi sau khi chèn biToolsHtml)
 export function bindBiTools(box, reload, bi = null) {
   // So Tesseract ngầm cho ảnh bỏ thẳng vào Drive (máy QL, sau khi trang đã hiện)
@@ -182,23 +201,10 @@ export function bindBiTools(box, reload, bi = null) {
   const inp = box.querySelector("#biFile");
   if (inp) inp.onchange = async () => {
     const files = [...inp.files].slice(0, 12); inp.value = ""; if (!files.length) return;
-    let done = 0, held = 0; biBusy.on = true;
     try {
-      for (let i = 0; i < files.length; i += 2) {
-        msg(`Đang tải & đọc ${Math.min(files.length, i + 2)}/${files.length}…`);
-        const part = [];
-        for (const f of files.slice(i, i + 2)) {
-          const b = await compress(f, 2800, 0.9);
-          msg(`Máy đang đọc số trên ảnh ${Math.min(files.length, i + 2)}/${files.length} (Tesseract)…`);
-          const ocr = await ocrNums(b).catch(() => undefined);   // không đọc được → máy chủ chỉ kiểm tra logic
-          part.push({ name: f.name.replace(/\.\w+$/, "") + ".jpg", mime: "image/jpeg", data: await b64(b), ocr });
-        }
-        msg(`Đang tải & AI đọc ${Math.min(files.length, i + 2)}/${files.length}…`);
-        const r = await callFn("bi", { mode: "upload", files: part });
-        done += r.files.filter((x) => !x.error).length; held += r.files.filter((x) => x.hold).length;
-        const bad = r.files.filter((x) => x.error); if (bad.length) toast(bad.map((x) => `${x.name}: ${x.error}`).join(" · "), 5000);
-      }
-      msg(`Đã đọc ${done}/${files.length} ảnh${held ? ` · ⚠️ ${held} ảnh số nghi sai, xem mục ⚠️` : ""}`); toast(`Đã đọc ${done} ảnh BI${held ? ` · ${held} cần xem lại` : ""}`, held ? 5000 : 2500);
+      const r = await uploadBi(files, msg), bad = r.files.filter((x) => x.error);
+      if (bad.length) toast(bad.map((x) => `${x.name}: ${x.error}`).join(" · "), 5000);
+      msg(`Đã đọc ${r.done}/${files.length} ảnh${r.held ? ` · ⚠️ ${r.held} ảnh số nghi sai, xem mục ⚠️` : ""}`);
     } catch (e) { msg(""); toast(errMsg(e), 5000); }
     biBusy.on = false; reload(true);
   };

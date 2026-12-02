@@ -1265,3 +1265,9 @@ body.sr-lock{overflow:hidden}
 /* D52 thống kê PG */
 .pg-cell{font-size:12.5px;white-space:nowrap}.pg-cell b{font-weight:800}
 .pg-who{display:flex;flex-direction:column;gap:6px;margin-top:10px}.pg-who>div{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:13px}
+
+/* D53 cập nhật số hôm nay */
+.bq-card{margin-bottom:14px}.bq-h{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}.bq-h>div{flex:1 1 220px}
+.bq-st{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.bq-drop{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding:24px 12px;border:2px dashed var(--line2);border-radius:14px;cursor:pointer;background:var(--bg)}.bq-drop.on,.bq-drop:hover{border-color:var(--brand)}.bq-big{font-size:32px;line-height:1.2}
+.bq-r{font-size:13px;padding:5px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}

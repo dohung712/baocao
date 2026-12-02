@@ -5,7 +5,7 @@
 //  • apply:    dựng lại bảng thi đua siêu thị từ ảnh "BC Thi đua" mới nhất + tạo / cập nhật số NV còn thiếu
 //  • ai_check: kiểm tra AI — model nào đang dùng được (không in khoá)
 import { json, CORS, member, rest, gemini, geminiModels, lastGoodModel, GEMINI_MODELS } from "../_shared/common.ts";
-import { biSync, biUpload, applyContest, proposeFromCards, biImage, biOcr, biAccept } from "../_shared/bi.ts";
+import { biSync, biUpload, applyContest, proposeFromCards, biImage, biOcr, biAccept, biFolder } from "../_shared/bi.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -30,6 +30,7 @@ Deno.serve(async (req) => {
     if (body.mode === "img") { if (!okId) throw new Error("Mã ảnh sai."); return json({ status: "success", ...(await biImage(fid)) }); }
     if (body.mode === "ocr") { if (!okId) throw new Error("Mã ảnh sai."); const nums = (Array.isArray(body.ocr) ? body.ocr : []).map(Number).filter((x: number) => isFinite(x)).slice(0, 1500); return json({ status: "success", ...(await biOcr(fid, nums, actor)) }); }
     if (body.mode === "accept") { if (!okId) throw new Error("Mã ảnh sai."); return json({ status: "success", ...(await biAccept(fid, actor)) }); }
+    if (body.mode === "folder") return json({ status: "success", url: await biFolder() });   // D53
     if (body.mode === "apply") {
       const n = await applyContest(actor), p = await proposeFromCards(actor);
       return json({ status: "success", contestRows: n, proposals: p, message: `${n ? `Đã cập nhật ${n} dòng thi đua` : "Chưa có ảnh BC Thi đua nào đọc được"}${p ? ` · ${p} thẻ NV mới` : ""}` });
