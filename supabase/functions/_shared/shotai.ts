@@ -29,7 +29,7 @@ Với TỪNG ảnh (${parts.length} ảnh), xác định có phải ảnh chụp
 Hiểu biết của quản lý:\n- ${hints.join("\n- ")}
 Trả JSON: {"all_screenshot": true/false, "items": [{"screenshot": true/false, "why": "lý do ngắn"}]}. Không chắc chắn → screenshot = false.`;
   const out = await gemini(key, { contents: [{ role: "user", parts: [{ text: prompt }, ...parts] }],
-    generationConfig: { temperature: 0, maxOutputTokens: 800, responseMimeType: "application/json" } });
+    generationConfig: { temperature: 0, maxOutputTokens: 800, responseMimeType: "application/json" } }, "bulk");
   try {
     const j = JSON.parse(out);
     const items = Array.isArray(j.items) ? j.items : [];

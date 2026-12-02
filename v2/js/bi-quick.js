@@ -43,7 +43,7 @@ export async function openBiQuick() {
     <div class="bq-grid" id="bqGrid">${BOX.map((b, i) => `<div class="bq-box" data-box="${i}"></div>`).join("")}</div>
     <div id="bqMsg" class="small" style="min-height:1.4em;margin-top:8px"></div>
     <div class="modal-actions"><a class="btn" id="bqLink" target="_blank" rel="noopener" ${url() ? `href="${esc(url())}"` : "hidden"}>📁 Thư mục Drive</a><button class="btn" type="button" data-v="cancel">Đóng</button><button class="btn primary" type="button" id="bqSend" disabled>📤 Tải lên</button></div></div>`;
-  const resTxt = (x, want) => x.error ? x.error : x.kind === "other" ? "đã lưu Drive, không thấy số BI" : `${x.hold ? "số nghi sai, xem lại ở trang Siêu thị" : "đã đọc"}${want && x.kind !== want ? ` · đây là ảnh ${boxName(x.kind)}, tool đã ghi đúng mục` : want ? "" : ` · ${boxName(x.kind)}`}`;
+  const resTxt = (x, want) => x.error ? x.error : x.dup ? "ảnh này đã đọc trước đó" : x.kind === "other" ? "đã lưu Drive, không thấy số BI" : `${x.hold ? "số nghi sai, xem lại ở trang Siêu thị" : "đã đọc"}${want && x.kind !== want ? ` · đây là ảnh ${boxName(x.kind)}, tool đã ghi đúng mục` : want ? "" : ` · ${boxName(x.kind)}`}`;
   function draw() {
     const g = $("#bqGrid"); if (!g) return;
     g.querySelectorAll(".bq-box").forEach((el, i) => {

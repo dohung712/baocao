@@ -118,7 +118,7 @@ const PROMPT = "Viết đúng 2 phần, tổng tối đa 110 chữ, viết trọ
 async function aiPart(key: string, f: any) {
   try {
     const out = await gemini(key, { systemInstruction: { parts: [{ text: SYS }] }, contents: [{ role: "user", parts: [{ text: PROMPT + "\n\nDỮ LIỆU:\n" + JSON.stringify(f) }] }],
-      generationConfig: { temperature: 0.5, maxOutputTokens: 3000, thinkingConfig: { thinkingLevel: "low" } } });
+      generationConfig: { temperature: 0.5, maxOutputTokens: 3000, thinkingConfig: { thinkingLevel: "low" } } }, "bulk");
     return String(out || "").replace(/\*\*/g, "").slice(0, 1500);
   } catch { return ""; }
 }

@@ -45,7 +45,19 @@ export const addDays = (d: string, n: number) => { const x = new Date(d + "T00:0
 //  1. Thử lần lượt GEMINI_MODELS; quá tải / hết hạn mức tạm (429, 500, 503) → chờ rồi thử lại 1 lần; model bị ngừng / không có → sang model khác
 //  2. Hỏng hết → hỏi Google danh sách model đang dùng được (ListModels), chọn model "flash" mới nhất → Google đổi model thì tool tự theo
 //  3. Báo lỗi ghi rõ từng model (không che nguyên nhân thật)
-export const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-flash-latest"];
+//  4. D58 (03/12): bản miễn phí chỉ 20 lượt / ngày / model "flash" (làm mới 15:00 giờ VN) → chia model theo việc, việc hàng loạt không ăn hết lượt đọc ảnh BI:
+//     bi = đọc ảnh số · bulk = việc hàng loạt (Trợ Lý top 1, soi ảnh) dùng bản lite · còn lại = hỏi đáp, báo cáo. Hết lượt model nào thì nhớ lại (AI_EMPTY), bỏ qua tới giờ làm mới.
+const LITE = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+const ORDER: Record<string, string[]> = { bi: ["gemini-3.8-flash", "gemini-3-flash-preview", "gemini-3.6-flash", ...LITE], bulk: LITE, text: ["gemini-3.6-flash", ...LITE] };
+export const GEMINI_MODELS = ORDER.bi;
+// 0h giờ Thái Bình Dương (Mỹ) kế tiếp
+const nextReset = () => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "America/Los_Angeles", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map((x) => [x.type, x.value])); return Date.now() + (1440 - Number(p.hour) * 60 - Number(p.minute) + 2) * 60000; };
+let empty: Record<string, number> = {}, emptyAt = 0;
+async function loadEmpty() { if (Date.now() - emptyAt < 60000) return; emptyAt = Date.now(); try { const v = (await rest("settings?select=value&key=eq.AI_EMPTY"))[0]?.value; if (v && typeof v === "object") empty = v as Record<string, number>; } catch { /* bỏ qua */ } }
+async function markEmpty(m: string) {
+  empty = Object.fromEntries(Object.entries({ ...empty, [m]: nextReset() }).filter(([, t]) => Number(t) > Date.now()));
+  try { await rest("settings?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ key: "AI_EMPTY", value: empty, updated_by: "tu-dong" }) }); } catch { /* bỏ qua */ }
+}
 const GEM = "https://generativelanguage.googleapis.com/v1beta/models";
 let goodModel: string | null = null, discovered: string[] | null = null;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -58,7 +70,7 @@ export async function geminiModels(key: string) {
   return ((j.models || []) as any[])
     .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent"))
     .map((m) => String(m.name || "").replace(/^models\//, ""))
-    .filter((n) => /flash/i.test(n) && !/image|tts|audio|live|embed|thinking|robotics|computer/i.test(n))
+    .filter((n) => /flash/i.test(n) && !/image|tts|audio|live|embed|thinking|robotics|computer|omni/i.test(n))
     .sort((a, b) => (/lite/.test(a) ? 1 : 0) - (/lite/.test(b) ? 1 : 0) || verNum(b) - verNum(a) || (/preview|exp/.test(a) ? 1 : 0) - (/preview|exp/.test(b) ? 1 : 0));
 }
 export const lastGoodModel = () => goodModel;
@@ -72,18 +84,19 @@ async function saveGood(m: string) {
   if (goodModel === m) return; goodModel = m;
   try { await rest("settings?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ key: "AI_MODEL_OK", value: m, updated_by: "tu-dong" }) }); } catch { /* bỏ qua */ }
 }
-export async function gemini(key: string, payload: Record<string, unknown>) {
-  const errs: string[] = [], tried = new Set<string>();
+export async function gemini(key: string, payload: Record<string, unknown>, use: "bi" | "bulk" | "text" = "text") {
+  const errs: string[] = [], tried = new Set<string>(), t0 = Date.now();
   const body = JSON.stringify(payload);   // ảnh base64 vài MB: đóng gói 1 lần (đóng gói lại mỗi lần thử làm hết CPU của Edge Function)
-  await loadSaved();
+  await loadSaved(); await loadEmpty();
   const call = async (m: string) => {
     tried.add(m);
+    if (Number(empty[m] || 0) > Date.now()) { errs.push(`${m}: 429 hết lượt hôm nay`); return null; }
     let b = body, plain = false, retried = false;   // plain: đã bỏ thinkingConfig (model không hỗ trợ) · retried: đã chờ thử lại vì quá tải
     for (let attempt = 0; attempt < 3; attempt++) {
       let r: Response;
-      try { r = await fetch(`${GEM}/${m}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: b, signal: AbortSignal.timeout(95000) }); }
+      try { r = await fetch(`${GEM}/${m}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: b, signal: AbortSignal.timeout(Math.max(8000, Math.min(60000, 115000 - (Date.now() - t0)))) }); }
       catch (e) {   // quá 95 giây: dừng gọn (Edge Function chỉ được chạy 150 giây / lần)
-        if ((e as Error).name === "TimeoutError" || /abort|timeout/i.test(String(e))) { errs.push(`${m}: AI chậm quá 95 giây`); return { stop: true }; }
+        if ((e as Error).name === "TimeoutError" || /abort|timeout/i.test(String(e))) { errs.push(`${m}: AI chậm quá`); return Date.now() - t0 > 100000 ? { stop: true } : null; }   // chậm → thử model khác nếu còn giờ
         errs.push(`${m}: ${String((e as Error).message).slice(0, 100)}`); return null;
       }
       const j = await r.json().catch(() => ({}));
@@ -99,18 +112,21 @@ export async function gemini(key: string, payload: Record<string, unknown>) {
         const p2: any = JSON.parse(b); delete p2.generationConfig.thinkingConfig; b = JSON.stringify(p2); plain = true; continue;
       }
       const daily = /per ?day|daily|PerDay/i.test(JSON.stringify(j.error || ""));   // hết hạn mức trong ngày: chờ cũng vô ích
-      if ([429, 500, 503].includes(r.status) && !retried && !daily) { retried = true; await sleep(r.status === 429 ? 5000 : 3000); continue; }   // quá tải tạm: chờ rồi thử lại 1 lần
+      if (daily && r.status === 429) await markEmpty(m);
+      if ([429, 500, 503].includes(r.status) && !retried && !daily && Date.now() - t0 < 60000) { retried = true; await sleep(r.status === 429 ? 5000 : 3000); continue; }   // quá tải tạm: chờ rồi thử lại 1 lần
       errs.push(`${m}: ${r.status} ${msg}`);
       if (r.status === 401 || (r.status === 403 && /api key|permission|billing/i.test(msg))) return { stop: true };   // khoá AI sai / hết quyền: thử model khác vô ích
       return null;
     }
     return null;
   };
-  for (const m of [...new Set([goodModel, ...GEMINI_MODELS].filter(Boolean) as string[])]) {
+  for (const m of ORDER[use]) {
     const r = await call(m); if (r?.text !== undefined) return r.text; if (r?.stop) throw new Error("AI lỗi: " + errs.join(" | "));
   }
+  if (Date.now() - t0 > 90000) throw new Error(("AI lỗi: " + errs.join(" | ")).slice(0, 480));
   try { discovered ||= await geminiModels(key); } catch (e) { errs.push("ListModels: " + String((e as Error).message).slice(0, 100)); discovered = []; }
-  for (const m of discovered.filter((x) => !tried.has(x)).slice(0, 4)) {
+  // việc hàng loạt chỉ dò thêm bản lite (không lấy lượt của việc đọc ảnh)
+  for (const m of discovered.filter((x) => !tried.has(x) && (use !== "bulk" || /lite/.test(x))).slice(0, 4)) {
     const r = await call(m); if (r?.text !== undefined) return r.text; if (r?.stop) break;
   }
   throw new Error(("AI lỗi: " + errs.join(" | ")).slice(0, 480));

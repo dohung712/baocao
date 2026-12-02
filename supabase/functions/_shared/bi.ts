@@ -123,7 +123,7 @@ export async function extract(mime: string, b64: string, hint = "", want = "") {
     contents: [{ role: "user", parts: [{ text: ask.prompt + hint }, { inline_data: { mime_type: mime || "image/jpeg", data: b64 } }] }],
     // thinkingLevel "low": model Gemini 3 bớt "suy nghĩ" → nhanh hơn, không bị cắt câu trả lời (model không hỗ trợ thì gemini() tự bỏ)
     generationConfig: { temperature: 0, maxOutputTokens: 32000, responseMimeType: "application/json", responseSchema: ask.schema, thinkingConfig: { thinkingLevel: "low" } },
-  });
+  }, "bi");
   return parseJson(out);
 }
 // Model mới đôi khi bọc JSON trong ```json … ``` hoặc thêm chữ trước / sau → lấy đoạn { … } ngoài cùng
@@ -293,13 +293,15 @@ export async function saveExtraction(f: FileMeta, p: any, actor: string) {
 }
 // Ảnh đọc lỗi: ghi lỗi + số lần đã thử (data.tries) để lượt sau tự đọc lại (tối đa BI_MAX_TRIES lần)
 // (4) AI hết lượt / quá tải (busy) KHÔNG tính vào số lần thử: chờ 1 giờ rồi tự đọc lại (tối đa 24 lần ≈ 1 ngày)
-async function saveError(f: FileMeta, msg: string, actor: string, tries = 1, busy = 0, want = "") {
+async function saveError(f: FileMeta, msg: string, actor: string, tries = 1, busy = 0, want = "", sha = "") {
+  // ảnh đã đọc được số thì không bao giờ ghi đè bằng lỗi
+  if ((await rest(`bi_files?select=status&file_id=eq.${encodeURIComponent(f.id)}`).catch(() => []))[0]?.status === "ok") return;
   await rest("bi_files?on_conflict=file_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
     body: JSON.stringify({ file_id: f.id, name: f.name || "", file_updated: f.updated || "", url: f.url || "", kind: "other", status: "error",
-      error: (busy ? "⏳ AI hết lượt miễn phí — tool tự đọc lại sau khoảng 1 giờ. " : "") + msg.slice(0, 450), data: { tries, busy, ...(want ? { _want: want } : {}) }, processed_at: new Date().toISOString(), processed_by: actor }) });
+      error: (busy ? "⏳ AI hết lượt miễn phí — tool tự đọc lại sau khoảng 20 phút. " : "") + msg.slice(0, 450), data: { tries, busy, ...(want ? { _want: want } : {}), ...(sha ? { _sha: sha } : {}) }, processed_at: new Date().toISOString(), processed_by: actor }) });
 }
-const BI_MAX_TRIES = 4, RETRY_AFTER_MS = 10 * 60000, BUSY_RETRY_MS = 60 * 60000, BUSY_MAX = 24;
-const aiBusy = (msg: string) => /AI lỗi/.test(msg) && /\b(429|503|500)\b|quota|RESOURCE_EXHAUSTED|overload|UNAVAILABLE|chậm quá/i.test(msg);
+const BI_MAX_TRIES = 4, RETRY_AFTER_MS = 10 * 60000, BUSY_RETRY_MS = 20 * 60000, BUSY_MAX = 72;
+const aiBusy = (msg: string) => /AI lỗi/.test(msg) && /\b(429|503|500)\b|quota|hết lượt|RESOURCE_EXHAUSTED|overload|UNAVAILABLE|chậm quá/i.test(msg);
 
 // Bảng thi đua siêu thị từ ảnh "BC Thi đua" mới nhất của mỗi kênh trong tháng mới nhất + dòng TỔNG (cộng 2 kênh)
 export async function applyContest(actor: string) {
@@ -426,7 +428,7 @@ export async function biSync(actor: string, limit = 4, force: string[] = [], bud
       const msg = String((e as Error).message); errors++;
       // Đọc lại ảnh đã có số đúng mà lỗi → GIỮ số cũ, không ghi đè bằng lỗi
       const busy = aiBusy(msg);
-      if (prev?.status !== "ok") await saveError({ id: f.id, name: f.name, updated: f.updated, url: f.url }, msg, actor, busy ? (Number(prev?.data?.tries) || 1) : tries, busy ? prevBusy + 1 : 0, prev?.data?._want || "").catch(() => {});
+      if (prev?.status !== "ok") await saveError({ id: f.id, name: f.name, updated: f.updated, url: f.url }, msg, actor, busy ? (Number(prev?.data?.tries) || 1) : tries, busy ? prevBusy + 1 : 0, prev?.data?._want || "", prev?.data?._sha || "").catch(() => {});
       else lastErr = msg;
       if (aiBusy(msg)) { stopped = "AI đang quá tải / hết hạn mức — lượt sau đọc tiếp"; break; }
     }
@@ -458,11 +460,18 @@ export async function biUpload(actor: string, items: { name: string; mime: strin
   const one = async (it: (typeof items)[number]): Promise<any> => {
     if (!IMG.test(it.mime) || !it.data || it.data.length > 14_000_000) return { name: it.name, saved: false, error: "Không phải ảnh hoặc quá lớn" };
     const want = WANTS.includes(it.want || "") ? it.want! : "", label = KIND_VN[want] ? KIND_VN[want] + " - " : "";
-    let f: any;
-    try { f = await drive({ action: "upload", path, name: (label + String(it.name || "bi.jpg")).replace(/[\\/:*?"<>|]+/g, "_").slice(0, 120), mime: it.mime, data: it.data }); }
+    const sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(it.data)))].map((x) => x.toString(16).padStart(2, "0")).join("");
+    // D58: đúng ảnh này đã úp rồi → đã đọc được thì thôi; lần trước lỗi thì đọc lại trên file cũ (không tạo file trùng trên Drive)
+    const dup = (await rest(`bi_files?select=file_id,name,url,kind,staff_id,channel,status,data&data->>_sha=eq.${sha}&order=processed_at.desc&limit=1`).catch(() => []))[0];
+    if (dup?.status === "ok") return { id: dup.file_id, name: dup.name, kind: dup.kind, staff_id: dup.staff_id, channel: dup.channel, hold: !!dup.data?._check?.hold, dup: true };
+    let f: any = dup ? { id: dup.file_id, name: dup.name, url: dup.url } : null;
+    if (!f) try { f = await drive({ action: "upload", path, name: (label + String(it.name || "bi.jpg")).replace(/[\\/:*?"<>|]+/g, "_").slice(0, 120), mime: it.mime, data: it.data }); }
     catch (e) { return { name: it.name, saved: false, error: "Chưa lưu được lên Drive: " + String((e as Error).message).slice(0, 120) }; }
-    try { const row = await saveExtraction({ id: f.id, name: f.name, updated: "upload", url: f.url }, await readBi(it.mime, it.data, it.ocr, want), actor); return { id: f.id, name: f.name, kind: row.kind, staff_id: row.staff_id, channel: row.channel, hold: !!row.data?._check?.hold }; }
-    catch (e) { const m = String((e as Error).message), busy = aiBusy(m); await saveError({ id: f.id, name: f.name, updated: "upload", url: f.url }, m, actor, 1, busy ? 1 : 0, want).catch(() => {}); return { name: f.name, error: busy ? "AI hết lượt miễn phí — ảnh đã lưu, tool tự đọc lại sau khoảng 1 giờ" : m }; }
+    // giữ chỗ trước khi đọc: lượt tự đọc 5 phút / lần không đọc trùng ảnh đang đọc
+    if (!dup) await rest("bi_files?on_conflict=file_id", { method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=minimal" }, body: JSON.stringify({ file_id: f.id, name: f.name || "", file_updated: "upload", url: f.url || "", kind: "other", status: "error", error: "⏳ Đang đọc…", data: { tries: 1, busy: 0, _want: want, _sha: sha }, processed_at: new Date().toISOString(), processed_by: actor }) }).catch(() => {});
+    else await rest(`bi_files?file_id=eq.${encodeURIComponent(f.id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ processed_at: new Date().toISOString() }) }).catch(() => {});
+    try { const p1 = await readBi(it.mime, it.data, it.ocr, want); p1._sha = sha; const row = await saveExtraction({ id: f.id, name: f.name, updated: "upload", url: f.url }, p1, actor); return { id: f.id, name: f.name, kind: row.kind, staff_id: row.staff_id, channel: row.channel, hold: !!row.data?._check?.hold }; }
+    catch (e) { const m = String((e as Error).message), busy = aiBusy(m); await saveError({ id: f.id, name: f.name, updated: "upload", url: f.url }, m, actor, 1, busy ? 1 : 0, want, sha).catch(() => {}); return { name: f.name, error: busy ? "AI hết lượt miễn phí — ảnh đã lưu, tool tự đọc lại sau khoảng 20 phút" : m }; }
   };
   const res: any[] = await Promise.all(items.slice(0, 4).map(one));
   const applied = res.some((r) => r.kind === "store_contest") ? await applyContest(actor).catch(() => null) : null;

@@ -107,7 +107,7 @@ Việc: "${j.title}". Yêu cầu: ${String(j.detail || "(không ghi)").slice(0, 
 Xem ${parts.length} ảnh NV nộp: ảnh có đúng nội dung việc không?
 Trả JSON {"match":"yes"|"no"|"unsure","reason":"lý do ngắn tiếng Việt"}. CHỈ trả "no" khi rõ ràng không liên quan (ảnh đen / mờ không thấy gì, selfie, ảnh không phải nơi làm việc, chụp thứ khác hẳn yêu cầu). Không chắc → "unsure".`;
       try {
-        const out = JSON.parse(await gemini(key, { contents: [{ role: "user", parts: [{ text: prompt }, ...parts] }], generationConfig: { temperature: 0, maxOutputTokens: 400, responseMimeType: "application/json" } }));
+        const out = JSON.parse(await gemini(key, { contents: [{ role: "user", parts: [{ text: prompt }, ...parts] }], generationConfig: { temperature: 0, maxOutputTokens: 400, responseMimeType: "application/json" } }, "bulk"));
         bad = out.match === "no"; note = `${out.match === "yes" ? "✓ đúng việc" : out.match === "no" ? "✗ không khớp" : "? chưa chắc"}: ${String(out.reason || "").slice(0, 160)}`;
       } catch (e) { note = "AI lỗi: " + String((e as Error).message).slice(0, 100); }
     }
