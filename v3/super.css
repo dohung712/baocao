@@ -62,6 +62,15 @@
 }
 [data-v3-page="report"] .page-h p { color: var(--v3-light); }
 [data-v3-page="report"] :is(#rDate, #xRev, #btnSend) { min-height: 44px; }
+.v3-tool-filters { display: flex; gap: 8px; flex-wrap: wrap; }
+.v3-tool-filters [aria-pressed="true"] { background: var(--v3-navy); color: #fff; }
+.v3-tool-group { margin-bottom: 14px; }
+.v3-tool-group h2 { font-size: 17px; margin: 0; }
+.v3-tool-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 0; }
+.v3-tool-row + .v3-tool-row { border-top: 1px solid var(--line); }
+.v3-tool-row small { display: block; color: var(--muted); }
+.v3-tool-row .sr-only { clip-path: inset(50%); height: 1px; overflow: hidden; position: absolute; width: 1px; }
+[data-v3-page="today"] .td-app:is([data-go="report"], [data-go="score"], [data-go="store"], [data-go="assistant"], [data-go="rules"]) { display: none; }
 @media (max-width: 600px) {
   .v3-metrics, .v3-filters { grid-template-columns: 1fr 1fr; }
   .v3-filters > :last-child { grid-column: 1 / -1; }

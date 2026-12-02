@@ -4,6 +4,20 @@ const job={id:1,staff_id:"demo01",title:"[Fanpage] Bài thử",detail:"Minh ch�
 let email=localStorage.getItem("mock-super-email");
 const session=()=>email?{access_token:"test-only",user:{email,user_metadata:{}}}:null;
 const emp=()=>String(email||"").startsWith("nv");
+const toolRows = ["ai", "rules", "advisor"].map(tool_id => ({
+  tool_id, state: "visible", last_opened_at: null, review_since: day + "T00:00:00+07:00", needs_review: tool_id === "rules",
+}));
+function rpcData(name, args) {
+  if (name === "v3_tools_list") return toolRows.filter(row => !emp() || row.tool_id !== "advisor");
+  if (name === "v3_tool_set") {
+    const tool = toolRows.find(row => row.tool_id === args.p_tool);
+    if (!tool || emp()) return false;
+    Object.assign(tool, { state: args.p_state, needs_review: false });
+    return true;
+  }
+  if (name === "report_form") return { items: [], existing: [] };
+  return name === "guide_get" || name === "rank_pool" ? null : [];
+}
 function data(t){
   if(t==="memberships")return email?[{email,role:emp()?"employee":"owner",staff_id:emp()?"demo01":null,active:true,is_admin:!emp(),stores:["Topzone"]}]:[];
   if(t==="settings")return [{key:"STORE_NAME",value:"Cửa hàng thử"},{key:"REVENUE_UNIT",value:"triệu"}];
@@ -19,7 +33,7 @@ class Q {
  then(ok,bad){const a=data(this.t).filter(x=>this.filters.every(f=>f(x))).slice(this.offset,this.offset+this.max);return Promise.resolve({data:this.head?null:a,error:null,count:a.length}).then(ok,bad)}
 }
 export function createClient(){return{
- from:t=>new Q(t),rpc:async(n)=>({data:n==="report_form"?{items:[],existing:[]}:n==="guide_get"||n==="rank_pool"?null:[],error:null}),
+ from:t=>new Q(t),rpc:async(n,a)=>({data:rpcData(n,a),error:null}),
  auth:{getSession:async()=>({data:{session:session()}}),getUser:async()=>({data:{user:session()?.user||null}}),
  signInWithPassword:async({email:e,password})=>{if(password!=="demo-only")return {error:{message:"Invalid login credentials"}};email=e;localStorage.setItem("mock-super-email",e);return {error:null}},onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),signOut:async()=>{email=null;localStorage.removeItem("mock-super-email");return {error:null}}},
  channel:()=>{const c={on:()=>c,subscribe:f=>{f("SUBSCRIBED");return c}};return c},removeChannel:()=>{},storage:{from:()=>({})}

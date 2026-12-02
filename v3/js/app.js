@@ -42,6 +42,12 @@ const qlwork = lazy(() => import("../../v2/js/pages/qlwork.js"));
 const hubOk = rankhub.anyOpen;
 const superApp = lazy(() => import("./pages/super.js"));
 const performance = lazy(() => import("./pages/performance.js"));
+const toolCatalog = lazy(() => import("./pages/tools.js"));
+const TOOL_GROUP = {
+  store: "Kinh doanh", qlwork: "Công việc",
+  ai: "AI", assistant: "AI", advisor: "AI", top1: "AI",
+  guide: "Tài liệu", rules: "Tài liệu",
+};
 const PAGES = [
   { id: "super", icon: "⚡", label: "Điều hành", mod: superApp, manager: true, tab: true },
   { id: "today", icon: "🏠", label: "Hôm nay", mod: today, tab: () => !isManager() },
@@ -55,28 +61,44 @@ const PAGES = [
   { id: "admin", icon: "⚙️", label: "Quản lý", mod: admin, manager: true },
   { id: "cv", icon: "🗂️", label: "CV", mod: cv, more: true, nav: () => false },   // D46: bỏ khỏi menu (trùng) — QL dùng 📋 Giao việc → 🗂️ CV, NV dùng ô ở 🏠 Hôm nay
   { id: "history", icon: "🕒", label: "Báo cáo đã nộp", mod: historyPage, more: true, nav: () => isManager() },
-  { id: "assistant", icon: "🤖", label: "Trợ lý", mod: assistant, more: true },
+  { id: "assistant", icon: "💬", label: "Hỏi đáp với AI", mod: assistant, more: true },
   { id: "commit", icon: "🎯", label: "Cam kết", mod: { render: rankhub.make("commit") }, ok: hubOk, alias: true },   // 30/11/2026: nằm trong 🏅 Xếp hạng
   { id: "race", icon: "🏁", label: "Agent Thi Đua", mod: { render: rankhub.make("race") }, ok: hubOk, alias: true },   // D43: nằm trong 🏅 Xếp hạng
-  { id: "qlwork", icon: "🗂️", label: "Công việc", mod: qlwork, manager: true, more: true, ok: () => true },   // D44: link + file của QL → Drive "Tool Báo Cáo / Công việc"
-  { id: "ai", icon: "🤖", label: "Trợ lý AI", mod: aiHub, more: true, ok: () => true },
-  { id: "top1", icon: "🏆", label: "Trợ Lý top 1", mod: top1, more: true, ok: () => true },
+  { id: "qlwork", icon: "🗂️", label: "Tài liệu triển khai", mod: qlwork, manager: true, more: true, ok: () => true },
+  { id: "ai", icon: "🤖", label: "Trung tâm AI", mod: aiHub, more: true, ok: () => true },
+  { id: "top1", icon: "🏆", label: "Bản tin Top 1", mod: top1, more: true, ok: () => true },
   { id: "guide", icon: "📖", label: "Hướng dẫn", mod: guide, more: true, ok: () => true },
-  { id: "rules", icon: "📜", label: "Rule", mod: rules, more: true },
+  { id: "rules", icon: "📜", label: "Quy định", mod: rules, more: true },
+  { id: "tools", icon: "🧰", label: "Công cụ", mod: toolCatalog, ok: () => true, tab: () => isManager() },
   { id: "ranking", icon: "⭐", label: "BXH sao", mod: { render: rankhub.make("ranking") }, ok: hubOk, alias: true },
   { id: "me", icon: "👤", label: "Của tôi", mod: { render: rankhub.make("me") }, ok: hubOk, alias: true },
 ];
-const allowed = () => PAGES.filter((p) => (!p.manager || isManager()) && (p.ok ? p.ok() : !isHidden(p.id)));
+const eligible = () => PAGES.filter((p) => (!p.manager || isManager()) && (p.ok ? p.ok() : !isHidden(p.id)));
+let toolRows = new Map();
+const allowed = () => eligible().filter(p => toolRows.get(p.id)?.state !== "archived");
+const listed = p => !p.alias && !TOOL_GROUP[p.id] && (!p.nav || p.nav() || p.id === current);
 let current = null, cleanup = null, navToken = 0;
 
 function show(id) { for (const x of ["boot", "login", "app"]) $("#" + x).hidden = x !== id; }
 
+async function refreshTools() {
+  const rows = await rpc("v3_tools_list");
+  if (!Array.isArray(rows) || !rows.length) throw new Error("Chưa tải được danh mục công cụ.");
+  toolRows = new Map(rows.map(row => [row.tool_id, row]));
+  if (S.me) renderNav();
+  return toolRows;
+}
+
 function pendingCount() { return (S.pending.proposals || 0) + (S.pending.changes || 0) + (S.pending.hot || 0) + (S.pending.agent || 0); }
 const isTab = (p) => (typeof p.tab === "function" ? p.tab() : !!p.tab);
 function renderNav() {
-  const pages = allowed().filter((p) => !p.alias && (!p.nav || p.nav() || p.id === current));
+  const pages = allowed().filter(listed);
   const on = (p) => current === p.id || (p.group || []).includes(current);
-  const badgeOf = (p) => (p.id === "duyet" && pendingCount() ? `<b class="badge">${pendingCount()}</b>` : "");   // D14b: mọi mục chờ duyệt gom về 📥 Duyệt
+  const reviewCount = isManager() ? eligible().filter(p => toolRows.get(p.id)?.needs_review).length : 0;
+  const badgeOf = (p) => {
+    const count = p.id === "duyet" ? pendingCount() : p.id === "tools" ? reviewCount : 0;
+    return count ? `<b class="badge">${count}</b>` : "";
+  };
   const main = pages.filter((p) => !p.more), extra = pages.filter((p) => p.more);
   const tabs = main.filter(isTab), sheet = [...main.filter((p) => !isTab(p)), ...extra];
   // Máy tính: chức năng chính + ☰ Thêm · Điện thoại: thanh dưới + ☰ Thêm (phần còn lại)
@@ -103,6 +125,10 @@ function renderEmployeeActions(page) {
 }
 
 async function go(id, params = {}) {
+  if (toolRows.get(id)?.state === "archived") {
+    toast("Công cụ đang được gỡ khỏi V3.");
+    id = "tools";
+  }
   const page = allowed().find((p) => p.id === id) || allowed()[0] || PAGES[0];
   if (cleanup) { try { cleanup(); } catch { /* bỏ qua */ } cleanup = null; }
   current = page.id;
@@ -115,9 +141,14 @@ async function go(id, params = {}) {
   view.innerHTML = `<div class="empty"><div class="spinner" style="margin:0 auto 8px"></div>Đang tải…</div>`;
   const token = ++navToken;
   try {
-    const c = (await page.mod.render(view, params, { go })) || null;
+    const ctx = { go, refreshTools, toolEntries: () => eligible().filter(p => TOOL_GROUP[p.id])
+      .map(p => ({ id: p.id, icon: p.icon, label: p.label, group: TOOL_GROUP[p.id], ...toolRows.get(p.id) })) };
+    const c = (await page.mod.render(view, params, ctx)) || null;
     if (token !== navToken) { try { c?.(); } catch { /* bỏ qua */ } return; } // đã chuyển trang khác trong lúc tải
     cleanup = c;
+    if (TOOL_GROUP[page.id]) rpc("v3_tool_open", { p_tool: page.id }).then(() => {
+      if (toolRows.get(page.id)?.needs_review) return refreshTools();
+    }).catch(() => {});
     guideTrack.visit(page.id);   // D16: bước nhập môn "mở trang …"
   } catch (e) {
     if (token !== navToken) return;
@@ -153,17 +184,18 @@ async function enterApp() {
       return;
     }
     await loadAll();
+    await refreshTools().catch(() => {});
   } catch (e) { show("login"); $("#loginMsg").className = "msg err"; $("#loginMsg").textContent = errMsg(e); return; }
   $("#storeName").textContent = setting("STORE_NAME", "");
   $("#btnMe").textContent = S.me.viewAs ? `👁️ ${roleLabel(S.me.role)} · ${S.me.role === "employee" ? (S.allStaff || []).find((s) => s.id === S.me.staff_id)?.name || S.me.staff_id : (S.me.stores || []).join(", ")}` : `👤 ${S.me.email.split("@")[0]} · ${roleName(S.me)}`;
   show("app");
-  initSearch(() => allowed().filter((p) => !p.alias), go);   // D45 🔎 tìm kiếm (phân quyền ở máy chủ)
+  initSearch(() => allowed().filter(p => listed(p) || (TOOL_GROUP[p.id] && toolRows.get(p.id)?.state !== "hidden")), go);
   initQuick(go);   // D46
   initNotif();   // D50 🔔
   seenPing();   // D56 💤
   renderViewAs();
   initGuard(); initSnap(); initLayoutBtn();   // D18: bảo mật NV · 📸 chụp trang (QL/Admin) · 📱/💻
-  initHide(PAGES.map((p) => ({ id: p.id, label: p.label })));
+  initHide(PAGES.filter(p => p.id !== "tools" && !TOOL_GROUP[p.id]).map((p) => ({ id: p.id, label: p.label })));
   initAvatars();   // D21: 🙂 avatar cạnh tên NV
   initTicker();   // D23: 📢 chữ chạy đầu trang   // D20: 🙈 chế độ ẩn (Admin) · NV: tab / mục bị ẩn biến mất
   startRealtime();
@@ -293,7 +325,10 @@ function seenPing() { if (Date.now() - seenAt < 6e5) return; seenAt = Date.now()
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.me) seenPing(); });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { hidAt = Date.now(); return; }
-  if (S.me && hidAt && Date.now() - hidAt >= 30000) loadAll().catch(() => {});
+  if (S.me && hidAt && Date.now() - hidAt >= 30000) {
+    loadAll().catch(() => {});
+    refreshTools().catch(() => {});
+  }
 });
 
 enableAutoSort();

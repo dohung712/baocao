@@ -26,6 +26,17 @@ try{
     await p.getByRole("button",{name:"Nhân viên mẫu",exact:true}).waitFor();
     await p.getByLabel("Tìm nhanh").fill("khong ton tai");
     await p.getByText("Không có công việc phù hợp.").waitFor();
+    await p.locator("#nav [data-page=tools]").click();
+    await p.getByRole("button",{name:"Cần xem lại 1"}).click();
+    await p.locator('[data-tool=rules][data-state=hidden]').click();
+    await p.getByRole("button",{name:"Đã ẩn",exact:true}).click();
+    await p.locator('[data-tool=rules][data-state=visible]').click();
+    await p.getByRole("button",{name:"Đang hiện",exact:true}).click();
+    await p.locator('[data-tool=rules][data-state=archived]').click();
+    await p.locator("#modalBody").getByRole("button",{name:"Gỡ khỏi V3",exact:true}).click();
+    await p.getByRole("button",{name:"Đã gỡ",exact:true}).click();
+    await p.locator('[data-tool=rules][data-state=visible]').click();
+    await p.locator('[data-open-tool=rules]').waitFor({state:"hidden"});
   }
   else{
     await p.locator("#tdBody").waitFor();
@@ -36,6 +47,10 @@ try{
     await p.goto(base+"v3/#performance");
     await p.locator("#tdBody").waitFor();
     assert.equal(await p.locator("#v3Performance, #super351").count(),0);
+    await p.locator("#btnMore").click();
+    await p.locator("#modalBody").getByRole("button",{name:/Công cụ/}).click();
+    await p.getByRole("button",{name:"Mở Trung tâm AI"}).waitFor();
+    assert.equal(await p.locator('[data-open-tool=advisor], [data-tool]').count(),0);
   }
   assert.equal(errors.length,0,errors.join("\n"));
   await context.close();console.log(role+" browser mock login OK");
