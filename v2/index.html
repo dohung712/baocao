@@ -13,8 +13,18 @@
 <meta name="apple-mobile-web-app-title" content="Thi Đua 351">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=57">
+<!-- D57: nối sẵn tới máy chủ dữ liệu + tải song song thư viện (trước đây nối đuôi 3 tầng) -->
+<link rel="preconnect" href="https://iauxgnnybhzqeirnqaen.supabase.co" crossorigin>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.76.0/+esm">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/auth-js@2.76.0/+esm">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/storage-js@2.76.0/+esm">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/realtime-js@2.76.0/+esm">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/postgrest-js@2.76.0/+esm">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/functions-js@2.76.0/+esm">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/node-fetch@2.6.15/+esm">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/tslib/+esm">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="css/app.css?v=58">
 <!-- D29 giao diện mới (chủ quản duyệt 29/11/2026: mẫu 1 Xanh MWG) -->
 <link rel="stylesheet" href="css/moi.css?v=7">
 <!-- D55: tải song song các file luôn cần -->
@@ -39,6 +49,16 @@
 <link rel="modulepreload" href="js/lib-shift.js">
 <link rel="modulepreload" href="js/quick.js">
 <link rel="modulepreload" href="js/notif.js">
+<link rel="modulepreload" href="js/jobs-common.js">
+<link rel="modulepreload" href="js/photos.js">
+<link rel="modulepreload" href="js/pages/today.js">
+<link rel="modulepreload" href="js/bi.js">
+<link rel="modulepreload" href="js/staff-insight.js">
+<link rel="modulepreload" href="js/bi-ocr.js">
+<link rel="modulepreload" href="js/score-detail.js">
+<link rel="modulepreload" href="js/simplify.js">
+<link rel="modulepreload" href="js/team-shift.js">
+<link rel="modulepreload" href="js/commit-card.js">
 </head>
 <body>
 <div id="boot" class="boot"><div class="spinner"></div><p>Đang tải…</p></div>
@@ -86,7 +106,7 @@
 <div id="modal" class="modal" hidden><div class="modal-box" role="dialog" aria-modal="true"><div id="modalBody"></div></div></div>
 <div id="toast" class="toast"></div>
 
-<script type="module" src="js/app.js?v=86"></script>
+<script type="module" src="js/app.js?v=87"></script>
 <script type="module" src="js/moi.js?v=5"></script>
 </body>
 </html>

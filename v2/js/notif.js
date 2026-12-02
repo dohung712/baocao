@@ -54,7 +54,12 @@ function badge() {
   b.innerHTML = `🔔${unread ? `<span class="nt-dot">${unread > 99 ? "99+" : unread}</span>` : ""}`;
   b.title = unread ? `${unread} thông báo chưa đọc` : "Thông báo";
 }
-export async function refreshNotif() { try { await load(); badge(); } catch { /* bỏ qua */ } }
+// D57: mỗi phút chỉ hỏi SỐ chưa đọc (không tải cả danh sách); danh sách tải khi mở chuông
+export async function refreshNotif() {
+  const sid = myId(); if (!sid || document.hidden) return;
+  const { count, error } = await sb.from("push_log").select("id", { count: "exact", head: true }).eq("staff_id", sid).is("read_at", null).gte("at", new Date(Date.now() - 30 * 864e5).toISOString());
+  if (!error) { unread = count || 0; badge(); }
+}
 
 async function markRead(ids) {
   const now = new Date().toISOString();

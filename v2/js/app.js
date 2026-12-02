@@ -2,7 +2,7 @@
 import { $, esc, toast, modal, enableAutoSort } from "./ui.js";
 import { initHelp, helpOn, setHelp } from "./help.js";
 import { renderReminders } from "./reminders.js";
-import { sb, S, rpc, loadMe, loadAll, startRealtime, stopRealtime, onLive, onChange, isManager, roleLabel, errMsg, setting, SUPABASE_URL, staffEmail, isHidden } from "./store.js";
+import { sb, S, rpc, loadStart, loadAll, startRealtime, stopRealtime, onLive, onChange, isManager, roleLabel, errMsg, setting, SUPABASE_URL, staffEmail, isHidden } from "./store.js";
 import * as rankhub from "./pages/rankhub.js";
 import * as guideTrack from "./guide-track.js";
 import { roleName } from "./roles.js";
@@ -128,7 +128,8 @@ function remind() {
 async function enterApp() {
   show("boot");
   try {
-    const me = await loadMe();
+    const pg0 = location.hash.slice(1).split("?")[0]; if (!pg0 || pg0 === "today") import("./pages/today.js").catch(() => {});   // D57 tải sẵn trang đầu
+    const me = await loadStart();
     if (!me) {
       show("login");
       $("#loginMsg").className = "msg err";
@@ -136,7 +137,6 @@ async function enterApp() {
       $("#lnkOut").onclick = (e) => { e.preventDefault(); sb.auth.signOut().then(() => location.reload()); };
       return;
     }
-    await loadAll();
   } catch (e) { show("login"); $("#loginMsg").className = "msg err"; $("#loginMsg").textContent = errMsg(e); return; }
   $("#storeName").textContent = setting("STORE_NAME", "");
   $("#btnMe").textContent = S.me.viewAs ? `👁️ ${roleLabel(S.me.role)} · ${S.me.role === "employee" ? (S.allStaff || []).find((s) => s.id === S.me.staff_id)?.name || S.me.staff_id : (S.me.stores || []).join(", ")}` : `👤 ${S.me.email.split("@")[0]} · ${roleName(S.me)}`;
@@ -148,10 +148,10 @@ async function enterApp() {
   renderViewAs();
   initGuard(); initSnap(); initLayoutBtn();   // D18: bảo mật NV · 📸 chụp trang (QL/Admin) · 📱/💻
   initHide(PAGES.map((p) => ({ id: p.id, label: p.label })));
-  initAvatars();   // D21: 🙂 avatar cạnh tên NV
+  setTimeout(() => initAvatars(), 700);   // D57 sau khi hiện trang   // D21: 🙂 avatar cạnh tên NV
   initTicker();   // D23: 📢 chữ chạy đầu trang   // D20: 🙈 chế độ ẩn (Admin) · NV: tab / mục bị ẩn biến mất
   startRealtime();
-  registerSW();   // nhận thông báo đẩy (sw.js) — không lưu đệm trang
+  registerSW();   // nhận thông báo đẩy (sw.js) · lưu đệm code theo bản (D57)
   if (S.user?.user_metadata?.must_change) setTimeout(() => setPassword(false, true), 300);
   const id = location.hash.slice(1).split("?")[0] || "today";
   go(id);

@@ -53,7 +53,7 @@ async function load() {
       me ? rpc("todo_list", { p_staff: me, p_date: today }).catch(() => []) : [],
       me ? rpc("flyer_todo", { p_staff: me, p_date: today }).catch(() => []) : [],
       me && showStore() ? myBiHtml(me).catch(() => "") : "",
-      showStore() ? loadBi().catch(() => null) : null,
+      showStore() ? loadBi(null, 35).catch(() => null) : null,
       showStore() ? sb.from("store_contest").select("name,type,actual,target,rate_month,forecast,branch,updated_at").eq("branch", "TỔNG") : { data: [] },
       showScore() ? rpc("score_board", { p_from: monthFrom(), p_to: today, p_full: false }).then(rankFilter).catch(() => []) : [],
       me && showScore() ? sb.from("bi_proposals").select("as_of,reviewed_at").eq("staff_id", me).eq("status", "approved").order("reviewed_at", { ascending: false }).limit(1) : { data: [] },

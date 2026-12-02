@@ -32,7 +32,8 @@ async function q(p) { const { data, error } = await p; if (error) throw error; r
 export async function rpc(fn, args) { return q(sb.rpc(fn, args)); }
 
 export async function loadMe() {
-  const { data: { user } } = await sb.auth.getUser();
+  // D57: lấy người dùng từ phiên đã lưu trên máy (khỏi chờ 1 lượt mạng) — quyền vẫn do máy chủ kiểm tra ở mọi truy vấn
+  const { data: { session } } = await sb.auth.getSession(), user = session?.user || null;
   S.user = user;
   if (!user) { S.me = null; return null; }
   const rows = await q(sb.from("memberships").select("*").eq("email", (user.email || "").toLowerCase()).eq("active", true));
@@ -46,8 +47,9 @@ export async function loadSettings() {
   S.settings = Object.fromEntries(rows.map((r) => [r.key, r.value]));
   emit("settings");
 }
-export async function loadStaff() {
+export async function loadStaff(meP = null) {
   S.allStaff = await q(sb.from("staff_stars").select("*").order("sort").order("name"));
+  if (meP?.then) await meP;   // lúc mở tool: tải song song với tài khoản, lọc sau khi biết vai trò
   S.staff = filterStaff(S.allStaff, S.me);
   emit("staff");
 }
@@ -70,6 +72,14 @@ export async function loadPending() {
   ]);
   S.pending = { proposals: p.count || 0, changes: c.count || 0, hot: h.count || 0, agent: a.count || 0 };
   emit("pending");
+}
+// D57 mở tool: mọi thứ tải cùng lúc thay vì nối đuôi
+export async function loadStart() {
+  const meP = loadMe(), rest = Promise.all([loadSettings(), loadStaff(meP), loadItems(), loadLocked()]);
+  rest.catch(() => {});
+  const me = await meP; if (!me) return null;
+  await rest; loadPending().catch(() => {});
+  return me;
 }
 export async function loadAll() {
   await Promise.all([loadSettings(), loadStaff(), loadItems(), loadLocked(), loadPending()]);

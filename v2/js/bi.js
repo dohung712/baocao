@@ -30,8 +30,10 @@ export function plan(actual, target, el, tot, forecast = null) {
 }
 
 // asOf = "YYYY-MM-DD": xem LỊCH SỬ — số của ngày đó (ảnh có "số tới hết ngày" ≤ asOf, cùng tháng); null = mới nhất
-export async function loadBi(asOf = null) {
-  const { data, error } = await sb.from("bi_files").select(COLS).order("processed_at", { ascending: false }).limit(2000);
+export async function loadBi(asOf = null, recent = 0) {   // recent: chỉ lấy ảnh trong N ngày gần đây (trang Hôm nay — không tải cả kho ảnh cũ)
+  let qy = sb.from("bi_files").select(COLS);
+  if (recent) qy = qy.gte("processed_at", new Date(Date.now() - recent * 864e5).toISOString());
+  const { data, error } = await qy.order("processed_at", { ascending: false }).limit(2000);
   if (error) throw error;
   const okAll = (data || []).filter((r) => r.status === "ok" && !r.data?._check?.hold);
   // ngày của số: "số tới hết ngày" → không có thì ngày chụp → ngày tool đọc (giờ VN)
