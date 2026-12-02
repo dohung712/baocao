@@ -27,6 +27,17 @@
 <link rel="stylesheet" href="css/app.css?v=58">
 <!-- D29 giao diện mới (chủ quản duyệt 29/11/2026: mẫu 1 Xanh MWG) -->
 <link rel="stylesheet" href="css/moi.css?v=7">
+<script>
+/* D57: vừa có bản mới mà máy còn file cũ (lệch bản) → tải lại đúng các file rồi mở lại, tối đa 1 lần / phút; không để đứng ở "Đang tải…" */
+addEventListener("error", function (e) {
+  if (!/does not provide an export|Importing binding name|import.*not found/i.test(String(e.message))) return;
+  var k = "v2-reload", last = 0; try { last = Number(sessionStorage.getItem(k)) || 0; } catch (x) {}
+  if (Date.now() - last < 60000) return;
+  try { sessionStorage.setItem(k, String(Date.now())); } catch (x) { return; }
+  var l = [].map.call(document.querySelectorAll('link[rel=modulepreload][href^="js/"],script[src^="js/"]'), function (n) { return fetch(n.href || n.src, { cache: "reload" }).catch(function () {}); });
+  Promise.all(l).then(function () { location.reload(); });
+});
+</script>
 <!-- D55: tải song song các file luôn cần -->
 <link rel="modulepreload" href="js/ui.js">
 <link rel="modulepreload" href="js/help.js">
@@ -106,7 +117,7 @@
 <div id="modal" class="modal" hidden><div class="modal-box" role="dialog" aria-modal="true"><div id="modalBody"></div></div></div>
 <div id="toast" class="toast"></div>
 
-<script type="module" src="js/app.js?v=87"></script>
+<script type="module" src="js/app.js?v=88"></script>
 <script type="module" src="js/moi.js?v=5"></script>
 </body>
 </html>
