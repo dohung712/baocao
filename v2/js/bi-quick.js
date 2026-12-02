@@ -1,5 +1,5 @@
 // D53 📊 Cập nhật số hằng ngày (QL): 1 nút mở hộp tải ảnh BI → lưu thẳng vào thư mục Drive 00 + AI đọc luôn.
-//  • Chọn / kéo thả / dán (Ctrl+V) nhiều ảnh · xem hôm nay đã có loại ảnh nào · mở thẳng thư mục trên Drive
+//  • 4 mục Doanh thu / Thi đua / Nhân viên / Khác, mỗi mục nhiều ảnh (chọn / kéo thả / Ctrl+V) · xem hôm nay đã có loại ảnh nào · mở thẳng thư mục trên Drive
 import { $, esc, toast, modal, vnToday } from "./ui.js";
 import { sb, callFn, errMsg, isManager, setting } from "./store.js";
 import { uploadBi } from "./bi.js";
@@ -26,40 +26,73 @@ export async function biQuickCard(el, done) {
   catch (x) { const st = el.querySelector(".bq-st"); if (st) st.textContent = errMsg(x); }
 }
 
+// D54: 4 mục, mỗi mục nhiều ảnh — chọn mục nào thì AI chỉ đọc đúng loại đó (nhanh hơn); Khác = tool tự nhận
+const BOX = [["store_revenue", "📈", "Doanh thu", "Màn hình Doanh thu hợp nhất"], ["store_contest", "🏁", "Thi đua", "Bảng BC Thi đua lũy kế"], ["staff_card", "👤", "Nhân viên", "Thẻ từng nhân viên"], ["", "🗂️", "Khác", "Không rõ loại — tool tự nhận"]];
+const MAX = 20;
+const boxName = (k) => BOX.find((b) => b[0] === k)?.[2] || "Khác";
+
 // Trả về true nếu đã tải ít nhất 1 ảnh
 export async function openBiQuick() {
   if (!isManager()) { toast("Chỉ quản lý cập nhật số BI"); return false; }
-  let busy = false, sent = 0;
-  const url = () => setting("BI_FOLDER", null)?.url || "";
+  let busy = false, sent = 0, active = 0, today = null;
+  const Q = BOX.map(() => []), R = BOX.map(() => []), thumb = new Map();   // ảnh chờ tải · kết quả · ảnh thu nhỏ
+  const url = () => setting("BI_FOLDER", null)?.url || "", total = () => Q.reduce((a, l) => a + l.length, 0);
+  const pic = (f) => { if (!thumb.has(f)) thumb.set(f, URL.createObjectURL(f)); return thumb.get(f); };
   const html = `<div id="bqWrap"><h3>📊 Cập nhật số hôm nay</h3>
-    <div id="bqSt" class="bq-st" style="margin-bottom:10px"></div>
-    <label class="bq-drop" id="bqDrop" tabindex="0"><span class="bq-big">📷</span><b>Chọn ảnh chụp app BI</b><span class="small muted">Chọn nhiều ảnh một lần · kéo thả vào đây · hoặc dán bằng Ctrl+V</span><input type="file" id="bqFile" accept="image/*" multiple hidden></label>
-    <div id="bqMsg" class="small" style="min-height:1.4em;margin-top:8px"></div><div id="bqRes"></div>
-    <p class="tiny muted" style="margin:8px 0 0">Ảnh lưu vào Drive, thư mục <b>00 - Nhập doanh thu và thi đua</b>. Tool đọc số rồi cập nhật ngay.</p>
-    <div class="modal-actions"><a class="btn" id="bqLink" target="_blank" rel="noopener" ${url() ? `href="${esc(url())}"` : "hidden"}>📁 Mở thư mục Drive</a><button class="btn" type="button" data-v="cancel">Đóng</button></div></div>`;
-  const onPaste = (e) => { const f = [...(e.clipboardData?.files || [])].filter((x) => x.type.startsWith("image/")); if (f.length && $("#bqWrap")) { e.preventDefault(); send(f); } };
-  const st = () => biToday().then((t) => { const el = $("#bqSt"); if (el) el.innerHTML = pills(t); }).catch(() => {});
-  async function send(files) {
-    if (busy) return toast("Đang tải, chờ xong rồi thêm ảnh");
-    files = files.filter((f) => f.type.startsWith("image/")).slice(0, 20); if (!files.length) return;
-    busy = true; const msg = (t) => { const m = $("#bqMsg"); if (m) m.textContent = t; };
-    try {
-      const r = await uploadBi(files, msg); sent += r.saved;
-      const box = $("#bqRes");
-      if (box) box.innerHTML = r.files.map((x) => { const k = KIND.find((z) => z[0] === x.kind); return `<div class="bq-r">${x.error ? "⚠️" : x.hold ? "🔎" : "✅"} <b>${esc(x.name)}</b> <span class="muted">${esc(x.error || (x.hold ? "số nghi sai — xem lại ở trang Siêu thị" : k ? k[2] : "không phải ảnh số BI"))}</span></div>`; }).join("");
-      msg(`Xong: đọc được ${r.done}/${files.length} ảnh`); toast(`📤 Đã tải ${r.saved} ảnh lên Drive`); st();
-    } catch (x) { msg("⚠️ " + errMsg(x)); }
-    busy = false;
+    <p class="small muted" style="margin:-4px 0 10px">Bấm từng mục để chọn ảnh (chọn được nhiều ảnh), rồi bấm Tải lên.</p>
+    <div class="bq-grid" id="bqGrid">${BOX.map((b, i) => `<div class="bq-box" data-box="${i}"></div>`).join("")}</div>
+    <div id="bqMsg" class="small" style="min-height:1.4em;margin-top:8px"></div>
+    <div class="modal-actions"><a class="btn" id="bqLink" target="_blank" rel="noopener" ${url() ? `href="${esc(url())}"` : "hidden"}>📁 Thư mục Drive</a><button class="btn" type="button" data-v="cancel">Đóng</button><button class="btn primary" type="button" id="bqSend" disabled>📤 Tải lên</button></div></div>`;
+  const resTxt = (x, want) => x.error ? x.error : x.kind === "other" ? "đã lưu Drive, không thấy số BI" : `${x.hold ? "số nghi sai, xem lại ở trang Siêu thị" : "đã đọc"}${want && x.kind !== want ? ` · đây là ảnh ${boxName(x.kind)}, tool đã ghi đúng mục` : want ? "" : ` · ${boxName(x.kind)}`}`;
+  function draw() {
+    const g = $("#bqGrid"); if (!g) return;
+    g.querySelectorAll(".bq-box").forEach((el, i) => {
+      const [k, ic, name, sub] = BOX[i], t = k && today ? today[k] : null;
+      el.classList.toggle("on", i === active);
+      el.innerHTML = `<label class="bq-pick"><span class="bq-ic">${ic}</span><span class="bq-nm"><b>${name}</b><small>${esc(sub)}</small></span><span class="btn small">＋ Ảnh</span><input type="file" accept="image/*" multiple hidden data-in="${i}" ${busy ? "disabled" : ""}></label>
+        ${t ? `<span class="pill ${t.n ? "ok" : "warn"}">${t.n ? `Hôm nay: ${t.n} ảnh · ${hm(t.at)}` : "Hôm nay chưa có"}</span>` : ""}
+        ${Q[i].length ? `<div class="bq-th">${Q[i].map((f, n) => `<span><img src="${pic(f)}" alt="">${busy ? "" : `<button type="button" data-rm="${i}:${n}" aria-label="Bỏ ảnh">✕</button>`}</span>`).join("")}</div>` : ""}
+        ${R[i].map((x) => `<div class="bq-r">${x.error ? "⚠️" : x.hold ? "🔎" : "✅"} ${esc(x.src?.name || x.name)} <span class="muted">— ${esc(resTxt(x, k))}</span></div>`).join("")}`;
+    });
+    const b = $("#bqSend"); if (b) { b.disabled = busy || !total(); b.textContent = busy ? "⏳ Đang tải…" : total() ? `📤 Tải lên ${total()} ảnh` : "📤 Tải lên"; }
   }
+  function add(i, files) {
+    if (busy) return toast("Đang tải, chờ xong rồi thêm ảnh");
+    const ok = files.filter((f) => f.type.startsWith("image/")), room = MAX - Q[i].length;
+    if (ok.length > room) toast(`Mỗi mục tối đa ${MAX} ảnh một lần`);
+    Q[i].push(...ok.slice(0, room)); active = i; draw();
+  }
+  const st = () => biToday().then((t) => { today = t; draw(); }).catch(() => {});
+  async function send() {
+    if (busy || !total()) return;
+    busy = true; const msg = (t) => { const m = $("#bqMsg"); if (m) m.textContent = t; };
+    const flat = Q.flatMap((l, i) => l.map((f) => [f, i])), where = new Map(flat);
+    R.forEach((l) => { l.length = 0; }); draw();
+    try {
+      const r = await uploadBi(flat.map((x) => x[0]), msg, (f) => BOX[where.get(f)][0]); sent += r.saved;
+      Q.forEach((l) => { l.length = 0; });
+      for (const x of r.files) { const i = where.get(x.src) ?? 3; R[i].push(x); if (x.lost || x.saved === false) Q[i].push(x.src); }   // chưa lưu được → giữ lại để bấm tải lại
+      msg(`Xong: lưu Drive ${r.saved}/${flat.length} ảnh · đọc được ${r.done}${total() ? ` · còn ${total()} ảnh chưa tải được, bấm Tải lên lần nữa` : ""}`); toast(`📤 Đã tải ${r.saved} ảnh lên Drive`);
+    } catch (x) { msg("⚠️ " + errMsg(x)); }
+    busy = false; draw(); st();
+  }
+  const onPaste = (e) => { const f = [...(e.clipboardData?.files || [])].filter((x) => x.type.startsWith("image/")); if (f.length && $("#bqWrap")) { e.preventDefault(); add(active, f); } };
   document.addEventListener("paste", onPaste);
   await modal(html, { onOpen(mb) {
-    const w = mb.querySelector("#bqWrap"), d = w.querySelector("#bqDrop"), inp = w.querySelector("#bqFile");
-    inp.onchange = () => { const f = [...inp.files]; inp.value = ""; send(f); };
-    d.ondragover = (e) => { e.preventDefault(); d.classList.add("on"); }; d.ondragleave = () => d.classList.remove("on");
-    d.ondrop = (e) => { e.preventDefault(); d.classList.remove("on"); send([...e.dataTransfer.files]); };
-    st();
+    const w = mb.querySelector("#bqWrap"), g = w.querySelector("#bqGrid"), boxOf = (e) => e.target.closest("[data-box]");
+    g.addEventListener("change", (e) => { const i = e.target.dataset?.in; if (i !== undefined) add(Number(i), [...e.target.files]); });
+    g.addEventListener("click", (e) => {
+      const rm = e.target.closest("[data-rm]");
+      if (rm) { const [i, n] = rm.dataset.rm.split(":").map(Number); Q[i].splice(n, 1); draw(); return; }
+      const b = boxOf(e); if (b) { active = Number(b.dataset.box); g.querySelectorAll(".bq-box").forEach((x) => x.classList.toggle("on", x === b)); }
+    });
+    g.addEventListener("dragover", (e) => { if (boxOf(e)) e.preventDefault(); });
+    g.addEventListener("drop", (e) => { const b = boxOf(e); if (!b) return; e.preventDefault(); add(Number(b.dataset.box), [...e.dataTransfer.files]); });
+    w.querySelector("#bqSend").onclick = send;
+    draw(); st();
     if (!url()) callFn("bi", { mode: "folder" }).then((r) => { const a = $("#bqLink"); if (a && r.url) { a.href = r.url; a.hidden = false; } }).catch(() => {});
   } });
   document.removeEventListener("paste", onPaste);
+  thumb.forEach((u) => URL.revokeObjectURL(u));
   return sent > 0;
 }

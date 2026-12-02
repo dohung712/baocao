@@ -105,13 +105,24 @@ const norm = (s: string) => String(s || "").replace(/Đ/g, "D").normalize("NFD")
 export const cleanProg = (s: string) => String(s || "").replace(/^\s*T\d{1,2}\s*[-–]\s*/i, "").replace(/\s+/g, " ").trim();
 export const IMG = /^image\/(jpeg|jpg|png|webp|heic|heif)$/i;
 
-export async function extract(mime: string, b64: string, hint = "") {
-  const k = await key();
+// D54: QL úp ảnh đúng mục (Doanh thu / Thi đua / Nhân viên) → chỉ đưa AI phần hướng dẫn + khuôn của loại đó: ngắn hơn, đọc nhanh hơn
+export const WANTS = ["store_revenue", "store_contest", "staff_card"];
+const WANT_KEYS: Record<string, string[]> = { store_revenue: ["revenue"], store_contest: ["programs"], staff_card: ["staff", "sections", "notes", "efficiency", "unit_prices", "category_mix", "monthly", "nodata_programs", "programs"] };
+export function biAsk(want = "") {
+  const at = [1, 2, 3].map((n) => BI_PROMPT.indexOf(`\n${n}) kind=`)), end = BI_PROMPT.indexOf("\nẢnh khác:");
+  const i = WANTS.indexOf(want);
+  if (i < 0 || end < 0 || at.some((x) => x < 0)) return { prompt: BI_PROMPT, schema: BI_SCHEMA };
+  const common = Object.entries(BI_SCHEMA.properties).filter(([k]) => ["captured_at", "data_through", "month", "days_elapsed", "days_total", "store_code", "store_label", "channel"].includes(k) || WANT_KEYS[want].includes(k));
+  return { prompt: BI_PROMPT.slice(0, at[0]).replace("Có 3 loại màn hình:", "Người dùng cho biết ảnh thuộc loại màn hình sau (không đúng loại này thì kind=\"other\"):") + BI_PROMPT.slice(at[i], [...at, end][i + 1]) + BI_PROMPT.slice(end),
+    schema: { type: "OBJECT", properties: { kind: { type: "STRING", enum: [want, "other"] }, ...Object.fromEntries(common) }, required: ["kind"] } };
+}
+export async function extract(mime: string, b64: string, hint = "", want = "") {
+  const k = await key(), ask = biAsk(want);
   if (!k) throw new Error("Chưa có khoá AI (GEMINI_API_KEY).");
   const out = await gemini(k, {
-    contents: [{ role: "user", parts: [{ text: BI_PROMPT + hint }, { inline_data: { mime_type: mime || "image/jpeg", data: b64 } }] }],
+    contents: [{ role: "user", parts: [{ text: ask.prompt + hint }, { inline_data: { mime_type: mime || "image/jpeg", data: b64 } }] }],
     // thinkingLevel "low": model Gemini 3 bớt "suy nghĩ" → nhanh hơn, không bị cắt câu trả lời (model không hỗ trợ thì gemini() tự bỏ)
-    generationConfig: { temperature: 0, maxOutputTokens: 32000, responseMimeType: "application/json", responseSchema: BI_SCHEMA, thinkingConfig: { thinkingLevel: "low" } },
+    generationConfig: { temperature: 0, maxOutputTokens: 32000, responseMimeType: "application/json", responseSchema: ask.schema, thinkingConfig: { thinkingLevel: "low" } },
   });
   return parseJson(out);
 }
@@ -175,15 +186,19 @@ export function ocrCompare(p: any, ocr: number[]) {
   return { skip: false, total: L.length, matched: L.length - miss.length, miss: miss.slice(0, 12).map((x) => `${x.label} ${x.v}`), bad };
 }
 // Đọc 1 ảnh: AI đọc → kiểm tra logic (+ so Tesseract nếu có) → còn lỗi thì AI đọc lại 1 lần, chỉ rõ ô nghi sai → lấy lần ít lỗi hơn
-export async function readBi(mime: string, b64: string, ocr?: number[]) {
+export async function readBi(mime: string, b64: string, ocr?: number[], want = "") {
   const score = (q: any) => { const iss = checkBi(q), oc = ocr ? ocrCompare(q, ocr) : null; return { iss, oc, n: iss.length + (oc && !oc.skip ? (oc.miss?.length || 0) : 0) }; };
-  let p = await extract(mime, b64), s = score(p), retried = false;
+  let p = await extract(mime, b64, "", want);
+  const asked = want;
+  if (want && p?.kind !== want) { want = ""; p = await extract(mime, b64); }   // úp nhầm mục → đọc lại, tự nhận loại
+  let s = score(p), retried = false;
   if (s.n > 0) {
     const hint = `\n\nLẦN ĐỌC TRƯỚC CÓ SỐ NGHI SAI — đọc lại thật kỹ từng chữ số các ô sau (không đoán): ${[...s.iss, ...(s.oc?.miss || []).map((m: string) => "ô " + m + " không thấy trên ảnh")].slice(0, 15).join("; ")}.`;
-    try { const p2 = await extract(mime, b64, hint), s2 = score(p2); retried = true; if (s2.n < s.n) { p = p2; s = s2; } } catch { /* giữ lần 1 */ }
+    try { const p2 = await extract(mime, b64, hint, want), s2 = score(p2); retried = true; if (s2.n < s.n) { p = p2; s = s2; } } catch { /* giữ lần 1 */ }
   }
   const hold = s.iss.length > 0 || !!(s.oc && !s.oc.skip && s.oc.bad);
   p._check = { issues: s.iss, ocr: s.oc, retried, hold, at: new Date().toISOString() };
+  if (asked) p._want = asked;
   if (ocr?.length) p._ocr = ocr.slice(0, 1500);   // giữ số Tesseract để lần "Đọc lại" so tiếp
   return p;
 }
@@ -278,10 +293,10 @@ export async function saveExtraction(f: FileMeta, p: any, actor: string) {
 }
 // Ảnh đọc lỗi: ghi lỗi + số lần đã thử (data.tries) để lượt sau tự đọc lại (tối đa BI_MAX_TRIES lần)
 // (4) AI hết lượt / quá tải (busy) KHÔNG tính vào số lần thử: chờ 1 giờ rồi tự đọc lại (tối đa 24 lần ≈ 1 ngày)
-async function saveError(f: FileMeta, msg: string, actor: string, tries = 1, busy = 0) {
+async function saveError(f: FileMeta, msg: string, actor: string, tries = 1, busy = 0, want = "") {
   await rest("bi_files?on_conflict=file_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
     body: JSON.stringify({ file_id: f.id, name: f.name || "", file_updated: f.updated || "", url: f.url || "", kind: "other", status: "error",
-      error: (busy ? "⏳ AI hết lượt miễn phí — tool tự đọc lại sau khoảng 1 giờ. " : "") + msg.slice(0, 450), data: { tries, busy }, processed_at: new Date().toISOString(), processed_by: actor }) });
+      error: (busy ? "⏳ AI hết lượt miễn phí — tool tự đọc lại sau khoảng 1 giờ. " : "") + msg.slice(0, 450), data: { tries, busy, ...(want ? { _want: want } : {}) }, processed_at: new Date().toISOString(), processed_by: actor }) });
 }
 const BI_MAX_TRIES = 4, RETRY_AFTER_MS = 10 * 60000, BUSY_RETRY_MS = 60 * 60000, BUSY_MAX = 24;
 const aiBusy = (msg: string) => /AI lỗi/.test(msg) && /\b(429|503|500)\b|quota|RESOURCE_EXHAUSTED|overload|UNAVAILABLE|chậm quá/i.test(msg);
@@ -405,13 +420,13 @@ export async function biSync(actor: string, limit = 4, force: string[] = [], bud
     const tries = prev?.status === "error" ? (Number(prev.data?.tries) || 1) + (prevBusy ? 0 : 1) : 1;
     try {
       const g = await getBiFile(f.id, path);
-      await saveExtraction({ id: f.id, name: f.name, updated: f.updated, url: f.url }, await readBi(g.file?.mime || f.mime, g.data, prev?.data?._ocr), actor);
+      await saveExtraction({ id: f.id, name: f.name, updated: f.updated, url: f.url }, await readBi(g.file?.mime || f.mime, g.data, prev?.data?._ocr, prev?.data?._want || ""), actor);
       ok++;
     } catch (e) {
       const msg = String((e as Error).message); errors++;
       // Đọc lại ảnh đã có số đúng mà lỗi → GIỮ số cũ, không ghi đè bằng lỗi
       const busy = aiBusy(msg);
-      if (prev?.status !== "ok") await saveError({ id: f.id, name: f.name, updated: f.updated, url: f.url }, msg, actor, busy ? (Number(prev?.data?.tries) || 1) : tries, busy ? prevBusy + 1 : 0).catch(() => {});
+      if (prev?.status !== "ok") await saveError({ id: f.id, name: f.name, updated: f.updated, url: f.url }, msg, actor, busy ? (Number(prev?.data?.tries) || 1) : tries, busy ? prevBusy + 1 : 0, prev?.data?._want || "").catch(() => {});
       else lastErr = msg;
       if (aiBusy(msg)) { stopped = "AI đang quá tải / hết hạn mức — lượt sau đọc tiếp"; break; }
     }
@@ -436,18 +451,20 @@ export async function biFolder() {
 }
 
 // QL chọn ảnh từ máy: lưu vào thư mục BI trên Drive rồi đọc luôn
-export async function biUpload(actor: string, items: { name: string; mime: string; data: string; ocr?: number[] }[]) {
+export async function biUpload(actor: string, items: { name: string; mime: string; data: string; ocr?: number[]; want?: string }[]) {
   const p = await setting("BI_DRIVE_PATH");
   const path = Array.isArray(p) ? p.map(String) : ["Tool Báo Cáo", "00 - Nhập doanh thu và thi đua"];
-  const res: any[] = [];
-  for (const it of items.slice(0, 4)) {
-    if (!IMG.test(it.mime) || !it.data || it.data.length > 14_000_000) { res.push({ name: it.name, saved: false, error: "Không phải ảnh hoặc quá lớn" }); continue; }
+  // các ảnh trong 1 lần gửi chạy cùng lúc; kết quả trả đúng thứ tự gửi lên
+  const one = async (it: (typeof items)[number]): Promise<any> => {
+    if (!IMG.test(it.mime) || !it.data || it.data.length > 14_000_000) return { name: it.name, saved: false, error: "Không phải ảnh hoặc quá lớn" };
+    const want = WANTS.includes(it.want || "") ? it.want! : "", label = KIND_VN[want] ? KIND_VN[want] + " - " : "";
     let f: any;
-    try { f = await drive({ action: "upload", path, name: String(it.name || "bi.jpg").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 120), mime: it.mime, data: it.data }); }
-    catch (e) { res.push({ name: it.name, saved: false, error: "Chưa lưu được lên Drive: " + String((e as Error).message).slice(0, 120) }); continue; }
-    try { const row = await saveExtraction({ id: f.id, name: f.name, updated: "upload", url: f.url }, await readBi(it.mime, it.data, it.ocr), actor); res.push({ id: f.id, name: f.name, kind: row.kind, staff_id: row.staff_id, channel: row.channel, hold: !!row.data?._check?.hold }); }
-    catch (e) { const m = String((e as Error).message), busy = aiBusy(m); await saveError({ id: f.id, name: f.name, updated: "upload", url: f.url }, m, actor, 1, busy ? 1 : 0).catch(() => {}); res.push({ name: f.name, error: busy ? "AI hết lượt miễn phí — ảnh đã lưu, tool tự đọc lại sau khoảng 1 giờ" : m }); }
-  }
+    try { f = await drive({ action: "upload", path, name: (label + String(it.name || "bi.jpg")).replace(/[\\/:*?"<>|]+/g, "_").slice(0, 120), mime: it.mime, data: it.data }); }
+    catch (e) { return { name: it.name, saved: false, error: "Chưa lưu được lên Drive: " + String((e as Error).message).slice(0, 120) }; }
+    try { const row = await saveExtraction({ id: f.id, name: f.name, updated: "upload", url: f.url }, await readBi(it.mime, it.data, it.ocr, want), actor); return { id: f.id, name: f.name, kind: row.kind, staff_id: row.staff_id, channel: row.channel, hold: !!row.data?._check?.hold }; }
+    catch (e) { const m = String((e as Error).message), busy = aiBusy(m); await saveError({ id: f.id, name: f.name, updated: "upload", url: f.url }, m, actor, 1, busy ? 1 : 0, want).catch(() => {}); return { name: f.name, error: busy ? "AI hết lượt miễn phí — ảnh đã lưu, tool tự đọc lại sau khoảng 1 giờ" : m }; }
+  };
+  const res: any[] = await Promise.all(items.slice(0, 4).map(one));
   const applied = res.some((r) => r.kind === "store_contest") ? await applyContest(actor).catch(() => null) : null;
   const proposals = res.some((r) => r.kind === "staff_card") ? await proposeFromCards(actor).catch(() => 0) : 0;
   const ids = res.filter((r) => r.id && !r.error && !r.hold).map((r) => r.id);

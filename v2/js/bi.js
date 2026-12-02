@@ -158,7 +158,8 @@ const b64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.
 export const biBusy = { on: false };
 
 // Tải ảnh lên thư mục BI trên Drive + đọc số (dùng chung: trang Siêu thị và hộp 📊 Cập nhật số hôm nay)
-export async function uploadBi(files, msg = () => {}) {
+// wantOf(file) = loại ảnh QL đã chọn (store_revenue / store_contest / staff_card; "" = tool tự nhận)
+export async function uploadBi(files, msg = () => {}, wantOf = () => "") {
   const out = []; biBusy.on = true;
   try {
     for (let i = 0; i < files.length; i += 2) {
@@ -166,11 +167,12 @@ export async function uploadBi(files, msg = () => {}) {
       for (const f of files.slice(i, i + 2)) {
         msg(`Đang chuẩn bị ảnh ${to}/${files.length}…`);
         const b = await compress(f, 2800, 0.9), ocr = await ocrNums(b).catch(() => undefined);
-        part.push({ name: f.name.replace(/\.\w+$/, "") + ".jpg", mime: "image/jpeg", data: await b64(b), ocr });
+        part.push({ name: f.name.replace(/\.\w+$/, "") + ".jpg", mime: "image/jpeg", data: await b64(b), ocr, want: wantOf(f) });
       }
       msg(`Đang tải lên Drive và đọc số ${to}/${files.length}…`);
       try { out.push(...(await callFn("bi", { mode: "upload", files: part })).files); }
       catch (e) { out.push(...part.map((x) => ({ name: x.name, error: errMsg(e), lost: true }))); }
+      out.forEach((x, k) => { x.src = files[k]; });
     }
   } finally { biBusy.on = false; }
   return { files: out, done: out.filter((x) => !x.error).length, saved: out.filter((x) => !x.lost && x.saved !== false).length, held: out.filter((x) => x.hold).length };

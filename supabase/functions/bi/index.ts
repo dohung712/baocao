@@ -20,7 +20,7 @@ Deno.serve(async (req) => {
       return json({ status: "success", ...r });
     }
     if (body.mode === "upload") {
-      const items = (Array.isArray(body.files) ? body.files : []).map((f: any) => ({ name: String(f.name || ""), mime: String(f.mime || ""), data: String(f.data || ""),
+      const items = (Array.isArray(body.files) ? body.files : []).map((f: any) => ({ name: String(f.name || ""), mime: String(f.mime || ""), data: String(f.data || ""), want: String(f.want || ""),
         ocr: Array.isArray(f.ocr) ? f.ocr.map(Number).filter((x: number) => isFinite(x)).slice(0, 1500) : undefined }));
       if (!items.length) throw new Error("Chưa chọn ảnh.");
       return json({ status: "success", ...(await biUpload(actor, items)) });

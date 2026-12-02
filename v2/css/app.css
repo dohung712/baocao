@@ -1269,5 +1269,9 @@ body.sr-lock{overflow:hidden}
 /* D53 cập nhật số hôm nay */
 .bq-card{margin-bottom:14px}.bq-h{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}.bq-h>div{flex:1 1 220px}
 .bq-st{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
-.bq-drop{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding:24px 12px;border:2px dashed var(--line2);border-radius:14px;cursor:pointer;background:var(--bg)}.bq-drop.on,.bq-drop:hover{border-color:var(--brand)}.bq-big{font-size:32px;line-height:1.2}
 .bq-r{font-size:13px;padding:5px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.bq-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.bq-box{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0;padding:10px;border:1.5px dashed var(--line2);border-radius:14px;background:var(--bg)}.bq-box.on{border-color:var(--brand);border-style:solid}
+.bq-pick{display:flex;flex-direction:row;align-items:center;gap:8px;width:100%;cursor:pointer;margin:0;color:var(--ink)}.bq-ic{font-size:24px}.bq-nm{flex:1;min-width:0;display:flex;flex-direction:column}.bq-nm small{color:var(--muted);font-weight:400}
+.bq-th{display:flex;flex-wrap:wrap;gap:6px}.bq-th span{position:relative}.bq-th img{width:54px;height:54px;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block}.bq-th button{position:absolute;top:-7px;right:-7px;width:22px;height:22px;border-radius:50%;border:0;background:var(--bad);color:#fff;font-size:11px;cursor:pointer;padding:0}
+.bq-box .bq-r{width:100%}
