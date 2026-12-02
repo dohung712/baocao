@@ -1,6 +1,6 @@
 // Entirely fake local data; no production Supabase connections.
 const day = new Date(Date.now()+7*3600000).toISOString().slice(0,10);
-const job={id:1,staff_id:"demo01",title:"[Fanpage] Bài thử",detail:"Minh chứng thử",due_at:day+"T18:00:00+07:00",status:"done",done_at:day+"T10:00:00+07:00",late_min:0,note:"Số nhóm: 3",photos:[{id:"demoPhoto0001"}],excused:false,proof:"photo"};
+const job={id:1,staff_id:"demo01",title:"[Fanpage] Bài thử",detail:"Chia sẻ bài: https://www.facebook.com/example/posts/123",due_at:day+"T18:00:00+07:00",status:"done",done_at:day+"T10:00:00+07:00",late_min:0,note:"Số nhóm: 3",photos:[{id:"demoPhoto0001"}],excused:false,proof:"photo"};
 let email=localStorage.getItem("mock-super-email");
 const session=()=>email?{access_token:"test-only",user:{email,user_metadata:{}}}:null;
 const emp=()=>String(email||"").startsWith("nv");
@@ -29,7 +29,7 @@ function data(t){
 }
 class Q {
  constructor(t){this.t=t;this.head=false;this.filters=[];this.offset=0;this.max=1000;}
- select(c,o={}){this.head=!!o.head;return this} eq(k,v){this.filters.push(x=>x[k]===v);return this} neq(){return this} gte(){return this} lte(){return this} gt(){return this} lt(){return this} in(){return this} is(){return this} order(){return this} limit(n){this.max=n;return this} range(a,b){this.offset=a;this.max=b-a+1;return this}
+ select(c,o={}){this.head=!!o.head;return this} eq(k,v){this.filters.push(x=>x[k]===v);return this} neq(){return this} gte(){return this} lte(){return this} gt(){return this} lt(){return this} in(){return this} ilike(){return this} is(){return this} order(){return this} limit(n){this.max=n;return this} range(a,b){this.offset=a;this.max=b-a+1;return this}
  then(ok,bad){const a=data(this.t).filter(x=>this.filters.every(f=>f(x))).slice(this.offset,this.offset+this.max);return Promise.resolve({data:this.head?null:a,error:null,count:a.length}).then(ok,bad)}
 }
 export function createClient(){return{

@@ -18,7 +18,27 @@ try{
   await p.fill("#lEmail",role==="owner"?"admin@example.invalid":"demo01");await p.fill("#lPass","wrong");await p.click("#fPass button[type=submit]");await p.locator("#loginMsg").filter({hasText:/Sai/}).waitFor();
   await p.fill("#lPass","demo-only");await p.click("#fPass button[type=submit]");await p.locator("#app:not([hidden])").waitFor({timeout:15000});
   if(role==="owner"){
-    await p.locator("#super351").waitFor();await p.locator("#superBody").getByText("Bài thử",{exact:false}).first().waitFor();await p.locator("#s351config").getByText("LINE Messaging API").waitFor();
+    await p.locator("#super351").waitFor();
+    await p.locator("#superFanpage").click();
+    await p.getByRole("button",{name:"Bài thử",exact:true}).click();
+    const evidence = p.getByRole("region",{name:"Minh chứng theo bài"});
+    await evidence.getByText("Đã nộp ảnh").waitFor();
+    assert.match(await evidence.getByRole("link",{name:"Ảnh 1"}).getAttribute("href"),/^https:\/\/drive\.google\.com\//);
+    await p.getByText("Thêm lối mở Studio và bảng theo dõi").click();
+    await p.getByLabel("TopZone Content Studio",{exact:true}).fill("https://script.google.com/macros/s/fake-studio/exec");
+    await p.getByRole("button",{name:"Lưu liên kết"}).click();
+    await p.getByRole("link",{name:"TopZone Content Studio",exact:true}).waitFor();
+    await p.locator('[data-fanpage-tab=integrations]').click();
+    await p.locator("#s351config").getByText("LINE Messaging API").waitFor();
+    await p.locator('[data-fanpage-tab=overview]').click();
+    const tomorrow = new Date(Date.now() + 31 * 3600000).toISOString().slice(0,10);
+    await p.getByLabel("Tên bài",{exact:true}).fill("Giao Fanpage mẫu");
+    await p.getByLabel("Link bài Facebook",{exact:true}).fill("https://www.facebook.com/example/posts/123");
+    await p.getByLabel("Ngày hạn",{exact:true}).fill(tomorrow);
+    await p.getByRole("button",{name:"Soạn giao việc",exact:true}).click();
+    await p.waitForFunction(() => document.querySelector('#asForm [name="title"]')?.value === "[Fanpage] Giao Fanpage mẫu");
+    assert.equal(await p.locator('#asForm [name="due_date"]').inputValue(),tomorrow);
+    await p.locator("#nav [data-page=super]").click();
     await p.locator(".v3-masthead [data-page=performance]").click();
     await p.locator("#v3Performance [data-groups]").getByRole("button",{name:"[Fanpage] Bài thử"}).click();
     await p.locator("#v3Performance [data-details]").getByText("Đã nộp",{exact:true}).waitFor();
@@ -47,6 +67,9 @@ try{
     await p.goto(base+"v3/#performance");
     await p.locator("#tdBody").waitFor();
     assert.equal(await p.locator("#v3Performance, #super351").count(),0);
+    await p.goto(base+"v3/#fanpage");
+    await p.locator("#tdBody").waitFor();
+    assert.equal(await p.locator("#v3Fanpage").count(),0);
     await p.locator("#btnMore").click();
     await p.locator("#modalBody").getByRole("button",{name:/Công cụ/}).click();
     await p.getByRole("button",{name:"Mở Trung tâm AI"}).waitFor();

@@ -41,6 +41,7 @@ const qlwork = lazy(() => import("../../v2/js/pages/qlwork.js"));
 // alias: trang con của trang khác (Xếp hạng gộp Điểm · Sao · Của tôi) · ok: điều kiện mở thay cho Ẩn trang theo id
 const hubOk = rankhub.anyOpen;
 const superApp = lazy(() => import("./pages/super.js"));
+const fanpage = lazy(() => import("./pages/fanpage.js"));
 const performance = lazy(() => import("./pages/performance.js"));
 const toolCatalog = lazy(() => import("./pages/tools.js"));
 const TOOL_GROUP = {
@@ -54,6 +55,7 @@ const PAGES = [
   { id: "report", icon: "📝", label: "Báo cáo", mod: report, tab: () => !isManager() },
   { id: "jobs", icon: "📋", label: "Giao việc", mod: jobs, manager: true, tab: true },
   { id: "performance", icon: "📈", label: "Hiệu quả công việc", mod: performance, manager: true, ok: () => true },
+  { id: "fanpage", icon: "📣", label: "Fanpage", mod: fanpage, manager: true, ok: () => true },
   { id: "duyet", icon: "📥", label: "Duyệt", mod: duyet, manager: true, tab: true },
   { id: "advisor", icon: "🧠", label: "Cố vấn", mod: advisor, manager: true, tab: false },
   { id: "score", icon: "🏅", label: "Xếp hạng", mod: { render: rankhub.make("score") }, tab: true, ok: hubOk, group: ["ranking", "me", "commit", "race"] },
