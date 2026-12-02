@@ -27,7 +27,13 @@ function adminConfig(s){
       <button class="btn small" data-line="schedule" data-enabled="false" type="button">Tắt tự động</button>
       <button class="btn small" data-line="test" type="button" ${s.line_linked?"":"disabled"}>Gửi tin thử</button>
       <button class="btn small danger" data-line="off" type="button">Ngắt LINE</button></div>
-      <p class="small muted">Lịch: ${s.line_enabled?"Đang bật":"Đang tắt"} · /fanpage · /doanhthu · /thidua · /help</p>`:""}</div>`;
+      <p class="small muted">Lịch: ${s.line_enabled?"Đang bật":"Đang tắt"}${s.line_last_sent? " · Đã gửi gần nhất "+esc(s.line_last_sent):""}</p>
+      ${typeof s.line_commands_enabled==="boolean"?`<hr><b>Lệnh LINE và hạn mức</b>
+        <p class="small muted">Bot ghi nhận tin nhóm trong im lặng. Các lệnh được bật chỉ phản hồi ở nhóm đã liên kết, tối đa một lần mỗi 20 giây.</p>
+        <div class="row"><button class="btn small" type="button" data-line="commands" data-enabled="${!s.line_commands_enabled}">${s.line_commands_enabled?"Tắt lệnh trong nhóm":"Bật lệnh trong nhóm"}</button>
+        <button class="btn small" type="button" data-line="quota">Kiểm tra hạn mức LINE</button></div>
+        <p class="small muted">/viec · /quahan · /lich · /fanpage · /doanhthu · /thidua · /help</p>
+        <p id="s351Quota" class="small muted" role="status"></p>`:""}`:""}</div>`;
 }
 export function mountIntegrations(host, day, name, scopedIds){
   if(!host)return;
@@ -68,6 +74,17 @@ export function mountIntegrations(host, day, name, scopedIds){
       else if(b.dataset.ai!==undefined){await api("ai_auto",{enabled:b.dataset.ai==="true"});toast("Đã cập nhật AI tự động.");}
       else if(action==="pair"){const a=await api("line_pair");const cmd="/noi "+a.code,p=node.querySelector("#s351pair");p.innerHTML='<p><b>Mã hiệu lực 10 phút:</b></p><input readonly value="'+esc(cmd)+'"><button type="button" class="btn small" id="s351copyPair">Copy lệnh</button>';p.querySelector("#s351copyPair").onclick=()=>copyText(cmd);toast("Gửi lệnh này trong nhóm LINE quản lý, sau đó bấm Làm mới.");return;}
       else if(action==="schedule"){await api("line_schedule",{enabled:b.dataset.enabled==="true",time:node.querySelector("#s351time").value});toast("Đã cập nhật lịch LINE.");}
+      else if(action==="commands"){const x=await api("line_commands",{enabled:b.dataset.enabled==="true"});toast(x.enabled?"Đã bật lệnh trong nhóm.":"Đã tắt lệnh trong nhóm.");}
+      else if(action==="quota"){
+        const q=node.querySelector("#s351Quota");
+        q.textContent="Đang kiểm tra hạn mức…";
+        try{
+          const x=await api("line_quota");
+          q.textContent=x.used===null?"LINE chưa trả số tin đã dùng.":x.limited&&x.limit!==null?
+            `Tháng này đã dùng ${x.used}/${x.limit} tin theo LINE.`:`Tháng này đã dùng ${x.used} tin theo LINE.`;
+        }catch(x){q.textContent=x.message;}
+        return;
+      }
       else if(action==="test"){await api("line_test");toast("Đã gửi tin thử.");}
       else if(action==="off"){await api("line_off");toast("Đã ngắt LINE.");}
       await load();

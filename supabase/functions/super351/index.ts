@@ -1,7 +1,7 @@
 import { CORS,json,rest,rpc,member,gemini,vnParts,addDays,URL_BASE } from "../_shared/common.ts";
 import { drive } from "../_shared/drive.ts";
 import { shareSummary } from "./share-summary.mjs";
-import { isFanpage,photoIds,canReview,normalizeAI,parseLineCommand,lineMessage } from "./core.mjs";
+import { isFanpage,photoIds,canReview,normalizeAI,lineCommandForEvent,lineMessage,summarizeLineJobs } from "./core.mjs";
 import { digestEvent,digestHighlights,isLineAuthor } from "./line-digest.mjs";
 import { pickerEvent,validGroupId,withLinkedGroup } from "./line-group-picker.mjs";
 const APP="https://dohung712.github.io/baocao/v3/#super";
@@ -16,6 +16,11 @@ const setting=async(k:string)=>(await rest("settings?select=value&key=eq."+encod
 const lineCfg=async()=>{try{return JSON.parse(await priv("SUPER351_LINE")||"null");}catch{return null;}};
 const DIGEST_KEY="SUPER351_LINE_DIGEST";
 const PICKER_KEY="SUPER351_LINE_GROUP_PICKER";
+const COMMAND_KEY="SUPER351_LINE_COMMANDS";
+async function lastLineSent(group:string){
+  const marker=await priv("SUPER351_LINE_SENT");
+  return marker?.endsWith(":"+group)?marker.slice(0,10):null;
+}
 async function digestCfg(group:string){
   const room=await hash(group);
   let c;try{c=JSON.parse(await priv(DIGEST_KEY)||"null");}catch{c=null;}
@@ -51,7 +56,9 @@ async function status(m:any) {
   const admin=m.role==="owner"&&me?.is_admin===true;
   const c=admin?await lineCfg():null;
   const digest=c?.group?(await digestCfg(c.group)).config:null;
-  return {admin,ai_ready:!!(await priv("GEMINI_API_KEY")),ai_auto:(await priv("SUPER351_AI_AUTO"))==="true",line_configured:!!(c?.token&&c?.secret),line_linked:!!c?.group,line_enabled:!!c?.enabled,line_time:c?.time||"22:30",line_digest_enabled:digest?.enabled===true,line_digest_started:digest?.started||null,line_picker_ready:true,webhook:admin?WEBHOOK:null};
+  return {admin,ai_ready:!!(await priv("GEMINI_API_KEY")),ai_auto:(await priv("SUPER351_AI_AUTO"))==="true",line_configured:!!(c?.token&&c?.secret),line_linked:!!c?.group,line_enabled:!!c?.enabled,line_time:c?.time||"22:30",
+    line_digest_enabled:digest?.enabled===true,line_digest_started:digest?.started||null,line_picker_ready:true,
+    line_commands_enabled:c?.token?(await priv(COMMAND_KEY))!=="false":null,line_last_sent:c?.group?await lastLineSent(c.group):null,webhook:admin?WEBHOOK:null};
 }
 const SCHEMA={type:"OBJECT",properties:{verdict:{type:"STRING",enum:["likely","unclear","needs_review"]},post_match:{type:"BOOLEAN"},shared_visible:{type:"BOOLEAN"},visible_group_count:{type:"INTEGER",nullable:true},reason:{type:"STRING"}},required:["verdict","post_match","shared_visible","visible_group_count","reason"]};
 async function inspectJob(j:any,retry=false) {
@@ -143,8 +150,33 @@ async function lineGroupPicker(c:any,b:any) {
   const found=await Promise.all(list.map((row:any)=>validGroupId(row.group_id)?lookupGroup(c,row.group_id):null));
   return json({status:"success",expires:p.expires,groups:found.filter(Boolean).map((group:any)=>({...group,current:group.id===c.group}))});
 }
-async function lineText(cmd:string,d=vnParts().date) {
-  if(cmd==="help")return "⚡ SUPER APP 351\n/fanpage — tổng kết bài chia sẻ\n/doanhthu — doanh thu ngày và lũy kế BI\n/thidua — môn thi đua cần đẩy\n"+APP;
+async function lineWork(cmd:string,d:string){
+  const overdue=cmd==="quahan",from=addDays(d,overdue?-6:0);
+  const dates="due_at=gte."+encodeURIComponent(start(from))+"&due_at=lt."+encodeURIComponent(overdue?new Date().toISOString():start(addDays(d,1)));
+  const query="jobs?select=status,due_at,late_min,info,excused&info=eq.false&excused=eq.false&"+dates
+    +(overdue?"&status=in.(todo,missed)":"")+"&order=id";
+  const rows=[];
+  let limited=true;
+  for(let offset=0;offset<5000;offset+=500){
+    const batch=await rest(query+"&limit=500&offset="+offset);
+    rows.push(...batch);
+    if(batch.length<500){limited=false;break;}
+  }
+  const n=summarizeLineJobs(rows);
+  return [overdue?`⚠️ VIỆC QUÁ HẠN · ${from} – ${d}`:`📋 CÔNG VIỆC · ${d}`,
+    ...(overdue?[]:[`${n.all} lượt giao · ${n.done} đã nộp (${n.late} trễ) · ${n.open} còn hạn`]),
+    `${n.overdue} quá hạn chưa nộp · ${n.missed} đã bỏ lỡ`,
+    ...(limited?["Hiện 5.000 lượt đầu. Xem đủ trong V3."]:[]),
+    "https://dohung712.github.io/baocao/v3/#performance"].join("\n");
+}
+async function lineText(cmd:string,d=vnParts().date,line?:any) {
+  if(cmd==="help")return "⚡ SUPER APP 351\n/viec — công việc hôm nay\n/quahan — việc quá hạn và bỏ lỡ trong 7 ngày\n/fanpage — tổng kết bài chia sẻ\n/doanhthu — doanh thu ngày và lũy kế BI\n/thidua — môn thi đua cần đẩy\n/lich — lịch và ngày gửi Fanpage gần nhất\n"+APP;
+  if(cmd==="viec"||cmd==="quahan")return await lineWork(cmd,d);
+  if(cmd==="lich"){
+    const last=line?.group?await lastLineSent(line.group):null;
+    return "🕒 LỊCH FANPAGE 351\n"+(line?.enabled?"Bật · "+(line.time||"22:30")+" giờ VN mỗi ngày":"Đang tắt")
+      +"\nLần gửi theo lịch gần nhất: "+(last||"chưa có xác nhận")+"\n"+APP;
+  }
   if(cmd==="fanpage"){
     const [jobs,staff]=await Promise.all([jobRows(d),staffRows()]),s=shareSummary(jobs),reviews=await reviewRows(jobs),names=new Map(staff.map((x:any)=>[String(x.id),x.name]));
     const ok=reviews.filter(x=>x.status==="done"&&x.result?.verdict==="likely").length,check=reviews.filter(x=>x.status==="done"&&x.result?.verdict!=="likely").length;
@@ -168,6 +200,7 @@ async function handleLine(raw:string,signature:string){
   let body:any;try{body=JSON.parse(raw);}catch{return new Response("bad request",{status:400});}
   let digest=c.group?await digestCfg(c.group):null, failed=false;
   let picker:Promise<any>|null=null;
+  let commands:Promise<string|undefined>|null=null;
   for(const e of (Array.isArray(body.events)?body.events:[])){
     if(e?.source?.type!=="group"||!/^C[0-9a-f]{32}$/i.test(String(e.source.groupId||"")))continue;
     const group=e.source.groupId,text=String(e.message?.text||"").trim(),p=/^\/noi ([0-9a-f]{32})$/i.exec(text);
@@ -191,8 +224,13 @@ async function handleLine(raw:string,signature:string){
         if(row)await rpc("v3_line_record",{p_room:linked&&digest?digest.room:await hash(group),
           p_message:row.id,p_author:row.author,p_at:row.time,p_body:row.text}).catch(()=>{failed=true;});
       }
-      if(linked&&e.type==="message"&&e.message?.type==="text"){
-        const cmd=parseLineCommand(text);if(cmd)await reply(c,e,await lineText(cmd));
+      const cmd=linked?lineCommandForEvent(e,c.group):null;
+      if(cmd){
+        commands??=priv(COMMAND_KEY);
+        if(await commands!=="false"){
+          const room=digest?.room||await hash(c.group);
+          if(await rpc("v3_line_claim_command",{p_room:room}))await reply(c,e,await lineText(cmd,vnParts().date,c));
+        }
       }
     }catch{/* Do not log group identifiers, tokens, or message content. */}
   }
@@ -291,6 +329,16 @@ Deno.serve(async(req)=>{
     }
     if(b.mode==="line_off"){await delPriv(PICKER_KEY);await delPriv(DIGEST_KEY);await delPriv("SUPER351_LINE");await delPriv("SUPER351_LINE_SENT");return json({status:"success"});}
     const c=await lineCfg();if(!c?.token||!c.secret)throw Error("Chưa nối LINE.");
+    if(b.mode==="line_commands"){
+      if(typeof b.enabled!=="boolean")throw Error("Chưa chọn chế độ lệnh LINE.");
+      await setPriv(COMMAND_KEY,String(b.enabled));
+      return json({status:"success",enabled:b.enabled});
+    }
+    if(b.mode==="line_quota"){
+      const [quota,used]=await Promise.all([lineApi(c.token,"message/quota",undefined,"GET"),lineApi(c.token,"message/quota/consumption",undefined,"GET")]);
+      return json({status:"success",limited:quota.type==="limited",limit:Number.isSafeInteger(quota.value)?quota.value:null,
+        used:Number.isSafeInteger(used.totalUsage)?used.totalUsage:null});
+    }
     if(["line_digest_toggle","line_digest_people","line_digest"].includes(b.mode))return await lineDigest(c,b);
     if(["line_group_start","line_group_cancel","line_group_candidates","line_group_select"].includes(b.mode))return await lineGroupPicker(c,b);
     if(b.mode==="line_pair"){const code=crypto.randomUUID().replaceAll("-","").toLowerCase();await setPriv("SUPER351_LINE",JSON.stringify({...c,pair:{code,exp:Date.now()+600000}}));return json({status:"success",code,webhook:WEBHOOK});}

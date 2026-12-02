@@ -1,3 +1,5 @@
+import { parseLineCommand } from "./core.mjs";
+
 const ID = /^[\w-]{1,80}$/;
 const USER = /^U[0-9a-f]{32}$/i;
 export const isLineAuthor = value => typeof value === "string" && USER.test(value);
@@ -11,7 +13,7 @@ export function digestEvent(event, now = Date.now()) {
   const message = event.message;
   if (event.type !== "message" || message?.type !== "text" || typeof message.id !== "string" || !ID.test(message.id)) return null;
   const text = typeof message.text === "string" ? message.text.trim() : "";
-  if (!text || /^\//.test(text)) return null;
+  if (!text || /^\//.test(text) || parseLineCommand(text)) return null;
   const user = event.source?.userId;
   return { id: message.id, author: isLineAuthor(user) ? user : null, time: new Date(time).toISOString(), text: text.slice(0, 2000) };
 }

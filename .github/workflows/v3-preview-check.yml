@@ -9,6 +9,7 @@ on:
       - "supabase/migrations/*v3_tool_catalog.sql"
       - "supabase/migrations/*v3_line_digest.sql"
       - "supabase/migrations/*v3_line_group_picker.sql"
+      - "supabase/migrations/*v3_line_command_guard.sql"
       - ".github/workflows/v3-preview-check.yml"
   workflow_dispatch:
 permissions:
@@ -48,6 +49,7 @@ jobs:
           psql -h localhost -U postgres -d postgres -f v3/tests/tools-sql.test.sql
           psql -h localhost -U postgres -d postgres -f v3/tests/line-digest-sql.test.sql
           psql -h localhost -U postgres -d postgres -f v3/tests/line-group-picker-sql.test.sql
+          psql -h localhost -U postgres -d postgres -f v3/tests/line-command-sql.test.sql
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x

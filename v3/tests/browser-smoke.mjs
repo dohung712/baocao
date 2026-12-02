@@ -15,6 +15,7 @@ try{
   const sender = "U" + "a".repeat(32);
   const testGroup = { id: "C" + "b".repeat(32), name: "Nhóm LINE mẫu", count: 12, current: false };
   let pickerExpires = 0;
+  let lineCommands = true;
   await context.route("**/*",async route=>{
     const u=route.request().url();
     if(u.startsWith(base))return route.continue();
@@ -22,11 +23,13 @@ try{
     if(u.includes("/functions/v1/super351")){
       const b=route.request().postDataJSON(), replies={
         status:{admin:true,ai_ready:true,ai_auto:false,line_configured:true,line_linked:true,line_enabled:false,line_time:"22:30",
-          line_digest_enabled:true,line_digest_started:"2026-12-01T00:00:00Z",line_picker_ready:true},
+          line_digest_enabled:true,line_digest_started:"2026-12-01T00:00:00Z",line_picker_ready:true,line_commands_enabled:lineCommands},
         line_digest_people:{people:[{id:sender,name:"Người gửi mẫu",messages:2}]},
         line_digest:{total:2,sampled:2,active_days:1,authors:1,from:"2026-11-04",to:"2026-12-03",
           sections:[{title:"Việc đã chốt / kết quả",items:[{day:"2026-12-03",text:"Đã gửi báo cáo thử."}]}]},
       };
+      if(b.mode==="line_commands"){lineCommands=b.enabled;replies[b.mode]={enabled:lineCommands};}
+      if(b.mode==="line_quota")replies[b.mode]={limited:true,limit:500,used:12};
       if(b.mode==="line_group_start"){pickerExpires=Date.now()+600000;replies[b.mode]={expires:pickerExpires};}
       if(b.mode==="line_group_candidates") replies[b.mode]={expires:pickerExpires,groups:pickerExpires?[testGroup]:[]};
       if(b.mode==="line_group_select"){
@@ -70,6 +73,10 @@ try{
     p.once("dialog", async dialog=>{assert.match(dialog.message(),/Nhóm LINE mẫu/);await dialog.accept();});
     await p.getByRole("button",{name:"Xác nhận nhóm",exact:true}).click();
     await p.getByText("Đã liên kết nhóm Nhóm LINE mẫu.",{exact:true}).waitFor();
+    await p.getByRole("button",{name:"Tắt lệnh trong nhóm"}).click();
+    await p.getByRole("button",{name:"Bật lệnh trong nhóm"}).waitFor();
+    await p.getByRole("button",{name:"Kiểm tra hạn mức LINE"}).click();
+    await p.getByText("Tháng này đã dùng 12/500 tin theo LINE.",{exact:true}).waitFor();
     await p.locator('[data-fanpage-tab=overview]').click();
     const tomorrow = new Date(Date.now() + 31 * 3600000).toISOString().slice(0,10);
     await p.getByLabel("Tên bài",{exact:true}).fill("Giao Fanpage mẫu");

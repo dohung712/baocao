@@ -10,6 +10,27 @@ export const normalizeAI = (o, n) => {
 };
 export function parseLineCommand(s) {
   const t=String(s||"").trim().toLowerCase();
-  return /^(?:\/|@)(fanpage|doanhthu|thidua|help)$/.exec(t)?.[1]||null;
+  return /^(?:\/|@)(fanpage|doanhthu|thidua|viec|quahan|lich|help)$/.exec(t)?.[1]||null;
+}
+export function lineCommandForEvent(event, group, now = Date.now()) {
+  if (!group || event?.source?.type !== "group" || event.source.groupId !== group || event.type !== "message" ||
+    event.message?.type !== "text" || !event.replyToken || event.deliveryContext?.isRedelivery) return null;
+  if (!Number.isFinite(event.timestamp) || event.timestamp < now - 60000 || event.timestamp > now + 300000) return null;
+  return parseLineCommand(event.message.text);
+}
+
+export function summarizeLineJobs(rows, now = Date.now()) {
+  const counts = { all: 0, done: 0, late: 0, open: 0, overdue: 0, missed: 0 };
+  for (const row of rows) {
+    if (row.info || row.excused) continue;
+    counts.all++;
+    if (row.status === "done") {
+      counts.done++;
+      if (Number(row.late_min) > 0) counts.late++;
+    } else if (row.status === "missed") counts.missed++;
+    else if (Date.parse(row.due_at) < now) counts.overdue++;
+    else counts.open++;
+  }
+  return counts;
 }
 export function lineMessage(s) {return String(s).slice(0,4500).replace(/[\uD800-\uDBFF]$/,"");}
