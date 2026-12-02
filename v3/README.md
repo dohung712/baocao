@@ -9,3 +9,6 @@
 - V3 has a separate service worker/PWA scope. Do not enable push on both V2 and V3 on the same device if you want to avoid duplicate notifications. Existing V2 push and Telegram schedules unchanged.
 - OTP email redirects to the existing V2 page; same-origin authentication lets you reopen V3. V3 reuses V2 storage for preferences and login.
 - Check: node v3/tests/share-summary.test.mjs. Full browser + database test needs an authorized test environment. Private guide content is maintained outside this repo; add a V3 preview guide card before a broader rollout.
+
+## AI / LINE (V3)
+Admin: Điều hành → AI & LINE. Bật AI tự động (opt-in) hoặc đọc từng lượt nộp. AI sử dụng ảnh minh chứng thật và Gemini hiện có; không thay điểm/sao. LINE: tạo Messaging API channel, nhập token + channel secret qua form Admin, dán webhook URL vào LINE Developers, bật Use webhook/cho phép tham gia nhóm; mời bot vào nhóm QL và gửi lệnh /noi được tạo. Bật lịch 22:30 hoặc chỉnh giờ. Chỉ nhóm QL liên kết nhận số liệu toàn siêu thị. /fanpage /doanhthu /thidua /help. Chưa có token thật thì không gửi LINE. Không ghi khóa vào repository/log. Cron độc lập 5 phút, giới hạn mỗi lượt một việc, tối đa 3 lần thử. AI không xác minh trực tiếp trên Facebook.\n

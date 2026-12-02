@@ -4,6 +4,7 @@ import { sb, isManager, visibleStaff, errMsg, setting } from "../../../v2/js/sto
 import { loadBi, biRevenueHtml } from "../../../v2/js/bi.js";
 import { stateOf, vnAt } from "../../../v2/js/jobs-common.js";
 import { shareSummary } from "../share-summary.mjs";
+import { mountIntegrations } from "../integrations.js";
 
 const PREFIX = "[Fanpage]";
 const MAX_ROWS = 5000;
@@ -87,8 +88,10 @@ export async function render(view, _p, ctx={}) {
       section("📊 Kinh doanh & thi đua",biHTML+ctHTML,btn("store","Chi tiết ›"))+
       section("👥 Doanh thu nhân viên ngày",revHTML)+
       section("📣 Truyền thông Fanpage",'<form id="superCreate" class="stack" style="margin-bottom:14px"><label>Tên bài / nội dung<input name="title" maxlength="125" required placeholder="VD: iPhone - ưu đãi cuối tuần"></label><label>Link bài Facebook<input type="url" name="url" required placeholder="https://www.facebook.com/…"></label><label>Hạn hoàn thành<input type="time" name="hm" value="18:00" required></label><button type="submit" class="btn primary">➕ Soạn giao việc Fanpage</button><p class="tiny muted">Mở form Giao việc có nội dung sẵn. Quản lý chọn người, kiểm tra và xác nhận; không tự gửi bài hoặc giao việc.</p></form>'+shareHTML+'<p class="small muted">'+esc(legacy)+'</p>',btn("jobs","Xem minh chứng ›"))+
-      section("⚡ Trung tâm chức năng",shortcuts+'<p class="tiny muted">Đơn giao, chuyển kho, bảo hành và kết nối LINE trực tiếp chưa có trong module này.</p>');
+      section("AI & LINE",'<div id="superIntegrations"></div>')+
+      section("⚡ Trung tâm chức năng",shortcuts+'<p class="tiny muted">Đơn giao, chuyển kho và bảo hành chưa tích hợp.</p>');
     latest=jr&&!jr.limited?shares:null; copy.disabled=!latest;
+    mountIntegrations(body.querySelector("#superIntegrations"),day,name,new Set(scope.keys()));
   }
   host.addEventListener("submit",e=>{
     if(e.target.id!=="superCreate")return; e.preventDefault();
