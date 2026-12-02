@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="vi" data-theme="mwg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d56a6">
+<title>SUPER APP 351</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="../v2/icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="../v2/icons/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Super App 351">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../v2/css/app.css?v=57">
+<!-- D29 giao diện mới (chủ quản duyệt 29/11/2026: mẫu 1 Xanh MWG) -->
+<link rel="stylesheet" href="../v2/css/moi.css?v=7">
+<!-- D55: tải song song các file luôn cần -->
+<link rel="modulepreload" href="../v2/js/ui.js">
+<link rel="modulepreload" href="../v2/js/help.js">
+<link rel="modulepreload" href="../v2/js/store.js">
+<link rel="modulepreload" href="../v2/js/viewas.js">
+<link rel="modulepreload" href="../v2/js/reminders.js">
+<link rel="modulepreload" href="../v2/js/cumulative.js">
+<link rel="modulepreload" href="../v2/js/pages/cv-zones.js">
+<link rel="modulepreload" href="../v2/js/pages/rankhub.js">
+<link rel="modulepreload" href="../v2/js/guide-track.js">
+<link rel="modulepreload" href="../v2/js/push.js">
+<link rel="modulepreload" href="../v2/js/roles.js">
+<link rel="modulepreload" href="../v2/js/guard.js">
+<link rel="modulepreload" href="../v2/js/snap.js">
+<link rel="modulepreload" href="../v2/js/layout.js">
+<link rel="modulepreload" href="../v2/js/hidemode.js">
+<link rel="modulepreload" href="../v2/js/avatar.js">
+<link rel="modulepreload" href="../v2/js/ticker.js">
+<link rel="modulepreload" href="../v2/js/search.js">
+<link rel="modulepreload" href="../v2/js/lib-shift.js">
+<link rel="modulepreload" href="../v2/js/quick.js">
+<link rel="modulepreload" href="../v2/js/notif.js">
+<link rel="stylesheet" href="super.css?v=1">
+</head>
+<body>
+<div id="boot" class="boot"><div class="spinner"></div><p>Đang tải…</p></div>
+
+<!-- Đăng nhập -->
+<section id="login" class="login" hidden>
+  <div class="login-card">
+    <div class="brand"><span class="logo">⚡</span><div><b>SUPER APP 351</b><small id="loginStore">Siêu thị 351 Nguyễn Hữu Thọ</small></div></div>
+    <form id="fPass">
+      <label>Email hoặc Mã nhân viên<input id="lEmail" autocomplete="username" required placeholder="VD: 18450 hoặc ten@gmail.com"></label>
+      <label>Mật khẩu<input type="password" id="lPass" autocomplete="current-password" required></label>
+      <button class="btn primary block" type="submit">Đăng nhập</button>
+    </form>
+    <details class="alt">
+      <summary>Quản lý: quên mật khẩu / đăng nhập bằng email</summary>
+      <p class="muted">Bấm gửi, mở email, <b>copy đường link</b> trong email (hoặc mã 6 số) rồi dán vào ô bên dưới.</p>
+      <div class="row"><button class="btn" id="btnOtp" type="button">Gửi email đăng nhập</button></div>
+      <label>Dán link hoặc mã trong email<input id="lLink" placeholder="https://… hoặc 123456"></label>
+      <button class="btn block" id="btnVerify" type="button">Xác nhận</button>
+    </details>
+    <p class="msg" id="loginMsg"></p><div class="super-preview-note"><b>V3 · Bản thử nghiệm</b><br>Dùng tài khoản V2. Dữ liệu và các thao tác vẫn là dữ liệu thật.<br><a href="../v2/">← Quay về V2</a></div>
+    <p class="tiny muted" style="margin:0">Nhân viên: đăng nhập bằng <b>mã NV</b> và mật khẩu quản lý cấp. Quên mật khẩu → nhờ quản lý đặt lại.</p>
+  </div>
+</section>
+
+<!-- Ứng dụng -->
+<div id="app" hidden>
+  <header class="top">
+    <div class="brand"><span class="logo">⚡</span><div><b>SUPER APP 351</b><small id="storeName"></small></div></div>
+    <nav id="nav" class="nav"></nav>
+    <button class="top-search" id="btnPaste" type="button" title="📥 Dán nhanh — tool tự nhận diện" aria-label="Dán nhanh" hidden>📥</button>
+    <button class="top-search" id="btnFund" type="button" title="💵 Nhập quỹ nhanh" aria-label="Nhập quỹ nhanh" hidden>💵</button>
+    <button class="top-search" id="btnSearch" type="button" title="Tìm kiếm (phím /)" aria-label="Tìm kiếm">🔎</button>
+    <button class="top-search nt-btn" id="btnNotif" type="button" title="Thông báo" aria-label="Thông báo">🔔</button>
+    <div class="me">
+      <span class="live" id="live" title="Đồng bộ thời gian thực"><i></i><em>Trực tuyến</em></span>
+      <button class="btn ghost small" id="btnMe" type="button"></button>
+    </div>
+  </header>
+  <div class="super-preview-bar"><span>V3 · Bản thử nghiệm · Dữ liệu thật</span><a href="../v2/">← V2</a></div>
+  <div id="remind" class="remind"></div>
+  <main id="view" class="view"></main>
+  <nav id="tabbar" class="tabbar"></nav>
+</div>
+
+<div id="modal" class="modal" hidden><div class="modal-box" role="dialog" aria-modal="true"><div id="modalBody"></div></div></div>
+<div id="toast" class="toast"></div>
+
+<script type="module" src="js/app.js?v=1"></script>
+<script type="module" src="../v2/js/moi.js?v=5"></script>
+</body>
+</html>
