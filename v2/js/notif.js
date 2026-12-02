@@ -1,24 +1,41 @@
-// D50 🔔 Hộp thông báo: xem lại mọi thông báo đã gửi tới mình (30 ngày) — đơn giản, dễ nhìn.
-//  • Chuông trên thanh đầu + chấm đỏ số chưa đọc · bấm mở danh sách theo ngày (Hôm nay / Hôm qua / …)
-//  • Lọc: Tất cả · Chưa đọc · Việc · Nhắc / quá hạn · Quản lý · bấm 1 thông báo: xem đủ nội dung + nút "Mở" đúng trang, tự đánh dấu đã đọc
-//  • Bấm thông báo trên điện thoại (sw.js thêm ?nid=) → tool mở lại đúng thông báo đó
+// D50 🔔 Hộp thông báo (kiểu app ngân hàng): xem lại mọi thông báo đã gửi tới mình (30 ngày).
+//  • Chuông trên thanh đầu + chấm đỏ số chưa đọc
+//  • 2 tab: 🔵 Chưa đọc · ✓ Đã xem — bấm 1 thông báo → màn CHI TIẾT (đủ nội dung, giờ, loại, nút "Mở trang liên quan"),
+//    tự đánh dấu đã xem → quay lại thì thông báo đó đã chuyển sang tab Đã xem
+//  • Lọc loại (Việc · Nhắc / quá hạn · Quản lý) · ✓ Đọc hết · bấm thông báo trên điện thoại (sw.js ?nid=) → mở thẳng màn chi tiết
 import { $, esc, toast, modal, vnToday, addDays } from "./ui.js";
 import { sb, S, rpc, errMsg } from "./store.js";
 
 const KIND = {
-  new: ["📌", "Việc mới", "job"], soon: ["⏰", "Sắp tới hạn", "nag"], near: ["⏰", "Sắp hết hạn", "nag"], over: ["⚠️", "Quá hạn", "nag"], nag: ["⚠️", "Nhắc lại", "nag"],
-  shift: ["🕑", "Vào ca", "job"], manual: ["🔔", "QL nhắc", "ql"], escalate: ["🚨", "Cần xử lý", "ql"], slotend: ["🔚", "Hết ca", "ql"], agent: ["📥", "Trợ lý vận hành", "ql"],
-  advisor: ["📊", "Cố vấn", "ql"], event: ["📣", "Sự kiện", "job"], other: ["🔔", "Thông báo", "job"],
+  new: ["📌", "Việc mới", "job", "#2563eb"], soon: ["⏰", "Sắp tới hạn", "nag", "#d97706"], near: ["⏰", "Sắp hết hạn", "nag", "#d97706"],
+  over: ["⚠️", "Quá hạn", "nag", "#dc2626"], nag: ["⚠️", "Nhắc lại", "nag", "#dc2626"], shift: ["🕑", "Vào ca", "job", "#0891b2"],
+  manual: ["🔔", "Quản lý nhắc", "ql", "#7c3aed"], escalate: ["🚨", "Cần xử lý", "ql", "#dc2626"], slotend: ["🔚", "Hết ca", "ql", "#475569"],
+  agent: ["📥", "Trợ lý vận hành", "ql", "#0f766e"], advisor: ["📊", "Cố vấn", "ql", "#0f766e"], event: ["📣", "Sự kiện", "job", "#db2777"], other: ["🔔", "Thông báo", "job", "#475569"],
 };
-const FIL = [["all", "Tất cả"], ["unread", "Chưa đọc"], ["job", "📌 Việc"], ["nag", "⏰ Nhắc / quá hạn"], ["ql", "🛂 Quản lý"]];
+const CAT = [["all", "Tất cả"], ["job", "📌 Việc"], ["nag", "⏰ Nhắc / quá hạn"], ["ql", "🛂 Quản lý"]];
 const kindOf = (k) => KIND[k] || KIND.other;
 const myId = () => S.realMe?.staff_id || S.me?.staff_id || null;
 const vnAt = (iso) => { const d = new Date(Date.parse(iso) + 7 * 36e5).toISOString(); return { date: d.slice(0, 10), hm: d.slice(11, 16) }; };
-const DOW = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
-const dayLabel = (d) => { const t = vnToday(); if (d === t) return "Hôm nay"; if (d === addDays(t, -1)) return "Hôm qua"; return `${DOW[new Date(d + "T00:00:00Z").getUTCDay()]} ${d.slice(8, 10)}/${d.slice(5, 7)}`; };
-const goHash = (url) => { try { const u = new URL(url, location.href); return u.hash || ""; } catch { return ""; } };
+const DOW = ["Chủ nhật", "Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7"];
+const dm = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+const dayLabel = (d) => { const t = vnToday(); if (d === t) return "Hôm nay"; if (d === addDays(t, -1)) return "Hôm qua"; return `${DOW[new Date(d + "T00:00:00Z").getUTCDay()]}, ${dm(d)}`; };
+const ago = (iso) => { const m = Math.floor((Date.now() - Date.parse(iso)) / 60000); if (m < 1) return "Vừa xong"; if (m < 60) return `${m} phút trước`; const t = vnAt(iso); return t.date === vnToday() ? t.hm : `${t.hm} · ${dm(t.date)}`; };
+const goHash = (url) => { try { return new URL(url, location.href).hash || ""; } catch { return ""; } };
+const PAGE = { "#today": "🏠 Hôm nay", "#jobs": "📋 Giao việc", "#duyet": "📥 Duyệt", "#report": "📝 Báo cáo", "#advisor": "📊 Cố vấn", "#qlwork": "🗂️ Công việc", "#store": "🏪 Siêu thị", "#ranking": "🏆 Xếp hạng" };
+// nội dung: link bấm được, giờ / ngày / tiền nổi bật, dòng "• …" thành danh sách
+function richBody(s) {
+  const URL_RE = /(https?:\/\/[^\s<>"']+)/g;
+  return String(s || "").split("\n").map((ln) => {
+    const t = ln.trim(); if (!t) return `<div class="nd-sp"></div>`;
+    let h = "", last = 0;
+    for (const m of t.matchAll(URL_RE)) { h += esc(t.slice(last, m.index)); const u = m[0].replace(/[.,;)]+$/, ""); h += `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\//, "").slice(0, 48))}${u.length > 56 ? "…" : ""}</a>`; last = m.index + u.length; }
+    h += esc(t.slice(last));
+    h = h.replace(/(\b\d{1,2}:\d{2}\b|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b)/g, "<b>$1</b>").replace(/([+−-]?\d[\d.,]*\s?⭐)/g, '<b class="nd-star">$1</b>');
+    return /^[•\-–]\s*/.test(t) ? `<div class="nd-li">${h.replace(/^[•\-–]\s*/, "")}</div>` : `<div>${h}</div>`;
+  }).join("");
+}
 
-let list = [], unread = 0, fil = "all", timer = null;
+let list = [], unread = 0, tab = "unread", cat = "all", timer = null, view = null;
 
 async function load() {
   const sid = myId(); if (!sid) { list = []; unread = 0; return; }
@@ -41,51 +58,74 @@ async function markRead(ids) {
   try { await rpc("notif_read", { p_ids: ids || null }); } catch (e) { toast(errMsg(e)); }
 }
 
-function rowHtml(x, open) {
-  const [ic, lb] = kindOf(x.kind), t = vnAt(x.at), href = goHash(x.url || "");
-  return `<div class="nt-row${x.read_at ? "" : " unread"}${open ? " open" : ""}" data-nid="${x.id}">
-    <div class="nt-ic">${ic}</div>
-    <div class="nt-b"><div class="nt-t">${esc(x.title || lb)}</div>
-      ${x.body ? `<div class="nt-m${open ? "" : " clip"}">${esc(x.body)}</div>` : ""}
-      <div class="nt-f"><span class="nt-k">${esc(lb)}</span> · ${t.hm}${open && href ? ` <button type="button" class="btn small" data-v="go:${x.id}">Mở ›</button>` : ""}</div></div>
-    ${x.read_at ? "" : `<span class="nt-new" title="Chưa đọc"></span>`}</div>`;
+// ---------- danh sách ----------
+function rowHtml(x) {
+  const [ic, lb, , col] = kindOf(x.kind);
+  return `<button type="button" class="nt-row${x.read_at ? "" : " unread"}" data-nid="${x.id}">
+    <span class="nt-ic" style="--c:${col}">${ic}</span>
+    <span class="nt-b"><span class="nt-top"><span class="nt-k" style="color:${col}">${esc(lb)}</span><span class="nt-time">${esc(ago(x.at))}</span></span>
+      <span class="nt-t">${esc(x.title || lb)}</span>
+      ${x.body ? `<span class="nt-m">${esc(String(x.body).replace(/\s*\n\s*/g, " · "))}</span>` : ""}</span>
+    <span class="nt-chev">›</span></button>`;
 }
-function bodyHtml(focus) {
-  const show = list.filter((x) => fil === "all" ? true : fil === "unread" ? !x.read_at : kindOf(x.kind)[2] === fil);
+function listHtml() {
+  const seen = list.filter((x) => x.read_at).length;
+  const show = list.filter((x) => (tab === "unread" ? !x.read_at : !!x.read_at) && (cat === "all" || kindOf(x.kind)[2] === cat));
   const days = new Map(); for (const x of show) { const d = vnAt(x.at).date; days.set(d, [...(days.get(d) || []), x]); }
-  return `<div class="nt-chips">${FIL.map(([k, l]) => `<button type="button" class="chip${fil === k ? " on" : ""}" data-f="${k}">${l}${k === "unread" && unread ? ` (${unread})` : ""}</button>`).join("")}</div>
-    ${show.length ? [...days.entries()].map(([d, l]) => `<div class="nt-day">${dayLabel(d)} · ${l.length}</div>${l.map((x) => rowHtml(x, x.id === focus)).join("")}`).join("")
-      : `<div class="empty" style="padding:28px 8px">${fil === "unread" ? "🎉 Đã đọc hết thông báo." : "Chưa có thông báo nào trong 30 ngày qua."}</div>`}
-    <p class="tiny muted" style="margin:10px 2px 0">Lưu 30 ngày · thông báo trước 02/12/2026 chỉ có tiêu đề.</p>`;
+  return `<div class="nt-head"><h2>Thông báo</h2><span class="grow"></span>
+      ${unread ? `<button type="button" class="nt-link" data-act="all">Đọc hết</button>` : ""}<button type="button" class="nt-x" data-v="cancel" aria-label="Đóng">✕</button></div>
+    <div class="nt-tabs"><button type="button" class="${tab === "unread" ? "on" : ""}" data-tab="unread">Chưa đọc${unread ? ` <span class="nt-cnt">${unread}</span>` : ""}</button>
+      <button type="button" class="${tab === "seen" ? "on" : ""}" data-tab="seen">Đã xem${seen ? ` <span class="nt-cnt mute">${seen}</span>` : ""}</button></div>
+    <div class="nt-cats">${CAT.map(([k, l]) => `<button type="button" class="${cat === k ? "on" : ""}" data-cat="${k}">${l}</button>`).join("")}</div>
+    <div class="nt-scroll">${show.length ? [...days.entries()].map(([d, l]) => `<div class="nt-day">${dayLabel(d)}</div><div class="nt-group">${l.map(rowHtml).join("")}</div>`).join("")
+      : `<div class="nt-empty"><div class="nt-empty-ic">${tab === "unread" ? "✅" : "📭"}</div><b>${tab === "unread" ? "Bạn đã xem hết thông báo" : "Chưa có thông báo đã xem"}</b><span>${tab === "unread" ? "Thông báo mới sẽ hiện ở đây." : "Thông báo đã mở sẽ chuyển sang đây (lưu 30 ngày)."}</span></div>`}</div>`;
 }
+
+// ---------- chi tiết ----------
+function detailHtml(x) {
+  const [ic, lb, , col] = kindOf(x.kind), t = vnAt(x.at), h = goHash(x.url || ""), pg = PAGE[h] || "trang liên quan";
+  return `<div class="nt-head"><button type="button" class="nt-back" data-act="back" aria-label="Quay lại">‹</button><h2>Chi tiết thông báo</h2><span class="grow"></span><button type="button" class="nt-x" data-v="cancel" aria-label="Đóng">✕</button></div>
+    <div class="nt-scroll"><div class="nd-card">
+      <div class="nd-hero" style="--c:${col}"><span class="nd-ic">${ic}</span><span class="nd-kind">${esc(lb)}</span></div>
+      <h3 class="nd-title">${esc(x.title || lb)}</h3>
+      <div class="nd-time">🕑 ${t.hm} · ${dayLabel(t.date)}${t.date !== vnToday() && dayLabel(t.date).indexOf("/") < 0 ? ` (${dm(t.date)})` : ""}</div>
+      <div class="nd-body">${x.body ? richBody(x.body) : `<span class="muted">Thông báo này chỉ có tiêu đề (gửi trước khi tool lưu nội dung).</span>`}</div>
+      ${h ? `<button type="button" class="btn nd-go" data-v="go:${x.id}">Mở ${esc(pg)} ›</button>` : ""}
+    </div>
+    <div class="nd-nav">${navBtn(x, -1)}${navBtn(x, 1)}</div></div>`;
+}
+function navBtn(x, d) {
+  const i = list.indexOf(x), y = list[i + d];
+  return y ? `<button type="button" class="nt-link" data-open="${y.id}">${d < 0 ? "‹ Mới hơn" : "Cũ hơn ›"}</button>` : `<span></span>`;
+}
+
+function paint() { const w = $("#ntWrap"); if (!w) return; const x = view ? list.find((y) => y.id === view) : null; w.className = "nt-wrap" + (x ? " detail" : ""); w.innerHTML = x ? detailHtml(x) : listHtml(); w.scrollTop = 0; }
+async function openDetail(id) { const x = list.find((y) => y.id === id); if (!x) return; view = id; paint(); if (!x.read_at) await markRead([id]); }
 
 export async function openNotif(focus = null) {
   try { await load(); } catch (e) { toast(errMsg(e)); return; }
-  if (focus && !list.some((x) => x.id === focus)) focus = null;
-  let open = focus;
-  const v = await modal(`<div class="nt-wrap"><div class="nt-h"><h2>🔔 Thông báo</h2><span class="grow"></span>
-      <button type="button" class="btn small ghost" data-act="all" ${unread ? "" : "disabled"}>✓ Đọc hết</button><button type="button" class="btn small ghost" data-v="cancel" aria-label="Đóng">✕</button></div>
-    <div id="ntBody">${bodyHtml(open)}</div></div>`, { onOpen: () => {} });
+  view = focus && list.some((x) => x.id === focus) ? focus : null;
+  if (!view && !unread && tab === "unread" && list.length) tab = "seen";
+  const v = await modal(`<div id="ntWrap" class="nt-wrap"></div>`, { onOpen: () => {} });
+  view = null; tab = unread ? "unread" : tab;
   if (typeof v === "string" && v.startsWith("go:")) {
     const x = list.find((y) => y.id === Number(v.slice(3))); const h = goHash(x?.url || "");
     if (h) { if (location.hash === h) window.dispatchEvent(new HashChangeEvent("hashchange")); else location.hash = h; }
   }
   badge();
 }
-// gắn sự kiện (modal dùng data-v để đóng; nút trong hộp thông báo dùng data-f / data-act / data-nid)
 function bindBox() {
   const m = $("#modal"); if (!m || m.dataset.ntBound) return; m.dataset.ntBound = "1";
+  // modal() điền nội dung rồi mới hiện → vẽ ngay khi thấy #ntWrap rỗng
+  new MutationObserver(() => { const w = $("#ntWrap"); if (w && !w.childElementCount) { paint(); if (view) { const x = list.find((y) => y.id === view); if (x && !x.read_at) markRead([view]); } } }).observe($("#modalBody"), { childList: true });
   m.addEventListener("click", async (e) => {
-    const box = e.target.closest(".nt-wrap"); if (!box || e.target.closest("[data-v]")) return;
-    const f = e.target.closest("[data-f]"); if (f) { fil = f.dataset.f; $("#ntBody").innerHTML = bodyHtml(null); return; }
-    if (e.target.closest("[data-act=all]")) { await markRead(null); $("#ntBody").innerHTML = bodyHtml(null); box.querySelector("[data-act=all]").disabled = true; return; }
-    const r = e.target.closest("[data-nid]"); if (!r) return;
-    const id = Number(r.dataset.nid), x = list.find((y) => y.id === id); if (!x) return;
-    const wasOpen = r.classList.contains("open");
-    box.querySelectorAll(".nt-row.open").forEach((o) => { const y = list.find((z) => z.id === Number(o.dataset.nid)); if (y) o.outerHTML = rowHtml(y, false); });
-    if (!x.read_at) await markRead([id]);
-    const cur = box.querySelector(`[data-nid="${id}"]`); if (cur) cur.outerHTML = rowHtml(x, !wasOpen);
-    const all = box.querySelector("[data-act=all]"); if (all) all.disabled = !unread;
+    const box = e.target.closest("#ntWrap"); if (!box || e.target.closest("[data-v]")) return;
+    const g = (s) => e.target.closest(s);
+    if (g("[data-tab]")) { tab = g("[data-tab]").dataset.tab; paint(); return; }
+    if (g("[data-cat]")) { cat = g("[data-cat]").dataset.cat; paint(); return; }
+    if (g("[data-act=all]")) { await markRead(null); paint(); toast("Đã đánh dấu đọc hết"); return; }
+    if (g("[data-act=back]")) { view = null; paint(); return; }
+    const o = g("[data-open]") || g("[data-nid]"); if (o) { await openDetail(Number(o.dataset.open || o.dataset.nid)); }
   });
 }
 
@@ -96,10 +136,13 @@ export function initNotif() {
   refreshNotif();
   clearInterval(timer); timer = setInterval(refreshNotif, 60000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshNotif(); });
-  // bấm thông báo trên điện thoại → ?nid= → mở lại đúng thông báo
+  // bấm thông báo trên điện thoại → ?nid= → mở thẳng màn chi tiết
   const p = new URLSearchParams(location.search), nid = Number(p.get("nid"));
   if (nid) {
     p.delete("nid"); history.replaceState(null, "", location.pathname + (p.toString() ? "?" + p : "") + location.hash);
-    setTimeout(async () => { await rpc("notif_read", { p_ids: [nid] }).catch(() => {}); openNotif(nid); }, 600);
+    setTimeout(() => openNotif(nid), 600);
   }
 }
+
+// xem thử giao diện với dữ liệu mẫu (kiểm tra, không ghi gì)
+export function _ntPreview(rows, id = null) { list = rows; unread = rows.filter((x) => !x.read_at).length; view = id; bindBox(); modal(`<div id="ntWrap" class="nt-wrap"></div>`); }
