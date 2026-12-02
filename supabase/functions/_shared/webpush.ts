@@ -114,6 +114,7 @@ export async function pushMany(list: { staff_id: string; data: PushData }[]) {
   try {
     logs = await rest("push_log?select=id", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(list.map((it) => ({
       staff_id: it.staff_id, kind: String(it.data.kind || "other").slice(0, 20), title: String(it.data.title || "").slice(0, 200),
+      body: String(it.data.body || "").slice(0, 2000) || null, url: String(it.data.url || "").slice(0, 500) || null,   // D50 🔔 hộp thông báo xem lại được
       job_ids: (it.data.jobs?.length ? it.data.jobs : jobOfTag(it.data.tag)).filter((n) => Number.isFinite(n)).slice(0, 100), devices: mine(it.staff_id).length,
     }))) });
   } catch { logs = []; }   // nhật ký lỗi không chặn thông báo
@@ -123,7 +124,8 @@ export async function pushMany(list: { staff_id: string; data: PushData }[]) {
   const reached = new Set<string>();
   for (const [i, it] of list.entries()) {
     const my = mine(it.staff_id); if (!my.length) continue;
-    const logId = logs[i]?.id, data = logId && ACK_URL.startsWith("http") ? { ...it.data, ack: { u: ACK_URL, t: await ackSign(logId) } } : it.data;
+    const logId = logs[i]?.id, base = logId ? { ...it.data, nid: logId } : it.data;   // nid: bấm thông báo → tool mở lại đúng thông báo trong 🔔
+    const data = logId && ACK_URL.startsWith("http") ? { ...base, ack: { u: ACK_URL, t: await ackSign(logId) } } : base;
     let ok = 0, bad = 0;
     for (const s of my) {
       try { const st = await sendOne(s, data, keys); if (st >= 200 && st < 300) { ok++; reached.add(it.staff_id); } else bad++; } catch { bad++; }

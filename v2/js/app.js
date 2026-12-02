@@ -31,7 +31,8 @@ applyLayout();   // D18: giao diện laptop trên điện thoại (nếu đã ch
 import { registerSW } from "./push.js";
 import { setViewAs } from "./viewas.js";
 import { initSearch } from "./search.js";   // D45 🔎 tìm kiếm
-import { initQuick } from "./quick.js";   // D46 📥 dán nhanh · 💵 quỹ nhập nhanh
+import { initQuick } from "./quick.js";
+import { initNotif } from "./notif.js";   // D50 🔔 hộp thông báo   // D46 📥 dán nhanh · 💵 quỹ nhập nhanh
 
 // Menu gọn (23/11/2026): chức năng chính trên menu, phần còn lại trong "☰ Thêm".
 // tab: hiện ở thanh dưới (điện thoại) · more: chỉ nằm trong ☰ Thêm · nav: có liệt kê không (vẫn mở được bằng địa chỉ / nút)
@@ -134,6 +135,7 @@ async function enterApp() {
   show("app");
   initSearch(() => allowed().filter((p) => !p.alias), go);   // D45 🔎 tìm kiếm (phân quyền ở máy chủ)
   initQuick(go);   // D46
+  initNotif();   // D50 🔔
   renderViewAs();
   initGuard(); initSnap(); initLayoutBtn();   // D18: bảo mật NV · 📸 chụp trang (QL/Admin) · 📱/💻
   initHide(PAGES.map((p) => ({ id: p.id, label: p.label })));

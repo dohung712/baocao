@@ -15,7 +15,7 @@ self.addEventListener("push", (e) => {
   e.waitUntil(Promise.all([
     self.registration.showNotification(d.title || "Thi Đua 351", {
       body: d.body || "", tag: d.tag || undefined, renotify: !!d.tag, icon: "icons/icon-192.png", badge: "icons/badge-96.png",
-      data: { url: d.url || "./#today", ack: d.ack || null }, vibrate: [120, 60, 120],
+      data: { url: d.url || "./#today", ack: d.ack || null, nid: d.nid || null }, vibrate: [120, 60, 120],
     }),
     ack(d.ack, "deliver"),
   ]));
@@ -23,7 +23,10 @@ self.addEventListener("push", (e) => {
 
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const url = new URL(e.notification.data?.url || "./#today", self.registration.scope).href;
+  // D50: kèm ?nid= → tool mở lại đúng thông báo này trong 🔔 Thông báo (đọc lại được nội dung)
+  const u = new URL(e.notification.data?.url || "./#today", self.registration.scope);
+  if (e.notification.data?.nid) u.searchParams.set("nid", String(e.notification.data.nid));
+  const url = u.href;
   e.waitUntil(Promise.all([ack(e.notification.data?.ack, "click"), (async () => {
     const list = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const c of list) {
