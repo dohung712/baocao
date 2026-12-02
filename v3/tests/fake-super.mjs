@@ -19,7 +19,7 @@ class Q {
  then(ok,bad){const a=data(this.t).filter(x=>this.filters.every(f=>f(x))).slice(this.offset,this.offset+this.max);return Promise.resolve({data:this.head?null:a,error:null,count:a.length}).then(ok,bad)}
 }
 export function createClient(){return{
- from:t=>new Q(t),rpc:async(n)=>({data:n==="guide_get"||n==="rank_pool"?null:[],error:null}),
+ from:t=>new Q(t),rpc:async(n)=>({data:n==="report_form"?{items:[],existing:[]}:n==="guide_get"||n==="rank_pool"?null:[],error:null}),
  auth:{getSession:async()=>({data:{session:session()}}),getUser:async()=>({data:{user:session()?.user||null}}),
  signInWithPassword:async({email:e,password})=>{if(password!=="demo-only")return {error:{message:"Invalid login credentials"}};email=e;localStorage.setItem("mock-super-email",e);return {error:null}},onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),signOut:async()=>{email=null;localStorage.removeItem("mock-super-email");return {error:null}}},
  channel:()=>{const c={on:()=>c,subscribe:f=>{f("SUBSCRIBED");return c}};return c},removeChannel:()=>{},storage:{from:()=>({})}

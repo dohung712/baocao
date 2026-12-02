@@ -17,8 +17,26 @@ try{
   await p.goto(base+"v3/");await p.locator("#login:not([hidden])").waitFor({timeout:15000});
   await p.fill("#lEmail",role==="owner"?"admin@example.invalid":"demo01");await p.fill("#lPass","wrong");await p.click("#fPass button[type=submit]");await p.locator("#loginMsg").filter({hasText:/Sai/}).waitFor();
   await p.fill("#lPass","demo-only");await p.click("#fPass button[type=submit]");await p.locator("#app:not([hidden])").waitFor({timeout:15000});
-  if(role==="owner"){await p.locator("#super351").waitFor();await p.locator("#superBody").getByText("Bài thử",{exact:false}).first().waitFor();await p.locator("#s351config").getByText("LINE Messaging API").waitFor();assert.equal(await p.locator("#super351").count(),1);}
-  else{await p.locator("#tdBody").waitFor();assert.equal(await p.locator("#nav [data-page=super]").count(),0);await p.goto(base+"v3/#super");await p.locator("#tdBody").waitFor();assert.equal(await p.locator("#super351").count(),0);}
+  if(role==="owner"){
+    await p.locator("#super351").waitFor();await p.locator("#superBody").getByText("Bài thử",{exact:false}).first().waitFor();await p.locator("#s351config").getByText("LINE Messaging API").waitFor();
+    await p.locator(".v3-masthead [data-page=performance]").click();
+    await p.locator("#v3Performance [data-groups]").getByRole("button",{name:"[Fanpage] Bài thử"}).click();
+    await p.locator("#v3Performance [data-details]").getByText("Đã nộp",{exact:true}).waitFor();
+    await p.getByLabel("Xem theo").selectOption("staff");
+    await p.getByRole("button",{name:"Nhân viên mẫu",exact:true}).waitFor();
+    await p.getByLabel("Tìm nhanh").fill("khong ton tai");
+    await p.getByText("Không có công việc phù hợp.").waitFor();
+  }
+  else{
+    await p.locator("#tdBody").waitFor();
+    await p.locator("#v3EmployeeActions [data-page=report]").click();
+    await p.getByRole("heading",{name:"Báo cáo ca ngày"}).waitFor({timeout:5000}).catch(async error => {
+      throw new Error((await p.locator("#view").innerText()).slice(0, 700), { cause: error });
+    });
+    await p.goto(base+"v3/#performance");
+    await p.locator("#tdBody").waitFor();
+    assert.equal(await p.locator("#v3Performance, #super351").count(),0);
+  }
   assert.equal(errors.length,0,errors.join("\n"));
   await context.close();console.log(role+" browser mock login OK");
  }

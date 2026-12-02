@@ -1,4 +1,4 @@
-/* V3 preview styles, scoped to the new page. */
+/* V3 styles. Shared V2 styles are loaded before this file. */
 .super-preview-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 14px;background:#17365d;color:white;font-size:12px;font-weight:600}
 .super-preview-bar a{color:white;text-decoration:underline;white-space:nowrap}
 .super-preview-note{padding:12px;border:1px solid #c9d7eb;border-radius:12px;background:#edf4ff;color:#17365d;font-size:13px;line-height:1.65}
@@ -11,3 +11,59 @@
 #super351 #superCreate{padding:12px;border:1px dashed #8eabc9;border-radius:12px}
 #super351 .tbl-wrap{margin-bottom:12px}
 @media(max-width:500px){#super351 .super-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#super351 .super-kpi{padding:10px}#super351 .super-kpi .bi-big{font-size:20px}#super351 .card-h h2{font-size:15px}}
+
+:root { --v3-navy: #102e4c; --v3-blue: #1b4e78; --v3-light: #e9f5ff; }
+.v3-masthead, .v3-employee-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  padding: clamp(19px, 4vw, 36px);
+  border-radius: 20px;
+  background: linear-gradient(120deg, var(--v3-navy), var(--v3-blue));
+  color: #fff;
+  box-shadow: 0 8px 26px #143b5d22;
+}
+.v3-masthead { margin-bottom: 18px; }
+.v3-masthead h1, .v3-employee-action h2 { margin: 0; font-size: clamp(24px, 4vw, 37px); letter-spacing: -.025em; }
+.v3-masthead p, .v3-employee-action p { margin: 5px 0 0; color: var(--v3-light); }
+.v3-employee-action { margin: 18px auto 0; width: min(1200px, calc(100% - 28px)); }
+.v3-employee-action[hidden] { display: none; }
+.v3-employee-action h2 { font-size: clamp(22px, 4vw, 29px); }
+.v3-employee-action > div > span { color: var(--v3-light); font-size: 12px; }
+.v3-actions, .v3-periods { display: flex; flex-wrap: wrap; gap: 8px; }
+.v3-masthead .btn, .v3-employee-action .btn {
+  background: var(--v3-light); color: var(--v3-navy); border-color: transparent; min-height: 44px;
+}
+.v3-masthead .btn:hover, .v3-employee-action .btn:hover { background: #fff; }
+.v3-toolbar { gap: 10px; align-items: end; }
+#superIntegrations { scroll-margin-top: 145px; }
+#v3Performance > .card { margin-bottom: 14px; border-radius: 15px; }
+#v3Performance h2 { margin: 0 0 5px; font-size: 19px; }
+.v3-filters { display: grid; grid-template-columns: 1fr 1fr 1.6fr; gap: 12px; margin-top: 14px; }
+.v3-periods [aria-pressed="true"] { background: var(--v3-navy); color: #fff; border-color: var(--v3-navy); }
+.v3-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.v3-metrics:empty { margin: 0; }
+.v3-metric { margin: 0; display: grid; gap: 6px; border-top: 3px solid #2871b7; min-width: 0; }
+.v3-metric span { color: var(--muted); font-size: 13px; }
+.v3-metric strong { font-size: clamp(22px, 3vw, 35px); font-variant-numeric: tabular-nums; }
+.v3-table { margin-top: 10px; }
+.v3-table :is(th, td) { vertical-align: middle; }
+.v3-table table { width: 100%; }
+.v3-table th[scope="row"] { position: static; background: var(--card); min-width: 135px; white-space: normal; }
+.v3-table th[scope="row"] small { display: block; color: var(--muted); }
+.v3-row-button { background: transparent; border: 0; color: var(--ink); text-align: left; padding: 9px 0; text-decoration: underline; text-underline-offset: 3px; }
+.v3-table:focus-visible, .v3-row-button:focus-visible, #v3Performance .btn:focus-visible { outline: 2px solid #2988d6; outline-offset: 2px; }
+#v3Performance [data-details] h2 { scroll-margin-top: 125px; }
+[data-v3-page="report"] .page-h {
+  padding: clamp(16px, 3vw, 28px); border-radius: 17px;
+  background: linear-gradient(120deg, var(--v3-navy), var(--v3-blue)); color: #fff;
+}
+[data-v3-page="report"] .page-h p { color: var(--v3-light); }
+[data-v3-page="report"] :is(#rDate, #xRev, #btnSend) { min-height: 44px; }
+@media (max-width: 600px) {
+  .v3-metrics, .v3-filters { grid-template-columns: 1fr 1fr; }
+  .v3-filters > :last-child { grid-column: 1 / -1; }
+  .v3-employee-action .btn { width: 100%; }
+}

@@ -45,7 +45,11 @@ export async function render(view, _p, ctx={}) {
   let day=vnToday(), serial=0, disposed=false, latest=null;
   const scope=new Map(visibleStaff().map(s=>[String(s.id),s]));
   const name=id=>scope.get(String(id))?.name || String(id);
-  view.innerHTML='<div class="page-h"><div><h1>⚡ SUPER APP 351</h1><p>Trung tâm điều hành · dùng dữ liệu V2 theo quyền của bạn</p></div></div><div id="super351"><div class="card row" style="gap:10px;align-items:end"><label>Ngày báo cáo<input type="date" id="superDate" max="'+esc(day)+'" value="'+esc(day)+'"></label><button type="button" class="btn" id="superReload">↻ Làm mới</button><button type="button" class="btn primary" id="superCopy" disabled>📋 Copy tổng kết Fanpage</button></div><div id="superBody" class="empty">Đang tải…</div></div>';
+  view.innerHTML=`<div class="v3-masthead"><div><h1>Điều hành siêu thị</h1><p>Doanh thu, công việc và báo cáo trong ngày</p></div><div class="v3-actions">
+    <button class="btn" type="button" data-page="performance">Hiệu quả công việc</button><button class="btn" type="button" data-super-section="integrations">AI &amp; LINE</button></div></div>
+    <div id="super351"><div class="card row v3-toolbar"><label>Ngày báo cáo<input type="date" id="superDate" max="${esc(day)}" value="${esc(day)}"></label>
+    <button type="button" class="btn" id="superReload">↻ Làm mới</button><button type="button" class="btn primary" id="superCopy" disabled>📋 Copy tổng kết Fanpage</button></div><div id="superBody" class="empty">Đang tải…</div></div>`;
+  view.querySelector("[data-super-section]").onclick = () => view.querySelector("#superIntegrations")?.scrollIntoView({ block: "start" });
   const host=view.querySelector("#super351"), body=host.querySelector("#superBody"), copy=host.querySelector("#superCopy");
   const alive=t=>!disposed && t===serial && host.isConnected && view.contains(host);
   const section=(title,html,actions="")=>'<section class="card" style="margin-bottom:14px"><div class="card-h"><h2>'+title+'</h2>'+actions+'</div>'+html+'</section>';

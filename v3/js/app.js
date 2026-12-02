@@ -1,5 +1,5 @@
 // Khởi động ứng dụng: đăng nhập, điều hướng, đồng bộ
-import { $, esc, toast, modal, enableAutoSort } from "../../v2/js/ui.js";
+import { $, esc, toast, modal, enableAutoSort, dmy, vnToday } from "../../v2/js/ui.js";
 import { initHelp, helpOn, setHelp } from "../../v2/js/help.js";
 import { renderReminders } from "../../v2/js/reminders.js";
 import { sb, S, rpc, loadMe, loadAll, startRealtime, stopRealtime, onLive, onChange, isManager, roleLabel, errMsg, setting, SUPABASE_URL, staffEmail, isHidden } from "../../v2/js/store.js";
@@ -41,11 +41,13 @@ const qlwork = lazy(() => import("../../v2/js/pages/qlwork.js"));
 // alias: trang con của trang khác (Xếp hạng gộp Điểm · Sao · Của tôi) · ok: điều kiện mở thay cho Ẩn trang theo id
 const hubOk = rankhub.anyOpen;
 const superApp = lazy(() => import("./pages/super.js"));
+const performance = lazy(() => import("./pages/performance.js"));
 const PAGES = [
   { id: "super", icon: "⚡", label: "Điều hành", mod: superApp, manager: true, tab: true },
   { id: "today", icon: "🏠", label: "Hôm nay", mod: today, tab: () => !isManager() },
   { id: "report", icon: "📝", label: "Báo cáo", mod: report, tab: () => !isManager() },
   { id: "jobs", icon: "📋", label: "Giao việc", mod: jobs, manager: true, tab: true },
+  { id: "performance", icon: "📈", label: "Hiệu quả công việc", mod: performance, manager: true, ok: () => true },
   { id: "duyet", icon: "📥", label: "Duyệt", mod: duyet, manager: true, tab: true },
   { id: "advisor", icon: "🧠", label: "Cố vấn", mod: advisor, manager: true, tab: false },
   { id: "score", icon: "🏅", label: "Xếp hạng", mod: { render: rankhub.make("score") }, tab: true, ok: hubOk, group: ["ranking", "me", "commit", "race"] },
@@ -78,7 +80,7 @@ function renderNav() {
   const main = pages.filter((p) => !p.more), extra = pages.filter((p) => p.more);
   const tabs = main.filter(isTab), sheet = [...main.filter((p) => !isTab(p)), ...extra];
   // Máy tính: chức năng chính + ☰ Thêm · Điện thoại: thanh dưới + ☰ Thêm (phần còn lại)
-  $("#nav").innerHTML = main.map((p) => `<button type="button" data-page="${p.id}" class="${on(p) ? "on" : ""}"><span>${p.icon}</span> ${p.label}${badgeOf(p)}</button>`).join("")
+  $("#nav").innerHTML = main.map((p) => `<button type="button" data-page="${p.id}" class="${on(p) ? "on" : ""}"${on(p) ? ' aria-current="page"' : ""}><span aria-hidden="true">${p.icon}</span> ${p.label}${badgeOf(p)}</button>`).join("")
     + (extra.length ? `<button type="button" class="nav-more ${extra.some(on) ? "on" : ""}" data-more="1"><span>☰</span> Thêm</button>` : "");
   const moreBadge = pendingCount() && sheet.some((p) => p.id === "duyet") ? `<b class="badge">${pendingCount()}</b>` : "";
   $("#tabbar").innerHTML = tabs.map((p) => `<button type="button" data-page="${p.id}" class="${on(p) ? "on" : ""}"><span>${p.icon}</span>${p.label}${badgeOf(p)}</button>`).join("")
@@ -91,13 +93,24 @@ function renderNav() {
   $("#btnMore")?.addEventListener("click", () => openSheet(sheet));
 }
 
+function renderEmployeeActions(page) {
+  const bar = $("#v3EmployeeActions");
+  const canReport = allowed().some(({ id }) => id === "report");
+  bar.hidden = isManager() || page !== "today" || !canReport;
+  if (bar.hidden) return;
+  bar.innerHTML = `<div><span>${dmy(vnToday())}</span><h2>Báo cáo cuối ca</h2><p>Nhập doanh thu, thi đua và truyền thông trong ngày.</p></div>
+    <button class="btn" type="button" data-page="report">Mở báo cáo <span aria-hidden="true">→</span></button>`;
+}
+
 async function go(id, params = {}) {
   const page = allowed().find((p) => p.id === id) || allowed()[0] || PAGES[0];
   if (cleanup) { try { cleanup(); } catch { /* bỏ qua */ } cleanup = null; }
   current = page.id;
   if (location.hash.slice(1).split("?")[0] !== page.id) history_replace(page.id);
   renderNav();
+  renderEmployeeActions(page.id);
   const view = $("#view");
+  view.dataset.v3Page = page.id;
   view.onclick = view.onchange = view.oninput = view.onsubmit = null;
   view.innerHTML = `<div class="empty"><div class="spinner" style="margin:0 auto 8px"></div>Đang tải…</div>`;
   const token = ++navToken;
