@@ -294,7 +294,10 @@ export async function saveExtraction(f: FileMeta, p: any, actor: string) {
   let through = /^\d{4}-\d{2}-\d{2}$/.test(String(p.data_through || "")) ? p.data_through : null;
   if (!through && month && num(p.days_elapsed)) through = `${month}-${String(p.days_elapsed).padStart(2, "0")}`;
   const cap = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(String(p.captured_at || "")) ? new Date(p.captured_at.replace(" ", "T") + ":00+07:00").toISOString() : null;
-  if (p.programs) p.programs = p.programs.map((x: any) => ({ ...x, name: cleanProg(x.name) }));
+  // D60: tên môn đổi ngay sang tên trong tool; bỏ môn chưa giao target (target < 0,05 hoặc % hàng nghìn); môn "chưa có số" gộp trùng
+  const alias = await biAlias(), nm = (x: unknown) => alias(cleanProg(String(x ?? "")));
+  if (p.programs) p.programs = p.programs.filter((x: any) => (num(x.pct) ?? 0) <= 2000 && !(p.kind === "store_contest" && (num(x.target) ?? 0) < NO_TARGET)).map((x: any) => ({ ...x, name: nm(x.name) }));
+  if (p.nodata_programs) { const has = new Set((p.programs || []).map((x: any) => x.name)); p.nodata_programs = [...new Set(p.nodata_programs.map(nm) as string[])].filter((x) => x && !has.has(x)); }
   // thẻ thiếu doanh thu = AI đọc sót → lỗi để lượt sau tự đọc lại (không ghi thẻ trống)
   if (p.kind === "staff_card" && num(p.staff?.revenue_qd) === null) throw new Error("AI đọc sót thẻ NV (thiếu doanh thu), tool sẽ tự đọc lại.");
   // bảng thi đua chụp buổi sáng không ghi ngày: số là của hết ngày hôm trước
@@ -388,7 +391,10 @@ export async function proposeFromCards(actor: string) {
   let made = 0, applied = 0; const who: string[] = [];
   for (const c of todo) {
     const month = c.data_through.slice(0, 7) + "-01";
-    const t = (await rest(`monthly_targets?select=items&staff_id=eq.${encodeURIComponent(c.staff_id)}&month=eq.${month}`))[0];
+    const t = (await rest(`monthly_targets?select=items,revenue_target&staff_id=eq.${encodeURIComponent(c.staff_id)}&month=eq.${month}`))[0];
+    // D60: chưa khai target doanh thu tháng → lấy MT trên thẻ BI (không đè số QL đã nhập)
+    const mt = num(c.data?.staff?.revenue_target);
+    if (t && t.revenue_target === null && mt && mt > 0) await rest(`monthly_targets?staff_id=eq.${encodeURIComponent(c.staff_id)}&month=eq.${month}&revenue_target=is.null`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ revenue_target: mt, updated_at: new Date().toISOString() }) }).catch(() => {});
     const tool = ((t?.items || []) as any[]).map((x) => ({ name: String(x.name), target: Number(x.target) || 0 }));
     const progs = ((c.data?.programs || []) as any[]).filter((p) => num(p.pct) !== null && num(p.pct)! <= 2000);   // % hàng triệu = môn chưa giao target
     const hit = matchAll(progs.map((p) => alias(p.name)), tool), items: any[] = [];

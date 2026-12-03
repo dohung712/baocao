@@ -68,14 +68,13 @@ export async function raceAnalyze(o: RaceOpts) {
       const sp = new Map<string, number | null>(((start && start.file_id !== end.file_id && start.d.slice(0, 7) === end.d.slice(0, 7) ? start.data?.programs : []) || []).map((p: any) => [norm(p.name), num(p.pct)]));
       const days = row.start ? Math.max(1, (Date.parse(row.end.d) - Date.parse(row.start.d)) / 864e5) : null;
       const foc = focusOf(ch);
-      const nod = new Set(((end.data?.nodata_programs || []) as string[]).map(norm));
-      const progs = [...(end.data?.programs || []), ...((end.data?.nodata_programs || []) as string[]).map((n) => ({ name: n, pct: null }))];
+      const progs = [...(end.data?.programs || []), ...((end.data?.nodata_programs || []) as string[]).map((n) => ({ name: n, pct: 0 }))];   // D60: thẻ ghi "chưa có số liệu" = chưa bán được → 0%
       const seen = new Set<string>();
       for (const p of progs) {
         const k = norm(p.name); if (!k || seen.has(k)) continue; seen.add(k);
         const pe = num(p.pct), ps = sp.has(k) ? sp.get(k)! : null, delta = pe !== null && ps !== null ? r1(pe - ps) : null;
         let st = "nodata";
-        if (pe !== null && !nod.has(k)) st = pe >= 100 ? "dat" : expect !== null && pe >= expect ? "kip" : delta !== null && days && days >= 2 && delta <= 0.5 ? "dung" : "cham";
+        if (pe !== null) st = pe >= 100 ? "dat" : expect !== null && pe >= expect ? "kip" : delta !== null && days && days >= 2 && delta <= 0.5 ? "dung" : "cham";
         row.programs.push({ name: String(p.name).replace(/^\s*T\d{1,2}\s*[-–]\s*/i, ""), focus: foc.has(k), start: ps, end: pe, delta, perDay: delta !== null && days ? r1(delta / days) : null,
           needPerDay: pe !== null && pe < 100 && left ? r1((100 - pe) / left) : null, status: st });
       }
