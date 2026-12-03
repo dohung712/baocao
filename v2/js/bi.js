@@ -81,7 +81,7 @@ function contestRowsFrom(contest, days) {
   for (const ch of ["TGD", "AAR"]) {
     const r = contest[ch]; if (!r) continue;
     for (const p of r.data?.programs || []) {
-      const name = String(p.name || "").replace(/^\s*T\d{1,2}\s*[-–]\s*/i, "").trim(); if (!name) continue;
+      const name = String(p.name || "").replace(/^\s*T\d{1,2}\s*[-–]\s*/i, "").trim(); if (!name || (n(p.target) ?? 0) < 0.05) continue;   // chưa giao target → bỏ
       const type = p.unit === "SL" ? "SỐ LƯỢNG" : "DOANH THU", actual = n(p.actual) ?? 0, target = n(p.target) ?? 0;
       const rate = n(p.pct) ?? (target ? (actual * 100) / target : 0), fc = n(p.forecast) ?? (el && tot ? (rate * tot) / el : rate);
       out.push({ name, type, actual, target, rate_month: rr1(rate), forecast: rr1(fc), rank: p.rank ? String(p.rank) : "-", branch: ch, updated_at: r.processed_at });

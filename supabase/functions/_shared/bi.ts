@@ -1,7 +1,7 @@
 // B16 Số liệu BI: AI (Gemini) đọc ảnh chụp app BI công ty trong thư mục Drive "00 - Nhập doanh thu và thi đua"
 //   → bảng bi_files (số đọc được từng ảnh) → bảng thi đua siêu thị store_contest (TGD, AAR + TỔNG).
 // Dùng ở Edge Function "bi" (QL bấm đọc / chọn ảnh) và "notify" (tự đọc 30 phút / lần).
-import { rest, rpc, gemini, vnParts } from "./common.ts";
+import { rest, rpc, gemini, vnParts, addDays } from "./common.ts";
 import { drive, driveVersion } from "./drive.ts";
 import { pushMany } from "./webpush.ts";
 
@@ -52,6 +52,7 @@ export const BI_SCHEMA = {
     category_mix: { type: "ARRAY", nullable: true, description: "Thẻ NV: TỶ TRỌNG NGÀNH HÀNG — tên + %", items: { type: "OBJECT", properties: { name: { type: "STRING" }, pct: N("%") }, required: ["name"] } },
     monthly: { type: "ARRAY", nullable: true, description: "Thẻ NV: DOANH THU QĐ TỪNG THÁNG — mỗi cột: tháng (dưới cột) + số (trên cột)", items: { type: "OBJECT", properties: { month: T("YYYY-MM"), value: N("triệu") }, required: ["month"] } },
     nodata_programs: { type: "ARRAY", nullable: true, description: "Thẻ NV: danh sách sau 'Chưa có số liệu (n):'", items: { type: "STRING" } },
+    programs_count: I("Bảng thi đua: số chương trình ghi ở đầu ảnh (11 trong '11 chương trình')"),
     programs: {
       type: "ARRAY",
       items: {
@@ -77,10 +78,11 @@ Có 3 loại màn hình:
    revenue.forecast = "DT dự kiến"; revenue.avg3m = "TB3T cùng cửa sổ"; revenue.vs3m_pct = "TT vs TB 3 tháng"; revenue.ssg_pct = "SSG lũy kế"; revenue.same_period = "Cùng kỳ";
    revenue.installment_pct = "Tỷ trọng trả chậm"; revenue.profit_pct = "% HT LNQĐ"; revenue.bills = số bill; revenue.avg_bill = "Giá trị TB bill"; revenue.visitors = "Lượt khách".
 2) kind="store_contest": bảng "BC Thi đua - Tháng MM/YYYY - Lũy kế", dòng "Toàn công ty » Siêu thị 933 - ...". store_code = mã siêu thị.
+   programs_count = số chương trình ghi ở đầu ảnh ("11 chương trình").
    programs = MỌI dòng của bảng: name = tên chương trình (bỏ tiền tố "T11 - "), unit = nhãn nhỏ SL hoặc DT cạnh tên, actual = THỰC HIỆN, target = TARGET (null nếu trống / "chưa có target"),
    pct = số % nhỏ ở đầu thanh tiến độ, forecast = "% DỰ KIẾN HOÀN THÀNH" (số % bên phải), rank = HẠNG VÙNG (dấu gạch → null).
-3) kind="staff_card": thẻ 1 nhân viên (tên to ở đầu, dưới là "mã - bộ phận - siêu thị", "Hạng x / y", vòng điểm "13 /27", "Hoàn thành 48%", "Tháng 11/2026 · 21/30 ngày").
-   staff.code = mã NV (số đứng trước " - BP"); staff.name; staff.dept; channel nếu thấy (AAR_DNA_HCH → AAR, TGD_DNA_HCH → TGD); staff.group_rank / group_size từ "Hạng 1 / 5";
+3) kind="staff_card": thẻ 1 nhân viên (đọc HẾT thẻ từ trên xuống dưới, không được chỉ đọc phần đầu) (tên to ở đầu, dưới là "mã - bộ phận - siêu thị", "Hạng x / y", vòng điểm "13 /27", "Hoàn thành 48%", "Tháng 11/2026 · 21/30 ngày").
+   staff.code = mã NV (số đứng trước " - BP"); staff.name; staff.dept; channel theo tên siêu thị trên dòng đó (AAR_… → AAR, TGD_… → TGD; chữ "ĐMX" trong bộ phận KHÔNG phải kênh); staff.group_rank / group_size từ "Hạng 1 / 5";
    staff.score / score_max từ vòng "13 /27"; staff.complete_pct = "Hoàn thành ..%"; staff.revenue_qd = "DOANH THU QĐ"; staff.revenue_target = số sau "MT"; staff.pct_target = "% TARGET";
    staff.bills = "SỐ LƯỢT BILL BÁN HÀNG"; staff.attach_pct = "% BÁN KÈM"; staff.erp_points = "ĐIỂM THƯỞNG ERP"; staff.contest_pct = số % lớn ở mục THI ĐUA;
    staff.contest_passed / contest_total từ "3/13 chương trình đạt"; programs = các ô chương trình trong mục THI ĐUA (name + pct, actual / target / forecast = null); staff.avg_price = "TB SẢN PHẨM CHÍNH".
@@ -89,7 +91,7 @@ Có 3 loại màn hình:
    DOANH THU: revenue_qd, pct_target, bills, conversion_pct (% QUY ĐỔI), installment_pct (% TRẢ CHẬM), attach_pct (% BÁN KÈM) + các TB;
    NĂNG SUẤT: erp_points, erp_per_hour (ĐIỂM THƯỞNG / GIỜ CÔNG), dtqd_per_hour (ĐTQĐ / GIỜ CÔNG) + các TB;
    efficiency = MỌI dòng của HIỆU QUẢ KHAI THÁC (bỏ tiền tố "% ", vd name "Phụ kiện", pct 128);
-   THI ĐUA: contest_pct = số % lớn, contest_store_avg từ "so với TB siêu thị 6%", contest_passed/total từ "2/24 chương trình đạt", contest_near (Gần đạt), contest_need (Cần cố gắng), contest_nodata (Chưa có số); programs = MỌI ô chương trình (name + pct); nodata_programs = danh sách sau "Chưa có số liệu";
+   THI ĐUA: contest_pct = số % lớn, contest_store_avg từ "so với TB siêu thị 6%", contest_passed/total từ "2/24 chương trình đạt", contest_near (Gần đạt), contest_need (Cần cố gắng), contest_nodata (Chưa có số); programs = MỌI ô chương trình (name + pct); nodata_programs = danh sách sau "Chưa có số liệu", các tên cách nhau bằng dấu "·" (không tách ở dấu "&");
    unit_prices = MỌI ô ĐƠN GIÁ (TB SẢN PHẨM CHÍNH, TIVI, TỦ LẠNH, MÁY GIẶT, MÁY LẠNH, MLN, ĐIỆN THOẠI, LAPTOP) với value + avg; category_mix = TỶ TRỌNG NGÀNH HÀNG; monthly = DOANH THU QĐ TỪNG THÁNG (06/2026 → month "2026-06").
 Ảnh khác: kind="other".
 Thời gian: captured_at từ "Cập nhật lúc HH:MM:SS DD/MM/YYYY" hoặc "Chụp lúc HH:MM DD/MM/YYYY" (trả "YYYY-MM-DD HH:MM"); data_through từ "Số tới hết ngày 21/11";
@@ -107,7 +109,7 @@ export const IMG = /^image\/(jpeg|jpg|png|webp|heic|heif)$/i;
 
 // D54: QL úp ảnh đúng mục (Doanh thu / Thi đua / Nhân viên) → chỉ đưa AI phần hướng dẫn + khuôn của loại đó: ngắn hơn, đọc nhanh hơn
 export const WANTS = ["store_revenue", "store_contest", "staff_card"];
-const WANT_KEYS: Record<string, string[]> = { store_revenue: ["revenue"], store_contest: ["programs"], staff_card: ["staff", "sections", "notes", "efficiency", "unit_prices", "category_mix", "monthly", "nodata_programs", "programs"] };
+const WANT_KEYS: Record<string, string[]> = { store_revenue: ["revenue"], store_contest: ["programs", "programs_count"], staff_card: ["staff", "sections", "notes", "efficiency", "unit_prices", "category_mix", "monthly", "nodata_programs", "programs"] };
 export function biAsk(want = "") {
   const at = [1, 2, 3].map((n) => BI_PROMPT.indexOf(`\n${n}) kind=`)), end = BI_PROMPT.indexOf("\nẢnh khác:");
   const i = WANTS.indexOf(want);
@@ -116,14 +118,14 @@ export function biAsk(want = "") {
   return { prompt: BI_PROMPT.slice(0, at[0]).replace("Có 3 loại màn hình:", "Người dùng cho biết ảnh thuộc loại màn hình sau (không đúng loại này thì kind=\"other\"):") + BI_PROMPT.slice(at[i], [...at, end][i + 1]) + BI_PROMPT.slice(end),
     schema: { type: "OBJECT", properties: { kind: { type: "STRING", enum: [want, "other"] }, ...Object.fromEntries(common) }, required: ["kind"] } };
 }
-export async function extract(mime: string, b64: string, hint = "", want = "") {
+export async function extract(mime: string, b64: string, hint = "", want = "", use: "bi" | "bi2" = "bi") {
   const k = await key(), ask = biAsk(want);
   if (!k) throw new Error("Chưa có khoá AI (GEMINI_API_KEY).");
   const out = await gemini(k, {
     contents: [{ role: "user", parts: [{ text: ask.prompt + hint }, { inline_data: { mime_type: mime || "image/jpeg", data: b64 } }] }],
     // thinkingLevel "low": model Gemini 3 bớt "suy nghĩ" → nhanh hơn, không bị cắt câu trả lời (model không hỗ trợ thì gemini() tự bỏ)
     generationConfig: { temperature: 0, maxOutputTokens: 32000, responseMimeType: "application/json", responseSchema: ask.schema, thinkingConfig: { thinkingLevel: "low" } },
-  }, "bi");
+  }, use);
   return parseJson(out);
 }
 // Model mới đôi khi bọc JSON trong ```json … ``` hoặc thêm chữ trước / sau → lấy đoạn { … } ngoài cùng
@@ -158,8 +160,14 @@ export function checkBi(p: any): string[] {
     if (num(x.actual) !== null && num(x.target)) pctOk(x.actual, x.target, x.pct, `"${x.name}"`);
     if ((num(x.pct) ?? 0) < 0 || (num(x.actual) ?? 0) < 0) out.push(`"${x.name}": số âm`);
   }
+  if (p?.kind === "store_contest") {
+    const c = num(p.programs_count), k = (p.programs || []).length;
+    if (!k) out.push("chưa đọc được dòng chương trình nào"); else if (c && c !== k) out.push(`ảnh ghi ${c} chương trình nhưng đọc được ${k} dòng`);
+  }
   if (p?.kind === "staff_card") {
     const s = p.staff || {};
+    const thieu = [["mã NV", s.code], ["DT QĐ", num(s.revenue_qd)], ["MT", num(s.revenue_target)], ["% target", num(s.pct_target)], ["số bill", num(s.bills)]].filter(([, v]) => v === null || v === undefined || v === "").map(([l]) => l);
+    if (thieu.length) out.push("thẻ đọc thiếu: " + thieu.join(", "));
     pctOk(s.revenue_qd, s.revenue_target, s.pct_target, "DT QĐ NV / MT", true);
     if (num(s.contest_passed) !== null && num(s.contest_total) !== null && num(s.contest_passed)! > num(s.contest_total)!) out.push("thi đua đạt > tổng chương trình");
     if (num(s.group_rank) && num(s.group_size) && num(s.group_rank)! > num(s.group_size)!) out.push("hạng > số người trong nhóm");
@@ -180,7 +188,10 @@ export function ocrCompare(p: any, ocr: number[]) {
   const nums = (ocr || []).map(Number).filter((x) => isFinite(x));
   if (nums.length < 8) return { skip: true, reason: "Tesseract đọc được quá ít số", n: nums.length };
   const has = (v: number) => nums.some((o) => near(o, v, Math.max(0.051, Math.abs(v) * 0.0005)));
-  const L = keyNums(p), miss = L.filter((x) => !has(x.v));
+  // Số chính tự khớp phép tính (thực đạt / mục tiêu = % theo tiến độ) thì coi là đúng dù Tesseract không thấy chữ số đó
+  const el = num(p?.days_elapsed), tot = num(p?.days_total), same = (a: number | null, t: number | null, c: number | null) => a !== null && a > 0 && !!t && !!c && (near((a * 100) / t, c, Math.max(0.6, c * 0.01)) || (!!el && !!tot && near((a * 100 * tot) / t / el, c, Math.max(1, c * 0.02))));
+  const proved = p?.kind === "staff_card" ? same(num(p.staff?.revenue_qd), num(p.staff?.revenue_target), num(p.staff?.pct_target)) : p?.kind === "store_revenue" ? same(num(p.revenue?.dt_qd), num(p.revenue?.target), num(p.revenue?.pct_target)) : false;
+  const L = keyNums(p), miss = L.filter((x) => !has(x.v) && !(proved && x.main));
   const mainMiss = miss.filter((x) => x.main), sub = L.filter((x) => !x.main), subMiss = miss.filter((x) => !x.main);
   const bad = mainMiss.length > 0 || (sub.length >= 3 && subMiss.length / sub.length > 1 / 3);
   return { skip: false, total: L.length, matched: L.length - miss.length, miss: miss.slice(0, 12).map((x) => `${x.label} ${x.v}`), bad };
@@ -194,7 +205,7 @@ export async function readBi(mime: string, b64: string, ocr?: number[], want = "
   let s = score(p), retried = false;
   if (s.n > 0) {
     const hint = `\n\nLẦN ĐỌC TRƯỚC CÓ SỐ NGHI SAI — đọc lại thật kỹ từng chữ số các ô sau (không đoán): ${[...s.iss, ...(s.oc?.miss || []).map((m: string) => "ô " + m + " không thấy trên ảnh")].slice(0, 15).join("; ")}.`;
-    try { const p2 = await extract(mime, b64, hint, want), s2 = score(p2); retried = true; if (s2.n < s.n) { p = p2; s = s2; } } catch { /* giữ lần 1 */ }
+    try { const p2 = await extract(mime, b64, hint, want, "bi2"), s2 = score(p2); retried = true; if (s2.n < s.n) { p = p2; s = s2; } } catch { /* giữ lần 1 */ }
   }
   const hold = s.iss.length > 0 || !!(s.oc && !s.oc.skip && s.oc.bad);
   p._check = { issues: s.iss, ocr: s.oc, retried, hold, at: new Date().toISOString() };
@@ -269,20 +280,25 @@ export async function saveExtraction(f: FileMeta, p: any, actor: string) {
   if (p?.kind === "staff_card" && !String(p.staff?.code || "").trim() && !String(p.staff?.name || "").trim()) throw new Error("AI chưa đọc được mã / tên NV trên thẻ (sẽ tự đọc lại).");
   const stores = (await setting("BI_STORES")) || {};
   const code = String(p.store_code || "").replace(/\D/g, "") || null;
-  const channel = ["TGD", "AAR"].includes(p.channel) ? p.channel : (code && stores[code]) || null;
+  let channel = ["TGD", "AAR"].includes(p.channel) ? p.channel : (code && stores[code]) || null;
   let staff_id: string | null = null;
   if (p.kind === "staff_card" && p.staff) {
-    const staff: { id: string; name: string }[] = await rest("staff?select=id,name");
+    const staff: { id: string; name: string; dept?: string }[] = await rest("staff?select=id,name,dept");
     const sc = String(p.staff.code || "").trim();
     let st = staff.find((x) => x.id === sc);
     if (!st && p.staff.name) { const nn = norm(p.staff.name); const c = staff.filter((x) => norm(x.name) === nn); if (c.length === 1) st = c[0]; }
     staff_id = st?.id || null;
+    channel = ({ "TGDĐ": "TGD", "Topzone": "AAR" } as Record<string, string>)[st?.dept || ""] || channel;   // kênh theo bộ phận NV trong tool
   }
   const month = /^\d{4}-\d{2}$/.test(String(p.month || "")) ? p.month : null;
   let through = /^\d{4}-\d{2}-\d{2}$/.test(String(p.data_through || "")) ? p.data_through : null;
   if (!through && month && num(p.days_elapsed)) through = `${month}-${String(p.days_elapsed).padStart(2, "0")}`;
   const cap = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(String(p.captured_at || "")) ? new Date(p.captured_at.replace(" ", "T") + ":00+07:00").toISOString() : null;
   if (p.programs) p.programs = p.programs.map((x: any) => ({ ...x, name: cleanProg(x.name) }));
+  // thẻ thiếu doanh thu = AI đọc sót → lỗi để lượt sau tự đọc lại (không ghi thẻ trống)
+  if (p.kind === "staff_card" && num(p.staff?.revenue_qd) === null) throw new Error("AI đọc sót thẻ NV (thiếu doanh thu), tool sẽ tự đọc lại.");
+  // bảng thi đua chụp buổi sáng không ghi ngày: số là của hết ngày hôm trước
+  if (p.kind === "store_contest" && cap && through === vnParts(new Date(cap)).date && vnParts(new Date(cap)).hm < "09:30") through = addDays(through, -1);
   const row = {
     file_id: f.id, name: f.name || "", file_updated: f.updated || "", url: f.url || "", kind: ["store_revenue", "store_contest", "staff_card"].includes(p.kind) ? p.kind : "other",
     store_code: code, channel, staff_id, captured_at: cap, data_through: through, month: month || (through ? through.slice(0, 7) : null),
@@ -303,6 +319,12 @@ async function saveError(f: FileMeta, msg: string, actor: string, tries = 1, bus
 const BI_MAX_TRIES = 4, RETRY_AFTER_MS = 10 * 60000, BUSY_RETRY_MS = 20 * 60000, BUSY_MAX = 72;
 const aiBusy = (msg: string) => /AI lỗi/.test(msg) && /\b(429|503|500)\b|quota|hết lượt|RESOURCE_EXHAUSTED|overload|UNAVAILABLE|chậm quá/i.test(msg);
 
+// D59: tên môn trên BI → tên môn trong tool (BI_ALIAS); môn target < 0,05 trên BI = chưa giao target → bỏ
+export const NO_TARGET = 0.05;
+export async function biAlias() {
+  const m = (await setting("BI_ALIAS")) || {}, list = Object.entries(m as Record<string, string>);
+  return (name: string) => { const k = ikey(name), hit = list.find(([a]) => a === k) || (/(\.\.\.|…)\s*$/.test(name) && k.length >= 12 ? list.find(([a]) => a.startsWith(k)) : undefined); return hit ? hit[1] : name; };
+}
 // Bảng thi đua siêu thị từ ảnh "BC Thi đua" mới nhất của mỗi kênh trong tháng mới nhất + dòng TỔNG (cộng 2 kênh)
 export async function applyContest(actor: string) {
   const rows: any[] = await rest("bi_files?select=channel,month,data_through,captured_at,data&kind=eq.store_contest&status=eq.ok&channel=not.is.null&order=month.desc.nullslast,data_through.desc.nullslast,captured_at.desc.nullslast&limit=40");
@@ -311,14 +333,17 @@ export async function applyContest(actor: string) {
   for (const r of rows) if (r.month === month && !latest.has(r.channel) && !r.data?._check?.hold) latest.set(r.channel, r);   // bỏ qua ảnh số nghi sai
   const rev: any[] = await rest(`bi_files?select=data&kind=eq.store_revenue&status=eq.ok${month ? `&month=eq.${month}` : ""}&order=data_through.desc.nullslast&limit=1`);
   const el = num(rev[0]?.data?.days_elapsed), tot = num(rev[0]?.data?.days_total);
+  const alias = await biAlias(), sync: any[] = [];
   const out: any[] = [], sum = new Map<string, { name: string; type: string; actual: number; target: number; fc: number[]; rank: string }>();
   for (const ch of ["TGD", "AAR"]) {
     const r = latest.get(ch); if (!r) continue;
     for (const p of r.data?.programs || []) {
-      const name = cleanProg(p.name); if (!name) continue;
+      const name = alias(cleanProg(p.name)); if (!name) continue;
+      if ((num(p.target) ?? 0) < NO_TARGET) continue;
       const type = p.unit === "SL" ? "SỐ LƯỢNG" : "DOANH THU", actual = num(p.actual) ?? 0, target = num(p.target) ?? 0;
       const rate = num(p.pct) ?? (target ? (actual * 100) / target : 0), fc = num(p.forecast) ?? (el && tot ? (rate * tot) / el : rate);
       out.push({ name, type, actual, target, rateMonth: r1(rate), forecast: r1(fc), rank: p.rank ? String(p.rank) : "-", branch: ch });
+      sync.push({ store: ch === "AAR" ? "Topzone" : "TGDĐ", name, target, pct: r1(rate) });
       const k = norm(name) + "|" + type, s = sum.get(k) || { name, type, actual: 0, target: 0, fc: [], rank: "-" };
       s.actual += actual; s.target += target; s.fc.push(fc); sum.set(k, s);
     }
@@ -330,6 +355,8 @@ export async function applyContest(actor: string) {
   }
   if (!out.length) return null;
   await rpc("_store_contest_set", { p_rows: out, p_actor: actor });
+  const thr = [...latest.values()].map((r) => r.data_through).filter(Boolean).sort().pop();
+  if (month && thr) await rpc("_contest_sync", { p_rows: sync, p_month: month + "-01", p_through: thr, p_actor: "tu-dong (ảnh thi đua)" }).catch(() => 0);
   return out.length;
 }
 
@@ -357,13 +384,14 @@ export async function proposeFromCards(actor: string) {
   const todo = cards.filter((c) => !have.has(c.file_id) && !c.data?._check?.hold);   // số nghi sai → chờ QL xem (✅ Số đúng) mới ghi
   if (!todo.length) return 0;
   const measures = new Map(((await rest("item_measures?select=name,measure")) as any[]).map((x) => [x.name, x.measure]));
+  const alias = await biAlias();
   let made = 0, applied = 0; const who: string[] = [];
   for (const c of todo) {
     const month = c.data_through.slice(0, 7) + "-01";
     const t = (await rest(`monthly_targets?select=items&staff_id=eq.${encodeURIComponent(c.staff_id)}&month=eq.${month}`))[0];
     const tool = ((t?.items || []) as any[]).map((x) => ({ name: String(x.name), target: Number(x.target) || 0 }));
-    const progs = ((c.data?.programs || []) as any[]).filter((p) => num(p.pct) !== null);
-    const hit = matchAll(progs.map((p) => p.name), tool), items: any[] = [];
+    const progs = ((c.data?.programs || []) as any[]).filter((p) => num(p.pct) !== null && num(p.pct)! <= 2000);   // % hàng triệu = môn chưa giao target
+    const hit = matchAll(progs.map((p) => alias(p.name)), tool), items: any[] = [];
     for (const [i, p] of progs.entries()) {
       const pct = num(p.pct)!, it = hit[i];
       if (!it) { items.push({ name: null, bi_name: p.name, pct }); continue; }

@@ -48,7 +48,7 @@ export const addDays = (d: string, n: number) => { const x = new Date(d + "T00:0
 //  4. D58 (03/12): bản miễn phí chỉ 20 lượt / ngày / model "flash" (làm mới 15:00 giờ VN) → chia model theo việc, việc hàng loạt không ăn hết lượt đọc ảnh BI:
 //     bi = đọc ảnh số · bulk = việc hàng loạt (Trợ Lý top 1, soi ảnh) dùng bản lite · còn lại = hỏi đáp, báo cáo. Hết lượt model nào thì nhớ lại (AI_EMPTY), bỏ qua tới giờ làm mới.
 const LITE = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
-const ORDER: Record<string, string[]> = { bi: ["gemini-3.8-flash", "gemini-3-flash-preview", "gemini-3.6-flash", ...LITE], bulk: LITE, text: ["gemini-3.6-flash", ...LITE] };
+const ORDER: Record<string, string[]> = { bi: ["gemini-3.8-flash", "gemini-3-flash-preview", "gemini-3.6-flash", ...LITE], bi2: ["gemini-3.6-flash", "gemini-3-flash-preview", "gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"], bulk: LITE, text: ["gemini-3.6-flash", ...LITE] };
 export const GEMINI_MODELS = ORDER.bi;
 // 0h giờ Thái Bình Dương (Mỹ) kế tiếp
 const nextReset = () => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "America/Los_Angeles", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map((x) => [x.type, x.value])); return Date.now() + (1440 - Number(p.hour) * 60 - Number(p.minute) + 2) * 60000; };
@@ -84,7 +84,7 @@ async function saveGood(m: string) {
   if (goodModel === m) return; goodModel = m;
   try { await rest("settings?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ key: "AI_MODEL_OK", value: m, updated_by: "tu-dong" }) }); } catch { /* bỏ qua */ }
 }
-export async function gemini(key: string, payload: Record<string, unknown>, use: "bi" | "bulk" | "text" = "text") {
+export async function gemini(key: string, payload: Record<string, unknown>, use: "bi" | "bi2" | "bulk" | "text" = "text") {
   const errs: string[] = [], tried = new Set<string>(), t0 = Date.now();
   const body = JSON.stringify(payload);   // ảnh base64 vài MB: đóng gói 1 lần (đóng gói lại mỗi lần thử làm hết CPU của Edge Function)
   await loadSaved(); await loadEmpty();
