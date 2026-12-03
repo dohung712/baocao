@@ -8,7 +8,7 @@ update public.monthly_targets t set revenue_target = c.mt, updated_at = now()
 -- thẻ + bảng thi đua tháng 12 đã đọc: đổi tên môn, bỏ môn chưa giao target
 create or replace function pg_temp.k(s text) returns text language sql as $f$ select btrim(regexp_replace(regexp_replace(lower(public._fold(s)), '[^a-z0-9 ]', ' ', 'g'), '\s+', ' ', 'g')) $f$;
 create or replace function pg_temp.al(s text) returns text language sql as $f$
-  select coalesce((select x.value from public.settings, jsonb_each_text(value) x where key = 'BI_ALIAS' and (x.key = pg_temp.k(s) or (s ~ '(\.\.\.|…)\s*$' and length(pg_temp.k(s)) >= 12 and x.key like pg_temp.k(s) || '%')) order by (x.key = pg_temp.k(s)) desc limit 1), s) $f$;
+  select coalesce((select x.v from public.settings st, jsonb_each_text(st.value) x(ak, v) where st.key = 'BI_ALIAS' and (x.ak = pg_temp.k(s) or (s ~ '(\.\.\.|…)\s*$' and length(pg_temp.k(s)) >= 12 and x.ak like pg_temp.k(s) || '%')) order by (x.ak = pg_temp.k(s)) desc limit 1), s) $f$;
 update public.bi_files b set data = b.data
   || jsonb_build_object('programs', coalesce((select jsonb_agg(e || jsonb_build_object('name', pg_temp.al(e ->> 'name')) order by o) from jsonb_array_elements(b.data -> 'programs') with ordinality x(e, o)
        where coalesce((e ->> 'pct')::numeric, 0) <= 2000 and (b.kind <> 'store_contest' or coalesce((e ->> 'target')::numeric, 0) >= 0.05)), '[]'::jsonb))
