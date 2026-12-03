@@ -162,7 +162,19 @@ export async function openSubmit(j) {
   // D33: thẻ Roadshow / tờ rơi → nộp ở trang CV tương ứng (nộp xong thẻ tự xong)
   // D53: mỗi loại việc tự động mở đúng chỗ làm (moved: / late: là việc dời lịch, nộp bù → nộp ảnh bình thường)
   const kind = j.status !== "done" && j.status !== "missed" ? String(j.src || "").split(":")[0] : "";
-  if (kind === "bi" || kind === "race") return (await import("./bi-quick.js")).openBiQuick();   // 📊 tải ảnh BI ngay
+  if (kind === "bi" || kind === "race") {
+    // D61: QL thấy việc này cần ảnh của AI (tên NV còn thiếu thẻ) + được 🆓 Miễn ngay, không chỉ mở hộp tải ảnh
+    if (mgr && j.status === "todo" && !j.excused) {
+      const v = await modal(`<h3>📊 ${esc(j.title)}</h3>
+        <p class="small muted" style="margin:-4px 0 8px">hạn <b>${whenTxt(j.due_at)}</b> · <span class="pill ${STATE[stateOf(j)][2]}">${STATE[stateOf(j)][0]} ${STATE[stateOf(j)][1]}</span></p>
+        <div class="small" style="white-space:pre-line">${esc(j.detail || "")}</div>
+        <p class="tiny muted" style="margin-top:8px">Úp ảnh ở mục 📊 Cập nhật số không tự tính là nộp việc này: tool phải đọc được thẻ BI của đúng NV ghi ở trên. NV đó không có thẻ BI (mới vào, nghỉ…) → bấm 🆓 Miễn.</p>
+        <div class="modal-actions wrap"><button class="btn" data-v="cancel">Đóng</button><button class="btn" data-v="excuse">🆓 Miễn việc này</button><button class="btn primary" data-v="up">📤 Tải ảnh BI</button></div>`);
+      if (v === "excuse") return excuseJob(j);
+      if (v !== "up") return false;
+    }
+    return (await import("./bi-quick.js")).openBiQuick();   // 📊 tải ảnh BI ngay
+  }
   if (kind === "focus" || kind === "commit") { toast(kind === "focus" ? "⭐ Mở Cam kết → chọn môn trọng tâm" : "🎯 Mở trang Cam kết — báo cáo kết quả từng môn", 3500); location.hash = "#commit"; return false; }
   if (["clreg", "clmake", "rs", "fl"].includes(kind)) {
     const sub = kind === "rs" ? "rs" : kind === "fl" ? "flyer" : "clean";
@@ -290,7 +302,21 @@ export async function openSubmit(j) {
   return v === "ok";
 }
 
-// Hộp chi tiết cho QL: xem ảnh, nộp hộ, đổi hạn / người, mở lại, xoá, nhắc qua thông báo đẩy
+// D61 🆓 QL miễn việc (mọi việc chưa xong, kể cả việc tool tự tạo): không tính trễ / bỏ lỡ, hoàn sao đã trừ. Trả về true nếu đã miễn.
+export async function excuseJob(j) {
+  let note = "", all = false;
+  const v = await modal(`<h3>🆓 Miễn việc “${esc(j.title)}”?</h3>
+    <p class="small muted">${esc(staffById(j.staff_id)?.name || j.staff_id)} · việc không bị tính trễ / bỏ lỡ${j.penalty ? `, hoàn ${j.penalty}⭐ đã trừ` : ""}. Việc của cả ca thì miễn cho cả ca.</p>
+    <label>Lý do (không bắt buộc)<input id="exNote" maxlength="200" placeholder="VD: NV chưa có thẻ BI, máy lỗi…"></label>
+    ${j.batch ? `<label class="small" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="exAll"> Miễn cả lần giao này (mọi NV / mọi ngày chưa xong)</label>` : ""}
+    <div class="modal-actions"><button class="btn" data-v="cancel">Huỷ</button><button class="btn primary" data-v="ok" id="exOk">🆓 Miễn</button></div>`,
+  { onOpen(bd) { $("#exOk", bd).addEventListener("click", () => { note = $("#exNote", bd).value.trim(); all = !!$("#exAll", bd)?.checked; }, { capture: true }); } });
+  if (v !== "ok") return false;
+  try { const r = await rpc("job_excuse", { p_id: j.id, p_note: note, p_all: all }); toast(r.message); return true; }
+  catch (x) { toast(errMsg(x), 4500); return false; }
+}
+
+// Hộp chi tiết cho QL: xem ảnh, nộp hộ, đổi hạn / người, mở lại, miễn, xoá, nhắc qua thông báo đẩy
 export async function openManage(j, folders = {}) {
   await loadTypes();
   const st = stateOf(j), [ic, lb, cls] = STATE[st], s = staffById(j.staff_id), due = vnAt(j.due_at);
@@ -315,6 +341,7 @@ export async function openManage(j, folders = {}) {
       <div class="row" style="margin-top:8px"><button class="btn small primary" type="button" id="mgSave">💾 Lưu thay đổi</button></div></details>` : ""}
     <div class="modal-actions wrap">
       <button class="btn danger" data-v="del">🗑️ Xoá</button>
+      ${(j.status === "todo" || j.status === "missed") && !j.excused ? `<button class="btn" data-v="excuse">🆓 Miễn</button>` : ""}
       ${j.status !== "todo" ? `<button class="btn" data-v="reopen">↩️ Mở lại${j.penalty ? ` (hoàn ${j.penalty}⭐)` : ""}</button>` : `<button class="btn" data-v="nudge">🔔 Nhắc NV</button>`}
       <button class="btn" data-v="submit2">${j.status === "done" ? "📷 Sửa ảnh" : "📤 Nộp hộ"}</button>
       <button class="btn" data-v="cancel">Đóng</button><button data-v="saved" hidden id="mgDone">x</button></div>`;
@@ -330,6 +357,7 @@ export async function openManage(j, folders = {}) {
   });
   try {
     if (v === "submit2") return openSubmit(j);
+    if (v === "excuse") return excuseJob(j);
     if (v === "del") {
       const all = await modal(`<h3>Xoá việc “${esc(j.title)}”?</h3><p class="muted">Ảnh đã nộp vẫn giữ trên Google Drive. Sao đã trừ (nếu có) được hoàn lại.</p>
         <div class="modal-actions wrap"><button class="btn" data-v="cancel">Huỷ</button><button class="btn danger" data-v="one">Xoá việc này</button><button class="btn danger" data-v="all">Xoá cả lần giao (mọi NV / ngày)</button></div>`);

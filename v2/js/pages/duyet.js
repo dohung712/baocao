@@ -6,7 +6,7 @@ import { $, esc, toast, modal, shortName } from "../ui.js";
 import { sb, S, rpc, callFn, onChange, setting, errMsg, staffById, loadSettings, isOwner, loadPending, loadStaff } from "../store.js";
 
 const LABEL = {
-  late: ["⏰", "Việc trễ chưa nộp", "Cho nộp bù (Trợ lý tạo việc mới, việc cũ vẫn ghi trễ) hoặc chỉ ghi trễ"],
+  late: ["⏰", "Việc trễ chưa nộp", "Cho nộp bù (Trợ lý tạo việc mới, việc cũ vẫn ghi trễ), chỉ ghi trễ, hoặc 🆓 Miễn (không tính trễ, hoàn sao)"],
   req_delay: ["🙋", "NV xin dời hạn", ""], req_excuse: ["🙋", "NV xin miễn việc", ""], rs_move: ["🏃", "NV xin dời Roadshow", "Đồng ý thì lượt Roadshow dời sang giờ mới (ghi ↔ đã dời), NV nhận thông báo kết quả"],
   shot_check: ["📱", "Ảnh báo cáo cần kiểm tra", "Tool nghi không phải ảnh chụp màn hình, NV đã cam kết ĐÃ BÁO CÁO LINE + ĐÚNG. Bấm ảnh để xem, rồi chọn ✅ Ảnh đúng hoặc ↩️ Bắt nộp lại"],
   clean_late: ["🧹", "Báo cáo vệ sinh trễ", "Qua hôm sau NV vẫn chưa có ảnh vệ sinh (hoặc nộp sang hôm sau). Tool đã bắt NV đăng ký bổ sung 2 ngày. ✅ Bắt bù = giữ 2 việc bù · 🆓 Miễn bù = huỷ cả 2"],
@@ -88,8 +88,8 @@ function card(x) {
   if (x.status === "open") {
     if (x.kind === "clean_late") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Bắt vệ sinh bù</button><button class="btn small" data-act="reject" data-id="${x.id}">🆓 Miễn bù</button>`;
     else if (x.kind === "photo_flag") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Ảnh đạt</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="redo">↩️ Bắt nộp lại</button>`;
-    if (x.kind === "shot_check") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Ảnh đúng</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="redo">↩️ Bắt nộp lại</button>`;
-    else if (x.kind === "late") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}" data-ask="due">↩️ Cho nộp bù</button><button class="btn small" data-act="close" data-id="${x.id}">📝 Ghi trễ</button>`;
+    else if (x.kind === "shot_check") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Ảnh đúng</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="redo">↩️ Bắt nộp lại</button>`;
+    else if (x.kind === "late") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}" data-ask="due">↩️ Cho nộp bù</button><button class="btn small" data-act="close" data-id="${x.id}">📝 Ghi trễ</button><button class="btn small" data-act="excuse" data-id="${x.id}" data-ask="excuse">🆓 Miễn</button>`;
     else if (x.kind === "req_delay") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Đồng ý dời</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">❌ Từ chối</button>`;
     else if (x.kind === "rs_move") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Đồng ý dời</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">❌ Từ chối</button>`;
     else if (x.kind === "req_excuse") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Cho miễn</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">❌ Từ chối</button>`;
@@ -161,6 +161,13 @@ function onClick(list) {
           { onOpen(bd) { $("#agOk", bd).addEventListener("click", () => { due = $("#agDue", bd).value; note = $("#agNote", bd).value.trim(); }, { capture: true }); } });
         if (v !== "ok" || !due) return;
         due = fromInput(due);
+      }
+      if (b.dataset.ask === "excuse") {   // D61: QL miễn thẳng việc trễ — không tính trễ / bỏ lỡ, hoàn sao đã trừ
+        const v = await modal(`<h3>🆓 Miễn việc</h3><p class="small muted">Việc không bị tính trễ / bỏ lỡ, hoàn sao đã trừ (nếu có). Việc của cả ca thì miễn cho cả ca. NV nhận thông báo.</p>
+          <label>Lý do (không bắt buộc)<input id="agNote" maxlength="200" placeholder="VD: NV chưa có thẻ BI"></label>
+          <div class="modal-actions"><button class="btn" data-v="cancel">Huỷ</button><button class="btn primary" data-v="ok" id="agOk">🆓 Miễn</button></div>`,
+          { onOpen(bd) { $("#agOk", bd).addEventListener("click", () => { note = $("#agNote", bd).value.trim(); }, { capture: true }); } });
+        if (v !== "ok") return;
       }
       if (b.dataset.ask === "note") {
         const v = await modal(`<h3>❌ Từ chối</h3><label>Lý do (NV sẽ thấy, không bắt buộc)<input id="agNote" maxlength="200"></label>

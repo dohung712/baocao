@@ -189,13 +189,16 @@ async function dataJobs(missing: string[], date: string, nm: (id: string) => str
   const shown: any[] = qls.length ? await rest(`staff?select=id&id=in.(${qls.map(encodeURIComponent).join(",")})`) : [];   // QL thường "ẩn" khỏi danh sách NV → vẫn nhận việc
   const detail = `Agent Thi Đua cần ảnh BI thẻ NV mới để so sánh / nhắc thi đua: ${ids.map((i) => `${i} ${nm(i)}`).join(", ")}.\nChụp thẻ BI từng NV → bỏ vào thư mục Drive "00 - Nhập doanh thu và thi đua" (hoặc 🏢 Siêu thị → 📷 Chọn ảnh từ máy). Tool đọc xong đủ NV thì việc này tự hoàn thành.`;
   const due = `${date}T${vnParts().hm >= "11:00" ? "23:00" : "12:00"}:00+07:00`;   // tạo muộn (sau 11:00) → hạn cuối ngày, không quá hạn ngay
+  // D61: tên việc ghi rõ NV còn thiếu thẻ (trước chỉ ghi "(1 NV)" → QL tưởng úp ảnh là xong)
+  const who = ids.slice(0, 3).map(nm).join(", ") + (ids.length > 3 ? ` +${ids.length - 3}` : "");
+  const title = `📊 Úp ảnh BI thẻ NV: ${who} (Agent Thi Đua)`.slice(0, 200);
   let n = 0;
   for (const sid of shown.map((s) => String(s.id))) {
     const src = `race:${date}:${sid}`;
     const cur: any[] = await rest(`jobs?select=id,status&src=eq.${encodeURIComponent(src)}`);
-    if (cur.length) { if (cur[0].status === "todo") await rest(`jobs?id=eq.${cur[0].id}`, { method: "PATCH", body: JSON.stringify({ detail, title: `📊 Úp ảnh BI thẻ NV cho Agent Thi Đua (${ids.length} NV)` }) }); continue; }
+    if (cur.length) { if (cur[0].status === "todo") await rest(`jobs?id=eq.${cur[0].id}`, { method: "PATCH", body: JSON.stringify({ detail, title }) }); continue; }
     await rest(`jobs?src=like.${encodeURIComponent("race:%")}&src=not.like.${encodeURIComponent(`race:${date}:%`)}&status=eq.todo`, { method: "PATCH", body: JSON.stringify({ status: "done", excused: true, done_at: new Date().toISOString(), done_by: "tu-dong", note: "Thay bằng việc hôm nay" }) });
-    await rest("jobs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ title: `📊 Úp ảnh BI thẻ NV cho Agent Thi Đua (${ids.length} NV)`, detail, staff_id: sid, due_at: due, proof: "none", photo_min: 0, photo_max: 6, created_by: "tu-dong", src }) });
+    await rest("jobs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ title, detail, staff_id: sid, due_at: due, proof: "none", photo_min: 0, photo_max: 6, created_by: "tu-dong", src }) });
     n++;
   }
   return { missing: ids.length, jobs: n };
