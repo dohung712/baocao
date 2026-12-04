@@ -7,8 +7,8 @@ const SL = () => { const s = setting("SHIFT_SLOTS", []); return Array.isArray(s)
 const rng = (x) => { const s = [...(x || [])].sort((a, b) => a - b), g = []; for (const v of s) { const l = g[g.length - 1]; if (l && v === l[1] + 1) l[1] = v; else g.push([v, v]); } return g.map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`)).join(", "); };
 const tm = (x) => { const s = [...(x || [])].sort((a, b) => a - b); if (!s.length) return ""; const t1 = String(SL()[s[0] - 1] || "").split("-")[0], t2 = String(SL()[s[s.length - 1] - 1] || "").split("-")[1]; return t1 && t2 ? `${t1}–${t2}` : ""; };
 const lockOn = () => setting("BUSY_LOCK_ENABLED", true) === true || setting("BUSY_LOCK_ENABLED", true) === "true";
-// Hạn đăng ký cho tuần bắt đầu wk (thứ 2): BUSY_DEADLINE_HM thứ 6 tuần trước
-function deadline(wk) { const fri = addDays(wk, -3), hm = setting("BUSY_DEADLINE_HM", "22:00"), t = vnToday(); return { fri, hm, passed: t > fri || (t === fri && vnHM() >= hm) }; }
+// Hạn đăng ký cho tuần bắt đầu wk (thứ 2): BUSY_DEADLINE_HM thứ 5 tuần trước (D65; tuần trước mốc BUSY_THU_FROM còn hạn thứ 6)
+export function deadline(wk) { const thu = wk >= String(setting("BUSY_THU_FROM", "2026-12-14")), day = addDays(wk, thu ? -4 : -3), hm = setting("BUSY_DEADLINE_HM", "22:00"), t = vnToday(); return { day, label: thu ? "thứ 5" : "thứ 6", hm, passed: t > day || (t === day && vnHM() >= hm) }; }
 
 let W = { wk: null, staff: null };
 
@@ -39,7 +39,7 @@ export async function busyWeek(bz, redraw) {
   bz.innerHTML = `<div class="card bw">
     <div class="seg bw-weeks">${wkBtn(0, "Tuần này")}${wkBtn(7, "Tuần sau")}${wkBtn(14, "2 tuần nữa")}</div>
     ${isManager() ? `<label class="small" style="margin-top:8px">Nhân viên<select id="bwStaff">${visibleStaff().map((s) => `<option value="${esc(s.id)}" ${s.id === staff ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>` : ""}
-    ${lockOn() ? `<div class="banner ${locked ? "bad" : "warn"} bw-dl"><div>${locked ? `🔒 Đã quá hạn đăng ký tuần này (${esc(dl.hm)} thứ 6 ${dm(dl.fri)}) — nhờ quản lý đăng ký hộ.` : `⏰ Hạn đăng ký tuần ${dm(W.wk)}–${dm(days[6])}: <b>${esc(dl.hm)} thứ 6 ${dm(dl.fri)}</b>. Sau hạn chỉ quản lý sửa được.`}</div></div>` : ""}
+    ${lockOn() ? `<div class="banner ${locked ? "bad" : "warn"} bw-dl"><div>${locked ? `🔒 Đã quá hạn đăng ký tuần này (${esc(dl.hm)} ${dl.label} ${dm(dl.day)}) — nhờ quản lý đăng ký hộ.` : `⏰ Hạn đăng ký tuần ${dm(W.wk)}–${dm(days[6])}: <b>${esc(dl.hm)} ${dl.label} ${dm(dl.day)}</b>. Sau hạn chỉ quản lý sửa được.`}</div></div>` : ""}
     <p class="tiny muted" style="margin:6px 0 2px">Chọn từng ngày: <b>Đi làm</b> · <b>OFF</b> (nghỉ cả ngày) · <b>Bận</b> (chọn ca bận). Tool sắp ca dựa vào đây; khi có lịch ca mới, tool tự báo nếu bị xếp vào giờ bận.</p>
     <p class="tiny" style="margin:2px 0">🛌 <b>Xin OFF:</b> phải viết <b>báo cáo nội bộ (BCNB)</b> xin OFF rồi tick “Đã gửi BCNB”. Đang <b>top ${topN}</b> thi đua hoặc doanh thu (lũy kế từ ngày 1, hoặc T2–T5 tuần này) → được xếp OFF; chưa top thì quản lý xét duyệt. Chưa gửi BCNB thì có đăng ký cũng không xếp OFF.</p>
     <div class="bw-days">${days.map((d) => {

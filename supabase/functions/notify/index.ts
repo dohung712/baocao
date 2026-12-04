@@ -65,7 +65,7 @@ export const ITEMS: Record<string, { label: string; freq: string; time: string; 
   revenue: { label: "Doanh thu QĐ lũy kế", freq: "daily", time: "22:40" },
   score: { label: "Bảng điểm xếp hạng", freq: "weekly", time: "22:50", dow: 0 },
   tiktok: { label: "TikTok (ngày hạn T3, T6)", freq: "due", time: "20:00" },
-  busydl: { label: "Nhắc hạn đăng ký bận/OFF tuần sau (T6)", freq: "weekly", time: "20:00", dow: 5, on: true },
+  busydl: { label: "Nhắc hạn đăng ký bận/OFF tuần sau (T5)", freq: "weekly", time: "20:00", dow: 4, on: true },
   cum: { label: "Nhắc cập nhật lũy kế tuần (thứ 2)", freq: "weekly", time: "10:00", dow: 1, on: true },
   cleanam: { label: "Nhắc vệ sinh đầu ngày (người trực + khu vực)", freq: "daily", time: "08:30", on: true },
   clean: { label: "Vệ sinh (cuối ngày: ảnh, khu vực chưa xong)", freq: "daily", time: "21:00" },
@@ -90,7 +90,7 @@ function items(cfg: Record<string, any>) {
     // freq: daily (hằng ngày) · weekly (1 thứ/tuần, dow) · days (chọn nhiều thứ, dows) · due (TikTok: ngày hạn T3, T6). QL chỉnh qua save_notify_items.
     const freq = ["daily", "weekly", "days", "due"].includes(x.freq) ? x.freq : d.freq;
     const dows = (Array.isArray(x.dows) ? x.dows : []).map(Number).filter((n: number) => n >= 0 && n <= 6);
-    return { id, ...d, defFreq: d.freq, freq, on: x.on ?? (legacy as any).on ?? d.on ?? false, time: x.time || (legacy as any).time || d.time, dow: Number(x.dow ?? (legacy as any).dow ?? d.dow ?? 0), dows };
+    return { id, ...d, defFreq: d.freq, freq, on: x.on ?? (legacy as any).on ?? d.on ?? false, time: x.time || (legacy as any).time || d.time, dow: Number(x.dow ?? (legacy as any).dow ?? (id === "busydl" && vnParts().date <= "2026-12-04" ? 5 : d.dow) ?? 0), dows };   // D65: tối 04/12 còn nhắc hạn thứ 6 cũ
   });
 }
 

@@ -9,7 +9,7 @@ import { zones } from "./cv-zones.js";
 import { flyer } from "./cv-flyer.js";
 import { violationDocs } from "./cv-vio.js";
 import { CV_DROPPED } from "../simplify.js";
-import { busyWeek, busyCheck } from "./cv-busy.js";
+import { busyWeek, busyCheck, deadline as busyDl } from "./cv-busy.js";
 
 const TABS = [["tasks", "📋 Việc"], ["tiktok", "📱 TikTok"], ["clean", "🧹 Vệ sinh"], ["busy", "📅 Lịch bận"], ["rs", "🏃 Roadshow"], ["flyer", "📄 Tờ rơi"], ["vio", "📄 Biên bản"], ["fund", "💵 Quỹ"], ["stats", "📊 Thống kê"]];
 const RS_TIMES = (() => { const o = []; const add = (a, b) => { for (let t = a; t <= b; t += 15) o.push(String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0")); }; add(360, 630); add(900, 1080); return o; })();
@@ -212,8 +212,8 @@ async function busy(body) {
   const isWk = (d) => { const w = new Date(d + "T00:00:00Z").getUTCDay(); return w >= 1 && w <= 5; };
   const bz = $("#bzBody");
   bz.innerHTML = `<div class="card"><div class="card-h"><h2>📅 Lịch bận việc / OFF</h2><span class="small muted">Thứ 2–6 tối đa ${max} người/ngày · Thứ 7, CN không giới hạn · chỉ quản lý xoá</span></div>
-    ${setting("BUSY_LOCK_ENABLED", true) === true || setting("BUSY_LOCK_ENABLED", true) === "true" ? (() => { const hm = setting("BUSY_DEADLINE_HM", "22:00"), mon = weekStart(today), fri = addDays(mon, 4), passed = today > fri || (today === fri && vnHM() >= hm), dl = passed ? addDays(fri, 7) : fri;
-      return `<div class="banner ${passed ? "info" : "warn"}"><div><b>⏰ Hạn đăng ký bận/OFF tuần ${dmy(addDays(dl, 3)).slice(0, 5)}–${dmy(addDays(dl, 9)).slice(0, 5)}: ${esc(hm)} thứ 6 ${dmy(dl).slice(0, 5)}</b>Sau hạn nhân viên không tự đăng ký được cho tuần đó — nhờ quản lý đăng ký hộ.</div></div>`; })() : ""}
+    ${setting("BUSY_LOCK_ENABLED", true) === true || setting("BUSY_LOCK_ENABLED", true) === "true" ? (() => { let w = addDays(weekStart(today), 7); const passed = busyDl(w).passed; if (passed) w = addDays(w, 7); const dl = busyDl(w);
+      return `<div class="banner ${passed ? "info" : "warn"}"><div><b>⏰ Hạn đăng ký bận/OFF tuần ${dmy(w).slice(0, 5)}–${dmy(addDays(w, 6)).slice(0, 5)}: ${esc(dl.hm)} ${dl.label} ${dmy(dl.day).slice(0, 5)}</b>Sau hạn nhân viên không tự đăng ký được cho tuần đó — nhờ quản lý đăng ký hộ.</div></div>`; })() : ""}
     ${calNav()}
     ${monthGrid(ym, (d) => { const l = on(d); return l.map((b) => `<span class="tag ${b.type === "OFF" ? "bad" : "warn"}">${b.type === "OFF" ? "OFF" : "B"} ${esc(shortName(name(b.staff_id)))}${b.shifts?.length ? " · C" + b.shifts.join(",") : ""}</span>`).join("") + (isWk(d) && l.length >= max ? `<span class="tag bad">🔒 Đủ ${max}</span>` : d >= today ? `<span class="free">+ Còn trống</span>` : ""); }, { cls: (d) => isWk(d) && on(d).length >= max ? "full" : "" })}
     <div class="legend"><span>B = Bận việc (C = ca bận)</span><span>OFF = Nghỉ</span><span>🔒 Đủ người</span></div></div>`;

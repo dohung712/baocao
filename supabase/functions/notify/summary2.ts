@@ -148,7 +148,7 @@ export function cumMsg(store: string, date: string, asof: string, staff: Staff[]
   return L.join("\n");
 }
 
-// Thứ 6: nhắc hạn đăng ký bận/OFF tuần sau (sau giờ hạn NV không tự đăng ký được)
+// Thứ 5 (D65): nhắc hạn đăng ký bận/OFF tuần sau (sau giờ hạn NV không tự đăng ký được)
 export function busyDeadlineMsg(store: string, date: string, mon: string, hm: string, rows: any[], names: Map<string, string>) {
   const L = [`🗓️ <b>HẠN ĐĂNG KÝ BẬN / OFF TUẦN SAU · ${hm} hôm nay (${dow(date)} ${dm(date)})</b>`, esc(store), "",
     `Tuần ${dm(mon)} → ${dm(new Date(Date.parse(mon + "T00:00:00Z") + 6 * 864e5).toISOString().slice(0, 10))}: ai bận / OFF đăng ký trên tool (CV → Lịch bận) trước ${hm}. Sau hạn phải nhờ quản lý.`];

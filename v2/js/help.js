@@ -54,7 +54,7 @@ const H = [
   ["#cvTabs [data-t=vio]", "📄 Biên bản", "Biên bản vi phạm kèm ảnh (lưu Google Drive). Mỗi biên bản = 1 lần vi phạm, trừ điểm xếp hạng. Nhân viên chỉ thấy số lần, thời gian và ảnh của mình."],
   ["#vbAdd", "+ Úp biên bản", "Chọn nhân viên, ngày giờ, loại lỗi, chụp hoặc chọn ảnh biên bản rồi Lưu. Ảnh tự tải lên Drive.", true],
   ["#mediaCard", "📣 Báo cáo truyền thông", "Chọn số lần truyền thông và số lần báo cáo Line truyền thông trong ngày (0, 1, 2, 3 hoặc gõ số khác). Có trong ảnh báo cáo."],
-  ["#todoCard", "📌 Việc cần làm", "Việc còn thiếu và lịch sắp tới của bạn: TikTok, vệ sinh, roadshow, CV, thứ 2 cập nhật số + phục vụ, đăng ký bận trước 22h T6… Bấm vào để mở đúng chỗ."],
+  ["#todoCard", "📌 Việc cần làm", "Việc còn thiếu và lịch sắp tới của bạn: TikTok, vệ sinh, roadshow, CV, thứ 2 cập nhật số + phục vụ, đăng ký bận trước 22h T5… Bấm vào để mở đúng chỗ."],
   [".zones-card", "🧽 Khu vực vệ sinh", "Khu vực, người phụ trách và tiêu chí của từng bộ phận. Khu vực của bạn có viền xanh: làm xong bấm ✅ Xong hôm nay. Quản lý bấm ✏️ để sửa, + Thêm để thêm.", true],
   [".zones-card", "🧽 Khu vực vệ sinh", "Khu vực, người phụ trách và tiêu chí của từng bộ phận. Khu vực của bạn có viền xanh: làm xong bấm ✅ Xong hôm nay."],
   [".tg-sched", "🗓️ Lịch gửi Telegram", "Mỗi đầu mục: tick Gửi, chọn Hằng ngày / Hằng tuần / Chọn thứ, đặt giờ rồi bấm 💾 Lưu lịch gửi. Quản lý chỉnh được.", true],
