@@ -5,6 +5,7 @@
 //       có hạn → tool tạo thẻ việc · kỳ sau báo cáo kết quả từng môn.
 import { $, $$, esc, toast, vnToday, addDays, dm, dow, shortName, cardProgs, modal, confirmBox } from "../ui.js";
 import { sb, S, rpc, callFn, setting, loadSettings, isManager, visibleStaff, errMsg, staffById } from "../store.js";
+import { trackHtml, needInfo, waiting } from "../commit-card.js";
 
 const ACT = [["hoc", "📚 Đi học", "Học bài môn này trên app (tên bài)"], ["tangca", "⏰ Tăng ca", "VD: 18h–21h tối T3"], ["video", "🎬 Quay video", "VD: video review máy giặt, đăng TikTok"], ["rs", "🏃 Chạy RS", "VD: RS khu chợ Hoà Khánh sáng T4"], ["khac", "✍️ Khác", "Hành động khác"]];
 const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -138,14 +139,15 @@ async function trackTab(el) {
   const { data: jobs } = jobIds.length ? await sb.from("jobs").select("id,title,status,due_at,late_min,links").in("id", jobIds) : { data: [] };
   const by = new Map(); for (const r of rows || []) by.set(r.staff_id, [...(by.get(r.staff_id) || []), r]);
   const ST = { pending: "⏳ chưa cam kết", none: "❌ không cam kết", committed: "✅ đã cam kết", reported: "📨 đã báo cáo" };
-  const done = (rows || []).filter((r) => r.status === "committed" || r.status === "reported").length;
+  const done = (rows || []).filter((r) => r.status === "committed" || r.status === "reported").length, won = (rows || []).filter((r) => r.achieved_at).length;   // D70
   const stale = await staleRows(rd, rows), isStale = new Set(stale.map((r) => r.id));   // D68
   el.innerHTML = `${stale.length ? `<div class="banner bad" style="margin-bottom:8px"><div>⚠️ <b>${stale.length} dòng</b> có môn không còn trong môn trọng tâm của siêu thị NV: ${esc([...new Set(stale.map((r) => r.item))].join(", "))}. <button class="btn small danger" type="button" id="cmStale">🧹 Gỡ ${stale.length} dòng này</button></div></div>` : ""}<div class="row" style="margin-bottom:8px"><select id="cmRound">${rounds.map((r) => `<option value="${r.id}" ${r.id === rd.id ? "selected" : ""}>${dow(r.round_date)} ${dm(r.round_date)} → ${dm(r.next_date)}</option>`).join("")}</select>
-      <span class="small"><b>${done}/${rows?.length || 0}</b> môn đã cam kết · ${by.size} NV</span><button class="btn small" type="button" id="cmPrev">📨 Xem bản gửi QL</button><button class="btn small" type="button" id="cmEdit">✏️ Sửa vòng</button><button class="btn small danger" type="button" id="cmDel">🗑️ Xoá vòng</button></div><div id="cmPrevBox"></div>
+      <span class="small"><b>${done}/${rows?.length || 0}</b> môn đã cam kết · ${by.size} NV · 🏆 <b>${won}</b> hoàn tất</span><button class="btn small" type="button" id="cmPrev">📨 Xem bản gửi QL</button><button class="btn small" type="button" id="cmEdit">✏️ Sửa vòng</button><button class="btn small danger" type="button" id="cmDel">🗑️ Xoá vòng</button></div><div id="cmPrevBox"></div>
     ${[...by.entries()].map(([sid, l]) => `<div class="card" style="margin-bottom:10px"><div class="row" style="justify-content:space-between"><b>${esc(staffById(sid)?.name || sid)}</b><button type="button" class="btn small ghost" data-dels="${esc(sid)}">🗑️ Xoá NV này</button></div>
       ${l.map((r) => { const js = (jobs || []).filter((j) => (r.job_ids || []).includes(j.id) && !/^🎯 Báo cáo/.test(j.title));
-        return `<div style="border-top:1px solid var(--line);padding:6px 0;margin-top:6px"><div class="row" style="justify-content:space-between"><span><b>${esc(r.item)}</b>${isStale.has(r.id) ? ' <span class="small neg">(ngoài trọng tâm)</span>' : ""} · đang ${r.pct_now ?? "?"}% / tiến độ ${r.pct_expected ?? "?"}%</span><span class="small">${ST[r.status]}${r.late ? " (trễ)" : ""}${r.verdict ? ` · ${r.verdict === "dat" ? "🏆 Đạt" : "⚠️ Chưa đạt"}${r.pct_new !== null ? ` (${r.pct_new}%)` : ""}` : ""} <button type="button" class="btn small ghost" data-edr="${r.id}" title="Sửa mục tiêu">✏️</button><button type="button" class="btn small ghost" data-delr="${r.id}" title="Xoá môn này">✕</button></span></div>
+        return `<div style="border-top:1px solid var(--line);padding:6px 0;margin-top:6px"><div class="row" style="justify-content:space-between"><span><b>${esc(r.item)}</b>${isStale.has(r.id) ? ' <span class="small neg">(ngoài trọng tâm)</span>' : ""} · đang ${r.pct_now ?? "?"}% / tiến độ ${r.pct_expected ?? "?"}%</span><span class="small">${r.achieved_at ? "🏆 hoàn tất" : ST[r.status]}${r.late ? " (trễ)" : ""}${r.verdict ? ` · ${r.verdict === "dat" ? "🏆 Đạt" : "⚠️ Chưa đạt"}${r.pct_new !== null ? ` (${r.pct_new}%)` : ""}` : ""} <button type="button" class="btn small ghost" data-edr="${r.id}" title="Sửa mục tiêu">✏️</button><button type="button" class="btn small ghost" data-delr="${r.id}" title="Xoá môn này">✕</button></span></div>
           ${r.status === "committed" || r.status === "reported" ? `<div class="small">Cam kết <b>${r.target_pct ?? "?"}%</b> tới ${dm(rd.next_date)}${r.qty ? ` · ${esc(r.qty)}` : ""}</div>
+            <div class="small">${r.achieved_at ? `<b class="pos">🏆 BI đạt ${r.cur_pct ?? r.pct_new}%${r.cur_through ? ` (số tới hết ${dm(r.cur_through)})` : ""} — tool tự hoàn tất</b>` : (() => { const x = needInfo(r, rd); return `📈 Đang <b>${r.cur_pct ?? r.pct_now ?? "?"}%</b>${r.cur_through ? ` (tới hết ${dm(r.cur_through)})` : ""} · còn thiếu <b class="neg">${x.gapTxt}</b>`; })()}</div>
             <ul class="small" style="margin:2px 0 0 18px">${js.map((j) => `<li>${esc(j.title.replace(/ · .*?: /, ": "))} — hạn ${hm(j.due_at)} ${dmIso(j.due_at)} · ${j.status === "done" ? (j.late_min ? "⏰ xong trễ" : "✅ xong") : j.status === "missed" ? "❌ bỏ lỡ" : Date.parse(j.due_at) < Date.now() ? "⚠️ quá hạn" : "⏳ chưa làm"}${j.links?.length ? ` · <a href="${esc(j.links[0])}" target="_blank" rel="noopener">link</a>` : ""}</li>`).join("")}</ul>` : ""}
           ${r.report_text ? `<div class="small" style="margin-top:4px">📨 ${esc(r.report_text)}</div>` : ""}</div>`; }).join("")}</div>`).join("")}`;
   el.onchange = (e) => { if (e.target.id === "cmRound") { Q.round = Number(e.target.value); trackTab(el); } };
@@ -191,22 +193,34 @@ async function mine(el) {
     return `<div class="card" style="margin-bottom:12px"><div class="card-h"><h3>🎯 Vòng ${dow(rd.round_date)} ${dm(rd.round_date)} → ${dm(rd.next_date)}</h3>
         <span class="small ${now > Date.parse(rd.deadline) ? "neg" : "muted"}">Cam kết trước ${hm(rd.deadline)} ${dmIso(rd.deadline)} · báo cáo ${hm(rd.report_at)} ${dmIso(rd.report_at)}</span></div>
       ${my.map((r) => `<div class="cm-item" data-cm="${r.id}" style="border-top:1px solid var(--line);padding:8px 0">
-        <div class="row" style="justify-content:space-between"><b>${esc(r.item)}</b><span class="small">đang <b class="neg">${r.pct_now ?? "?"}%</b> · tiến độ ${r.pct_expected ?? "?"}%${r.verdict ? ` · ${r.verdict === "dat" ? "🏆 Đạt" : "⚠️ Chưa đạt"}` : ""}</span></div>
-        ${r.status === "reported" ? `<p class="small" style="margin:4px 0 0">📨 Đã báo cáo: ${esc(r.report_text)}</p>`
+        ${waiting(r) ? `<div class="row" style="justify-content:space-between"><b>${esc(r.item)}</b><span class="small">đang <b class="neg">${r.cur_pct ?? r.pct_now ?? "?"}%</b> · tiến độ ${r.pct_expected ?? "?"}%</span></div>` : trackHtml(r, rd)}
+        ${r.verdict && !r.achieved_at ? `<p class="small" style="margin:4px 0 0">${r.verdict === "dat" ? "🏆 Đạt" : "⚠️ Chưa đạt"}</p>` : ""}
+        ${r.achieved_at ? `<p class="small pos" style="margin:4px 0 0">Số BI đã đạt mức cam kết: các thẻ việc của môn này đã tự đóng, không cần báo cáo.</p>`
+          : r.status === "reported" ? `<p class="small" style="margin:4px 0 0">📨 Đã báo cáo: ${esc(r.report_text)}</p>`
           : canReport && (r.status === "committed" || r.status === "none") ? reportForm(r)
-          : canCommit ? commitForm(r, rd) : `<p class="small neg">Hết hạn cam kết.</p>`}</div>`).join("")}</div>`;
+          : !canCommit ? `<p class="small neg">Hết hạn cam kết.</p>`
+          : r.status === "committed" ? `<details class="cm-edit"><summary>✏️ Sửa mục tiêu / hành động</summary>${commitForm(r, rd)}</details>` : commitForm(r, rd)}</div>`).join("")}</div>`;
   }).join("");
+  el.oninput = (e) => {   // gõ mức cam kết → hiện ngay còn phải bán bao nhiêu
+    const t = e.target.closest("[data-tg]"); if (!t) return;
+    const box = t.closest("[data-cm]"), r = rows.find((x) => String(x.id) === box.dataset.cm), rd = rounds.find((x) => x.id === r.round_id);
+    box.querySelector("[data-hint]").innerHTML = hintOf({ ...r, target_pct: t.value }, rd);
+  };
   el.onclick = async (e) => {
     const box = e.target.closest("[data-cm]"); if (!box) return;
     const id = Number(box.dataset.cm);
-    if (e.target.closest("[data-addact]")) { box.querySelector(".cm-acts").insertAdjacentHTML("beforeend", actRow({ type: "hoc", due: defDue() })); return; }
+    const add = e.target.closest("[data-addact]");
+    if (add) { const l = box.querySelector(".cm-acts"); l.insertAdjacentHTML("beforeend", actRow({ type: add.dataset.addact }, l.dataset.max)); l.lastElementChild.querySelector("[data-t]").focus(); return; }
     if (e.target.closest("[data-delact]")) { e.target.closest(".cm-act").remove(); return; }
     if (e.target.closest("[data-save]")) {
       const acts = [...box.querySelectorAll(".cm-act")].map((a) => ({ type: a.querySelector("select").value, text: a.querySelector("[data-t]").value.trim(), due: a.querySelector("[data-d]").value }));
-      if (!acts.length) return toast("Thêm ít nhất 1 hành động");
-      if (acts.some((a) => !a.due)) return toast("Mỗi hành động cần có hạn");
+      const tg = box.querySelector("[data-tg]"), end = box.querySelector(".cm-acts").dataset.max;
+      if (!(Number(tg.value) > Number(tg.dataset.cur))) return toast(`Mức cam kết phải cao hơn số đang có (${tg.dataset.cur}%)`, 4000);
+      if (!acts.length) return toast("Chọn ít nhất 1 hành động bạn sẽ làm", 4000);
+      if (acts.some((a) => !a.due)) return toast("Mỗi hành động cần có thời gian làm");
+      if (acts.some((a) => Date.parse(toISO(a.due)) > Date.parse(end) || Date.parse(toISO(a.due)) < Date.now())) return toast(`Thời gian làm phải trong khoảng từ bây giờ tới ${hm(end)} ${dmIso(end)}`, 5000);
       const b = e.target.closest("[data-save]"); b.disabled = true;
-      try { const r = await rpc("commit_save", { p_id: id, p_target: Number(box.querySelector("[data-tg]").value) || null, p_qty: box.querySelector("[data-qty]").value.trim(), p_actions: acts.map((a) => ({ ...a, due: toISO(a.due) })) }); toast(r.message, 4000); mine(el); }
+      try { const r = await rpc("commit_save", { p_id: id, p_target: Number(tg.value), p_qty: box.querySelector("[data-qty]").value.trim(), p_actions: acts.map((a) => ({ ...a, due: toISO(a.due) })) }); toast(r.message, 4000); mine(el); }
       catch (x) { toast(errMsg(x), 5000); b.disabled = false; }
     }
     if (e.target.closest("[data-rep]")) {
@@ -216,17 +230,25 @@ async function mine(el) {
     }
   };
 }
-const defDue = () => `${vnToday()}T21:00`;
-const actRow = (a) => `<div class="cm-act row" style="flex-wrap:nowrap;gap:4px;margin-top:4px"><select style="width:auto">${ACT.map(([v, l]) => `<option value="${v}" ${a.type === v ? "selected" : ""}>${l}</option>`).join("")}</select>
-  <input data-t class="grow" style="width:auto;min-width:0" value="${esc(a.text || "")}" placeholder="Làm gì cụ thể"><input data-d type="datetime-local" style="width:auto" value="${esc(a.due ? (a.due.length > 16 ? localDT(a.due) : a.due) : defDue())}" title="Hạn"><button type="button" class="btn small ghost" data-delact>✕</button></div>`;
+// D70: hành động NV TỰ CHỌN, thời gian làm nằm trong kỳ cam kết (bây giờ → giờ báo cáo kết quả)
+const nowDT = () => localDT(new Date().toISOString());
+const defDue = (end) => { const max = localDT(end), t = `${vnToday()}T21:00`; return t > nowDT() && t <= max ? t : [localDT(new Date(Date.now() + 2 * 3600e3).toISOString()), max].sort()[0]; };
+const actRow = (a, end) => { const v = a.due ? (a.due.length > 16 ? localDT(a.due) : a.due) : defDue(end), max = localDT(end), info = ACT.find(([k]) => k === a.type) || ACT[ACT.length - 1];
+  return `<div class="cm-act"><div class="row" style="flex-wrap:nowrap;gap:4px"><select style="width:auto">${ACT.map(([k, l]) => `<option value="${k}" ${a.type === k ? "selected" : ""}>${l}</option>`).join("")}</select>
+    <input data-t class="grow" style="width:auto;min-width:0" value="${esc(a.text || "")}" placeholder="${esc(info[2])}"><button type="button" class="btn small ghost" data-delact aria-label="Bỏ hành động">✕</button></div>
+    <label class="cm-when">Làm xong lúc<input data-d type="datetime-local" min="${nowDT()}" max="${max}" value="${esc(v > max ? max : v)}"></label></div>`; };
+const hintOf = (r, rd) => { const x = needInfo(r, rd); return !(x.tg > x.cur) ? `<span class="neg">Chọn mức cao hơn số đang có (${x.cur}%)</span>` : `Cần thêm <b>${x.gapTxt}</b> trong ${x.days} ngày · mỗi ngày <b>${x.perTxt}</b>`; };
 function commitForm(r, rd) {
-  const acts = Array.isArray(r.actions) && r.actions.length ? r.actions : [{ type: "hoc", due: defDue() }, { type: "video", due: `${addDays(vnToday(), 1)}T21:00` }];
+  const acts = Array.isArray(r.actions) ? r.actions : [], cur = Number(r.cur_pct ?? r.pct_now ?? 0);
+  const tg = r.target_pct ?? (Number(r.pct_next_expected) > cur ? r.pct_next_expected : "");
   return `${r.status === "committed" ? `<p class="small" style="margin:4px 0">✅ Đã cam kết${r.late ? " (trễ)" : ""} — sửa được tới giờ báo cáo.</p>` : r.status === "none" ? `<p class="small neg" style="margin:4px 0">⚠️ Quá ${hm(rd.deadline)} chưa cam kết — cam kết bù ngay (ghi trễ).</p>` : ""}
-    <div class="fields" style="margin-top:4px"><label>Cam kết đạt (%) tới ${dm(rd.next_date)}<input data-tg type="number" min="0" max="300" value="${esc(r.target_pct ?? r.pct_next_expected ?? "")}"></label>
-      <label>Cam kết số (bán thêm bao nhiêu)<input data-qty value="${esc(r.qty || "")}" placeholder="VD: 3 máy giặt · 2 hợp đồng trả chậm"></label></div>
-    <div class="small" style="margin-top:6px"><b>Hành động</b> (tool tạo thẻ việc có hạn cho từng hành động)</div>
-    <div class="cm-acts">${acts.map(actRow).join("")}</div>
-    <div class="row" style="margin-top:6px"><button type="button" class="btn small" data-addact>＋ Thêm hành động</button><button type="button" class="btn small primary" data-save>${r.status === "committed" ? "💾 Cập nhật cam kết" : "🤝 Cam kết"}</button></div>`;
+    <div class="fields" style="margin-top:4px"><label>Cam kết đạt (%) tới ${dm(rd.next_date)}<input data-tg data-cur="${cur}" type="number" inputmode="decimal" min="0" max="1000" step="any" value="${esc(tg)}"></label>
+      <label>Ghi chú số bán (không bắt buộc)<input data-qty value="${esc(r.qty || "")}" placeholder="VD: 3 máy giặt · 2 hợp đồng trả chậm"></label></div>
+    <p class="small" data-hint style="margin:4px 0">${hintOf({ ...r, target_pct: tg }, rd)}</p>
+    <div class="small" style="margin-top:6px"><b>Bạn sẽ làm gì?</b> Tự chọn hành động, thời gian làm từ bây giờ tới <b>${hm(rd.report_at)} ${dmIso(rd.report_at)}</b></div>
+    <div class="cm-chips">${ACT.map(([k, l]) => `<button type="button" class="btn small" data-addact="${k}">＋ ${l}</button>`).join("")}</div>
+    <div class="cm-acts" data-max="${esc(rd.report_at)}">${acts.map((a) => actRow(a, rd.report_at)).join("")}</div>
+    <div class="row" style="margin-top:8px"><button type="button" class="btn small primary" data-save>${r.status === "committed" ? "💾 Cập nhật cam kết" : "🤝 Cam kết"}</button></div>`;
 }
 function reportForm(r) {
   return `<p class="small" style="margin:4px 0">Đã cam kết <b>${r.target_pct ?? "?"}%</b>${r.qty ? ` · ${esc(r.qty)}` : ""}. Báo cáo kết quả:</p>

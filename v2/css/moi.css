@@ -280,3 +280,24 @@ tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--bg) 55%,transpare
 .e-quick button{font:inherit;font-weight:600;display:flex;gap:12px;align-items:center;min-height:52px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);cursor:pointer;text-align:left}
 .e-quick span{font-size:22px}
 .tabbar button.e-fab{flex:0 0 58px;width:58px;height:58px;align-self:center;margin:-18px 4px 0;border-radius:50%;background:var(--grad);color:#fff;font-size:30px;line-height:1;box-shadow:var(--shadow-lg);justify-content:center}
+
+/* D70 cam kết: bám sát mỗi ngày */
+.cmt-card{display:flex;flex-direction:column;gap:8px;margin:0 0 4px;text-decoration:none;color:inherit;border-left:5px solid var(--brand)}
+.cmt-card.bad{border-left-color:var(--bad)}
+.cmt-card.ok{border-left-color:var(--ok)}
+.cmt-h{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center}
+.cmt{display:flex;flex-direction:column;gap:5px;padding-top:6px;border-top:1px solid var(--line)}
+.cmt .bar{display:block;height:8px;border-radius:4px}
+.cmt .bar i{display:block;height:100%}
+.cmt-k{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;text-align:center}
+.cmt-k>span{display:flex;flex-direction:column;line-height:1.3}
+.cmt-k>span.wide{grid-column:span 2}
+.cmt-k small{font-size:11px;color:var(--muted)}
+.cmt-k b{font-size:16px}
+.cmt-a{display:block}
+.cm-chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.cm-chips .btn{min-height:36px}
+.cm-act{border:1px solid var(--line);border-radius:10px;padding:6px;margin-top:6px}
+.cm-when{display:flex;gap:8px;align-items:center;font-size:13px;margin-top:4px}
+.cm-when input{width:auto;flex:1;min-width:0}
+.cm-edit summary{cursor:pointer;font-size:13.5px;font-weight:600;padding:8px 0}

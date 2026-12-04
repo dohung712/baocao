@@ -3,7 +3,8 @@
 //  • 8:30 và 8:50: nhắc NV chưa cam kết · 9:00 (COMMIT_DEADLINE_HM): chưa cam kết → "không cam kết" (vẫn cam kết bù được, ghi trễ)
 //  • 11:30 (COMMIT_SUMMARY_HM): tổng hợp cam kết + hành động từng NV → QL qua Telegram (nhóm QL AGENT_CHAT_IDS, chưa có thì Admin) + thông báo đẩy
 //  • Chấm Đạt / Chưa đạt: kỳ sau, khi có ảnh BI thẻ NV mới (số liệu ≥ ngày trước kỳ sau) → % môn ≥ % cam kết = Đạt (chưa cộng / trừ sao)
-import { rest, vnParts, addDays } from "./common.ts";
+import { rest, rpc, vnParts, addDays } from "./common.ts";
+import { cardBases } from "./bi.ts";
 import { pushMany, type PushData } from "./webpush.ts";
 import { tgAdmins } from "./receipt.ts";
 import { tgPlain } from "./advisor.ts";
@@ -16,6 +17,7 @@ const norm = (s: string) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g,
 const LBL: Record<string, string> = { hoc: "📚 Đi học", tangca: "⏰ Tăng ca", video: "🎬 Video", rs: "🏃 RS", khac: "✍️" };
 
 export async function commitPushOpen(roundId: number) {
+  await commitProgress().catch(() => {});   // D70: tính sẵn target BI của môn để NV thấy số cần bán khi cam kết
   const rows: any[] = await rest(`commitments?select=staff_id,item&round_id=eq.${roundId}&status=eq.pending`);
   const rd = (await rest(`commit_rounds?select=deadline,next_date&id=eq.${roundId}`))[0];
   const by = new Map<string, string[]>(); for (const r of rows) by.set(r.staff_id, [...(by.get(r.staff_id) || []), r.item]);
@@ -62,8 +64,10 @@ export async function qlJobs(cfg: Record<string, any>) {
 export async function commitTick(cfg: Record<string, any>) {
   const vn = vnParts(), now = Date.now(), out: Record<string, unknown> = {};
   try { const q = await qlJobs(cfg); if (Object.keys(q).length) out.ql = q; } catch (e) { out.qlError = String((e as Error).message).slice(0, 120); }
+  try { const p = await commitProgress(); if (p) out.progress = p; } catch (e) { out.progressError = String((e as Error).message).slice(0, 120); }   // D70
   const rounds: any[] = await rest(`commit_rounds?select=*&round_date=gte.${addDays(vn.date, -10)}&order=round_date.desc&limit=6`);
   for (const rd of rounds) {
+    try { const k = await commitDaily(rd, cfg); if (k !== null) out.daily = k; } catch (e) { out.dailyError = String((e as Error).message).slice(0, 120); }   // D70 nhắc mỗi sáng
     const dl = Date.parse(rd.deadline);
     // nhắc 30 phút và 10 phút trước hạn
     const left = (dl - now) / 60000;
@@ -134,4 +138,72 @@ async function commitEval(rd: any) {
   // quá 3 ngày sau kỳ sau mà vẫn thiếu ảnh BI → dừng chấm tự động (QL xem tay)
   if (n === rows.length || vnParts().date > addDays(rd.next_date, 3)) await rest(`commit_rounds?id=eq.${rd.id}`, { method: "PATCH", body: JSON.stringify({ eval_at: new Date().toISOString() }) });
   return { graded: n, left: rows.length - n };
+}
+
+// ---------- D70: bám sát cam kết ----------
+// % môn mới nhất từ ảnh BI thẻ NV (số tới trong kỳ cam kết) → lưu vào dòng cam kết; đạt % đã cam kết → tự hoàn tất + đóng thẻ việc + báo NV, QL
+const progOf = (card: any, item: string) => [...(card.data?.programs || []), ...((card.data?.nodata_programs || []) as string[]).map((name) => ({ name, pct: 0 }))].find((x: any) => norm(x.name) === norm(item));
+export async function commitProgress() {
+  const vn = vnParts();
+  const rounds: any[] = await rest(`commit_rounds?select=id,round_date,next_date&next_date=gte.${addDays(vn.date, -3)}`);
+  if (!rounds.length) return null;
+  const rows: any[] = await rest(`commitments?select=id,round_id,staff_id,item,status,pct_now,target_pct,data_through,cur_pct,cur_through,base,base_sl,achieved_at&round_id=in.(${rounds.map((r) => r.id).join(",")})&limit=2000`);
+  if (!rows.length) return null;
+  const monthOf = (r: any) => String(r.data_through || rounds.find((x) => x.id === r.round_id).round_date).slice(0, 7);
+  const ids = [...new Set(rows.map((r) => r.staff_id))], months = [...new Set(rows.map(monthOf))];
+  const cards: any[] = (await rest(`bi_files?select=staff_id,month,data_through,data&kind=eq.staff_card&status=eq.ok&month=in.(${months.join(",")})&staff_id=in.(${ids.map((x) => `"${encodeURIComponent(x)}"`).join(",")})&order=data_through.desc,processed_at.desc&limit=1000`))
+    .filter((c: any) => c.data_through && !c.data?._check?.hold);   // số nghi sai chờ QL xem thì chưa dùng
+  const pick = new Map<number, any>();
+  for (const r of rows) {
+    const rd = rounds.find((x) => x.id === r.round_id);
+    const c = cards.find((x) => x.staff_id === r.staff_id && x.month === monthOf(r) && x.data_through <= rd.next_date && (!r.data_through || x.data_through >= r.data_through));
+    if (c) pick.set(r.id, c);
+  }
+  const bases = await cardBases([...new Map([...pick.values()].map((c) => [c.staff_id + "|" + c.month, c])).values()]);
+  let updated = 0; const won: any[] = [];
+  for (const r of rows) {
+    const c = pick.get(r.id); if (!c) continue;
+    const p: any = progOf(c, r.item); if (!p || p.pct === null || p.pct === undefined) continue;
+    const pct = Number(p.pct), b = bases.get(c.staff_id + "|" + c.month)?.get(String(p.name));
+    const base = b ? b.base : null, sl = b ? b.sl : null;
+    if (!r.achieved_at && (Number(r.cur_pct ?? NaN) !== pct || r.cur_through !== c.data_through || Number(r.base ?? -1) !== Number(base ?? -1) || r.base_sl !== sl)) {
+      await rest(`commitments?id=eq.${r.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ cur_pct: pct, cur_through: c.data_through, cur_at: new Date().toISOString(), base, base_sl: sl }) }); updated++;
+    }
+    if (!r.achieved_at && (r.status === "committed" || r.status === "reported") && r.target_pct !== null && Number(r.target_pct) > Number(r.pct_now || 0) && pct >= Number(r.target_pct)) {
+      const x = await rpc("_commit_achieve", { p_id: r.id, p_pct: pct, p_through: c.data_through });
+      if (x?.done) won.push({ ...r, pct, through: c.data_through });
+    }
+  }
+  if (won.length) {
+    await pushMany(won.map((w) => ({ staff_id: w.staff_id, data: { title: `🏆 Hoàn tất cam kết: ${w.item}`, body: `BI ${Math.round(w.pct)}% đã đạt cam kết ${Math.round(w.target_pct)}% (số tới hết ${dm(w.through)}). Thẻ việc môn này đã tự đóng, giỏi lắm!`, url: APP + "#commit", tag: "commit-won-" + w.id, kind: "manual" } as PushData }))).catch(() => {});
+    const [staff, mgr] = await Promise.all([rest("staff?select=id,name") as Promise<any[]>, rest("memberships?select=staff_id&active=eq.true&role=in.(owner,manager)&staff_id=not.is.null") as Promise<any[]>]);
+    const body = won.map((w) => `${short(staff.find((s) => s.id === w.staff_id)?.name || w.staff_id)}: ${w.item} ${Math.round(w.pct)}%`).join(" · ").slice(0, 180);
+    const m = [...new Set(mgr.map((x) => x.staff_id))];
+    if (m.length) await pushMany(m.map((sid) => ({ staff_id: sid, data: { title: `🏆 ${won.length} cam kết đã hoàn tất`, body, url: APP + "#commit", tag: "commit-won-ql", kind: "manual" } as PushData }))).catch(() => {});
+  }
+  return updated || won.length ? { updated, achieved: won.length } : null;
+}
+// Còn thiếu bao nhiêu để đạt cam kết: có target BI thì nói theo số (cái / triệu), không thì theo %
+function needText(r: any, days: number) {
+  const gap = Math.max(0, Number(r.target_pct) - Number(r.cur_pct ?? r.pct_now ?? 0));
+  if (!r.base) return `${r.item}: còn ${Math.round(gap)}%`;
+  const v = (gap * Number(r.base)) / 100, vn = (x: number) => String(Math.round(x * 10) / 10).replace(".", ",");
+  if (r.base_sl) { const n = Math.max(1, Math.ceil(v - 0.05)); return `${r.item}: còn ${n}${days > 1 && n >= days ? ` (hôm nay ${Math.ceil(n / days)})` : ""}`; }
+  return `${r.item}: còn ${vn(v)}tr${days > 1 ? ` (hôm nay ${vn(v / days)}tr)` : ""}`;
+}
+// 1 lần mỗi sáng trong kỳ (sau ngày cam kết → ngày báo cáo): nhắc NV còn thiếu bao nhiêu; NV OFF hôm đó thì thôi
+async function commitDaily(rd: any, cfg: Record<string, any>) {
+  const vn = vnParts(), at = String(cfg.COMMIT_DAILY_HM ?? "08:15");
+  if (!at || vn.date <= rd.round_date || vn.date > rd.next_date || vn.hm < at || vn.hm >= "20:00" || rd.daily_on === vn.date) return null;
+  await rest(`commit_rounds?id=eq.${rd.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ daily_on: vn.date }) });
+  const rows: any[] = await rest(`commitments?select=staff_id,item,target_pct,pct_now,cur_pct,base,base_sl&round_id=eq.${rd.id}&status=eq.committed&achieved_at=is.null&order=item`);
+  if (!rows.length) return 0;
+  const shifts: any[] = await rest(`shifts?select=staff_id,slots,ranges&d=eq.${vn.date}`).catch(() => []);
+  const off = new Set(shifts.filter((s) => !s.slots?.length && !s.ranges?.length).map((s) => s.staff_id));
+  const days = Math.max(1, Math.round((Date.parse(rd.next_date) - Date.parse(vn.date)) / 864e5));
+  const by = new Map<string, any[]>(); for (const r of rows) if (!off.has(r.staff_id) && Number(r.target_pct) > Number(r.cur_pct ?? r.pct_now ?? 0)) by.set(r.staff_id, [...(by.get(r.staff_id) || []), r]);
+  if (!by.size) return 0;
+  const left = vn.date === rd.next_date ? "hôm nay báo cáo" : `còn ${days} ngày`;
+  await pushMany([...by.entries()].map(([sid, l]) => ({ staff_id: sid, data: { title: `🎯 Cam kết hôm nay · ${left}`, body: l.slice(0, 3).map((r) => needText(r, days)).join(" · ") + (l.length > 3 ? ` · +${l.length - 3} môn` : ""), url: APP + "#commit", tag: "commit-day-" + rd.id, kind: "nag" } as PushData }))).catch(() => {});
+  return by.size;
 }

@@ -424,6 +424,24 @@ export function zeroItems(nodata: string[], tool: { name: string; target: number
   const used = new Set(have.map((x) => x.name).filter(Boolean));
   return matchAll(nodata.map((x) => alias(String(x))), tool.filter((t) => !used.has(t.name))).filter(Boolean) as { name: string; target: number }[];
 }
+// D70: target mà BI dùng cho từng môn trên thẻ 1 NV (để đổi % → số còn thiếu). Trả { norm tên trên BI → { base, sl } }
+export async function cardBases(cards: { staff_id: string; month: string; data: any }[]) {
+  const out = new Map<string, Map<string, { base: number; sl: boolean }>>();
+  if (!cards.length) return out;
+  const [alias, split, storeItems, staff, measures] = await Promise.all([biAlias(), setting("CONTEST_BI_SPLIT"),
+    rest("items?select=store,name,store_target&store_target=gt.0") as Promise<any[]>, rest("staff?select=id,dept") as Promise<any[]>, rest("item_measures?select=name,measure") as Promise<any[]>]);
+  for (const c of cards) {
+    const t = (await rest(`monthly_targets?select=items&staff_id=eq.${encodeURIComponent(c.staff_id)}&month=eq.${c.month}-01`))[0];
+    const tool = ((t?.items || []) as any[]).map((x) => ({ name: String(x.name), target: Number(x.target) || 0 }));
+    const names = [...((c.data?.programs || []) as any[]).map((p) => String(p.name)), ...((c.data?.nodata_programs || []) as string[]).map(String)];
+    const hit = matchAll(names.map(alias), tool), m = new Map<string, { base: number; sl: boolean }>();
+    const dept = String(staff.find((s) => s.id === c.staff_id)?.dept || "");
+    names.forEach((nm, i) => { const it = hit[i]; if (!it) return; const base = biBase(it, dept, storeItems, split || {}); if (!(base > 0)) return;
+      m.set(nm, { base, sl: (measures.find((x) => x.name === it.name)?.measure || (base === Math.trunc(base) && base <= 200 ? "sl" : "dtqd")) === "sl" }); });
+    out.set(c.staff_id + "|" + c.month, m);
+  }
+  return out;
+}
 // Tạo đề xuất cho các thẻ NV chưa có đề xuất; trả số đề xuất mới (và báo QL qua thông báo đẩy)
 export async function proposeFromCards(actor: string) {
   const cards: any[] = await rest("bi_files?select=file_id,staff_id,data_through,data&kind=eq.staff_card&status=eq.ok&staff_id=not.is.null&data_through=not.is.null&order=data_through&limit=500");
