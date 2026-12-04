@@ -64,6 +64,7 @@ export async function qlJobs(cfg: Record<string, any>) {
 export async function commitTick(cfg: Record<string, any>) {
   const vn = vnParts(), now = Date.now(), out: Record<string, unknown> = {};
   try { const q = await qlJobs(cfg); if (Object.keys(q).length) out.ql = q; } catch (e) { out.qlError = String((e as Error).message).slice(0, 120); }
+  try { const q = await commitReqPush(); if (q) out.requests = q; } catch (e) { out.reqError = String((e as Error).message).slice(0, 120); }   // D71
   try { const p = await commitProgress(); if (p) out.progress = p; } catch (e) { out.progressError = String((e as Error).message).slice(0, 120); }   // D70
   const rounds: any[] = await rest(`commit_rounds?select=*&round_date=gte.${addDays(vn.date, -10)}&order=round_date.desc&limit=6`);
   for (const rd of rounds) {
@@ -206,4 +207,25 @@ async function commitDaily(rd: any, cfg: Record<string, any>) {
   const left = vn.date === rd.next_date ? "hôm nay báo cáo" : `còn ${days} ngày`;
   await pushMany([...by.entries()].map(([sid, l]) => ({ staff_id: sid, data: { title: `🎯 Cam kết hôm nay · ${left}`, body: l.slice(0, 3).map((r) => needText(r, days)).join(" · ") + (l.length > 3 ? ` · +${l.length - 3} môn` : ""), url: APP + "#commit", tag: "commit-day-" + rd.id, kind: "nag" } as PushData }))).catch(() => {});
   return by.size;
+}
+
+// ---------- D71: yêu cầu sửa cam kết đã khoá → báo QL; QL duyệt / từ chối → báo NV ----------
+async function commitReqPush() {
+  const mark = (ids: number[], col: string) => rest(`commitments?id=in.(${ids.join(",")})`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ [col]: new Date().toISOString() }) });
+  const [asks, done]: any[][] = await Promise.all([
+    rest("commitments?select=id,staff_id,item,target_pct,req&req=not.is.null&req_pushed_at=is.null&achieved_at=is.null&limit=50"),
+    rest("commitments?select=id,staff_id,item,req_ok,req_note&req_done_at=not.is.null&req_done_pushed_at=is.null&limit=50"),
+  ]);
+  if (asks.length) {
+    await mark(asks.map((r) => r.id), "req_pushed_at");
+    const [staff, mgr] = await Promise.all([rest("staff?select=id,name") as Promise<any[]>, rest("memberships?select=staff_id&active=eq.true&role=in.(owner,manager)&staff_id=not.is.null") as Promise<any[]>]);
+    const body = asks.map((r) => `${short(staff.find((s) => s.id === r.staff_id)?.name || r.staff_id)}: ${r.item} ${r.target_pct ?? "?"}% → ${r.req.target}%`).join(" · ").slice(0, 180);
+    const ids = [...new Set(mgr.map((x) => x.staff_id))];
+    if (ids.length) await pushMany(ids.map((sid) => ({ staff_id: sid, data: { title: `✋ ${asks.length} yêu cầu sửa cam kết chờ duyệt`, body, url: APP + "#commit", tag: "commit-req", kind: "manual" } as PushData }))).catch(() => {});
+  }
+  if (done.length) {
+    await mark(done.map((r) => r.id), "req_done_pushed_at");
+    await pushMany(done.map((r) => ({ staff_id: r.staff_id, data: { title: r.req_ok ? `✅ Đã duyệt sửa cam kết: ${r.item}` : `✖ Không duyệt sửa cam kết: ${r.item}`, body: r.req_note || (r.req_ok ? "Cam kết đã cập nhật theo yêu cầu của bạn" : "Cam kết cũ vẫn giữ nguyên"), url: APP + "#commit", tag: "commit-req-" + r.id, kind: "manual" } as PushData }))).catch(() => {});
+  }
+  return asks.length || done.length ? { asked: asks.length, decided: done.length } : null;
 }

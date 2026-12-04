@@ -29,8 +29,9 @@ export async function render(view) {
   if (!isManager()) return mine($("#cmBody"));
   const draw = async () => {
     const b = $("#cmBody"); if (!b) return;
-    b.innerHTML = `<div class="seg" style="margin-bottom:10px"><button type="button" data-tab="open" class="${tab === "open" ? "on" : ""}">🚀 Mở vòng</button><button type="button" data-tab="track" class="${tab === "track" ? "on" : ""}">📋 Theo dõi</button>${S.me?.staff_id ? `<button type="button" data-tab="mine" class="${tab === "mine" ? "on" : ""}">🙋 Của tôi</button>` : ""}</div><div id="cmTab"></div>`;
+    b.innerHTML = `<div id="cmReq"></div><div class="seg" style="margin-bottom:10px"><button type="button" data-tab="open" class="${tab === "open" ? "on" : ""}">🚀 Mở vòng</button><button type="button" data-tab="track" class="${tab === "track" ? "on" : ""}">📋 Theo dõi</button>${S.me?.staff_id ? `<button type="button" data-tab="mine" class="${tab === "mine" ? "on" : ""}">🙋 Của tôi</button>` : ""}</div><div id="cmTab"></div>`;
     b.querySelector(".seg").onclick = (e) => { const t = e.target.closest("[data-tab]"); if (t) { tab = t.dataset.tab; draw(); } };
+    reqPanel($("#cmReq"), draw);
     if (tab === "open") await openTab($("#cmTab")); else if (tab === "track") await trackTab($("#cmTab")); else await mine($("#cmTab"));
   };
   await draw();
@@ -54,6 +55,31 @@ async function askDropStale() {
     const done = st.filter((r) => r.status === "committed" || r.status === "reported").length;
     if (await confirmBox(`Gỡ môn ngoài trọng tâm khỏi vòng ${dow(rd.round_date)} ${dm(rd.round_date)}?`, `<b>${st.length} dòng</b> (${esc([...new Set(st.map((r) => r.item))].join(", "))}) không còn là môn trọng tâm${done ? ` — trong đó <b class="neg">${done} dòng NV đã cam kết</b>` : ""}. Thẻ việc chưa xong được gỡ theo.`, "Gỡ khỏi vòng", true)) { try { await dropRows(rd.id, st); toast(`✅ Đã gỡ ${st.length} dòng`, 4000); } catch (x) { toast(errMsg(x), 5000); } }
   }
+}
+
+// ---------- D71: QL duyệt yêu cầu sửa cam kết đã khoá ----------
+const actText = (a) => `${ACT.find(([k]) => k === a.type)?.[1] || "✍️"}${a.text ? " " + a.text : ""} · ${hm(a.due)} ${dmIso(a.due)}`;
+async function reqPanel(el, redraw) {
+  if (!el) return;
+  const { data } = await sb.from("commitments").select("*").not("req", "is", null).is("achieved_at", null).eq("status", "committed").order("req_at");
+  const rows = (data || []).filter((r) => staffById(r.staff_id));
+  if (!rows.length) { el.innerHTML = ""; return; }
+  const list = (l) => (l || []).map((a) => `<li>${esc(actText(a))}</li>`).join("");
+  el.innerHTML = `<div class="card" style="margin-bottom:12px;border-left:5px solid var(--warn)"><div class="card-h"><h3>✋ ${rows.length} yêu cầu sửa cam kết chờ duyệt</h3></div>
+    ${rows.map((r) => `<div style="border-top:1px solid var(--line);padding:8px 0"><b>${esc(staffById(r.staff_id)?.name || r.staff_id)}</b> · ${esc(r.item)}
+      <div class="small">Lý do: <b>${esc(r.req.reason)}</b></div>
+      <div class="small">Mục tiêu: ${r.target_pct ?? "?"}% → <b>${esc(r.req.target)}%</b>${r.req.qty || r.qty ? ` · ghi chú: ${esc(r.qty || "—")} → ${esc(r.req.qty || "—")}` : ""} · đang ${r.cur_pct ?? r.pct_now ?? "?"}%</div>
+      <div class="small muted">Hành động cũ:</div><ul class="small muted" style="margin:0 0 0 18px">${list(r.actions)}</ul>
+      <div class="small">Hành động mới:</div><ul class="small" style="margin:0 0 0 18px">${list(r.req.actions)}</ul>
+      <div class="row" style="margin-top:6px"><button type="button" class="btn small primary" data-ok="${r.id}">✅ Duyệt</button><button type="button" class="btn small danger" data-no="${r.id}">✖ Từ chối</button></div></div>`).join("")}</div>`;
+  el.onclick = async (e) => {
+    const t = e.target.closest("[data-ok],[data-no]"); if (!t) return;
+    const ok = !!t.dataset.ok; let note = "";
+    if (!ok) { const v = await modal(`<h3>✖ Từ chối yêu cầu sửa</h3><form><div class="fields"><label>Lý do (NV sẽ thấy)<input name="note" placeholder="VD: giữ mục tiêu cũ, cố lên"></label></div></form><div class="modal-actions"><button class="btn" data-v="cancel">Huỷ</button><button class="btn danger" data-v="submit">Từ chối</button></div>`); if (!v) return; note = v.note.trim(); }
+    t.disabled = true;
+    try { const r = await rpc("commit_request_decide", { p_id: Number(t.dataset.ok || t.dataset.no), p_ok: ok, p_note: note }); toast("✅ " + r.message, 4000); redraw(); }
+    catch (x) { toast(errMsg(x), 6000); t.disabled = false; }
+  };
 }
 
 // ---------- QL: mở vòng ----------
@@ -145,7 +171,7 @@ async function trackTab(el) {
       <span class="small"><b>${done}/${rows?.length || 0}</b> môn đã cam kết · ${by.size} NV · 🏆 <b>${won}</b> hoàn tất</span><button class="btn small" type="button" id="cmPrev">📨 Xem bản gửi QL</button><button class="btn small" type="button" id="cmEdit">✏️ Sửa vòng</button><button class="btn small danger" type="button" id="cmDel">🗑️ Xoá vòng</button></div><div id="cmPrevBox"></div>
     ${[...by.entries()].map(([sid, l]) => `<div class="card" style="margin-bottom:10px"><div class="row" style="justify-content:space-between"><b>${esc(staffById(sid)?.name || sid)}</b><button type="button" class="btn small ghost" data-dels="${esc(sid)}">🗑️ Xoá NV này</button></div>
       ${l.map((r) => { const js = (jobs || []).filter((j) => (r.job_ids || []).includes(j.id) && !/^🎯 Báo cáo/.test(j.title));
-        return `<div style="border-top:1px solid var(--line);padding:6px 0;margin-top:6px"><div class="row" style="justify-content:space-between"><span><b>${esc(r.item)}</b>${isStale.has(r.id) ? ' <span class="small neg">(ngoài trọng tâm)</span>' : ""} · đang ${r.pct_now ?? "?"}% / tiến độ ${r.pct_expected ?? "?"}%</span><span class="small">${r.achieved_at ? "🏆 hoàn tất" : ST[r.status]}${r.late ? " (trễ)" : ""}${r.verdict ? ` · ${r.verdict === "dat" ? "🏆 Đạt" : "⚠️ Chưa đạt"}${r.pct_new !== null ? ` (${r.pct_new}%)` : ""}` : ""} <button type="button" class="btn small ghost" data-edr="${r.id}" title="Sửa mục tiêu">✏️</button><button type="button" class="btn small ghost" data-delr="${r.id}" title="Xoá môn này">✕</button></span></div>
+        return `<div style="border-top:1px solid var(--line);padding:6px 0;margin-top:6px"><div class="row" style="justify-content:space-between"><span><b>${esc(r.item)}</b>${isStale.has(r.id) ? ' <span class="small neg">(ngoài trọng tâm)</span>' : ""} · đang ${r.pct_now ?? "?"}% / tiến độ ${r.pct_expected ?? "?"}%</span><span class="small">${r.req && !r.achieved_at ? "↔ chờ duyệt sửa · " : ""}${r.achieved_at ? "🏆 hoàn tất" : ST[r.status]}${r.late ? " (trễ)" : ""}${r.verdict ? ` · ${r.verdict === "dat" ? "🏆 Đạt" : "⚠️ Chưa đạt"}${r.pct_new !== null ? ` (${r.pct_new}%)` : ""}` : ""} <button type="button" class="btn small ghost" data-edr="${r.id}" title="Sửa mục tiêu">✏️</button><button type="button" class="btn small ghost" data-delr="${r.id}" title="Xoá môn này">✕</button></span></div>
           ${r.status === "committed" || r.status === "reported" ? `<div class="small">Cam kết <b>${r.target_pct ?? "?"}%</b> tới ${dm(rd.next_date)}${r.qty ? ` · ${esc(r.qty)}` : ""}</div>
             <div class="small">${r.achieved_at ? `<b class="pos">🏆 BI đạt ${r.cur_pct ?? r.pct_new}%${r.cur_through ? ` (số tới hết ${dm(r.cur_through)})` : ""} — tool tự hoàn tất</b>` : (() => { const x = needInfo(r, rd); return `📈 Đang <b>${r.cur_pct ?? r.pct_now ?? "?"}%</b>${r.cur_through ? ` (tới hết ${dm(r.cur_through)})` : ""} · còn thiếu <b class="neg">${x.gapTxt}</b>`; })()}</div>
             <ul class="small" style="margin:2px 0 0 18px">${js.map((j) => `<li>${esc(j.title.replace(/ · .*?: /, ": "))} — hạn ${hm(j.due_at)} ${dmIso(j.due_at)} · ${j.status === "done" ? (j.late_min ? "⏰ xong trễ" : "✅ xong") : j.status === "missed" ? "❌ bỏ lỡ" : Date.parse(j.due_at) < Date.now() ? "⚠️ quá hạn" : "⏳ chưa làm"}${j.links?.length ? ` · <a href="${esc(j.links[0])}" target="_blank" rel="noopener">link</a>` : ""}</li>`).join("")}</ul>` : ""}
@@ -193,13 +219,13 @@ async function mine(el) {
     return `<div class="card" style="margin-bottom:12px"><div class="card-h"><h3>🎯 Vòng ${dow(rd.round_date)} ${dm(rd.round_date)} → ${dm(rd.next_date)}</h3>
         <span class="small ${now > Date.parse(rd.deadline) ? "neg" : "muted"}">Cam kết trước ${hm(rd.deadline)} ${dmIso(rd.deadline)} · báo cáo ${hm(rd.report_at)} ${dmIso(rd.report_at)}</span></div>
       ${my.map((r) => `<div class="cm-item" data-cm="${r.id}" style="border-top:1px solid var(--line);padding:8px 0">
-        ${waiting(r) ? `<div class="row" style="justify-content:space-between"><b>${esc(r.item)}</b><span class="small">đang <b class="neg">${r.cur_pct ?? r.pct_now ?? "?"}%</b> · tiến độ ${r.pct_expected ?? "?"}%</span></div>` : trackHtml(r, rd)}
+        ${waiting(r) ? `<div class="row" style="justify-content:space-between"><b>${esc(r.item)}</b><span class="small">đang <b class="neg">${r.cur_pct ?? r.pct_now ?? "?"}%</b> · tiến độ ${r.pct_expected ?? "?"}%</span></div>` : trackHtml({ ...r, req: null }, rd)}
         ${r.verdict && !r.achieved_at ? `<p class="small" style="margin:4px 0 0">${r.verdict === "dat" ? "🏆 Đạt" : "⚠️ Chưa đạt"}</p>` : ""}
         ${r.achieved_at ? `<p class="small pos" style="margin:4px 0 0">Số BI đã đạt mức cam kết: các thẻ việc của môn này đã tự đóng, không cần báo cáo.</p>`
           : r.status === "reported" ? `<p class="small" style="margin:4px 0 0">📨 Đã báo cáo: ${esc(r.report_text)}</p>`
           : canReport && (r.status === "committed" || r.status === "none") ? reportForm(r)
           : !canCommit ? `<p class="small neg">Hết hạn cam kết.</p>`
-          : r.status === "committed" ? `<details class="cm-edit"><summary>✏️ Sửa mục tiêu / hành động</summary>${commitForm(r, rd)}</details>` : commitForm(r, rd)}</div>`).join("")}</div>`;
+          : r.status === "committed" ? editBox(r, rd) : commitForm(r, rd)}</div>`).join("")}</div>`;
   }).join("");
   el.oninput = (e) => {   // gõ mức cam kết → hiện ngay còn phải bán bao nhiêu
     const t = e.target.closest("[data-tg]"); if (!t) return;
@@ -212,16 +238,19 @@ async function mine(el) {
     const add = e.target.closest("[data-addact]");
     if (add) { const l = box.querySelector(".cm-acts"); l.insertAdjacentHTML("beforeend", actRow({ type: add.dataset.addact }, l.dataset.max)); l.lastElementChild.querySelector("[data-t]").focus(); return; }
     if (e.target.closest("[data-delact]")) { e.target.closest(".cm-act").remove(); return; }
-    if (e.target.closest("[data-save]")) {
+    if (e.target.closest("[data-save],[data-req]")) {
       const acts = [...box.querySelectorAll(".cm-act")].map((a) => ({ type: a.querySelector("select").value, text: a.querySelector("[data-t]").value.trim(), due: a.querySelector("[data-d]").value }));
       const tg = box.querySelector("[data-tg]"), end = box.querySelector(".cm-acts").dataset.max;
       if (!(Number(tg.value) > Number(tg.dataset.cur))) return toast(`Mức cam kết phải cao hơn số đang có (${tg.dataset.cur}%)`, 4000);
       if (!acts.length) return toast("Chọn ít nhất 1 hành động bạn sẽ làm", 4000);
       if (acts.some((a) => !a.due)) return toast("Mỗi hành động cần có thời gian làm");
       if (acts.some((a) => Date.parse(toISO(a.due)) > Date.parse(end) || Date.parse(toISO(a.due)) < Date.now())) return toast(`Thời gian làm phải trong khoảng từ bây giờ tới ${hm(end)} ${dmIso(end)}`, 5000);
-      const b = e.target.closest("[data-save]"); b.disabled = true;
-      try { const r = await rpc("commit_save", { p_id: id, p_target: Number(tg.value), p_qty: box.querySelector("[data-qty]").value.trim(), p_actions: acts.map((a) => ({ ...a, due: toISO(a.due) })) }); toast(r.message, 4000); mine(el); }
-      catch (x) { toast(errMsg(x), 5000); b.disabled = false; }
+      const b = e.target.closest("[data-save],[data-req]"), ask = b.hasAttribute("data-req"), why = box.querySelector("[data-why]")?.value.trim() || "";
+      if (ask && why.length < 3) return toast("Ghi lý do muốn sửa", 4000);
+      b.disabled = true;
+      const args = { p_id: id, p_target: Number(tg.value), p_qty: box.querySelector("[data-qty]").value.trim(), p_actions: acts.map((a) => ({ ...a, due: toISO(a.due) })) };
+      try { const r = await rpc(ask ? "commit_request" : "commit_save", ask ? { ...args, p_reason: why } : args); toast(r.message, 5000); mine(el); }
+      catch (x) { toast(errMsg(x), 6000); if (/đã khoá/.test(errMsg(x))) mine(el); else b.disabled = false; }
     }
     if (e.target.closest("[data-rep]")) {
       const b = e.target.closest("[data-rep]"); b.disabled = true;
@@ -238,17 +267,30 @@ const actRow = (a, end) => { const v = a.due ? (a.due.length > 16 ? localDT(a.du
     <input data-t class="grow" style="width:auto;min-width:0" value="${esc(a.text || "")}" placeholder="${esc(info[2])}"><button type="button" class="btn small ghost" data-delact aria-label="Bỏ hành động">✕</button></div>
     <label class="cm-when">Làm xong lúc<input data-d type="datetime-local" min="${nowDT()}" max="${max}" value="${esc(v > max ? max : v)}"></label></div>`; };
 const hintOf = (r, rd) => { const x = needInfo(r, rd); return !(x.tg > x.cur) ? `<span class="neg">Chọn mức cao hơn số đang có (${x.cur}%)</span>` : `Cần thêm <b>${x.gapTxt}</b> trong ${x.days} ngày · mỗi ngày <b>${x.perTxt}</b>`; };
-function commitForm(r, rd) {
-  const acts = Array.isArray(r.actions) ? r.actions : [], cur = Number(r.cur_pct ?? r.pct_now ?? 0);
+// D71: NV tự sửa trong 30 phút đầu; sau đó khoá, chỉ gửi yêu cầu cho quản lý duyệt (quản lý không bị khoá)
+const editMin = () => Number(setting("COMMIT_EDIT_MIN", 30)) || 30;
+const minsLeft = (r) => Math.ceil((Date.parse(r.committed_at) + editMin() * 60000 - Date.now()) / 60000);
+function editBox(r, rd) {
+  const left = r.committed_at ? minsLeft(r) : 0;
+  if (isManager() || left > 0) return `<details class="cm-edit"><summary>✏️ Sửa mục tiêu / hành động${isManager() ? "" : ` · còn ${left} phút`}</summary>${commitForm(r, rd)}</details>`;
+  const last = r.req_done_at && !r.req ? `<p class="small ${r.req_ok ? "pos" : "neg"}" style="margin:6px 0 0">${r.req_ok ? "✅ Quản lý đã duyệt yêu cầu sửa" : "✖ Quản lý không duyệt yêu cầu sửa"}${r.req_note ? `: ${esc(r.req_note)}` : ""}</p>` : "";
+  const wait = r.req ? `<p class="small" style="margin:6px 0 0">↔ Đã gửi yêu cầu sửa lúc ${hm(r.req_at)} ${dmIso(r.req_at)}: mục tiêu ${esc(r.req.target)}% — chờ quản lý duyệt. Cam kết cũ vẫn giữ.</p>` : "";
+  const draft = r.req ? { ...r, target_pct: r.req.target, qty: r.req.qty, actions: r.req.actions } : r;
+  return `${last}${wait}<details class="cm-edit"><summary>🔒 Đã khoá · ${r.req ? "Sửa lại yêu cầu" : "Yêu cầu sửa"} (quản lý duyệt)</summary>${commitForm(draft, rd, true)}</details>`;
+}
+function commitForm(r, rd, ask = false) {
+  const acts = (Array.isArray(r.actions) ? r.actions : []).filter((a) => Date.parse(a.due) > Date.now()), cur = Number(r.cur_pct ?? r.pct_now ?? 0);
   const tg = r.target_pct ?? (Number(r.pct_next_expected) > cur ? r.pct_next_expected : "");
-  return `${r.status === "committed" ? `<p class="small" style="margin:4px 0">✅ Đã cam kết${r.late ? " (trễ)" : ""} — sửa được tới giờ báo cáo.</p>` : r.status === "none" ? `<p class="small neg" style="margin:4px 0">⚠️ Quá ${hm(rd.deadline)} chưa cam kết — cam kết bù ngay (ghi trễ).</p>` : ""}
+  return `${r.status === "committed" ? `<p class="small" style="margin:4px 0">${ask ? `Cam kết đã quá ${editMin()} phút: thay đổi dưới đây chỉ có hiệu lực khi quản lý duyệt.` : `✅ Đã cam kết${r.late ? " (trễ)" : ""}`}</p>` : r.status === "none" ? `<p class="small neg" style="margin:4px 0">⚠️ Quá ${hm(rd.deadline)} chưa cam kết — cam kết bù ngay (ghi trễ).</p>` : ""}
     <div class="fields" style="margin-top:4px"><label>Cam kết đạt (%) tới ${dm(rd.next_date)}<input data-tg data-cur="${cur}" type="number" inputmode="decimal" min="0" max="1000" step="any" value="${esc(tg)}"></label>
       <label>Ghi chú số bán (không bắt buộc)<input data-qty value="${esc(r.qty || "")}" placeholder="VD: 3 máy giặt · 2 hợp đồng trả chậm"></label></div>
     <p class="small" data-hint style="margin:4px 0">${hintOf({ ...r, target_pct: tg }, rd)}</p>
     <div class="small" style="margin-top:6px"><b>Bạn sẽ làm gì?</b> Tự chọn hành động, thời gian làm từ bây giờ tới <b>${hm(rd.report_at)} ${dmIso(rd.report_at)}</b></div>
     <div class="cm-chips">${ACT.map(([k, l]) => `<button type="button" class="btn small" data-addact="${k}">＋ ${l}</button>`).join("")}</div>
     <div class="cm-acts" data-max="${esc(rd.report_at)}">${acts.map((a) => actRow(a, rd.report_at)).join("")}</div>
-    <div class="row" style="margin-top:8px"><button type="button" class="btn small primary" data-save>${r.status === "committed" ? "💾 Cập nhật cam kết" : "🤝 Cam kết"}</button></div>`;
+    ${ask ? `<div class="fields" style="margin-top:8px"><label>Lý do muốn sửa<input data-why value="${esc(r.req?.reason || "")}" placeholder="VD: đổi lịch tăng ca, không quay được video"></label></div>` : ""}
+    ${r.status !== "committed" && !isManager() ? `<p class="small muted" style="margin:8px 0 0">⏱ Sau khi cam kết bạn có ${editMin()} phút để sửa. Quá giờ, muốn đổi phải gửi quản lý duyệt.</p>` : ""}
+    <div class="row" style="margin-top:8px"><button type="button" class="btn small primary" ${ask ? "data-req" : "data-save"}>${ask ? "📨 Gửi quản lý duyệt" : r.status === "committed" ? "💾 Cập nhật cam kết" : "🤝 Cam kết"}</button></div>`;
 }
 function reportForm(r) {
   return `<p class="small" style="margin:4px 0">Đã cam kết <b>${r.target_pct ?? "?"}%</b>${r.qty ? ` · ${esc(r.qty)}` : ""}. Báo cáo kết quả:</p>

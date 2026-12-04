@@ -27,7 +27,7 @@ export function trackHtml(r, rd) {
   return `<span class="cmt ${x.done ? "ok" : ""}"><span class="cmt-h"><b>${esc(r.item)}</b>${x.done ? `<span class="pill ok">🏆 Hoàn tất cam kết</span>` : `<span class="pill warn">còn ${x.gapTxt}</span>`}</span>
     <span class="bar ${x.done ? "" : w >= 70 ? "mid" : "low"}"><i style="width:${Math.max(0, w)}%"></i></span>
     <span class="cmt-k"><span><small>Đang có</small><b>${n1(x.cur)}%</b><small>${x.curQ}</small></span><span><small>Mục tiêu</small><b>${n1(x.tg)}%</b><small>${x.tgQ}</small></span>
-      ${x.done ? `<span class="wide"><small>Đạt theo BI</small><b>✅</b><small>${r.cur_through ? "số tới hết " + dm(r.cur_through) : ""}</small></span>` : `<span><small>Còn thiếu</small><b class="neg">${x.gapTxt}</b></span><span><small>Mỗi ngày</small><b class="star">${x.perTxt}</b><small>còn ${x.days} ngày</small></span>`}</span></span>`;
+      ${x.done ? `<span class="wide"><small>Đạt theo BI</small><b>✅</b><small>${r.cur_through ? "số tới hết " + dm(r.cur_through) : ""}</small></span>` : `<span><small>Còn thiếu</small><b class="neg">${x.gapTxt}</b></span><span><small>Mỗi ngày</small><b class="star">${x.perTxt}</b><small>còn ${x.days} ngày</small></span>`}</span>${r.req && !x.done ? `<span class="small star">↔ Đang chờ quản lý duyệt yêu cầu sửa</span>` : ""}</span>`;
 }
 
 export async function commitCard(el) {
