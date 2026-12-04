@@ -95,14 +95,17 @@ function starTimeline(res, tt, props, adj) {
 }
 function logLabel(l) {
   const d = l.detail || {};
+  // D67: nhật ký nạp target cũ ghi items là SỐ môn (không phải danh sách) — mọi dòng trong map đều được tính nên phải an toàn
+  const list = Array.isArray(d.items) ? d.items : [], nItems = Array.isArray(d.items) ? d.items.length : Number(d.items) || 0;
   const map = {
     "revenue:enter": `Nhập DT ${dmy(d.date)}: ${fmt(d.to, 2)}`, "revenue:edit": `Sửa DT ${dmy(d.date)}: ${fmt(d.from, 2)} → ${fmt(d.to, 2)}`,
     "revenue:adjust": `Điều chỉnh lũy kế DT ${d.delta > 0 ? "+" : ""}${fmt(d.delta, 2)}`, "revenue:delete_adjust": `Xoá điều chỉnh DT ${fmt(d.delta, 2)}`,
-    "target:save": `Đặt target tháng ${d.month ? dm(d.month).slice(3) : ""}: DT ${d.revenue_to ?? "—"}, ${(d.items || []).length} môn`,
+    "target:save": `Đặt target tháng ${d.month ? dm(d.month).slice(3) : ""}: DT ${d.revenue_to ?? "—"}, ${nItems} môn`, "target:import": `Nạp target tháng ${d.month ? dm(d.month).slice(3) : ""}: DT ${d.revenue_to ?? "—"}, ${nItems} môn`,
+    "cumulative:bi_fix": `🔧 Sửa số quy đổi từ ảnh BI · ${esc(d.item)}: ${fmt(d.from, 2)} → ${fmt(d.to, 2)}`, "cumulative:bi_zero": `0️⃣ BI chưa có số · ${esc(d.item)}: ${fmt(d.from, 2)} → 0`,
     "rating:enter": "Nhập đánh giá phục vụ", "rating:edit": "Sửa đánh giá phục vụ", "rating:delete": "Xoá đánh giá phục vụ",
     "violation:add": `Ghi lỗi: ${esc(d.type)} (−${d.points})`, "violation:delete": `Xoá lỗi: ${esc(d.type)}`,
     "star:adjust": `Điều chỉnh sao ${sign(d.delta)}`, "star:reset": `Reset sao ${fmt(d.from)} → ${fmt(d.to)}`, "star:set_total": `Chỉnh tổng sao ${fmt(d.from)} → ${fmt(d.to)}`, "streak:reset": "Reset chuỗi",
-    "cumulative:update": `📈 Cập nhật lũy kế đến ${dmy(d.as_of)}: ${[d.revenue ? `DT ${fmt(d.revenue.from, 2)} → ${fmt(d.revenue.to, 2)}` : "", ...(d.items || []).filter((i) => Number(i.from) !== Number(i.to)).map((i) => `${esc(i.name)} ${fmt(i.from, 2)} → ${fmt(i.to, 2)}`)].filter(Boolean).join(" · ") || "khớp số trong tool"}`,
+    "cumulative:update": `📈 Cập nhật lũy kế đến ${dmy(d.as_of)}: ${[d.revenue ? `DT ${fmt(d.revenue.from, 2)} → ${fmt(d.revenue.to, 2)}` : "", ...list.filter((i) => Number(i.from) !== Number(i.to)).map((i) => `${esc(i.name)} ${fmt(i.from, 2)} → ${fmt(i.to, 2)}`)].filter(Boolean).join(" · ") || "khớp số trong tool"}`,
   };
   return map[l.kind + ":" + l.action] || esc(l.kind + " " + l.action);
 }
