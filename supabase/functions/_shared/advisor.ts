@@ -26,6 +26,7 @@ function card(data: any) {   // thẻ BI 1 NV: giữ số chính, bỏ phần d�
   const o: Record<string, unknown> = {};
   for (const k of keep) if (s[k] !== null && s[k] !== undefined) o[k] = s[k];
   if (Array.isArray(data?.programs)) o.thi_dua = data.programs.slice(0, 14).map((p: any) => `${p.name}: ${p.pct ?? "-"}%`);
+  if (data?.nodata_programs?.length) o.mon_chua_ban_0pct = data.nodata_programs;
   if (Array.isArray(data?.notes)) o.nhan_xet_bi = data.notes.slice(0, 4);
   if (Array.isArray(data?.monthly)) o.dt_theo_thang = data.monthly.slice(-4).map((x: any) => `${x.month}: ${x.value}`);
   return o;

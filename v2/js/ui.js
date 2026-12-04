@@ -160,3 +160,9 @@ export function enableAutoSort(root = document) {
     });
   }).observe(document.body, { childList: true, subtree: true });
 }
+
+// D64: thẻ BI NV ghi môn chưa bán ở mục "Chưa có số liệu" → tính là 0% (đủ mọi môn đang chạy)
+export function cardProgs(d) {
+  const l = d?.programs || [], k = (s) => String(s || "").trim().toLowerCase(), has = new Set(l.map((p) => k(p.name)));
+  return [...l, ...(d?.nodata_programs || []).filter((x) => x && !has.has(k(x))).map((name) => ({ name, pct: 0, nodata: true }))];
+}

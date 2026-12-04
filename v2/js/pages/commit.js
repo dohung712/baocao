@@ -3,7 +3,7 @@
 //       (mỗi NV × môn trọng tâm đang yếu = 1 cam kết) · 📋 Theo dõi: ai đã cam kết, hành động, báo cáo, Đạt / Chưa đạt
 //   NV: cam kết trước 9:00 — % sẽ đạt tới kỳ sau + số cam kết + hành động TỰ ĐƯA RA (đi học / tăng ca / video có link / RS / khác)
 //       có hạn → tool tạo thẻ việc · kỳ sau báo cáo kết quả từng môn.
-import { $, $$, esc, toast, vnToday, addDays, dm, dow, shortName } from "../ui.js";
+import { $, $$, esc, toast, vnToday, addDays, dm, dow, shortName, cardProgs } from "../ui.js";
 import { sb, S, rpc, callFn, setting, loadSettings, isManager, visibleStaff, errMsg, staffById } from "../store.js";
 
 const ACT = [["hoc", "📚 Đi học", "Học bài môn này trên app (tên bài)"], ["tangca", "⏰ Tăng ca", "VD: 18h–21h tối T3"], ["video", "🎬 Quay video", "VD: video review máy giặt, đăng TikTok"], ["rs", "🏃 Chạy RS", "VD: RS khu chợ Hoà Khánh sáng T4"], ["khac", "✍️ Khác", "Hành động khác"]];
@@ -45,11 +45,12 @@ async function openTab(el) {
   const ST = stores(); Q.ch ||= ST[0].ch;
   const allStaff = visibleStaff().filter((s) => latest.has(s.id)), chS = (s) => chOf(s, latest.get(s.id));
   const staff = allStaff.filter((s) => chS(s) === Q.ch);   // NV siêu thị đang chọn
-  const names = [...new Map(staff.map((s) => latest.get(s.id)).flatMap((c) => (c.data?.programs || []).map((p) => p.name)).filter(Boolean).map((n) => [norm(n), n])).values()];
+  const names = [...new Map(staff.map((s) => latest.get(s.id)).flatMap((c) => cardProgs(c.data).map((p) => p.name)).filter(Boolean).map((n) => [norm(n), n])).values()];
   const fx = setting("PUSH_FOCUS", {}) || {}, fm = fx[fmonth], focus = focusOf(fm, Q.ch), shared = Array.isArray(fm) && fm.length;
+  const noCard = visibleStaff().filter((s) => !latest.has(s.id) && (s.dept === "TGDĐ" || s.dept === "Topzone") && chOf(s) === Q.ch);
   const through = [...latest.values()].map((c) => c.data_through).filter(Boolean).sort().pop();
   const nextExp = next.slice(0, 7) === month ? prog(next) : 100;
-  const pctOf = (c, item) => { const p = (c.data?.programs || []).find((x) => norm(x.name) === norm(item)); return p && p.pct !== null && p.pct !== undefined ? Number(p.pct) : null; };
+  const pctOf = (c, item) => { const p = cardProgs(c.data).find((x) => norm(x.name) === norm(item)); return p && p.pct !== null && p.pct !== undefined ? Number(p.pct) : null; };
   const rowsFor = (s) => { const c = latest.get(s.id), exp = c.data_through ? prog(c.data_through) : null;
     return focusOf(fm, chS(s)).map((it) => ({ it, pct: pctOf(c, it), exp })).map((x) => ({ ...x, weak: x.pct !== null && x.exp !== null && x.pct < x.exp })); };
   if (!Q.sel) Q.sel = new Set(allStaff.filter((s) => rowsFor(s).some((x) => x.weak)).map((s) => s.id));
@@ -66,9 +67,10 @@ async function openTab(el) {
       ${through ? `<p class="small ${old ? "neg" : "muted"}" style="margin:0 0 8px">Ảnh BI mới nhất: số liệu tới ${dm(through)}${old ? " — cũ rồi, úp ảnh BI mới trước khi mở vòng" : ""}.</p>` : ""}
       ${!focus.length ? `<p class="small muted">Chọn môn trọng tâm ở trên trước.</p>` : `<div class="tbl-wrap"><table class="nosort"><thead><tr><th></th><th>NV</th>${focus.map((f) => `<th class="num">${esc(f)}</th>`).join("")}</tr></thead><tbody>
         ${staff.map((s) => { const rs = rowsFor(s), c = latest.get(s.id); return `<tr><td><input type="checkbox" data-cs="${esc(s.id)}" ${Q.sel.has(s.id) ? "checked" : ""}></td><td style="white-space:nowrap">${esc(shortName(s.name))}<div class="tiny muted">BI tới ${c.data_through ? dm(c.data_through) : "?"} · tiến độ ${rs[0]?.exp ?? "?"}%</div></td>
-          ${rs.map((x) => `<td class="num" style="${x.weak ? "background:var(--bad-bg,#fde2e2);color:var(--bad,#b42318);font-weight:700" : ""}">${x.pct === null ? "—" : x.pct + "%"}</td>`).join("")}</tr>`; }).join("")}
+          ${rs.map((x) => `<td class="num" style="${x.weak ? "background:var(--bad-bg,#fde2e2);color:var(--bad,#b42318);font-weight:700" : ""}">${x.pct === null ? "—" : x.pct + "%"}${x.pct === 0 ? '<div class="tiny">chưa bán</div>' : ""}</td>`).join("")}</tr>`; }).join("")}
       </tbody></table></div>
-      <p class="tiny muted">Ô đỏ = môn trọng tâm có % đạt thấp hơn tiến độ chuẩn → NV phải cam kết. Tick NV cần push (tool tick sẵn NV có môn yếu).</p>
+      <p class="tiny muted">Ô đỏ = môn trọng tâm có % đạt thấp hơn tiến độ chuẩn → NV phải cam kết; môn chưa bán tính 0%. Tick NV cần push (tool tick sẵn NV có môn yếu).</p>
+      ${noCard.length ? `<p class="small neg">⚠️ Chưa có thẻ BI tháng này nên chưa vào bảng: ${esc(noCard.map((s) => shortName(s.name)).join(", "))} — úp ảnh thẻ NV.</p>` : ""}
       <div class="row" style="margin-top:8px"><button class="btn primary" type="button" id="cmOpen">🚀 Mở vòng cam kết & báo NV</button><span class="small muted" id="cmMsg">Đang tick: ${esc(selBy)} — mở 1 lần cho cả 2 siêu thị, mỗi NV theo môn trọng tâm của siêu thị mình</span></div>`}</div>`;
   el.onclick = async (e) => {
     const cb = e.target.closest("[data-ch]"); if (cb) { Q.ch = cb.dataset.ch; return openTab(el); }

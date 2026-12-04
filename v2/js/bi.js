@@ -2,7 +2,7 @@
 //  • doanh thu từng siêu thị + toàn siêu thị: lũy kế / target, dự kiến, còn thiếu, cần bán mỗi ngày còn lại
 //  • xếp hạng NV theo thẻ BI; thẻ chỉ tiêu của chính NV (trang Hôm nay)
 //  • QL: đọc ảnh mới trong Drive, chọn ảnh từ máy, xem ảnh đọc lỗi / đọc lại
-import { esc, fmt, toast, dmy, dm } from "./ui.js";
+import { esc, fmt, toast, dmy, dm, cardProgs } from "./ui.js";
 import { sb, rpc, callFn, errMsg } from "./store.js";
 import { compress } from "./photos.js";
 import { summaryCells } from "./staff-insight.js";
@@ -262,7 +262,8 @@ export async function myBiHtml(staffId) {
   const r = data?.[0]; if (!r) return "";
   const s = r.data?.staff || {}, el = n(r.data?.days_elapsed), tot = n(r.data?.days_total);
   const p = plan(n(s.revenue_qd) || 0, n(s.revenue_target), el, tot);
-  const weak = (r.data?.programs || []).filter((x) => n(x.pct) !== null).sort((a, b) => a.pct - b.pct).slice(0, 4);
+  const all = cardProgs(r.data).filter((x) => n(x.pct) !== null), zero = all.filter((x) => n(x.pct) === 0);
+  const weak = all.filter((x) => n(x.pct) > 0).sort((a, b) => a.pct - b.pct).slice(0, 4);
   return `<div class="card bi-me"><div class="bi-rev-h"><b>🎯 Chỉ tiêu tháng ${esc((r.month || "").slice(5, 7))} (BI)</b><span class="tiny muted">tới hết ${r.data_through ? dm(r.data_through) : "?"}${s.group_rank ? ` · hạng ${s.group_rank}/${s.group_size ?? "?"}` : ""} · 🕒 ${upd(r.processed_at)}</span></div>
     <div class="bi-big"><b>${money(p.actual)}</b><span class="muted"> / ${money(p.target)} tr DT QĐ</span></div>
     <div class="row" style="gap:6px;flex-wrap:nowrap"><div class="bar ${barCls(p.fcPct ?? 0)}" style="flex:1"><i style="width:${Math.min(100, p.pct ?? 0)}%"></i></div><b class="small">${pctTxt(p.pct)}</b></div>
@@ -271,6 +272,7 @@ export async function myBiHtml(staffId) {
       <span><small>Cần bán / ngày${p.left !== null ? ` (${p.left} ngày)` : ""}</small><b class="star">${p.gap ? money(p.perDay) + " tr" : "—"}</b></span>
       <span><small>Thi đua đạt</small><b>${s.contest_total ? `${s.contest_passed ?? 0}/${s.contest_total}` : "—"}</b></span></div>
     <button class="btn small" type="button" data-insight="${esc(staffId)}" style="align-self:flex-start">📊 Xem phân tích</button>
+    ${zero.length ? `<p class="small" style="margin:8px 0 0">⚠️ Chưa bán (0%): ${zero.map((x) => `<span class="pill bad">${esc(x.name)}</span>`).join(" ")}</p>` : ""}
     ${weak.length ? `<p class="small" style="margin:8px 0 0">Cần đẩy: ${weak.map((x) => `<span class="pill ${x.pct < 50 ? "bad" : "warn"}">${esc(x.name)} ${fmt(x.pct, 0)}%</span>`).join(" ")}</p>` : ""}
   </div>`;
 }

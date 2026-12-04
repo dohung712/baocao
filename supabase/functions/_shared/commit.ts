@@ -125,7 +125,8 @@ async function commitEval(rd: any) {
   let n = 0;
   for (const r of rows) {
     const c = cards.find((x) => x.staff_id === r.staff_id); if (!c) continue;
-    const p = (c.data?.programs || []).find((x: any) => norm(x.name) === norm(r.item));
+    // D64: môn ở mục "Chưa có số liệu" = chưa bán → 0%
+    const p = [...(c.data?.programs || []), ...((c.data?.nodata_programs || []) as string[]).map((name) => ({ name, pct: 0 }))].find((x: any) => norm(x.name) === norm(r.item));
     if (!p || p.pct === null || p.pct === undefined) continue;
     const v = r.target_pct !== null && Number(p.pct) >= Number(r.target_pct) ? "dat" : "chua";
     await rest(`commitments?id=eq.${r.id}`, { method: "PATCH", body: JSON.stringify({ pct_new: Number(p.pct), verdict: v }) }); n++;

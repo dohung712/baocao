@@ -80,7 +80,8 @@ function facts(s: any, G: any) {
   const peers = G.staff.filter((x: any) => storeOf(x.dept) === storeOf(s.dept)).map((x: any) => ({ id: x.id, t: Number(G.stars.find((y: any) => y.id === x.id)?.total_star ?? -1e9) })).sort((a: any, b: any) => b.t - a.t);
   const rank = total === null ? null : peers.findIndex((x: any) => x.id === s.id) + 1;
   const card = G.cards.find((c: any) => c.staff_id === s.id), cs = card?.data?.staff || {};
-  const progs = Array.isArray(card?.data?.programs) ? card.data.programs.filter((p: any) => p.pct !== null && p.pct !== undefined).sort((a: any, b: any) => Number(a.pct) - Number(b.pct)).slice(0, 3).map((p: any) => `${p.name} ${p.pct}%`) : [];
+  const zero: string[] = (card?.data?.nodata_programs || []).map((n: string) => `${n} 0% (chưa bán)`);   // D64
+  const progs = [...zero, ...(Array.isArray(card?.data?.programs) ? card.data.programs.filter((p: any) => p.pct !== null && p.pct !== undefined).sort((a: any, b: any) => Number(a.pct) - Number(b.pct)).slice(0, 3).map((p: any) => `${p.name} ${p.pct}%`) : [])].slice(0, 6);
   const tomorrowRT = G.tpl.map((t: any) => predict(t, s, G.tm, shM, G.clean.some((c: any) => c.staff_id === s.id), G.slots)).filter(Boolean);
   const tmManual = G.jobsTm.filter((j: any) => j.staff_id === s.id && !j.template_id);
   return {
