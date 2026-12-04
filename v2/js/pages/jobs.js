@@ -364,10 +364,11 @@ async function types(body) {
 async function shift(body, alive) {
   const last = setting("SHIFT_LAST", null), slots = setting("SHIFT_SLOTS", []);
   const wk = V.sweek, days = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(wk, i));
-  const [{ data, error }, cf] = await Promise.all([sb.from("shifts").select("staff_id,d,slots,pos,private,ranges").gte("d", days[0]).lte("d", days[6]), rpc("shift_conflicts", { p_from: days[0], p_to: days[6] }).catch(() => [])]);
+  const [{ data, error }, cf] = await Promise.all([sb.from("shifts").select("staff_id,d,slots,pos,private,ranges,fixed_at").gte("d", days[0]).lte("d", days[6]), rpc("shift_conflicts", { p_from: days[0], p_to: days[6] }).catch(() => [])]);
   if (error) throw error;
   if (!alive()) return;
   const map = new Map((data || []).map((x) => [x.staff_id + "|" + x.d, withR(x)])), priv = new Set((data || []).filter((x) => x.private).map((x) => x.staff_id));
+  const fixed = new Set((data || []).filter((x) => x.fixed_at).map((x) => x.staff_id + "|" + x.d));   // D76
   const conf = Array.isArray(cf) ? cf : [], cmap = new Map(conf.map((c) => [c.staff_id + "|" + c.d, c]));   // D12d: xếp ca trùng lịch bận / OFF
   const staff = staffList().filter((s) => days.some((d) => map.has(s.id + "|" + d)));
   const P = { parsed: null, file: null };
@@ -380,7 +381,7 @@ async function shift(body, alive) {
     <div class="card" style="margin-bottom:14px"><div class="card-h"><h3>🗓️ Lịch ca tuần ${dm(days[0])} – ${dm(days[6])}</h3><button class="btn small" type="button" data-wk="-7">‹</button><button class="btn small" type="button" data-wk="7">›</button>${deptChips()}</div>
       ${conf.length ? `<div class="banner bad"><div><b>⚠️ ${conf.length} chỗ xếp ca trùng lịch bận / OFF</b> (ô đỏ): ${conf.slice(0, 6).map((c) => `${dow(c.d)} ${dm(c.d)} ${esc(shortName(c.name))} — ${c.kind === "off" ? "OFF" : c.kind === "ban" ? "bận Ca " + c.busy.join(",") : "bận chưa ghi ca"}, xếp Ca ${c.slots.join(",")}`).join(" · ")}${conf.length > 6 ? " …" : ""}. Xem đủ ở CV → Lịch bận → ⚠️ Đối chiếu ca.</div></div>` : (staff.length ? `<div class="banner ok"><div>✅ Tuần này không xếp ca trùng lịch bận / OFF.</div></div>` : "")}
       ${staff.length ? `<div class="tbl-wrap"><table class="nosort jb-grid"><thead><tr><th>NV</th>${days.map((d) => `<th class="num">${dow(d)}<br>${dm(d)}</th>`).join("")}</tr></thead><tbody>
-      ${staff.map((s) => `<tr><td style="white-space:nowrap">${esc(shortName(s.name))}${priv.has(s.id) ? ` <span title="Quản lý / Trưởng ca — nhân viên không thấy ca này">🔒</span>` : ""}</td>${days.map((d) => { const x = map.get(s.id + "|" + d), c = cmap.get(s.id + "|" + d); return `<td class="num ${x && !x.length ? "c-off" : ""} ${c ? "c-bad" : ""}" title="${x ? esc(slotText(x, slots)) : "chưa có"}${c ? " — trùng lịch " + (c.kind === "off" ? "OFF" : "bận") : ""}">${x ? (x.ranges?.length ? `<span title="Giờ PG đăng ký">${esc(rangeShort(x.ranges))}</span>` : x.length ? esc(slotRange(x)) : "OFF") : "·"}${c ? " ⚠️" : ""}</td>`; }).join("")}</tr>`).join("")}
+      ${staff.map((s) => `<tr><td style="white-space:nowrap">${esc(shortName(s.name))}${priv.has(s.id) ? ` <span title="Quản lý / Trưởng ca — nhân viên không thấy ca này">🔒</span>` : ""}</td>${days.map((d) => { const x = map.get(s.id + "|" + d), c = cmap.get(s.id + "|" + d); return `<td class="num ${x && !x.length ? "c-off" : ""} ${c ? "c-bad" : ""}" title="${x ? esc(slotText(x, slots)) : "chưa có"}${c ? " — trùng lịch " + (c.kind === "off" ? "OFF" : "bận") : ""}">${x ? (x.ranges?.length ? `<span title="Giờ PG đăng ký">${esc(rangeShort(x.ranges))}</span>` : x.length ? esc(slotRange(x)) : "OFF") : "·"}${fixed.has(s.id + "|" + d) ? ' <span title="Đã sửa ca (đổi ca)">↔</span>' : ""}${c ? " ⚠️" : ""}</td>`; }).join("")}</tr>`).join("")}
       </tbody></table></div>` : `<div class="empty small">Chưa có lịch ca tuần này.</div>`}</div>
     <div class="card"><div class="card-h"><h3>⏰ Giờ của từng ca</h3><button class="btn small primary" type="button" id="slSave">💾 Lưu</button></div>
       <div class="fields">${[1, 2, 3, 4, 5, 6].map((i) => `<label>Ca ${i}<input class="sl" placeholder="07:30-09:00" value="${esc(slots[i - 1] || "")}"></label>`).join("")}</div></div>`;

@@ -9,6 +9,7 @@ import { pushState, enablePush, disablePush, isIOS } from "../push.js";
 import { loadBi, biRevenueHtml } from "../bi.js";
 import { keepTodo } from "../simplify.js";
 import { openTeamShift } from "../team-shift.js";
+import { openShiftFix, pendingFix, weekStrip } from "../shift-fix.js";   // D76
 import { openStaffInsight } from "../staff-insight.js";
 import { openThemes, greeting } from "../theme.js";
 import { commitCard, needInfo, waiting } from "../commit-card.js";
@@ -40,9 +41,10 @@ function load() {
   loading = (async () => {
     await loadTypes();
     const showStore = !isHidden("store"), showScore = !isHidden("score");
-    const [jr, sr, td, fl, bi, ct, full, board, mt, rounds, card] = await Promise.all([
+    const [jr, sr, td, fl, bi, ct, full, board, mt, rounds, card, pend] = await Promise.all([
+
       sb.from("jobs").select("*").eq("staff_id", me).gte("due_at", new Date(Date.now() - 3 * 864e5).toISOString()).lte("due_at", new Date(Date.now() + 8 * 864e5).toISOString()).order("due_at"),
-      sb.from("shifts").select("d,slots,hours,ranges").eq("staff_id", me).gte("d", today).lte("d", addDays(today, 6)).order("d"),
+      sb.from("shifts").select("d,slots,hours,ranges,fixed_at").eq("staff_id", me).gte("d", today).lte("d", addDays(today, 6)).order("d"),
       rpc("todo_list", { p_staff: me, p_date: today }).catch(() => []),
       rpc("flyer_todo", { p_staff: me, p_date: today }).catch(() => []),
       showStore ? loadBi(null, 35).catch(() => null) : null,
@@ -52,6 +54,7 @@ function load() {
       sb.from("monthly_targets").select("work_days,month").eq("staff_id", me).order("month", { ascending: false }).limit(3),
       sb.from("commit_rounds").select("id,deadline,report_at,next_date").gte("round_date", addDays(today, -5)).order("round_date", { ascending: false }).limit(2),
       showStore ? sb.from("bi_files").select("data,data_through,processed_at").eq("kind", "staff_card").eq("status", "ok").eq("staff_id", me).eq("month", today.slice(0, 7)).order("data_through", { ascending: false }).limit(1) : { data: [] },
+      pendingFix(me),
     ]);
     if (jr.error) throw jr.error;
     const rd = (rounds?.data || []).find((r) => Date.now() < Date.parse(r.report_at) + 6 * 3600e3);
@@ -59,7 +62,7 @@ function load() {
     const mine = (Array.isArray(full) ? full : []).find((r) => r.staff_id === me) || null;
     const wd = (mt?.data || []).find((r) => String(r.month).slice(0, 7) === today.slice(0, 7))?.work_days;
     D = { jobs: jr.data || [], shifts: sr.data || [], legacy: keepTodo((Array.isArray(td) ? td : []).filter((x) => !["cv:rs", "cv:flyer"].includes(x.go))), flyer: fl,
-      bi, ct: ct?.data || [], mine, board: Array.isArray(board) ? board : [], m: month(wd), rd, cm, card: card?.data?.[0] || null };
+      bi, ct: ct?.data || [], pend, mine, board: Array.isArray(board) ? board : [], m: month(wd), rd, cm, card: card?.data?.[0] || null };
     DFOR = me + today;
   })().finally(() => { loading = null; });
   return loading;
@@ -88,6 +91,7 @@ async function onClick(e, go, paint, refresh) {
   if (j) { const job = D?.jobs.find((x) => String(x.id) === j.dataset.job); if (job && (await openSubmit(job))) refresh(); return; }
   const s = e.target.closest("[data-seg]"); if (s) { const [k, v] = s.dataset.seg.split("|"); T[k] = v; return paint(); }
   if (e.target.closest("[data-team]")) return openTeamShift();
+  if (e.target.closest("[data-fix]")) return openShiftFix(S.me.staff_id, refresh);
   const ins = e.target.closest("[data-insight]"); if (ins) return openStaffInsight(ins.dataset.insight);
   const g = e.target.closest("[data-go]");
   if (g) { const k = g.dataset.go; if (!k) return; if (k === "theme") return openThemes(); if (k === "cum") return (await import("../cumulative.js")).openCum(S.me.staff_id); if (k.startsWith("cv:")) return openCv(go, k.slice(3)); return go(k); }
@@ -188,7 +192,8 @@ function drawHome(box) {
     ${rk ? `<button type="button" class="card e-card" data-go="score"><span class="row e-between"><b>Hạng ${rk.pos}/${rk.n} · ${esc(rk.dept)}</b><b class="star">${fmt(rk.total, 1)} điểm</b></span><span class="small muted">${rk.up === null ? "🥇 Đang dẫn đầu, giữ vững nhé" : `Thêm ${fmt(rk.up, 1)} điểm là lên hạng ${rk.pos - 1}`} ›</span></button>` : ""}
 
     <div class="td-h3row"><h3 class="e-h">🗓️ Lịch ca 7 ngày</h3><button class="btn small" type="button" data-team>👥 Ca cả nhóm</button></div>
-    ${D.shifts.length ? `<div class="td-week">${D.shifts.map((x) => `<span class="${x.d === today ? "on" : ""} ${x.slots?.length ? "" : "off"}"><b>${dow(x.d)} ${dm(x.d)}</b>${x.slots?.length ? esc(slotText(x.slots, slots, x.ranges).replace(/ · /g, "\n")) : "OFF"}</span>`).join("")}</div>` : `<p class="small muted">Chưa có lịch ca.</p>`}
+    ${D.shifts.length ? weekStrip(D.shifts, D.pend, today) : `<p class="small muted">Chưa có lịch ca.</p>`}
+    <button type="button" class="btn block sf-btn" data-fix>✏️ Ca chưa đúng / vừa đổi ca? Sửa & gửi QL duyệt</button>
     <h3 class="e-h">▦ Mục khác</h3>${appsHtml()}`;
   commitCard($("#empCommit"));
   drawPush();
@@ -254,12 +259,13 @@ export const contest = { render: (view, _p, ctx = {}) => page(view, ctx, drawCon
 
 // ---------- ➕ Làm nhanh ----------
 export async function quick(go) {
-  const list = [["job", "📷", "Nộp ảnh công việc"], ["report", "📝", "Báo cáo cuối ca · bán thêm"], ["cv:tiktok", "🎬", "Nộp link TikTok"], ["cv:busy", "🗓️", "Đăng ký bận / OFF"], ["team", "👥", "Ca cả nhóm"]]
-    .filter(([k]) => k === "job" || k === "team" || appOk(k));
+  const list = [["job", "📷", "Nộp ảnh công việc"], ["report", "📝", "Báo cáo cuối ca · bán thêm"], ["cv:tiktok", "🎬", "Nộp link TikTok"], ["cv:busy", "🗓️", "Đăng ký bận / OFF"], ["fix", "✏️", "Sửa ca / đổi ca"], ["team", "👥", "Ca cả nhóm"]]
+    .filter(([k]) => k === "job" || k === "team" || k === "fix" || appOk(k));
   const v = await modal(`<h3>⚡ Làm nhanh</h3><div class="e-quick">${list.map(([k, i, l]) => `<button type="button" data-v="${k}"><span>${i}</span>${l}</button>`).join("")}</div>
     <h3 class="e-h">▦ Mục khác</h3><div class="sheet">${APPS.filter(([k]) => appOk(k) && !list.some(([x]) => x === k)).map(([k, i, l]) => `<button type="button" data-v="${k}"><span>${i}</span>${esc(l)}</button>`).join("")}</div>`);
   if (!v) return;
   if (v === "team") return openTeamShift();
+  if (v === "fix") return openShiftFix(S.me.staff_id, () => { D = null; go(location.hash.slice(1).split("?")[0] || "today"); });
   if (v === "theme") return openThemes();
   if (v === "job") {
     const { data } = await sb.from("jobs").select("*").eq("staff_id", S.me.staff_id).eq("status", "todo").eq("excused", false).lte("due_at", new Date(Date.now() + 36 * 3600e3).toISOString()).order("due_at").limit(30);

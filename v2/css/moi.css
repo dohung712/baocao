@@ -312,3 +312,22 @@ tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--bg) 55%,transpare
 .cm-when{display:flex;gap:8px;align-items:center;font-size:13px;margin-top:4px}
 .cm-when input{width:auto;flex:1;min-width:0}
 .cm-edit summary{cursor:pointer;font-size:13.5px;font-weight:600;padding:8px 0}
+
+/* D76 sửa ca */
+.td-week span.wait{border-style:dashed;border-color:var(--warn)}
+.td-week span em{display:block;font-style:normal;font-size:11px;color:var(--warn)}
+.sf-btn{margin-top:8px;min-height:44px;white-space:normal;line-height:1.3;text-align:center}
+.sf-days{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}
+.sf-days button{flex:0 0 52px;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;font:inherit;font-size:13px}
+.sf-days button small{font-size:10.5px;opacity:.75}
+.sf-days button i{font-style:normal;font-size:10px}
+.sf-days button.ed{border-color:var(--warn);border-width:2px}
+.sf-days button.on{background:var(--brand-soft);border-color:var(--brand2);border-width:2px}
+.sf-cur{margin:8px 0 0;font-size:13.5px}
+.sf-cur span{display:block;color:var(--warn)}
+.sf-slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px}
+.sf-slots button{min-height:48px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;font:inherit;font-weight:700}
+.sf-slots button small{display:block;font-weight:400;font-size:10.5px;opacity:.8}
+.sf-slots button.on{background:var(--brand);border-color:var(--brand);color:var(--on-brand,#fff)}
+.sf-sum{margin:10px 0;padding-left:18px;font-size:13px}
+.pgw-day.past{opacity:.5;pointer-events:none}
