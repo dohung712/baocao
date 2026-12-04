@@ -70,7 +70,7 @@ function draw(report) {
   const sections=[
     ...(report.categories.length ? report.categories.map(c=>({title:c.period==='day'?'Ngành hàng · Theo ngày':'Ngành hàng · Lũy kế tháng',sub:'Số chốt '+dateLabel(c.day),first:'Ngành hàng',rows:c.rows})) :
       [{title:'Doanh thu theo ngành',sub:'Nguồn BI hoặc ERP',first:'Ngành hàng',rows:[],empty:'Chưa có doanh thu ngành hàng cho kỳ này.'}]),
-    {title:'Doanh thu theo nhân viên',sub:'BI lũy kế tháng · Số chốt '+dateLabel(report.day),first:'Nhân viên',rows:report.staff,empty:'Chưa có thẻ BI nhân viên C933 cùng ngày chốt.'},
+    {title:'Doanh thu theo nhân viên',sub:'BI lũy kế · '+report.staff.length+' nhân viên có số · Chốt '+dateLabel(report.day),first:'Nhân viên',rows:report.staff,empty:'Chưa có thẻ BI nhân viên C933 cùng ngày chốt.'},
   ];
   chart.width=1080;chart.height=456+sections.reduce((h,s)=>h+170+Math.max(1,s.rows.length)*53,0);
   rect(0,0,1080,chart.height,'#eaf2ef');rect(0,0,1080,240,'#103b41');rect(48,36,126,44,'#bcf0d2',12);
@@ -138,10 +138,13 @@ $('save').onclick=download;
 $('share').onclick=async()=>{
   if(!exportBlob)return;
   const files=[new File([exportBlob],'Top1-C933-'+cached.day+'.png',{type:'image/png'})];
+  const shareByDownload=()=>{
+    download();$('status').textContent='Trình duyệt đã tải ảnh. Bạn mở ảnh vừa tải để chia sẻ vào LINE hoặc ứng dụng khác.';
+  };
   if(!navigator.canShare?.({files})) {
-    download();$('status').textContent='Trình duyệt đã tải ảnh. Bạn mở ảnh vừa tải để chia sẻ vào LINE hoặc ứng dụng khác.';return;
+    shareByDownload();return;
   }
-  try {await navigator.share({files});} catch(error) {if(error.name!=='AbortError')$('status').textContent='Chưa mở được bảng chia sẻ. Bạn có thể bấm Lưu ảnh PNG.';}
+  try {await navigator.share({files});} catch(error) {if(error.name!=='AbortError')shareByDownload();}
 };
 $('filter').onsubmit=e=>{e.preventDefault();load();};$('retry').onclick=load;
 
