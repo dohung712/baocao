@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Top1 · Doanh thu C933</title>
+<style>
+  :root{color-scheme:light;font:16px/1.45 system-ui,sans-serif;background:#edf3f1;color:#152f34}
+  body{margin:0}main{max-width:960px;margin:auto;padding:24px 16px 40px}h1{margin:0 0 12px;font-size:clamp(24px,5vw,36px)}
+  .controls{display:flex;align-items:end;flex-wrap:wrap;gap:10px;margin-bottom:14px}label{display:grid;gap:4px}
+  button,input,select,.link{font:inherit;border-radius:9px;padding:8px 12px;border:1px solid #9bb8b6;color:#143c3c;background:#fff}
+  button,.link{cursor:pointer;font-weight:650;text-decoration:none}button:disabled{opacity:.5;cursor:default}
+  .export{position:sticky;bottom:0;padding:12px;background:#f8fbfa;box-shadow:0 -3px 20px #22494216;display:flex;gap:12px;justify-content:center;z-index:1}
+  .primary{background:#08634f;border-color:#08634f;color:#fff}.report{background:#fff;border-radius:12px;overflow:auto;box-shadow:0 9px 30px #183a3420}
+  canvas{width:100%;height:auto;display:block}details{margin-top:22px;background:#fff;border-radius:12px;padding:14px}summary{cursor:pointer;font-weight:700}
+  .import-controls{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0;align-items:end}input[type=file]{max-width:100%;box-sizing:border-box}
+  #status{min-height:1.45em;margin:8px 0 14px}button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #29aa9b;outline-offset:2px}[hidden]{display:none!important}
+</style>
+</head>
+<body><main>
+  <h1>Doanh thu C933</h1>
+  <form id="filter" class="controls"><label>Xem đến ngày <input id="day" type="date" required></label><button>Xem báo cáo</button></form>
+  <p id="status" role="status" aria-live="polite"></p>
+  <div class="controls" id="login" hidden><a class="link" href="./#super" target="_blank" rel="noopener">Đăng nhập Super App</a><button id="retry">Kiểm tra lại</button></div>
+  <section id="result" hidden>
+    <div class="report"><canvas id="chart" role="img" aria-label="Bảng doanh thu, chỉ tiêu và mức hoàn thành của C933"></canvas></div>
+    <div class="export"><button id="save" class="primary" disabled>Lưu ảnh PNG</button><button id="share" disabled>Chia sẻ ảnh</button></div>
+    <details><summary>Nhập số ngành hàng từ BI hoặc ERP</summary>
+      <p>Chọn ngày chốt và kỳ số liệu. File CSV cần ba cột <code>nganh,doanh_thu,chi_tieu</code> theo đơn vị triệu đồng. Có thể để trống chỉ tiêu. Dùng dấu chấm cho phần thập phân và bỏ dấu phân cách hàng nghìn.</p>
+      <form id="import" class="import-controls">
+        <label>Ngày chốt <input id="snapshot" type="date" required></label>
+        <label>Kỳ số liệu <select id="period"><option value="day">Theo ngày</option><option value="month">Lũy kế tháng</option></select></label>
+        <label>File CSV <input id="csv" type="file" accept=".csv,text/csv" required></label>
+        <button id="submit">Xem trước khi lưu</button>
+      </form>
+      <p id="import-status" role="status"></p>
+      <button id="confirm" class="primary" hidden>Lưu bộ số liệu</button>
+    </details>
+  </section>
+</main>
+<script type="module">
+import {sb} from '../v2/js/store.js';
+
+const $ = id => document.getElementById(id);
+const today = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Ho_Chi_Minh'}).format(new Date());
+const format = new Intl.NumberFormat('vi-VN', {maximumFractionDigits:1});
+const dateLabel = day => day ? day.split('-').reverse().join('/') : '—';
+const fmt = value => value == null ? '—' : format.format(value);
+const pct = value => value == null ? '—' : fmt(Math.round(value * 10) / 10) + '%';
+const tone = value => value == null ? '#586867' : value >= 100 ? '#087354' : value >= 80 ? '#835216' : '#a5233c';
+const bg = value => value == null ? '#eaf0ef' : value >= 100 ? '#d9f2e4' : value >= 80 ? '#fff0cd' : '#fbe5e9';
+const chart = $('chart'), ctx = chart.getContext('2d');
+let cached, exportBlob, pending, revision = 0;
+for (const id of ['day','snapshot']) { $(id).value = today; $(id).max = today; }
+
+function rect(x,y,w,h,color,r=0) {
+  ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();
+}
+function text(value,x,y,{size=28,color='#102c30',weight=500,align='left',width=1000}={}) {
+  ctx.font=weight+' '+size+'px Arial,sans-serif';ctx.textBaseline='middle';ctx.textAlign=align;ctx.fillStyle=color;
+  let visible=String(value);
+  if (ctx.measureText(visible).width>width) {
+    const chars=Array.from(visible);
+    do {chars.pop();visible=chars.join('')+'…';} while(chars.length&&ctx.measureText(visible).width>width);
+  }
+  ctx.fillText(visible,x,y);
+}
+function draw(report) {
+  const sections=[
+    ...(report.categories.length ? report.categories.map(c=>({title:c.period==='day'?'Ngành hàng · Theo ngày':'Ngành hàng · Lũy kế tháng',sub:'Số chốt '+dateLabel(c.day),first:'Ngành hàng',rows:c.rows})) :
+      [{title:'Doanh thu theo ngành',sub:'Nguồn BI hoặc ERP',first:'Ngành hàng',rows:[],empty:'Chưa có doanh thu ngành hàng cho kỳ này.'}]),
+    {title:'Doanh thu theo nhân viên',sub:'BI lũy kế tháng · Số chốt '+dateLabel(report.day),first:'Nhân viên',rows:report.staff,empty:'Chưa có thẻ BI nhân viên C933 cùng ngày chốt.'},
+  ];
+  chart.width=1080;chart.height=456+sections.reduce((h,s)=>h+170+Math.max(1,s.rows.length)*53,0);
+  rect(0,0,1080,chart.height,'#eaf2ef');rect(0,0,1080,240,'#103b41');rect(48,36,126,44,'#bcf0d2',12);
+  text('TOP1',111,58,{align:'center',size:22,weight:800,color:'#103b41'});
+  text('DOANH THU C933',48,134,{size:59,weight:800,color:'#ffffff'});
+  text('LŨY KẾ THÁNG   /   TRIỆU ĐỒNG',48,197,{size:26,weight:700,color:'#bde3da'});
+  text('Chốt đến '+dateLabel(report.day),1030,196,{size:24,align:'right',color:'#ffffff'});
+  [['Doanh thu BI',fmt(report.actual),'#103b41'],['Chỉ tiêu tháng',fmt(report.target),'#103b41'],['Mức hoàn thành',pct(report.pct),tone(report.pct)]].forEach(([name,value,color],i)=>{
+    const x=48+i*332;rect(x,268,320,118,'#ffffff',17);text(name,x+18,302,{size:24,color:'#3e6768'});text(value,x+18,350,{size:43,weight:800,width:285,color});
+  });
+  let y=413;
+  for(const group of sections) {
+    rect(48,y,984,148+Math.max(1,group.rows.length)*53,'#ffffff',18);
+    text(group.title,72,y+38,{size:37,weight:750});text(group.sub,72,y+80,{size:23,color:'#3f6b68'});
+    rect(64,y+105,952,43,'#def0e9',8);
+    text(group.first,77,y+126,{size:23,weight:700});
+    for(const [header,x] of [['Doanh thu',635],['Chỉ tiêu',808],['% đạt',999]])text(header,x,y+126,{size:23,weight:700,align:'right'});
+    if(!group.rows.length)text(group.empty,77,y+174,{size:25,color:'#57716d'});
+    group.rows.forEach((row,i)=>{
+      const center=y+174+i*53;
+      if(i%2===1)rect(64,center-25,952,49,'#f4f8f6',6);
+      text(row.name,77,center,{size:27,weight:650,width:402});text(fmt(row.actual),635,center,{size:27,align:'right',width:151});
+      text(fmt(row.target),808,center,{size:27,align:'right',width:152});rect(849,center-18,153,36,bg(row.pct),10);
+      text(pct(row.pct),990,center,{size:26,align:'right',weight:750,color:tone(row.pct),width:135});
+    });
+    y+=170+Math.max(1,group.rows.length)*53;
+  }
+  text('— Chưa có số  ·  Xanh ≥100%  ·  Vàng 80–<100%  ·  Đỏ <80%',48,y+7,{size:23,color:'#41635e'});
+}
+
+async function request(mode,args) {
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session)throw Error('Bạn mở Super App và đăng nhập tài khoản chủ quản để xem ảnh.');
+  const {data,error}=await sb.functions.invoke('super351',{body:{mode,...args}});
+  if(error) {
+    if(error.context?.status===403)throw Error('Báo cáo này chỉ dành cho tài khoản chủ quản.');
+    const response=await error.context?.json?.().catch(()=>null);
+    throw Error(response?.message || 'Chưa truy cập được nguồn BI. Hãy thử lại.');
+  }
+  return data;
+}
+async function load() {
+  const current=++revision;
+  $('status').textContent='Đang lấy báo cáo…';$('filter').querySelector('button').disabled=true;
+  $('login').hidden=true;$('result').hidden=true;$('save').disabled=true;$('share').disabled=true;exportBlob=null;
+  try {
+    const {report}=await request('top1_revenue_image',{date:$('day').value});
+    if(current!==revision)return;
+    cached=report;draw(report);$('result').hidden=false;
+    const blob=await new Promise(resolve=>chart.toBlob(resolve,'image/png'));
+    if(current!==revision)return;
+    if(!blob)throw Error('Thiết bị chưa xuất được PNG. Hãy mở bằng trình duyệt ngoài.');
+    exportBlob=blob;$('save').disabled=false;$('share').disabled=false;
+    $('status').textContent='Ảnh báo cáo đến '+dateLabel(report.asOf)+'.';
+  } catch(error) {
+    if(current===revision){$('status').textContent=error.message;$('login').hidden=!error.message.includes('đăng nhập');}
+  } finally {if(current===revision)$('filter').querySelector('button').disabled=false;}
+}
+function download() {
+  if(!exportBlob)return;
+  const a=document.createElement('a');a.href=URL.createObjectURL(exportBlob);a.download='Top1-C933-'+cached.day+'.png';
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+}
+$('save').onclick=download;
+$('share').onclick=async()=>{
+  if(!exportBlob)return;
+  const files=[new File([exportBlob],'Top1-C933-'+cached.day+'.png',{type:'image/png'})];
+  if(!navigator.canShare?.({files})) {
+    download();$('status').textContent='Trình duyệt đã tải ảnh. Bạn mở ảnh vừa tải để chia sẻ vào LINE hoặc ứng dụng khác.';return;
+  }
+  try {await navigator.share({files});} catch(error) {if(error.name!=='AbortError')$('status').textContent='Chưa mở được bảng chia sẻ. Bạn có thể bấm Lưu ảnh PNG.';}
+};
+$('filter').onsubmit=e=>{e.preventDefault();load();};$('retry').onclick=load;
+
+function csvRows(input) {
+  const content=input.replace(/^\uFEFF/,'').trim();
+  const delim=content.split(/\r?\n/,1)[0].includes(';')?';':',';
+  const lines=[];let line=[],cell='',quoted=false;
+  for(let i=0;i<content.length;i++) {
+    const c=content[i];
+    if(c==='"') { if(quoted&&content[i+1]==='"'){cell+='"';i++;}else quoted=!quoted; }
+    else if(c===delim&&!quoted){line.push(cell.trim());cell='';}
+    else if(c==='\n'&&!quoted){lines.push([...line,cell.trim()]);line=[];cell='';}
+    else cell+=c;
+  }
+  if(quoted)throw Error('File CSV có dòng bị thiếu dấu ngoặc kép.');
+  lines.push([...line,cell.trim()]);
+  const [header,...values]=lines;
+  if(header.map(key=>key.toLowerCase()).join(',')!=='nganh,doanh_thu,chi_tieu')throw Error('Hàng đầu cần đúng ba cột nganh, doanh_thu, chi_tieu.');
+  const clean=values.filter(row=>row.some(Boolean));
+  if(!clean.length||clean.length>100)throw Error('File phải có từ 1 đến 100 ngành hàng.');
+  const decimal=/^-?\d+(?:\.\d+)?$/;
+  return clean.map(([name,actual,target,...extra])=>{
+    if(!name||!decimal.test(actual)||(target&&!decimal.test(target))||extra.length)throw Error('Kiểm tra tên ngành và định dạng số ở dòng '+name+'.');
+    return {name,actual:Number(actual),target:target?Number(target):null};
+  });
+}
+function invalidate(){pending=null;$('confirm').hidden=true;$('import-status').textContent='';}
+$('import').onchange=invalidate;
+$('import').onsubmit=async e=>{
+  e.preventDefault();invalidate();
+  try {
+    const file=$('csv').files[0];if(file.size>128000)throw Error('File CSV vượt quá 128 KB.');
+    pending={date:$('snapshot').value,period:$('period').value,rows:csvRows(await file.text())};
+    $('import-status').textContent='Sẽ lưu '+pending.rows.length+' ngành '+(pending.period==='day'?'theo ngày':'lũy kế tháng')+' cho '+dateLabel(pending.date)+'. Dữ liệu cùng ngày và cùng kỳ sẽ được thay bằng bộ mới.';
+    $('confirm').hidden=false;
+  } catch(error){$('import-status').textContent=error.message;}
+};
+$('confirm').onclick=async()=>{
+  if(!pending)return;$('confirm').disabled=true;
+  try {
+    const input=pending;
+    const result=await request('top1_category_import',input);invalidate();
+    $('import-status').textContent='Đã lưu '+result.count+' ngành hàng.';$('day').value=input.date;await load();
+  } catch(error){$('import-status').textContent=error.message;}
+  finally{$('confirm').disabled=false;}
+};
+load();
+</script>
+</body></html>
