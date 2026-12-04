@@ -1,7 +1,7 @@
 // D53 📊 Cập nhật số hằng ngày (QL): 1 nút mở hộp tải ảnh BI → lưu thẳng vào thư mục Drive 00 + AI đọc luôn.
 //  • 4 mục Doanh thu / Thi đua / Nhân viên / Khác, mỗi mục nhiều ảnh (chọn / kéo thả / Ctrl+V) · xem hôm nay đã có loại ảnh nào · mở thẳng thư mục trên Drive
-import { $, esc, toast, modal, vnToday } from "./ui.js";
-import { sb, callFn, errMsg, isManager, setting } from "./store.js";
+import { $, esc, toast, modal, vnToday, addDays, dm } from "./ui.js";
+import { sb, callFn, errMsg, isManager, setting, visibleStaff } from "./store.js";
 import { uploadBi } from "./bi.js";
 
 const KIND = [["store_revenue", "📈", "Doanh thu siêu thị"], ["store_contest", "🏁", "Thi đua siêu thị"], ["staff_card", "👤", "Thẻ nhân viên"]];
@@ -17,13 +17,38 @@ export async function biToday() {
 }
 const pills = (t) => KIND.map(([k, i, l]) => `<span class="pill ${t[k].n ? "ok" : "warn"}">${i} ${l}: ${t[k].n ? `${t[k].n} ảnh · ${hm(t[k].at)}` : "chưa có"}</span>`).join(" ") + (t.errors ? ` <span class="pill bad">${t.errors} ảnh lỗi</span>` : "");
 
+// D63 ✅ Bảng kiểm mỗi sáng: số đến hết HÔM QUA đã vào đủ chưa, ảnh nào lỗi / bị giữ, NV nào thiếu thẻ
+export function biCheck(rows, staff, yesterday) {
+  const okRows = rows.filter((r) => r.status === "ok" && !r.data?._check?.hold);
+  const has = (f) => okRows.some((r) => (r.data_through || "") >= yesterday && f(r));
+  const stores = [["TGD", "TGDĐ"], ["AAR", "Topzone"]];
+  const rev = stores.map(([c, l]) => [l, has((r) => r.kind === "store_revenue" && r.channel === c)]);
+  const con = stores.map(([c, l]) => [l, has((r) => r.kind === "store_contest" && r.channel === c && (r.data?.programs || []).length > 0)]);
+  const nv = staff.filter((s) => s.dept === "TGDĐ" || s.dept === "Topzone");
+  const missing = nv.filter((s) => !has((r) => r.kind === "staff_card" && r.staff_id === s.id)).map((s) => s.name);
+  return { rev, con, total: nv.length, missing, errors: rows.filter((r) => r.status === "error").length, held: rows.filter((r) => r.status === "ok" && r.data?._check?.hold).length };
+}
+async function loadCheck() {
+  const { data, error } = await sb.from("bi_files").select("kind,status,channel,staff_id,data_through,data").gte("processed_at", new Date(Date.now() - 3 * 864e5).toISOString()).order("processed_at", { ascending: false }).limit(500);
+  if (error) throw error;
+  return biCheck(data || [], visibleStaff(), addDays(vnToday(), -1));
+}
+function checkHtml(c) {
+  const line = (label, list) => `<div><b>${label}:</b> ${list.map(([l, ok]) => `<span class="pill ${ok ? "ok" : "warn"}">${ok ? "✅" : "⚠️ thiếu"} ${l}</span>`).join(" ")}</div>`;
+  return `<div class="small" style="margin-top:8px;display:grid;gap:4px"><div class="tiny muted">Bảng kiểm: số đến hết ${dm(addDays(vnToday(), -1))}</div>
+    ${line("📈 Doanh thu", c.rev)}${line("🏁 Thi đua", c.con)}
+    <div><b>👤 Thẻ NV:</b> <span class="pill ${c.missing.length ? "warn" : "ok"}">${c.total - c.missing.length}/${c.total}</span>${c.missing.length ? ` <span class="muted">thiếu: ${esc(c.missing.join(", "))}</span>` : ""}</div>
+    ${c.errors || c.held ? `<div><span class="pill bad">${c.errors ? `${c.errors} ảnh lỗi` : ""}${c.errors && c.held ? " · " : ""}${c.held ? `${c.held} ảnh số nghi sai` : ""}</span> <a href="#store" class="linkish">xem ở Siêu thị</a></div>` : ""}</div>`;
+}
+
 // Thẻ trên trang Hôm nay / Siêu thị
 export async function biQuickCard(el, done) {
   if (!el || !isManager()) return;
-  el.innerHTML = `<div class="card bq-card"><div class="bq-h"><div><b>📊 Cập nhật số hôm nay</b><div class="bq-st small muted">Đang xem ảnh đã có…</div></div><button class="btn primary" type="button" data-bq>📤 Tải ảnh lên</button></div></div>`;
+  el.innerHTML = `<div class="card bq-card"><div class="bq-h"><div><b>📊 Cập nhật số hôm nay</b><div class="bq-st small muted">Đang xem ảnh đã có…</div></div><button class="btn primary" type="button" data-bq>📤 Tải ảnh lên</button></div><div class="bq-ck"></div></div>`;
   el.querySelector("[data-bq]").onclick = async (e) => { e.stopPropagation(); if (await openBiQuick()) { done?.(); biQuickCard(el, done); } };
   try { const t = await biToday(), st = el.querySelector(".bq-st"); if (st) st.innerHTML = pills(t); }
   catch (x) { const st = el.querySelector(".bq-st"); if (st) st.textContent = errMsg(x); }
+  try { const c = await loadCheck(), box = el.querySelector(".bq-ck"); if (box) box.innerHTML = checkHtml(c); } catch { /* không có bảng kiểm thì thôi */ }
 }
 
 // D54: 4 mục, mỗi mục nhiều ảnh — chọn mục nào thì AI chỉ đọc đúng loại đó (nhanh hơn); Khác = tool tự nhận

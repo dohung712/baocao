@@ -65,12 +65,30 @@ export async function loadBi(asOf = null, recent = 0) {   // recent: chỉ lấy
   // 30/11/2026: ảnh số nghi sai (giữ lại, chờ QL xem) · ảnh 3 ngày gần đây chưa so Tesseract
   const held = ok.filter((r) => r.data?._check?.hold);
   const since = Date.now() - 3 * 864e5, toVerify = ok.filter((r) => ["store_revenue", "store_contest", "staff_card"].includes(r.kind) && !r.data?._check?.ocr && Date.parse(r.processed_at) > since);
-  return { asOf, dates, contestRows: contestRowsFrom(contest, days), month, rev: P, total, contest, cards: [...cards.values()], errors: (data || []).filter((r) => r.status === "error"), count: (data || []).length, days, through, held, toVerify,
+  return { asOf, dates, day: dayFrom(ok, asOf || vd(new Date().toISOString())), contestRows: contestRowsFrom(contest, days), month, rev: P, total, contest, cards: [...cards.values()], errors: (data || []).filter((r) => r.status === "error"), count: (data || []).length, days, through, held, toVerify,
     last: (data || [])[0]?.processed_at || null,
     // thời gian cập nhật: tool đọc ảnh lúc (processed_at) · BI chụp / cập nhật lúc (captured_at)
     revAt: maxOf(Object.values(rev), "processed_at"), revCap: maxOf(Object.values(rev), "captured_at"),
     contestAt: maxOf(Object.values(contest), "processed_at"), contestCap: maxOf(Object.values(contest), "captured_at"),
     cardAt: maxOf([...cards.values()], "processed_at") };
+}
+
+// D63: doanh thu TRONG NGÀY (ảnh có "TARGET NGÀY", 1 hoặc 2 siêu thị) — lấy ảnh mới nhất của mỗi siêu thị trong ngày
+function dayFrom(ok, date) {
+  const st = {};
+  for (const r of ok) {
+    if (r.kind !== "store_revenue" || r.data?.view !== "day" || r.data_through !== date || r.data?._check?.hold) continue;
+    for (const x of r.data.stores || []) if (x.channel && (!st[x.channel] || (r.captured_at || "") > st[x.channel].at)) st[x.channel] = { ...x, at: r.captured_at || "" };
+  }
+  return Object.keys(st).length ? { date, stores: st } : null;
+}
+export function dayHtml(bi) {
+  if (!bi?.day) return "";
+  const list = ["TGD", "AAR"].filter((c) => bi.day.stores[c]).map((c) => ({ name: CH[c], ...bi.day.stores[c] }));
+  const sum = (k) => (list.every((x) => n(x[k]) !== null) ? list.reduce((a, x) => a + n(x[k]), 0) : null);
+  if (list.length > 1) list.push({ name: "Tổng 2 siêu thị", dt_qd: sum("dt_qd"), target_day: sum("target_day"), at: list.map((x) => x.at).sort()[0] });
+  return `<div class="card" style="margin-bottom:10px"><div class="bi-rev-h"><b>⏱️ Trong ngày ${dm(bi.day.date)}</b><span class="tiny muted">DT quy đổi / target NGÀY (triệu)</span></div>
+    ${list.map((x) => { const a = n(x.dt_qd), t = n(x.target_day), p = a !== null && t ? (a * 100) / t : null; return `<div class="row small" style="gap:8px;justify-content:space-between;margin-top:6px"><span><b>${esc(x.name)}</b> <span class="tiny muted">${x.at ? "chụp " + upd(x.at) : ""}</span></span><span><b>${money(a)}</b> / ${money(t)} · <b class="${(p ?? 0) >= 100 ? "pos" : "star"}">${pctTxt(p)}</b></span></div>`; }).join("")}</div>`;
 }
 
 // Bảng thi đua từng môn dựng từ ảnh BC Thi đua (giống máy chủ applyContest) — dùng khi xem lịch sử 1 ngày
@@ -116,9 +134,9 @@ function revCard(title, p, sub = "") {
 
 // Khối doanh thu & mục tiêu (trang 🏢 Siêu thị)
 export function biRevenueHtml(bi) {
-  if (!bi.total) return "";
+  if (!bi.total) return dayHtml(bi);
   const sub = (p) => { const v = p.v || {}; return [v.ssg_pct !== null && v.ssg_pct !== undefined ? `SSG ${fmt(v.ssg_pct, 1)}%` : "", v.bills ? `${fmt(v.bills)} bill` : "", v.installment_pct ? `trả chậm ${fmt(v.installment_pct, 1)}%` : ""].filter(Boolean).join(" · "); };
-  return `<h3 class="td-sec">📊 Doanh thu quy đổi & mục tiêu tháng ${esc((bi.month || "").slice(5, 7))} <span class="tiny muted">· số BI tới hết ${bi.through ? dmy(bi.through) : "?"} · ngày ${bi.days.el ?? "?"}/${bi.days.tot ?? "?"}</span></h3>
+  return `${dayHtml(bi)}<h3 class="td-sec">📊 Doanh thu quy đổi & mục tiêu tháng ${esc((bi.month || "").slice(5, 7))} <span class="tiny muted">· số BI tới hết ${bi.through ? dmy(bi.through) : "?"} · ngày ${bi.days.el ?? "?"}/${bi.days.tot ?? "?"}</span></h3>
     <p class="tiny muted bi-upd">🕒 Cập nhật lúc <b>${upd(bi.revAt) || "—"}</b>${bi.revCap ? ` · BI chụp ${upd(bi.revCap)}` : ""}</p>
     <div class="bi-grid">${revCard("Toàn siêu thị", bi.total)}${["TGD", "AAR"].map((ch) => bi.rev[ch] ? revCard(CH[ch], bi.rev[ch], esc(sub(bi.rev[ch]))) : "").join("")}</div>`;
 }

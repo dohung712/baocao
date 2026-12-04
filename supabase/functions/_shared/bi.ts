@@ -20,6 +20,11 @@ export const BI_SCHEMA = {
     store_code: T("Mã siêu thị, chỉ chữ số (933, 10341)"),
     store_label: T("Dòng tên siêu thị, vd '933 – TGD_DNA_HCH - 351 Nguyễn Hữu Thọ'"),
     channel: { type: "STRING", nullable: true, enum: ["TGD", "AAR", "DMX"], description: "TGD = Thế Giới Di Động, AAR = TopZone, DMX = Điện Máy Xanh" },
+    view: { type: "STRING", nullable: true, enum: ["month", "day"], description: "store_revenue: day = màn hình trong ngày (TARGET NGÀY, % HT TARGET NGÀY); month = lũy kế tháng" },
+    stores: {
+      type: "ARRAY", nullable: true, description: "view=day: MỖI siêu thị 1 phần tử (ảnh gộp 2 siêu thị → 2 phần tử, không lấy dòng Tổng)",
+      items: { type: "OBJECT", properties: { store_code: T("Mã siêu thị 933 / 10341"), dt_qd: N("DOANH THU QĐ, triệu"), target_day: N("TARGET NGÀY, triệu"), pct_day: N("% HT TARGET NGÀY"), avg3m: N("TB 3 THÁNG, triệu"), vs3m_pct: N("% tăng giảm so TB 3 tháng"), ssg_pct: N("SSG, %") }, required: ["store_code"] },
+    },
     revenue: {
       type: "OBJECT", nullable: true,
       properties: {
@@ -77,6 +82,7 @@ Có 3 loại màn hình:
    revenue.dt_qd = "DT quy đổi" (lũy kế); days_elapsed / days_total từ "lũy kế 21/30 ngày"; revenue.pct_target = "% HT target DT"; revenue.target = số sau chữ "target";
    revenue.forecast = "DT dự kiến"; revenue.avg3m = "TB3T cùng cửa sổ"; revenue.vs3m_pct = "TT vs TB 3 tháng"; revenue.ssg_pct = "SSG lũy kế"; revenue.same_period = "Cùng kỳ";
    revenue.installment_pct = "Tỷ trọng trả chậm"; revenue.profit_pct = "% HT LNQĐ"; revenue.bills = số bill; revenue.avg_bill = "Giá trị TB bill"; revenue.visitors = "Lượt khách".
+   view: màn hình có chữ "TARGET NGÀY" / "% HT TARGET NGÀY" (số bán TRONG NGÀY, thường liệt kê 1 hoặc 2 siêu thị, "Tổng (2 dòng)") → view="day" và điền stores = MỌI siêu thị trên ảnh (store_code, dt_qd, target_day, pct_day, avg3m, vs3m_pct, ssg_pct), bỏ dòng Tổng, KHÔNG điền revenue. Còn lại (lũy kế tháng) → view="month".
 2) kind="store_contest": bảng "BC Thi đua - Tháng MM/YYYY - Lũy kế", dòng "Toàn công ty » Siêu thị 933 - ...". store_code = mã siêu thị.
    programs_count = số chương trình ghi ở đầu ảnh ("11 chương trình").
    programs = MỌI dòng của bảng: name = tên chương trình (bỏ tiền tố "T11 - "), unit = nhãn nhỏ SL hoặc DT cạnh tên, actual = THỰC HIỆN, target = TARGET (null nếu trống / "chưa có target"),
@@ -109,7 +115,7 @@ export const IMG = /^image\/(jpeg|jpg|png|webp|heic|heif)$/i;
 
 // D54: QL úp ảnh đúng mục (Doanh thu / Thi đua / Nhân viên) → chỉ đưa AI phần hướng dẫn + khuôn của loại đó: ngắn hơn, đọc nhanh hơn
 export const WANTS = ["store_revenue", "store_contest", "staff_card"];
-const WANT_KEYS: Record<string, string[]> = { store_revenue: ["revenue"], store_contest: ["programs", "programs_count"], staff_card: ["staff", "sections", "notes", "efficiency", "unit_prices", "category_mix", "monthly", "nodata_programs", "programs"] };
+const WANT_KEYS: Record<string, string[]> = { store_revenue: ["view", "stores", "revenue"], store_contest: ["programs", "programs_count"], staff_card: ["staff", "sections", "notes", "efficiency", "unit_prices", "category_mix", "monthly", "nodata_programs", "programs"] };
 export function biAsk(want = "") {
   const at = [1, 2, 3].map((n) => BI_PROMPT.indexOf(`\n${n}) kind=`)), end = BI_PROMPT.indexOf("\nẢnh khác:");
   const i = WANTS.indexOf(want);
@@ -139,6 +145,7 @@ export function parseJson(out: string) {
 
 // ---------- 30/11/2026 Đọc ảnh ít lỗi: (3) kiểm tra logic · (2) so chéo với số Tesseract đọc trên máy QL ----------
 const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
+export const isDayView = (p: any) => p?.kind === "store_revenue" && p.view === "day";
 // (3) Số tự mâu thuẫn: % = thực hiện / mục tiêu, đạt ≤ tổng, ngày đã qua ≤ số ngày, số âm
 export function checkBi(p: any): string[] {
   const out: string[] = [], el0 = num(p?.days_elapsed), tot0 = num(p?.days_total);
@@ -151,7 +158,13 @@ export function checkBi(p: any): string[] {
     if (prog) { if (!el0 || !tot0) return; if (near((abs * tot0) / el0, P, Math.max(2, P * 0.06))) return; }
     out.push(`${label}: ${A} / ${T} = ${r1(abs)}%${prog && el0 && tot0 ? ` (so tiến độ ${r1((abs * tot0) / el0)}%)` : ""} nhưng ảnh ghi ${P}%`);
   };
-  if (p?.kind === "store_revenue") {
+  if (isDayView(p)) {
+    for (const x of p.stores || []) {
+      pctOk(x.dt_qd, x.target_day, x.pct_day, `siêu thị ${x.store_code} / target ngày`);
+      if (num(x.dt_qd) === null || num(x.target_day) === null) out.push(`siêu thị ${x.store_code}: thiếu doanh thu hoặc target ngày`);
+    }
+    if (!(p.stores || []).length) out.push("chưa đọc được dòng siêu thị nào");
+  } else if (p?.kind === "store_revenue") {
     const v = p.revenue || {};
     pctOk(v.dt_qd, v.target, v.pct_target, "DT quy đổi / target", true);
     if (num(v.dt_qd) === null) out.push("thiếu DT quy đổi");
@@ -163,6 +176,9 @@ export function checkBi(p: any): string[] {
   if (p?.kind === "store_contest") {
     const c = num(p.programs_count), k = (p.programs || []).length;
     if (!k) out.push("chưa đọc được dòng chương trình nào"); else if (c && c !== k) out.push(`ảnh ghi ${c} chương trình nhưng đọc được ${k} dòng`);
+    // D63: AI bỏ sót cột TARGET thì mọi dòng bị coi là "chưa giao target" → mất số âm thầm
+    const noT = (p.programs || []).filter((x: any) => num(x.target) === null).length;
+    if (k && noT * 2 > k) out.push(`thiếu cột TARGET ở ${noT}/${k} chương trình`);
   }
   if (p?.kind === "staff_card") {
     const s = p.staff || {};
@@ -178,7 +194,8 @@ export function checkBi(p: any): string[] {
 // (2) Số chính của ảnh (để so với số Tesseract đọc được)
 function keyNums(p: any): { label: string; v: number; main: boolean }[] {
   const L: { label: string; v: number; main: boolean }[] = [], add = (label: string, x: unknown, main = false) => { const v = num(x); if (v !== null && v !== 0) L.push({ label, v, main }); };
-  if (p?.kind === "store_revenue") { const v = p.revenue || {}; add("DT quy đổi", v.dt_qd, true); add("Target", v.target, true); add("% HT target", v.pct_target, true); add("DT dự kiến", v.forecast); }
+  if (isDayView(p)) for (const x of p.stores || []) { add(`${x.store_code} DT`, x.dt_qd, true); add(`${x.store_code} target ngày`, x.target_day, true); }
+  else if (p?.kind === "store_revenue") { const v = p.revenue || {}; add("DT quy đổi", v.dt_qd, true); add("Target", v.target, true); add("% HT target", v.pct_target, true); add("DT dự kiến", v.forecast); }
   if (p?.kind === "staff_card") { const s = p.staff || {}; add("DT QĐ", s.revenue_qd, true); add("MT", s.revenue_target, true); add("% target", s.pct_target, true); add("Bill", s.bills); add("% thi đua", s.contest_pct); }
   for (const x of p?.programs || []) { add(`"${x.name}" thực hiện`, x.actual); add(`"${x.name}" target`, x.target); add(`"${x.name}" %`, x.pct); }
   return L;
@@ -225,7 +242,7 @@ const CH_VN: Record<string, string> = { TGD: "TGDĐ", AAR: "Topzone" };
 function doneName(r: any, staffName: (id: string) => string) {
   const d = r.data_through || vnParts().date, cap = r.captured_at ? vnParts(new Date(r.captured_at)).hm.replace(":", "h") : "";
   const who = r.kind === "staff_card" ? `${r.staff_id || r.data?.staff?.code || "?"} ${r.staff_id ? staffName(r.staff_id) : (r.data?.staff?.name || "")}`.trim() : (CH_VN[r.channel] || r.channel || "");
-  return [d, cap, KIND_VN[r.kind] || "Ảnh", who].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+  return [d, cap, isDayView(r.data) ? "Doanh thu trong ngày" : KIND_VN[r.kind] || "Ảnh", who].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
 }
 // Chuyển các ảnh đọc OK (không bị giữ vì số nghi sai) — rows = dòng bi_files; max ảnh / lần
 export async function moveDone(rows: any[], path?: string[], max = 15) {
@@ -294,17 +311,34 @@ export async function saveExtraction(f: FileMeta, p: any, actor: string) {
   let through = /^\d{4}-\d{2}-\d{2}$/.test(String(p.data_through || "")) ? p.data_through : null;
   if (!through && month && num(p.days_elapsed)) through = `${month}-${String(p.days_elapsed).padStart(2, "0")}`;
   const cap = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(String(p.captured_at || "")) ? new Date(p.captured_at.replace(" ", "T") + ":00+07:00").toISOString() : null;
+  const rawProgs = (p.programs || []).length;
   // D60: tên môn đổi ngay sang tên trong tool; bỏ môn chưa giao target (target < 0,05 hoặc % hàng nghìn); môn "chưa có số" gộp trùng
   const alias = await biAlias(), nm = (x: unknown) => alias(cleanProg(String(x ?? "")));
   if (p.programs) p.programs = p.programs.filter((x: any) => (num(x.pct) ?? 0) <= 2000 && !(p.kind === "store_contest" && (num(x.target) ?? 0) < NO_TARGET)).map((x: any) => ({ ...x, name: nm(x.name) }));
   if (p.nodata_programs) { const has = new Set((p.programs || []).map((x: any) => x.name)); p.nodata_programs = [...new Set(p.nodata_programs.map(nm) as string[])].filter((x) => x && !has.has(x)); }
+  if (p.kind === "store_contest") {
+    if (rawProgs && !p.programs.length) throw new Error("AI đọc sót cột TARGET bảng thi đua (không còn chương trình nào), tool sẽ tự đọc lại.");
+    // D63: môn chạy thi đua chưa bán (ảnh để trống) = 0%
+    p.programs = (p.programs || []).map((x: any) => ((num(x.target) ?? 0) > 0 ? { ...x, actual: num(x.actual) ?? 0, pct: num(x.pct) ?? (num(x.actual) ? null : 0) } : x));
+  }
   // thẻ thiếu doanh thu = AI đọc sót → lỗi để lượt sau tự đọc lại (không ghi thẻ trống)
   if (p.kind === "staff_card" && num(p.staff?.revenue_qd) === null) throw new Error("AI đọc sót thẻ NV (thiếu doanh thu), tool sẽ tự đọc lại.");
   // bảng thi đua chụp buổi sáng không ghi ngày: số là của hết ngày hôm trước
-  if (p.kind === "store_contest" && cap && through === vnParts(new Date(cap)).date && vnParts(new Date(cap)).hm < "09:30") through = addDays(through, -1);
+  // D63: ảnh không ghi ngày → lấy theo giờ chụp (trước đây để trống nên bị xếp sau ảnh cũ, không được dùng)
+  if (p.kind === "store_contest" && cap) {
+    const c = vnParts(new Date(cap));
+    if (!through || through === c.date) through = c.hm < "09:30" ? addDays(c.date, -1) : c.date;
+  }
+  // D63: số TRONG NGÀY (target ngày, 1 hoặc 2 siêu thị) để riêng: channel / month trống nên không lẫn vào lũy kế tháng
+  const day = isDayView(p);
+  if (day) {
+    p.stores = (p.stores || []).map((x: any) => { const c = String(x.store_code || "").replace(/\D/g, ""); return { ...x, store_code: c, channel: stores[c] || null }; });
+    delete p.revenue;
+    through = cap ? vnParts(new Date(cap)).date : through || vnParts().date;
+  }
   const row = {
     file_id: f.id, name: f.name || "", file_updated: f.updated || "", url: f.url || "", kind: ["store_revenue", "store_contest", "staff_card"].includes(p.kind) ? p.kind : "other",
-    store_code: code, channel, staff_id, captured_at: cap, data_through: through, month: month || (through ? through.slice(0, 7) : null),
+    store_code: day ? null : code, channel: day ? null : channel, staff_id, captured_at: cap, data_through: through, month: day ? null : month || (through ? through.slice(0, 7) : null),
     data: p, status: "ok", error: "", processed_at: new Date().toISOString(), processed_by: actor,
   };
   await rest("bi_files?on_conflict=file_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(row) });
@@ -324,6 +358,7 @@ const aiBusy = (msg: string) => /AI lỗi/.test(msg) && /\b(429|503|500)\b|quota
 
 // D59: tên môn trên BI → tên môn trong tool (BI_ALIAS); môn target < 0,05 trên BI = chưa giao target → bỏ
 export const NO_TARGET = 0.05;
+const STORE_TOTAL = /^(topzone|tgdd|the gioi di dong)$/;
 export async function biAlias() {
   const m = (await setting("BI_ALIAS")) || {}, list = Object.entries(m as Record<string, string>);
   return (name: string) => { const k = ikey(name), hit = list.find(([a]) => a === k) || (/(\.\.\.|…)\s*$/.test(name) && k.length >= 12 ? list.find(([a]) => a.startsWith(k)) : undefined); return hit ? hit[1] : name; };
@@ -334,7 +369,7 @@ export async function applyContest(actor: string) {
   if (!rows.length) return null;
   const month = rows[0].month, latest = new Map<string, any>();
   for (const r of rows) if (r.month === month && !latest.has(r.channel) && !r.data?._check?.hold) latest.set(r.channel, r);   // bỏ qua ảnh số nghi sai
-  const rev: any[] = await rest(`bi_files?select=data&kind=eq.store_revenue&status=eq.ok${month ? `&month=eq.${month}` : ""}&order=data_through.desc.nullslast&limit=1`);
+  const rev: any[] = await rest(`bi_files?select=data&kind=eq.store_revenue&channel=not.is.null&status=eq.ok${month ? `&month=eq.${month}` : ""}&order=data_through.desc.nullslast&limit=1`);
   const el = num(rev[0]?.data?.days_elapsed), tot = num(rev[0]?.data?.days_total);
   const alias = await biAlias(), sync: any[] = [];
   const out: any[] = [], sum = new Map<string, { name: string; type: string; actual: number; target: number; fc: number[]; rank: string }>();
@@ -346,7 +381,8 @@ export async function applyContest(actor: string) {
       const type = p.unit === "SL" ? "SỐ LƯỢNG" : "DOANH THU", actual = num(p.actual) ?? 0, target = num(p.target) ?? 0;
       const rate = num(p.pct) ?? (target ? (actual * 100) / target : 0), fc = num(p.forecast) ?? (el && tot ? (rate * tot) / el : rate);
       out.push({ name, type, actual, target, rateMonth: r1(rate), forecast: r1(fc), rank: p.rank ? String(p.rank) : "-", branch: ch });
-      sync.push({ store: ch === "AAR" ? "Topzone" : "TGDĐ", name, target, pct: r1(rate) });
+      // dòng tổng cả siêu thị ("Topzone", "TGDĐ") không phải môn → không chia cho NV
+      if (!STORE_TOTAL.test(norm(name))) sync.push({ store: ch === "AAR" ? "Topzone" : "TGDĐ", name, target, pct: r1(rate) });
       const k = norm(name) + "|" + type, s = sum.get(k) || { name, type, actual: 0, target: 0, fc: [], rank: "-" };
       s.actual += actual; s.target += target; s.fc.push(fc); sum.set(k, s);
     }
@@ -379,6 +415,15 @@ export function matchAll(names: string[], tool: { name: string; target: number }
   for (const exact of [true, false]) names.forEach((nm, i) => { if (out[i]) return; const m = matchItem(nm, tool, used, exact); if (m) { used.add(m.name); out[i] = m; } });
   return out as ({ name: string; target: number } | null)[];
 }
+// Target mà BI dùng để tính % trên thẻ NV; không biết target siêu thị thì dùng target đã giao trong tool
+export function biBase(it: { name: string; target: number }, dept: string, storeItems: { store: string; name: string; store_target: number }[], split: Record<string, number>) {
+  const s = storeItems.find((x) => x.store === dept && x.name === it.name), n = Number(split?.[dept]);
+  return s && Number(s.store_target) > 0 && n > 0 ? Math.round((Number(s.store_target) / n) * 100) / 100 : it.target;
+}
+export function zeroItems(nodata: string[], tool: { name: string; target: number }[], have: { name: string | null }[], alias: (s: string) => string) {
+  const used = new Set(have.map((x) => x.name).filter(Boolean));
+  return matchAll(nodata.map((x) => alias(String(x))), tool.filter((t) => !used.has(t.name))).filter(Boolean) as { name: string; target: number }[];
+}
 // Tạo đề xuất cho các thẻ NV chưa có đề xuất; trả số đề xuất mới (và báo QL qua thông báo đẩy)
 export async function proposeFromCards(actor: string) {
   const cards: any[] = await rest("bi_files?select=file_id,staff_id,data_through,data&kind=eq.staff_card&status=eq.ok&staff_id=not.is.null&data_through=not.is.null&order=data_through&limit=500");
@@ -388,6 +433,10 @@ export async function proposeFromCards(actor: string) {
   if (!todo.length) return 0;
   const measures = new Map(((await rest("item_measures?select=name,measure")) as any[]).map((x) => [x.name, x.measure]));
   const alias = await biAlias();
+  // D63: BI tính % trên thẻ theo target BI giao mỗi NV (target siêu thị ÷ CONTEST_BI_SPLIT), khác target mình giao (CONTEST_SPLIT)
+  const biSplit = (await setting("CONTEST_BI_SPLIT")) || {};
+  const storeItems: any[] = await rest("items?select=store,name,store_target&store_target=gt.0");
+  const depts = new Map(((await rest("staff?select=id,dept")) as any[]).map((x) => [x.id, x.dept]));
   let made = 0, applied = 0; const who: string[] = [];
   for (const c of todo) {
     const month = c.data_through.slice(0, 7) + "-01";
@@ -398,13 +447,17 @@ export async function proposeFromCards(actor: string) {
     const tool = ((t?.items || []) as any[]).map((x) => ({ name: String(x.name), target: Number(x.target) || 0 }));
     const progs = ((c.data?.programs || []) as any[]).filter((p) => num(p.pct) !== null && num(p.pct)! <= 2000);   // % hàng triệu = môn chưa giao target
     const hit = matchAll(progs.map((p) => alias(p.name)), tool), items: any[] = [];
+    const dept = depts.get(c.staff_id) || "";
     for (const [i, p] of progs.entries()) {
       const pct = num(p.pct)!, it = hit[i];
       if (!it) { items.push({ name: null, bi_name: p.name, pct }); continue; }
-      const sl = (measures.get(it.name) || (it.target === Math.trunc(it.target) && it.target <= 200 ? "sl" : "dtqd")) === "sl";
-      const v = (pct * it.target) / 100;
-      items.push({ name: it.name, bi_name: p.name, pct, target: it.target, value: it.target ? (sl ? Math.round(v) : Math.round(v * 100) / 100) : null, sl });
+      const base = biBase(it, dept, storeItems, biSplit);
+      const sl = (measures.get(it.name) || (base === Math.trunc(base) && base <= 200 ? "sl" : "dtqd")) === "sl";
+      const v = (pct * base) / 100;
+      items.push({ name: it.name, bi_name: p.name, pct, target: it.target, base, value: base ? (sl ? Math.round(v) : Math.round(v * 100) / 100) : null, sl });
     }
+    // D63: môn thẻ ghi "chưa có số liệu" = chưa bán → ghi 0%
+    for (const it of zeroItems(c.data?.nodata_programs || [], tool, items, alias)) items.push({ name: it.name, bi_name: it.name, pct: 0, target: it.target, value: 0, nodata: true });
     const r = await rpc("_bi_propose", { p: { file_id: c.file_id, staff_id: c.staff_id, as_of: c.data_through, revenue: num(c.data?.staff?.revenue_qd), items }, p_actor: actor });
     if (r?.status === "applied") { made++; applied++; }
     else if (r?.status === "success") { made++; who.push(c.staff_id); }
@@ -435,7 +488,7 @@ export async function biSync(actor: string, limit = 4, force: string[] = [], bud
   const busyIds = new Set(((await rest("bi_files?select=file_id&status=eq.error&data->>busy=gt.0&limit=200").catch(() => [])) as any[]).map((x) => x.file_id));
   const fresh = files.filter((f) => forced.has(f.id) || busyIds.has(f.id) || (f.updated && vnParts(new Date(f.updated)).date === today));
   // "Đọc lại" ảnh đã chuyển sang thư mục Đã úp lên tool (không còn trong danh sách thư mục BI)
-  const missing = [...forced].filter((id) => !files.some((f) => f.id === id));
+  const missing = [...new Set([...forced, ...busyIds])].filter((id) => !files.some((f) => f.id === id));
   if (missing.length) for (const r of (await rest(`bi_files?select=file_id,name,url,file_updated&file_id=in.(${missing.map(encodeURIComponent).join(",")})`)) as any[]) fresh.push({ id: r.file_id, name: r.name, url: r.url, updated: r.file_updated, mime: "image/jpeg" });
   const ids = fresh.map((f) => f.id);
   const done: any[] = ids.length ? await rest(`bi_files?select=file_id,file_updated,status,data,processed_at&file_id=in.(${ids.map((x) => encodeURIComponent(x)).join(",")})`) : [];

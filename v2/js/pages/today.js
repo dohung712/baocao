@@ -10,7 +10,7 @@ import { openCum } from "../cumulative.js";
 import { loadTypes, jobCard, openSubmit, stateOf, vnAt, nPhotos, openCv } from "../jobs-common.js";
 import { slotText } from "../lib-shift.js";
 import { pushState, enablePush, disablePush, isIOS } from "../push.js";
-import { myBiHtml, loadBi } from "../bi.js";
+import { myBiHtml, loadBi, dayHtml } from "../bi.js";
 import { scoreDetail } from "../score-detail.js";
 import { keepTodo } from "../simplify.js";
 import { openTeamShift } from "../team-shift.js";
@@ -143,13 +143,13 @@ let biCard = { el: null, root: null };
 // 2. Doanh thu siêu thị
 function revHtml() {
   const more = `<button class="btn small" type="button" data-go="store">Chi tiết ›</button>`;
-  if (!BI?.total) return `${secH(2, "td-rev", "💰", "Doanh thu siêu thị", more)}<div class="empty small">Chưa có số doanh thu từ BI${isManager() ? " — bấm 📤 Tải ảnh lên ở thẻ 📊 Cập nhật số hôm nay" : ""}.</div>${biHtml}`;
+  if (!BI?.total) return `${secH(2, "td-rev", "💰", "Doanh thu siêu thị", more)}${dayHtml(BI)}<div class="empty small">Chưa có số doanh thu từ BI${isManager() ? " — bấm 📤 Tải ảnh lên ở thẻ 📊 Cập nhật số hôm nay" : ""}.</div>${biHtml}`;
   const t = BI.total;
   const mini = (label, p) => p ? `<div class="td-mini"><small>${label}</small><b>${money(p.actual)}<span class="muted"> / ${money(p.target)}</span></b>
     <div class="bar ${barCls(p.fcPct ?? 0)}"><i style="width:${Math.min(100, p.pct ?? 0)}%"></i></div>
     <span class="tiny">Dự kiến <b class="${(p.fcPct ?? 0) >= 100 ? "pos" : "neg"}">${pctTxt(p.fcPct)}</b></span>
     <span class="tiny">${p.gap ? `Thiếu <b>${money(p.gap)}</b> · cần <b class="star">${money(p.perDay)}</b>/ngày` : "✅ Đã đạt target"}</span></div>` : "";
-  return `${secH(2, "td-rev", "💰", "Doanh thu siêu thị", more)}
+  return `${secH(2, "td-rev", "💰", "Doanh thu siêu thị", more)}${dayHtml(BI)}
     <div class="card td-revbig">
       <div class="row" style="justify-content:space-between;align-items:baseline"><small class="muted">Toàn siêu thị · DT quy đổi (triệu)</small><span class="tiny muted">số tới hết ${BI.through ? dm(BI.through) : "?"} · ngày ${BI.days.el ?? "?"}/${BI.days.tot ?? "?"}</span></div>
       <span class="td-upd">🕒 Cập nhật lúc <b>${upd(BI.revAt) || "—"}</b>${BI.revCap ? ` · BI chụp ${upd(BI.revCap)}` : ""}</span>
