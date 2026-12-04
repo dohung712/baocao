@@ -1,5 +1,8 @@
 // Thông báo đẩy lên điện thoại (Web Push) + đăng ký service worker (sw.js) cho trang thêm ra màn hình chính
-import { rpc, callFn } from "./store.js";
+import { S, rpc, callFn } from "./store.js";
+
+// D72: đang "Xem như" thì không đăng ký / gỡ thông báo (máy này là của chủ quản, không được nhận thay nhân viên)
+const notMine = () => { if (S.me?.viewAs) throw new Error("Đang xem như vai khác — bật / tắt thông báo ở giao diện của bạn."); };
 
 export const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 export const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -29,11 +32,13 @@ export async function pushState() {
   return "on";
 }
 async function saveSub(sub) {
+  notMine();
   const j = sub.toJSON();
   return rpc("push_subscribe", { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_ua: navigator.userAgent.slice(0, 200) });
 }
 
 export async function enablePush() {
+  notMine();
   if (!pushSupported()) throw new Error(isIOS() ? "Trên iPhone: bấm nút Chia sẻ → “Thêm vào MH chính”, mở tool từ biểu tượng mới rồi bật thông báo." : "Trình duyệt này không hỗ trợ thông báo đẩy. Dùng Chrome (Android) hoặc Safari (iPhone, đã thêm ra màn hình chính).");
   const perm = await Notification.requestPermission();
   if (perm !== "granted") throw new Error("Bạn chưa cho phép thông báo. Vào cài đặt trình duyệt → Thông báo → cho phép trang này.");
@@ -49,6 +54,7 @@ export async function enablePush() {
   return true;
 }
 export async function disablePush() {
+  notMine();
   const sub = await currentSub();
   if (sub) { await rpc("push_unsubscribe", { p_endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe().catch(() => {}); }
 }

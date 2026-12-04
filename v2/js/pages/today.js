@@ -67,7 +67,7 @@ async function load() {
     draw();
     // D13b: NV đã thấy việc trên trang Hôm nay → ghi "đã xem" (lần đầu) cho QL theo dõi
     const unseen = J.filter((j) => j.status === "todo" && !j.seen_at).map((j) => j.id);
-    if (unseen.length && document.visibilityState === "visible") rpc("job_seen", { p_ids: unseen }).catch(() => {});
+    if (unseen.length && !S.me?.viewAs && document.visibilityState === "visible") rpc("job_seen", { p_ids: unseen }).catch(() => {});
   } catch (e) { if ($("#tdBody")) $("#tdBody").innerHTML = `<div class="banner bad"><div>${esc(errMsg(e))}</div></div>`; }
 }
 

@@ -14,7 +14,7 @@ const KIND = {
 };
 const CAT = [["all", "Tất cả"], ["job", "📌 Việc"], ["nag", "⏰ Nhắc / quá hạn"], ["ql", "🛂 Quản lý"]];
 const kindOf = (k) => KIND[k] || KIND.other;
-const myId = () => S.realMe?.staff_id || S.me?.staff_id || null;
+const myId = () => (S.me?.viewAs?.role === "employee" ? S.me.staff_id : S.realMe?.staff_id || S.me?.staff_id) || null;   // D72: xem như NV → hộp thông báo của NV đó
 const vnAt = (iso) => { const d = new Date(Date.parse(iso) + 7 * 36e5).toISOString(); return { date: d.slice(0, 10), hm: d.slice(11, 16) }; };
 const DOW = ["Chủ nhật", "Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7"];
 const dm = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
@@ -62,6 +62,7 @@ export async function refreshNotif() {
 }
 
 async function markRead(ids) {
+  if (S.me?.viewAs) return;   // D72: xem thử không đánh dấu đã đọc thay
   const now = new Date().toISOString();
   list.forEach((x) => { if (!x.read_at && (!ids || ids.includes(x.id))) x.read_at = now; });
   unread = list.filter((x) => !x.read_at).length; badge();

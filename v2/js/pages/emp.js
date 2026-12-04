@@ -10,12 +10,13 @@ import { loadBi, biRevenueHtml } from "../bi.js";
 import { keepTodo } from "../simplify.js";
 import { openTeamShift } from "../team-shift.js";
 import { openStaffInsight } from "../staff-insight.js";
+import { openThemes, greeting } from "../theme.js";
 import { commitCard, needInfo, waiting } from "../commit-card.js";
 
 const APPS = [
   ["cv:busy", "🗓️", "Lịch bận / OFF"], ["cv:clean", "🧹", "Vệ sinh"], ["cv:tiktok", "🎬", "TikTok"], ["cv:flyer", "📄", "Tờ rơi"],
   ["cv:rs", "🏍️", "Roadshow"], ["cv:vio", "📋", "Biên bản"], ["cv:fund", "💵", "Quỹ"], ["report", "📝", "Báo cáo ngày"],
-  ["store", "🏢", "Siêu thị"], ["history", "🕒", "Đã nộp"], ["ai", "🤖", "Trợ lý AI"], ["top1", "🏆", "Trợ lý top 1"], ["guide", "📖", "Hướng dẫn"], ["rules", "📜", "Rule"],
+  ["theme", "🎨", "Giao diện"], ["store", "🏢", "Siêu thị"], ["history", "🕒", "Đã nộp"], ["ai", "🤖", "Trợ lý AI"], ["top1", "🏆", "Trợ lý top 1"], ["guide", "📖", "Hướng dẫn"], ["rules", "📜", "Rule"],
 ];
 const appOk = (k) => (k.startsWith("cv:") ? !isHidden("cv") && !isHidden("cv." + k.slice(3)) : !isHidden(k));
 const appsHtml = () => `<div class="td-apps">${APPS.filter(([k]) => appOk(k)).map(([k, i, l]) => `<button type="button" class="td-app" data-go="${k}"><span>${i}</span>${esc(l)}</button>`).join("")}</div>`;
@@ -70,7 +71,7 @@ function page(view, ctx, draw, title) {
   const go = ctx.go || ((id) => { location.hash = id; });
   if (!S.me?.staff_id) { view.innerHTML = `<div class="page-h"><h1>${title}</h1></div><div class="banner info"><div>Tài khoản chưa gắn mã nhân viên.</div></div>`; return null; }
   if (DFOR !== S.me.staff_id + vnToday()) D = null;
-  view.innerHTML = `<div class="page-h td-head"><div><h1>${title}</h1><p>${dow(vnToday())} ${dmy(vnToday())}</p></div></div><div class="emp"><div class="empty">Đang tải…</div></div>`;
+  view.innerHTML = `<div class="page-h td-head e-ph"><div><h1>${title}</h1><p>${dow(vnToday())} ${dmy(vnToday())}</p></div></div><div class="emp"><div class="empty">Đang tải…</div></div>`;
   const box = view.querySelector(".emp"), alive = () => box.isConnected;
   const paint = () => { if (!alive() || !D) return; const op = [...box.querySelectorAll("details")].map((d) => d.open); draw(box); box.querySelectorAll("details").forEach((d, i) => { d.open = !!op[i]; }); };   // vẽ lại mỗi phút: giữ mục đang mở
   const refresh = () => load().then(paint).catch((e) => { if (alive() && !D) box.innerHTML = `<div class="banner bad"><div>${esc(errMsg(e))}</div></div>`; else if (alive()) toast(errMsg(e), 4000); });
@@ -90,7 +91,7 @@ async function onClick(e, go, paint, refresh) {
   if (e.target.closest("[data-team]")) return openTeamShift();
   const ins = e.target.closest("[data-insight]"); if (ins) return openStaffInsight(ins.dataset.insight);
   const g = e.target.closest("[data-go]");
-  if (g) { const k = g.dataset.go; if (!k) return; if (k === "cum") return (await import("../cumulative.js")).openCum(S.me.staff_id); if (k.startsWith("cv:")) return openCv(go, k.slice(3)); return go(k); }
+  if (g) { const k = g.dataset.go; if (!k) return; if (k === "theme") return openThemes(); if (k === "cum") return (await import("../cumulative.js")).openCum(S.me.staff_id); if (k.startsWith("cv:")) return openCv(go, k.slice(3)); return go(k); }
   const p = e.target.closest("[data-push]");
   if (p) {
     e.preventDefault();
@@ -156,7 +157,11 @@ function drawHome(box) {
   const stPush = D.ct.filter((r) => r.branch === "TỔNG" && Number(r.forecast) >= 70 && Number(r.forecast) < 100).length;
 
   box.innerHTML = `<div id="empPush"></div>
-    <div class="e-who"><b>${esc(staff?.name || "")}</b><span class="e-shift">🕑 ${sh ? (sh.slots?.length || sh.ranges?.length ? esc(slotText(sh.slots, slots, sh.ranges)) : "OFF hôm nay") : "Chưa có lịch ca"}</span></div>
+    <section class="e-hero"><div class="e-hero-top"><span class="e-ava" aria-hidden="true">${esc(String(staff?.name || "?").trim().split(/\s+/).slice(-1)[0].slice(0, 2).toUpperCase())}</span>
+        <div><small>${esc(greeting())} · ${dow(today)} ${dm(today)}</small><b>${esc(staff?.name || "")}</b><span>🕑 ${sh ? (sh.slots?.length || sh.ranges?.length ? esc(slotText(sh.slots, slots, sh.ranges)) : "OFF hôm nay") : "Chưa có lịch ca"}</span></div></div>
+      <div class="e-hero-stats"><button type="button" data-go="today"><b>${queue.length}</b><small>việc cần làm</small></button>
+        <button type="button" data-go="dt"><b>${rev ? fmt((rev.actual * 100) / rev.target, 0) + "%" : "—"}</b><small>doanh thu tháng</small></button>
+        <button type="button" data-go="score"><b>${rk ? `${rk.pos}/${rk.n}` : "—"}</b><small>xếp hạng</small></button></div></section>
     ${first ? `<div class="e-next ${first._st === "over" ? "bad" : ""}"><div class="row e-between"><span class="tiny muted">VIỆC TIẾP THEO · còn ${queue.length} việc</span><span class="pill ${mins < 0 ? "bad" : mins <= 120 ? "warn" : "info"}">${mins < 0 ? "trễ " + span(-mins) : "còn " + span(mins)}</span></div>
         <b class="e-title">${esc(first.title)}</b><button type="button" class="btn primary block e-go" data-job="${first.id}">${first.info ? "👍 Xem thông báo" : "📷 Làm ngay · nộp"}</button></div>`
       : `<div class="e-next ok"><b class="e-title">✅ Đã xong hết việc hôm nay</b>${next.length ? `<span class="small muted">Việc kế: ${esc(next[0].title)} · ${dm(next[0]._d)}</span>` : ""}</div>`}
@@ -187,7 +192,7 @@ function drawHome(box) {
   commitCard($("#empCommit"));
   drawPush();
   const unseen = D.jobs.filter((j) => j.status === "todo" && !j.seen_at).map((j) => j.id);
-  if (unseen.length && document.visibilityState === "visible") { D.jobs.forEach((j) => { j.seen_at ||= new Date().toISOString(); }); rpc("job_seen", { p_ids: unseen }).catch(() => {}); }
+  if (unseen.length && !S.me.viewAs && document.visibilityState === "visible") { D.jobs.forEach((j) => { j.seen_at ||= new Date().toISOString(); }); rpc("job_seen", { p_ids: unseen }).catch(() => {}); }
 }
 
 // ---------- 2. 💰 Doanh thu ----------
@@ -251,6 +256,7 @@ export async function quick(go) {
     <h3 class="e-h">▦ Mục khác</h3><div class="sheet">${APPS.filter(([k]) => appOk(k) && !list.some(([x]) => x === k)).map(([k, i, l]) => `<button type="button" data-v="${k}"><span>${i}</span>${esc(l)}</button>`).join("")}</div>`);
   if (!v) return;
   if (v === "team") return openTeamShift();
+  if (v === "theme") return openThemes();
   if (v === "job") {
     const { data } = await sb.from("jobs").select("*").eq("staff_id", S.me.staff_id).eq("status", "todo").eq("excused", false).lte("due_at", new Date(Date.now() + 36 * 3600e3).toISOString()).order("due_at").limit(30);
     const now = new Date().toISOString(), openJ = (data || []).filter((j) => (!j.start_at || j.start_at <= now) && !(j.lock_at && j.lock_at < now));

@@ -2,7 +2,7 @@
 import { $, esc, toast, modal, enableAutoSort } from "./ui.js";
 import { initHelp, helpOn, setHelp } from "./help.js";
 import { renderReminders } from "./reminders.js";
-import { sb, S, rpc, loadStart, loadAll, startRealtime, stopRealtime, onLive, onChange, isManager, roleLabel, errMsg, setting, SUPABASE_URL, staffEmail, isHidden } from "./store.js";
+import { sb, S, rpc, loadStart, loadAll, startRealtime, stopRealtime, onLive, onChange, isManager, roleLabel, errMsg, setting, SUPABASE_URL, SUPABASE_KEY, staffEmail, isHidden } from "./store.js";
 import * as rankhub from "./pages/rankhub.js";
 import * as guideTrack from "./guide-track.js";
 import { roleName } from "./roles.js";
@@ -15,6 +15,8 @@ import { initTicker } from "./ticker.js";
 applyLayout();   // D18: giao diện laptop trên điện thoại (nếu đã chọn)
 import { registerSW } from "./push.js";
 import { setViewAs } from "./viewas.js";
+import { applyTheme, openThemes } from "./theme.js";
+import { tabIcon } from "./icons.js";
 import { initSearch } from "./search.js";   // D45 🔎 tìm kiếm
 import { initQuick } from "./quick.js";
 import { initNotif } from "./notif.js";   // D50 🔔 hộp thông báo   // D46 📥 dán nhanh · 💵 quỹ nhập nhanh
@@ -100,7 +102,7 @@ function renderNav() {
 const EMP_TABS = [["today", "🏠", "Ca"], ["dt", "💰", "Doanh thu"], null, ["td", "🏁", "Thi đua"], ["score", "🏅", "Hạng"]];
 function empTabbar(pages, on) {
   $("#tabbar").innerHTML = EMP_TABS.map((t) => { if (!t) return `<button type="button" class="e-fab" id="btnQuick" aria-label="Làm nhanh">＋</button>`;
-    const p = pages.find((x) => x.id === t[0]); return p ? `<button type="button" data-page="${p.id}" class="${on(p) ? "on" : ""}"><span>${t[1]}</span>${t[2]}</button>` : ""; }).join("");
+    const p = pages.find((x) => x.id === t[0]); return p ? `<button type="button" data-page="${p.id}" class="${on(p) ? "on" : ""}"><span>${tabIcon(p.id) || t[1]}</span>${t[2]}</button>` : ""; }).join("");
   $("#btnQuick").onclick = () => import("./pages/emp.js").then((m) => m.quick(go)).catch((e) => toast(errMsg(e), 4000));
 }
 
@@ -154,6 +156,7 @@ async function enterApp() {
     }
   } catch (e) { show("login"); $("#loginMsg").className = "msg err"; $("#loginMsg").textContent = errMsg(e); return; }
   $("#storeName").textContent = setting("STORE_NAME", "");
+  applyTheme();   // D72 🎨
   $("#btnMe").textContent = S.me.viewAs ? `👁️ ${roleLabel(S.me.role)} · ${S.me.role === "employee" ? (S.allStaff || []).find((s) => s.id === S.me.staff_id)?.name || S.me.staff_id : (S.me.stores || []).join(", ")}` : `👤 ${S.me.email.split("@")[0]} · ${roleName(S.me)}`;
   show("app");
   initSearch(() => allowed().filter((p) => !p.alias), go);   // D45 🔎 tìm kiếm (phân quyền ở máy chủ)
@@ -229,19 +232,29 @@ async function setPassword(afterLink = false, forced = false) {
 }
 
 // ---------- 👁️ Xem như (chủ quản xem thử giao diện NV / QL) ----------
+// D72: đang xem như thì máy chủ chỉ trả đúng phần vai đó thấy → muốn đổi người phải hỏi danh sách bằng quyền thật (không kèm header)
+async function realStaff() {
+  if (!S.me?.viewAs) return S.allStaff || S.staff;
+  try {
+    const { data: { session } } = await sb.auth.getSession();
+    const r = await fetch(SUPABASE_URL + "/rest/v1/staff_stars?select=*&order=sort,name", { headers: { apikey: SUPABASE_KEY, Authorization: "Bearer " + session.access_token } });
+    if (r.ok) return await r.json();
+  } catch { /* dùng danh sách đang có */ }
+  return S.allStaff || S.staff;
+}
 function renderViewAs() {
   let el = $("#viewas");
   const va = S.me?.viewAs;
   if (!va) { el?.remove(); return; }
   if (!el) { el = document.createElement("div"); el.id = "viewas"; el.className = "viewas"; $("#remind").before(el); }
   const name = (S.allStaff || []).find((s) => s.id === S.me.staff_id)?.name || S.me.staff_id;
-  el.innerHTML = `<span class="grow">👁️ Đang xem như <b>${va.role === "employee" ? "NHÂN VIÊN " + esc(name) : "QUẢN LÝ " + esc((S.me.stores || []).join(", ") || "(chưa chọn bộ phận)")}</b> · nộp ảnh, báo cáo vẫn ghi thật</span>
+  el.innerHTML = `<span class="grow">👁️ Đang xem như <b>${va.role === "employee" ? "NHÂN VIÊN " + esc(name) : "QUẢN LÝ " + esc((S.me.stores || []).join(", ") || "(chưa chọn bộ phận)")}</b> · quyền đúng như vai này · nộp ảnh, báo cáo vẫn ghi thật</span>
     <button class="btn small" type="button" data-va="${va.role === "employee" ? "emp" : "mgr"}">Đổi</button><button class="btn small" type="button" data-va="${va.role === "employee" ? "mgr" : "emp"}">${va.role === "employee" ? "Xem như QL" : "Xem như NV"}</button><button class="btn small primary" type="button" data-va="off">Thoát</button>`;
   el.onclick = (e) => { const b = e.target.closest("[data-va]"); if (b) viewAsAction(b.dataset.va); };
 }
 async function viewAsAction(kind) {
-  const all = (S.allStaff || S.staff).filter((s) => !s.hidden);
   if (kind === "off") { setViewAs(null); location.hash = "today"; return location.reload(); }
+  const all = (await realStaff()).filter((s) => !s.hidden);
   if (kind === "emp") {
     const cur = S.me.viewAs?.role === "employee" ? S.me.staff_id : S.realMe?.staff_id;
     const own = S.realMe?.staff_id, ownOk = all.some((s) => s.id === own);
@@ -270,8 +283,9 @@ $("#btnMe").onclick = async () => {
   const real = S.realMe || S.me, ownerTools = real?.role === "owner";
   const v = await modal(`<h3>${esc(S.me.email)}</h3><p class="muted">${roleLabel(real.role)}${S.me.viewAs ? ` · đang xem như <b>${roleLabel(S.me.role)}</b>` : ""}${real.staff_id ? " · Mã NV " + esc(real.staff_id) : ""}${S.me.stores?.length ? " · " + esc(S.me.stores.join(", ")) : ""}</p>
     <div class="stack">${ownerTools ? `<div class="row" style="gap:6px"><button class="btn grow" data-v="va-emp">👁️ Xem như nhân viên</button><button class="btn grow" data-v="va-mgr">👁️ Xem như quản lý</button></div>${S.me.viewAs ? `<button class="btn primary" data-v="va-off">↩️ Về giao diện chủ quản</button>` : ""}` : ""}
-    <button class="btn" data-v="pass">🔑 Đổi mật khẩu</button><button class="btn" data-v="help">💡 Gợi ý tự hiện: ${helpOn() ? "Đang bật — bấm để tắt" : "Đang tắt — bấm để bật"}</button><button class="btn" data-v="old">↩️ Mở bản cũ</button><button class="btn danger" data-v="out">Đăng xuất</button></div>`);
+    <button class="btn" data-v="theme">🎨 Đổi giao diện</button><button class="btn" data-v="pass">🔑 Đổi mật khẩu</button><button class="btn" data-v="help">💡 Gợi ý tự hiện: ${helpOn() ? "Đang bật — bấm để tắt" : "Đang tắt — bấm để bật"}</button><button class="btn" data-v="old">↩️ Mở bản cũ</button><button class="btn danger" data-v="out">Đăng xuất</button></div>`);
   if (v && v.startsWith?.("va-")) return viewAsAction(v.slice(3));
+  if (v === "theme") openThemes();
   if (v === "pass") setPassword();
   if (v === "help") { setHelp(!helpOn()); toast(helpOn() ? `Đã bật: rê chuột lên một mục ${setting("HELP_DELAY_S", 15)} giây (điện thoại: nhấn giữ) để xem gợi ý` : "Đã tắt gợi ý tự hiện"); }
   if (v === "old") location.href = "../";
@@ -282,13 +296,13 @@ $("#btnMe").onclick = async () => {
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-page]"); if (b) go(b.dataset.page); });
 window.addEventListener("hashchange", () => { const id = location.hash.slice(1).split("?")[0]; if (id && id !== current) go(id); });
 onLive((ok) => { $("#live").classList.toggle("off", !ok); $("#live em").textContent = ok ? "Trực tuyến" : "Mất kết nối"; });
-onChange((what) => { if (what === "pending") renderNav(); if (what === "settings") { $("#storeName").textContent = setting("STORE_NAME", ""); renderNav(); } });
+onChange((what) => { if (what === "pending") renderNav(); if (what === "settings") { applyTheme(); $("#storeName").textContent = setting("STORE_NAME", ""); renderNav(); } });
 sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") { stopRealtime(); show("login"); } });
 // D55: quay lại màn hình sau khi rời ≥ 30 giây mới tải lại (chuyển app qua lại nhanh thì thôi)
 let hidAt = 0;
 // D56 ghi lần mở tool gần nhất (≤ 10 phút / lần) để biết tài khoản nào lâu không dùng
 let seenAt = 0;
-function seenPing() { if (Date.now() - seenAt < 6e5) return; seenAt = Date.now(); rpc("seen_ping").catch(() => {}); }
+function seenPing() { if (S.me?.viewAs || Date.now() - seenAt < 6e5) return; seenAt = Date.now(); rpc("seen_ping").catch(() => {}); }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.me) seenPing(); });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { hidAt = Date.now(); return; }

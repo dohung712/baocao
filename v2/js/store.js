@@ -1,12 +1,14 @@
 // Kết nối Supabase + bộ nhớ dữ liệu dùng chung + đồng bộ realtime
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.76.0/+esm";
-import { applyMe, filterStaff } from "./viewas.js";
+import { applyMe, filterStaff, viewAsHeader } from "./viewas.js";
 
 export const SUPABASE_URL = "https://iauxgnnybhzqeirnqaen.supabase.co";
 export const SUPABASE_KEY = "sb_publishable_NRvEe2l11DFIHjQZzQinIQ_ASSaVsyX";
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: "thidua-v2-auth" },
   realtime: { params: { eventsPerSecond: 5 } },
+  // D72: đang "Xem như" → truy vấn dữ liệu mang header để máy chủ hạ đúng quyền vai đó
+  global: { fetch: (url, opt = {}) => { const va = String(url?.url || url).includes("/rest/v1/") && viewAsHeader(); if (!va) return fetch(url, opt); const h = new Headers(opt.headers); h.set("x-view-as", va); return fetch(url, { ...opt, headers: h }); } },
 });
 
 export const S = {
