@@ -140,11 +140,11 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
 
   // ---------- 1c. D32: NV xin dời Roadshow / dời hạn / miễn việc → báo ngay trưởng ca / QL vào 📥 Duyệt ----------
   if (!quiet) try {
-    const rq: any[] = await rest("agent_items?select=id,staff_id,kind,title,detail&kind=in.(rs_move,req_delay,req_excuse)&status=eq.open&alerted_at=is.null&limit=50");
+    const rq: any[] = await rest("agent_items?select=id,staff_id,kind,title,detail&kind=in.(rs_move,req_delay,req_excuse,shift_fix)&status=eq.open&alerted_at=is.null&limit=50");
     if (rq.length) {
       const by = new Map<string, any[]>(), slot = curSlot(slots, vn.hm);
       for (const x of rq) for (const b of await bosses(vn.date, [x.staff_id], slot)) by.set(b, [...(by.get(b) || []), x]);
-      const KN: Record<string, string> = { rs_move: "xin dời Roadshow", req_delay: "xin dời hạn", req_excuse: "xin miễn" };
+      const KN: Record<string, string> = { rs_move: "xin dời Roadshow", req_delay: "xin dời hạn", req_excuse: "xin miễn", shift_fix: "xin sửa ca" };
       await pushMany([...by.entries()].map(([staff_id, l]) => ({ staff_id, data: { title: `🙋 ${l.length} yêu cầu chờ duyệt`, body: l.slice(0, 4).map((x) => `• ${name(x.staff_id)} ${KN[x.kind] || ""}: ${x.detail || x.title}`.slice(0, 120)).join("\n"), url: APP + "#duyet", tag: "agent-req", kind: "escalate" } as PushData })));
       await rest(`agent_items?id=in.(${rq.map((x) => x.id).join(",")})`, { method: "PATCH", body: JSON.stringify({ alerted_at: nowIso }) });
       out.requests = rq.length;
@@ -226,18 +226,18 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
         detail: [...sl.slice(0, 12).map((x) => `• ${x.staff_id ? full(x.staff_id) : "Chưa nhận ra NV"}${x.month ? ` — tháng ${x.month}` : ""}${x.created_at ? ` — đọc ${dm(vnParts(new Date(x.created_at)).date)}` : ""}`), "→ Mở Quản lý → Duyệt số NV."].join("\n") });
       ran.add("bi_stuck");
     } catch { /* bỏ qua */ }
-    // D19: lịch làm việc PG tuần sau — T6, T7 từ 18:00 nhắc PG chưa điền (hạn 22:00 T7); quá hạn → Cần biết cho QL
+    // D19/D76: lịch làm việc PG tuần sau — T7, CN từ 18:00 nhắc PG chưa điền (hạn tự sửa 22:00 CN); quá hạn → Cần biết cho QL
     try {
       const pgDepts: string[] = (Array.isArray(cfg.PG_DEPTS) ? cfg.PG_DEPTS : ["PG"]).map(String);
       const pgs = staffAll.filter((s) => pgDepts.includes(s.dept));
-      if (pgs.length && [5, 6, 0].includes(vn.dow)) {
-        const mon = addDays(vn.date, vn.dow === 0 ? 1 : 8 - vn.dow);
+      if (pgs.length && [6, 0, 1].includes(vn.dow)) {
+        const mon = addDays(vn.date, vn.dow === 6 ? 2 : vn.dow === 0 ? 1 : 0);
         const have = new Set(((await rest(`pg_schedule?select=staff_id&d=gte.${mon}&d=lte.${addDays(mon, 6)}&limit=2000`)) as any[]).map((x) => x.staff_id));
         const miss = pgs.filter((s) => !have.has(s.id) && !isTest(s.id));
-        if (miss.length && [5, 6].includes(vn.dow) && vn.hm >= "18:00" && vn.hm < "22:00" && (await once(vn.date, "pgweek-remind")))
-          await pushMany(miss.map((s) => ({ staff_id: s.id, data: { title: "🗓️ Điền lịch làm việc tuần sau", body: `Hạn trước 22:00 thứ 7 — Báo cáo → 🗓️ Lịch làm việc tuần sau (tuần ${mon.slice(8)}/${mon.slice(5, 7)})`, url: APP + "#report", tag: "pg-week", kind: "manual" } as PushData })));
-        if (miss.length && ((vn.dow === 6 && vn.hm >= "22:00") || vn.dow === 0))
-          items.push({ key: "pg_week:" + mon, kind: "pg_week", needs_decision: false, title: `${miss.length} PG chưa điền lịch làm việc tuần ${mon.slice(8)}/${mon.slice(5, 7)}`, detail: [...miss.map((s) => `• ${full(s.id)}: chưa điền lịch làm việc tuần ${mon.slice(8)}/${mon.slice(5, 7)}`), "→ Quá hạn 22:00 thứ 7. Xem: Giao việc → 🗓️ Lịch ca → 🗓️ Lịch PG tuần."].join("\n") });
+        if (miss.length && [6, 0].includes(vn.dow) && vn.hm >= "18:00" && vn.hm < "22:00" && (await once(vn.date, "pgweek-remind")))
+          await pushMany(miss.map((s) => ({ staff_id: s.id, data: { title: "🗓️ Điền lịch làm việc tuần sau", body: `Hạn tự điền trước 22:00 Chủ nhật — Báo cáo → 🗓️ Lịch làm việc tuần sau (tuần ${mon.slice(8)}/${mon.slice(5, 7)})`, url: APP + "#report", tag: "pg-week", kind: "manual" } as PushData })));
+        if (miss.length && ((vn.dow === 0 && vn.hm >= "22:00") || vn.dow === 1))
+          items.push({ key: "pg_week:" + mon, kind: "pg_week", needs_decision: false, title: `${miss.length} PG chưa điền lịch làm việc tuần ${mon.slice(8)}/${mon.slice(5, 7)}`, detail: [...miss.map((s) => `• ${full(s.id)}: chưa điền lịch làm việc tuần ${mon.slice(8)}/${mon.slice(5, 7)}`), "→ Quá hạn 22:00 Chủ nhật (điền sau hạn phải QL duyệt). Xem: Giao việc → 🗓️ Lịch ca → 🗓️ Lịch PG tuần."].join("\n") });
       }
     } catch { /* bỏ qua */ }
     // D16: ai chưa đọc "Có gì mới" quá 2 ngày / chưa xong Nhập môn sau 3 ngày kể từ lần đầu mở tool
