@@ -26,6 +26,7 @@ const LIST = [
   ["score", "🏅", "Xếp hạng điểm", 1, "xep hang diem bxh", P("score")],
   ["ranking", "⭐", "BXH sao", 1, "bang xep hang sao", P("ranking")],
   ["targets", "📌", "Target tháng NV", 1, "target thang chi tieu giao mon so ngay lam", A("score", "targets"), true],
+  ["goal", "🚩", "Mục tiêu siêu thị", 1, "muc tieu sieu thi chung 120 vuot dich", { act: "goal" }, true],
   ["revenue", "💹", "Doanh thu lũy kế", 1, "doanh thu quy doi luy ke dieu chinh", A("score", "revenue")],
   ["cum", "📶", "Lũy kế tuần", 1, "luy ke tuan thu 2", A("score", "cum")],
   ["bonus", "🏆", "Thưởng hạng", 1, "thuong hang thang top", A("score", "rank")],
@@ -100,6 +101,7 @@ export async function runTool(id, go = goNow) {
   const g = t.go;
   if (g.act === "paste") { const m = await import("./quick.js"); let s = ""; try { s = await navigator.clipboard.readText(); } catch { /* không cho đọc clipboard */ } return m.openPaste(s || ""); }
   if (g.act === "fund") return (await import("./quick.js")).openFundQuick();
+  if (g.act === "goal") { if (await (await import("./goal.js")).editGoal()) go(location.hash.slice(1).split("?")[0] || "today"); return; }
   if (g.act === "theme") return (await import("./theme.js")).openThemes();
   if (g.act === "viewas") return document.dispatchEvent(new CustomEvent("viewas", { detail: g.who }));
   if (g.jobs) { try { localStorage.setItem("thidua-v2-jobs", g.jobs); } catch { /* bỏ qua */ } }

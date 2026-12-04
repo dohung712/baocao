@@ -1,4 +1,5 @@
 // Trang Quản lý: duyệt, khoá sổ, nhân sự, môn thi đua, cài đặt, Telegram, phân quyền
+import { goalNote, editGoal } from "../goal.js";   // D75
 import { $, $$, esc, fmt, sign, toast, modal, confirmBox, vnToday, dmy, dow, starHtml, norm, debounce, centerTab } from "../ui.js";
 import { scoreAdmin, setScoreSub } from "./admin-score.js";
 import { home } from "./admin-home.js";
@@ -504,7 +505,8 @@ async function settings(body) {
   const aiStatus = await rpc("private_setting_status").catch(() => ({}));
   const rules = Array.isArray(setting("ITEM_RULES", [])) ? setting("ITEM_RULES", []) : [];
   const itemNames = [...new Set(S.items.map((i) => i.name))];
-  body.innerHTML = `${starCardHtml()}
+  body.innerHTML = `<div class="card" style="margin-bottom:14px" id="goalCard"><div class="card-h"><h2>🚩 Mục tiêu chung của siêu thị</h2><button class="btn small primary" id="goalEdit" type="button">✏️ Đổi mục tiêu</button></div>${goalNote() || `<p class="small muted">Đang tắt (100%).</p>`}</div>
+    ${starCardHtml()}
     <div class="card" style="margin-bottom:14px" id="genCard"><div class="card-h"><h2>⚙️ Cài đặt chung</h2><button class="btn small primary" id="stSave" type="button">💾 Lưu</button></div>
       <div class="fields">
         <label>Tên siêu thị<input id="st_STORE_NAME" value="${esc(setting("STORE_NAME", ""))}"></label>
@@ -552,6 +554,7 @@ async function settings(body) {
     const { error } = await sb.from("settings").upsert(rows); if (error) throw error; await loadSettings();
   };
   bindStarCard(save);
+  $("#goalEdit").onclick = async () => { if (await editGoal()) settings(body); };
   $("#stSave").onclick = async () => {
     const pairs = [["STORE_NAME", $("#st_STORE_NAME").value.trim()], ["CUTOFF_TIME", $("#st_CUTOFF_TIME").value || "22:20"], ["AUTO_STREAK_ENABLED", $("#st_AUTO_STREAK_ENABLED").value],
       ["EMPLOYEE_SEE_LEADERBOARD", $("#st_EMPLOYEE_SEE_LEADERBOARD").value === "true"], ["SCORE_SEE_ALL", { detail: "detail", true: true, false: false }[$("#st_SCORE_SEE_ALL").value]], ["REVENUE_UNIT", $("#st_REVENUE_UNIT").value.trim()],

@@ -1,0 +1,63 @@
+// D75 🚩 Mục tiêu chung của siêu thị (cao hơn 100%), áp cho mọi NV × mọi môn thi đua + doanh thu.
+//   Giữ nguyên target và % theo BI; "Đạt" / điểm / sao / xếp hạng vẫn tính mốc 100%.
+//   Mức chung chỉ dùng để: đích cần bán, còn thiếu, cần/ngày, cảnh báo chậm và vòng cam kết.
+//   Cài đặt STORE_GOAL = { pct, rev, items: { "tên môn không dấu": pct } } — chưa lưu thì 120%.
+import { sb, S, setting, loadSettings, errMsg } from "./store.js";
+import { esc, fmt, modal, toast } from "./ui.js";
+
+export const GOAL_DEFAULT = 120;
+const nk = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const clamp = (v, d) => { const x = Number(v); return v !== "" && v !== null && v !== undefined && Number.isFinite(x) && x >= 100 && x <= 300 ? x : d; };
+export function goalCfg() {
+  const g = setting("STORE_GOAL", {}) || {}, pct = clamp(g.pct, GOAL_DEFAULT);
+  return { pct, rev: clamp(g.rev, pct), items: g.items && typeof g.items === "object" ? g.items : {} };
+}
+export const goalOf = (name) => { const c = goalCfg(); return clamp(c.items[nk(name)], c.pct); };
+export const revGoal = () => goalCfg().rev;
+// Đích cần bán theo mục tiêu (target là số nguyên thì làm tròn lên)
+export function aim(target, goal) { const t = Number(target) || 0, v = (t * goal) / 100; return Number.isInteger(t) ? Math.ceil(v - 1e-9) : Math.round(v * 100) / 100; }
+export const gapTo = (actual, target, goal) => Math.max(0, aim(target, goal) - (Number(actual) || 0));
+
+// Thanh tiến độ: hết thanh = mục tiêu siêu thị · vạch đậm = tiến độ chuẩn · vạch xanh = mốc đạt 100%
+export function gbar(pct, pace, goal = 100) {
+  const p = Number(pct) || 0, s = Math.max(100, goal), need = (pace * s) / 100, c = p >= s || p >= need ? "" : p >= need * 0.7 ? "mid" : "low";
+  return `<div class="eb"><div class="bar ${c}"><i style="width:${Math.max(0, Math.min(100, (p * 100) / s))}%"></i></div>${pace < 100 ? `<u style="left:${pace}%"></u>` : ""}${s > 100 ? `<s style="left:${10000 / s}%"></s>` : ""}</div>`;
+}
+export function goalNote() {
+  const c = goalCfg(), own = Object.values(c.items).filter((v) => clamp(v, 0)).length;
+  if (c.pct <= 100 && c.rev <= 100 && !own) return "";
+  return `<p class="goal-note">🚩 Mục tiêu chung của siêu thị: <b>${fmt(c.pct)}%</b>${c.rev !== c.pct ? ` · doanh thu <b>${fmt(c.rev)}%</b>` : ""}${own ? ` · ${own} môn đặt riêng` : ""}<span>Đạt 100% vẫn tính “Đạt” — bán thêm tới đích để bù cho môn / bạn chưa đạt.</span></p>`;
+}
+const money = (x) => fmt(x, x >= 100 ? 0 : 1);
+// Dòng mục tiêu dưới 1 khối doanh thu: p = { actual, target, left }
+export function goalRevLine(p) {
+  const g = revGoal();
+  if (!p?.target || g <= 100) return "";
+  const gap = gapTo(p.actual, p.target, g);
+  return `<p class="goal-line">🚩 Đích <b>${fmt(g)}%</b> = ${money(aim(p.target, g))} tr · ${gap ? `còn ${money(gap)} · cần <b>${money(gap / Math.max(1, p.left || 1))} tr</b>/ngày` : "✅ đã về đích"}</p>`;
+}
+
+// Chủ quản chỉnh mức chung / doanh thu / riêng từng môn
+export async function editGoal() {
+  if (S.me?.role !== "owner") { toast("Chỉ chủ quản được đổi mục tiêu siêu thị", 3500); return false; }
+  const c = goalCfg();
+  const { data } = await sb.from("store_contest").select("name").eq("branch", "TỔNG").order("sort");
+  const focus = Object.values(setting("PUSH_FOCUS", {}) || {}).flatMap((m) => (Array.isArray(m) ? m : Object.values(m || {}).flat()));
+  const names = [...new Map([...(data || []).map((r) => r.name), ...(S.items || []).map((i) => i.name), ...focus].filter(Boolean).map((n) => [nk(n), n])).entries()];
+  const v = await modal(`<h3>🚩 Mục tiêu chung của siêu thị</h3><form>
+    <div class="fields"><label>Mọi môn thi đua (%)<input name="pct" type="number" inputmode="numeric" min="100" max="300" step="1" required value="${c.pct}"></label>
+    <label>Doanh thu (%)<input name="rev" type="number" inputmode="numeric" min="100" max="300" step="1" value="${c.rev === c.pct ? "" : c.rev}" placeholder="theo mức chung"></label></div>
+    <details class="goal-items"><summary>Đặt riêng cho từng môn (để trống = theo mức chung)</summary><div class="goal-list">${names.map(([k, n], i) => `<label><span>${esc(n)}</span><input name="g${i}" type="number" inputmode="numeric" min="100" max="300" step="1" value="${esc(c.items[k] ?? "")}" placeholder="—"></label>`).join("")}</div></details>
+    <p class="small muted">Đặt 100% = tắt. % theo BI, điểm, sao, xếp hạng không đổi. Vòng cam kết mở từ bây giờ tính theo mục tiêu mới.</p></form>
+    <div class="modal-actions"><button class="btn" data-v="cancel">Huỷ</button><button class="btn primary" data-v="submit">Lưu</button></div>`);
+  if (!v) return false;
+  const pct = clamp(v.pct, null);
+  if (!pct) { toast("Mục tiêu phải từ 100% đến 300%", 4000); return false; }
+  const items = {};
+  names.forEach(([k], i) => { const x = clamp(v["g" + i], null); if (x) items[k] = x; });
+  const { error } = await sb.from("settings").upsert({ key: "STORE_GOAL", value: { pct, rev: clamp(v.rev, null), items }, updated_by: S.me.email, updated_at: new Date().toISOString() });
+  if (error) { toast(errMsg(error), 5000); return false; }
+  await loadSettings();
+  toast(`✅ Mục tiêu siêu thị: ${pct}%`, 3500);
+  return true;
+}

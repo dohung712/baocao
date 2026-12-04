@@ -6,12 +6,13 @@ import { loadTypes, jobCard, openSubmit, openManage, stateOf, minsTxt } from "..
 import { pushState, enablePush } from "../push.js";
 import { pins, tile, runTool, editPins } from "../tools.js";
 import { openSearch } from "../search.js";
+import { goalCfg, goalOf, revGoal, gapTo, aim, editGoal } from "../goal.js";   // D75
 
 let root, goFn, D = null, tok = 0, ctAll = false, biCard = null, pushSt = null;
 let br = "TỔNG";
 const money = (x) => (x === null || x === undefined ? "—" : fmt(x, x >= 100 ? 0 : 1));
 const pctTxt = (x) => (x === null || x === undefined ? "—" : fmt(x, 0) + "%");
-const tone = (p) => (p >= 100 ? "ok" : p >= 85 ? "warn" : "bad");
+const tone = (p, g = 100) => (p >= g ? "ok" : p >= g * 0.85 ? "warn" : "bad");
 const hhmm = (iso) => (iso ? new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", hourCycle: "h23" }).format(new Date(iso)).replace(",", "") : "—");
 
 export async function render(view, _p, ctx = {}) {
@@ -75,17 +76,17 @@ function revHtml() {
   if (isHidden("store")) return "";
   const bi = D.bi, col = (name, p) => {
     if (!p) return `<div class="mh-store"><div class="mh-line"><b>${name}</b></div><small>Chưa có số BI</small></div>`;
-    const fc = p.fcPct ?? 0;
-    return `<div class="mh-store"><div class="mh-line"><b>${name}</b><span class="mh-tag ${tone(fc)}">DK ${pctTxt(p.fcPct)}</span></div>
+    const fc = p.fcPct ?? 0, g = revGoal(), gap = p.target ? gapTo(p.actual, p.target, g) : 0;
+    return `<div class="mh-store"><div class="mh-line"><b>${name}</b><span class="mh-tag ${tone(fc, g)}">DK ${pctTxt(p.fcPct)}</span></div>
       <div class="mh-big"><b>${money(p.actual)}</b> <small>/ ${money(p.target)} tr</small></div>
-      <div class="mh-bar ${tone(fc)}"><i style="width:${Math.min(100, p.pct ?? 0)}%"></i></div>
-      <small>${p.gap ? `Đạt ${pctTxt(p.pct)} · cần <b>${money(p.perDay)} tr</b>/ngày` : "✅ Đã đạt target"}</small></div>`;
+      <div class="mh-bar ${tone(fc, g)}"><i style="width:${Math.min(100, ((p.pct ?? 0) * 100) / g)}%"></i></div>
+      <small>${gap ? `Đạt ${pctTxt(p.pct)} · đích ${g}%: cần <b>${money(gap / Math.max(1, p.left || 1))} tr</b>/ngày` : p.target ? `✅ Đã về đích ${g}%` : "Chưa có target"}</small></div>`;
   };
   const T = bi?.total;
   return `${head("💰 Doanh thu siêu thị", `<span class="row" style="gap:14px"><button type="button" class="mh-link" data-bi>📤 Tải ảnh BI</button>${link("Chi tiết", "store")}</span>`)}
     ${bi ? dayHtml(bi) : ""}
     <div class="card mh-card">${bi?.total ? `<div class="mh-stores">${col("TGDĐ", bi.rev.TGD)}${col("Topzone", bi.rev.AAR)}</div>
-      <div class="mh-line mh-total"><span>Toàn siêu thị <b>${money(T.actual)}</b> / ${money(T.target)} tr</span><span>dự kiến <b class="${(T.fcPct ?? 0) >= 100 ? "pos" : "neg"}">${pctTxt(T.fcPct)}</b></span></div>
+      <div class="mh-line mh-total"><span>Toàn siêu thị <b>${money(T.actual)}</b> / ${money(T.target)} tr</span><span>dự kiến <b class="${(T.fcPct ?? 0) >= revGoal() ? "pos" : "neg"}">${pctTxt(T.fcPct)}</b>${revGoal() > 100 ? ` / đích ${revGoal()}%` : ""}</span></div>
       <small class="muted">Số tới hết ${bi.through ? dm(bi.through) : "?"} · cập nhật ${hhmm(bi.revAt)}${T.left !== null ? ` · còn ${T.left} ngày` : ""}</small>`
     : `<div class="empty small">Chưa có số doanh thu từ BI. Bấm “📤 Tải ảnh BI”.</div>`}</div>`;
 }
@@ -95,16 +96,17 @@ function contestHtml() {
   const branches = [["TỔNG", "Tổng"], ["TGD", "TGDĐ"], ["AAR", "Topzone"]].filter(([b]) => D.ct.some((r) => r.branch === b));
   if (!branches.length) return `${head("🏁 Thi đua", link("Xem", "store"))}<div class="card mh-card"><div class="empty small">Chưa có số liệu thi đua.</div></div>`;
   const cur = branches.some(([b]) => b === br) ? br : branches[0][0];
-  const f = (r) => Number(r.forecast) || 0, all = D.ct.filter((r) => r.branch === cur).sort((a, b) => f(a) - f(b));
-  const done = all.filter((r) => f(r) >= 100).length;
+  const f = (r) => Number(r.forecast) || 0, rel = (r) => f(r) / goalOf(r.name), all = D.ct.filter((r) => r.branch === cur).sort((a, b) => rel(a) - rel(b));
+  const done = all.filter((r) => f(r) >= 100).length, hit = all.filter((r) => f(r) >= goalOf(r.name)).length, G = goalCfg().pct;
   const left = D.bi?.days?.left || 1, list = ctAll ? all : all.slice(0, 4);
-  const row = (r) => { const gap = Math.max(0, Number(r.target) - Number(r.actual)), sl = r.type === "SỐ LƯỢNG";
-    return `<div class="mh-ct"><span class="mh-ctn"><b>${esc(r.name)}</b><span class="mh-bar ${tone(f(r))}"><i style="width:${Math.max(2, Math.min(100, f(r)))}%"></i></span></span>
-      <b class="mh-ctp">${fmt(f(r), 0)}%</b><span class="mh-ctg">${gap ? `thiếu <b>${fmt(gap, sl ? 0 : 1)}</b><br>${fmt(gap / left, 1)}/ngày` : "✅ đạt"}</span></div>`; };
+  const row = (r) => { const g = goalOf(r.name), gap = gapTo(r.actual, r.target, g), sl = r.type === "SỐ LƯỢNG";
+    return `<div class="mh-ct"><span class="mh-ctn"><b>${esc(r.name)}</b><span class="mh-bar ${tone(f(r), g)}"><i style="width:${Math.max(2, Math.min(100, (f(r) * 100) / g))}%"></i></span></span>
+      <b class="mh-ctp">${fmt(f(r), 0)}%</b><span class="mh-ctg">${gap ? `thiếu <b>${fmt(gap, sl ? 0 : 1)}</b><br>${fmt(gap / left, gap / left < 0.1 ? 2 : 1)}/ngày` : "🚩 về đích"}</span></div>`; };
   const at = all.map((r) => r.updated_at).filter(Boolean).sort().pop();
   return `${head(`🏁 Thi đua · về số ${done}/${all.length} môn`, link("Tất cả", "store"))}
     <div class="card mh-card">${branches.length > 1 ? `<div class="seg mh-seg">${branches.map(([b, l]) => `<button type="button" data-br="${b}" class="${b === cur ? "on" : ""}">${l}</button>`).join("")}</div>` : ""}
-      <small class="muted">Môn yếu xếp trước · % là dự báo cuối tháng${at ? ` · cập nhật ${hhmm(at)}` : ""}</small>
+      <div class="mh-line"><span class="mh-goal">🚩 Mục tiêu chung <b>${G}%</b> · ${hit}/${all.length} môn tới đích</span>${S.me?.role === "owner" ? `<button type="button" class="mh-link" data-goal>Đổi ›</button>` : ""}</div>
+      <small class="muted">Môn yếu xếp trước · % là dự báo cuối tháng · thiếu tính tới đích${at ? ` · cập nhật ${hhmm(at)}` : ""}</small>
       ${list.map(row).join("")}
       <div class="row" style="gap:8px">${all.length > 4 ? `<button type="button" class="btn small grow" data-ctall>${ctAll ? "Thu gọn" : `Xem đủ ${all.length} môn`}</button>` : ""}<button type="button" class="btn small primary grow" data-tool="commit">🎯 Mở cam kết cho môn yếu</button></div></div>`;
 }
@@ -181,6 +183,7 @@ async function nudge(btn, sid) {
 async function onClick(e) {
   if (e.target.closest("[data-find]")) return openSearch();
   if (e.target.closest("[data-pins]")) return editPins(draw);
+  if (e.target.closest("[data-goal]")) { if (await editGoal()) draw(); return; }
   if (e.target.closest("[data-bi]")) return $("#mhBi")?.scrollIntoView({ behavior: "smooth", block: "start" });
   const t = e.target.closest("[data-tool]"); if (t) return runTool(t.dataset.tool, goFn);
   const b = e.target.closest("[data-br]");

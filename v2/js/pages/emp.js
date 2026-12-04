@@ -12,6 +12,7 @@ import { openTeamShift } from "../team-shift.js";
 import { openStaffInsight } from "../staff-insight.js";
 import { openThemes, greeting } from "../theme.js";
 import { commitCard, needInfo, waiting } from "../commit-card.js";
+import { goalOf, revGoal, aim, gapTo, gbar as bar, goalNote, goalRevLine } from "../goal.js";   // D75
 
 const APPS = [
   ["cv:busy", "🗓️", "Lịch bận / OFF"], ["cv:clean", "🧹", "Vệ sinh"], ["cv:tiktok", "🎬", "TikTok"], ["cv:flyer", "📄", "Tờ rơi"],
@@ -30,8 +31,6 @@ function month(workDays) {
   const t = vnToday(), day = Number(t.slice(8)), dim = new Date(Date.UTC(Number(t.slice(0, 4)), Number(t.slice(5, 7)), 0)).getUTCDate(), cal = dim - day + 1;
   return { day, dim, pace: Math.round((day * 100) / dim), left: Math.max(1, workDays ? Math.round((Number(workDays) * cal) / dim) : cal), byShift: !!workDays };
 }
-// Thanh % có vạch tiến độ chuẩn
-const bar = (pct, pace) => { const p = Number(pct) || 0, c = p >= 100 || p >= pace ? "" : p >= pace * 0.7 ? "mid" : "low"; return `<div class="eb"><div class="bar ${c}"><i style="width:${Math.max(0, Math.min(100, p))}%"></i></div>${pace < 100 ? `<u style="left:${pace}%"></u>` : ""}</div>`; };
 
 // ---------- dữ liệu dùng chung (giữ lại để mở trang là thấy ngay, tải mới phía sau) ----------
 let D = null, DFOR = "", loading = null;
@@ -118,7 +117,7 @@ function myItems() {
   if (l.length) return l;
   return (D.card?.data ? [...(D.card.data.programs || []), ...(D.card.data.nodata_programs || []).map((name) => ({ name, pct: 0 }))] : []).filter((x) => x.pct !== null && x.pct !== undefined).map((x) => ({ name: x.name, pct: Number(x.pct) || 0, actual: null, target: null }));
 }
-const needOf = (x) => (x.target === null ? null : Math.max(0, x.target - x.actual) / D.m.left);
+const needOf = (x) => (x.target === null ? null : gapTo(x.actual, x.target, goalOf(x.name)) / D.m.left);   // D75: tính tới mục tiêu siêu thị
 const qty = (v) => (v >= 10 ? fmt(Math.ceil(v), 0) : fmt(Math.ceil(v * 10) / 10, 1));
 function myRevenue() {
   const r = D.mine;
@@ -151,10 +150,11 @@ function drawHome(box) {
   const closing = endAt && now >= endAt - 2 * 3600e3 && !isHidden("report");
 
   const rev = myRevenue(), items = myItems(), rk = rankInfo(), m = D.m;
-  const weak = items.filter((x) => x.pct < 100 && x.target !== null).sort((a, b) => a.pct - b.pct).slice(0, rev ? 2 : 3);
-  const tiles = [...(rev && rev.actual < rev.target ? [["Doanh thu", money((rev.target - rev.actual) / m.left), "triệu"]] : []), ...weak.map((x) => { const n = needOf(x); return n >= 1 ? [x.name, qty(n), "cần thêm"] : [x.name, "1", `mỗi ${Math.max(1, Math.floor(1 / n))} ngày`]; })];   // dưới 1/ngày: nói theo "1 mỗi N ngày"
-  const total = D.bi?.total, nDone = items.filter((x) => x.pct >= 100).length, nLate = items.filter((x) => x.pct < m.pace).length;
-  const stPush = D.ct.filter((r) => r.branch === "TỔNG" && Number(r.forecast) >= 70 && Number(r.forecast) < 100).length;
+  const rg = revGoal(), revGap = rev ? gapTo(rev.actual, rev.target, rg) : 0, rel = (x) => x.pct / goalOf(x.name);
+  const weak = items.filter((x) => x.pct < goalOf(x.name) && x.target !== null).sort((a, b) => rel(a) - rel(b)).slice(0, rev ? 2 : 3);
+  const tiles = [...(revGap ? [["Doanh thu", money(revGap / m.left), "triệu"]] : []), ...weak.map((x) => { const n = needOf(x); return n >= 1 ? [x.name, qty(n), "cần thêm"] : [x.name, "1", `mỗi ${Math.max(1, Math.floor(1 / n))} ngày`]; })];   // dưới 1/ngày: nói theo "1 mỗi N ngày"
+  const total = D.bi?.total, nDone = items.filter((x) => x.pct >= 100).length, nGoal = items.filter((x) => x.pct >= goalOf(x.name)).length, nLate = items.filter((x) => x.pct < Math.min(100, (m.pace * goalOf(x.name)) / 100)).length;
+  const stPush = D.ct.filter((r) => r.branch === "TỔNG" && Number(r.forecast) >= 0.7 * goalOf(r.name) && Number(r.forecast) < goalOf(r.name)).length;
 
   box.innerHTML = `<div id="empPush"></div>
     <section class="e-hero"><div class="e-hero-top"><span class="e-ava" aria-hidden="true">${esc(String(staff?.name || "?").trim().split(/\s+/).slice(-1)[0].slice(0, 2).toUpperCase())}</span>
@@ -171,17 +171,18 @@ function drawHome(box) {
     ${D.legacy.length ? `<div class="jb-list">${D.legacy.map(leg).join("")}</div>` : ""}
     ${next.length || done.length ? `<details class="e-more"><summary>📅 Sắp tới ${next.length} · ✅ Đã xong ${done.length}</summary><div class="jb-list">${next.map(card).join("")}${done.map(card).join("")}</div></details>` : ""}
 
+    ${goalNote()}
     ${tiles.length ? `<h3 class="e-h">🎯 Hôm nay bạn cần bán</h3><div class="e-tiles">${tiles.map(([l, v, u]) => `<button type="button" data-go="${l === "Doanh thu" ? "dt" : "td"}"><span>${esc(l)}</span><b>${v}</b><small>${u}</small></button>`).join("")}</div>
-      <p class="tiny muted e-note">Phần còn thiếu của tháng chia cho ${m.left} ${m.byShift ? "ngày làm còn lại" : "ngày còn lại"}.</p>` : ""}
+      <p class="tiny muted e-note">Phần còn thiếu để về mục tiêu siêu thị, chia cho ${m.left} ${m.byShift ? "ngày làm còn lại" : "ngày còn lại"}.</p>` : ""}
 
     <h3 class="e-h">💰 Doanh thu</h3>
-    <button type="button" class="card e-card" data-go="dt">${rev ? `<span class="row e-between"><span>Của tôi · ${money(rev.actual)} / ${money(rev.target)} tr</span><b>${fmt((rev.actual * 100) / rev.target, 0)}%</b></span>${bar((rev.actual * 100) / rev.target, m.pace)}` : `<span class="muted small">Chưa có target doanh thu của bạn.</span>`}
-      ${total ? `<span class="row e-between e-gap"><span>Siêu thị · ${money(total.actual)} / ${money(total.target)} tr</span><b>${total.pct === null ? "—" : fmt(total.pct, 0) + "%"}</b></span>${bar(total.pct, total.el && total.tot ? Math.round((total.el * 100) / total.tot) : m.pace)}` : ""}
-      <span class="tiny muted">Vạch đứng = tiến độ chuẩn · bấm xem chi tiết ›</span></button>
+    <button type="button" class="card e-card" data-go="dt">${rev ? `<span class="row e-between"><span>Của tôi · ${money(rev.actual)} / ${money(rev.target)} tr</span><b>${fmt((rev.actual * 100) / rev.target, 0)}%</b></span>${bar((rev.actual * 100) / rev.target, m.pace, rg)}${rg > 100 ? `<span class="tiny muted">🚩 Đích ${rg}%: ${money(aim(rev.target, rg))} tr</span>` : ""}` : `<span class="muted small">Chưa có target doanh thu của bạn.</span>`}
+      ${total ? `<span class="row e-between e-gap"><span>Siêu thị · ${money(total.actual)} / ${money(total.target)} tr</span><b>${total.pct === null ? "—" : fmt(total.pct, 0) + "%"}</b></span>${bar(total.pct, total.el && total.tot ? Math.round((total.el * 100) / total.tot) : m.pace, rg)}` : ""}
+      <span class="tiny muted">Vạch đậm = tiến độ chuẩn · vạch xanh = đạt 100% · hết thanh = đích siêu thị ›</span></button>
 
     <h3 class="e-h">🏁 Thi đua</h3>
-    <button type="button" class="card e-card" data-go="td"><span class="row e-between"><span>Của tôi</span><span>${items.length ? `<span class="pill bad">chậm ${nLate}</span> <span class="pill ok">đạt ${nDone}/${items.length}</span>` : `<span class="muted small">chưa có số</span>`}</span></span>
-      <span class="row e-between e-gap"><span>Siêu thị</span><span class="pill warn">${stPush} môn sát nút</span></span></button>
+    <button type="button" class="card e-card" data-go="td"><span class="row e-between"><span>Của tôi</span><span>${items.length ? `<span class="pill bad">chậm ${nLate}</span> <span class="pill ok">đạt ${nDone}/${items.length}</span> <span class="pill info">🚩 ${nGoal}</span>` : `<span class="muted small">chưa có số</span>`}</span></span>
+      <span class="row e-between e-gap"><span>Siêu thị</span><span class="pill warn">${stPush} môn sát đích</span></span></button>
 
     <h3 class="e-h">🏅 Xếp hạng</h3>
     ${rk ? `<button type="button" class="card e-card" data-go="score"><span class="row e-between"><b>Hạng ${rk.pos}/${rk.n} · ${esc(rk.dept)}</b><b class="star">${fmt(rk.total, 1)} điểm</b></span><span class="small muted">${rk.up === null ? "🥇 Đang dẫn đầu, giữ vững nhé" : `Thêm ${fmt(rk.up, 1)} điểm là lên hạng ${rk.pos - 1}`} ›</span></button>` : ""}
@@ -197,15 +198,16 @@ function drawHome(box) {
 
 // ---------- 2. 💰 Doanh thu ----------
 function drawRevenue(box) {
-  const m = D.m, rev = myRevenue(), st = D.card?.data?.staff;
+  const m = D.m, rev = myRevenue(), st = D.card?.data?.staff, rg = revGoal(), gap = rev ? gapTo(rev.actual, rev.target, rg) : 0;
   // một bộ số duy nhất (cùng nguồn với bảng xếp hạng); thẻ BI chỉ thêm hạng nhóm + giờ cập nhật, chi tiết ở "Xem phân tích"
-  const mine = () => `${rev ? `<div class="card"><span class="small muted">Doanh thu quy đổi tháng này (triệu)</span><div class="bi-big"><b>${money(rev.actual)}</b><span class="muted"> / ${money(rev.target)}</span> <b class="small">${fmt((rev.actual * 100) / rev.target, 0)}%</b></div>${bar((rev.actual * 100) / rev.target, m.pace)}
-      <div class="td-kv"><span><small>Còn thiếu</small><b>${rev.actual < rev.target ? money(rev.target - rev.actual) : "✅"}</b></span><span><small>Cần/ngày · ${m.left}n</small><b class="star">${rev.actual < rev.target ? money((rev.target - rev.actual) / m.left) : "—"}</b></span><span><small>Tiến độ chuẩn</small><b>${m.pace}%</b></span></div></div>` : `<div class="empty small">Chưa có target doanh thu của bạn.</div>`}
+  const mine = () => `${rev ? `<div class="card"><span class="small muted">Doanh thu quy đổi tháng này (triệu)</span><div class="bi-big"><b>${money(rev.actual)}</b><span class="muted"> / ${money(rev.target)}</span> <b class="small">${fmt((rev.actual * 100) / rev.target, 0)}%</b></div>${bar((rev.actual * 100) / rev.target, m.pace, rg)}
+      ${rg > 100 ? `<p class="goal-line">🚩 Đích siêu thị <b>${rg}%</b> = ${money(aim(rev.target, rg))} tr · ${rev.actual < rev.target ? `đạt 100% còn ${money(rev.target - rev.actual)}` : "✅ đã đạt 100%"}</p>` : ""}
+      <div class="td-kv"><span><small>Còn thiếu tới đích</small><b>${gap ? money(gap) : "✅"}</b></span><span><small>Cần/ngày · ${m.left}n</small><b class="star">${gap ? money(gap / m.left) : "—"}</b></span><span><small>Tiến độ cần</small><b>${fmt((m.pace * rg) / 100, 0)}%</b></span></div></div>` : `<div class="empty small">Chưa có target doanh thu của bạn.</div>`}
     ${D.card ? `<div class="card"><span class="small">Thẻ BI: số tới hết <b>${D.card.data_through ? dm(D.card.data_through) : "?"}</b> · cập nhật ${upd(D.card.processed_at)}${st?.group_rank ? ` · hạng nhóm ${st.group_rank}/${st.group_size ?? "?"}` : ""}</span></div>
       <button type="button" class="btn block" data-insight="${esc(S.me.staff_id)}">📊 Xem phân tích của tôi</button>` : ""}
     <button type="button" class="btn block" data-go="cum">📈 Cập nhật lũy kế của tôi</button>`;
   const store = () => `${D.bi ? biRevenueHtml(D.bi) : ""}${D.bi?.total ? "" : `<div class="empty small">Chưa có số doanh thu siêu thị.</div>`}`;
-  box.innerHTML = `${seg("dt", T.dt, [["me", "👤 Của tôi"], ["st", "🏢 Siêu thị"]])}${T.dt === "me" ? mine() : store()}`;
+  box.innerHTML = `${goalNote()}${seg("dt", T.dt, [["me", "👤 Của tôi"], ["st", "🏢 Siêu thị"]])}${T.dt === "me" ? mine() : store()}`;
 }
 
 // ---------- 3. 🏁 Thi đua ----------
@@ -214,33 +216,35 @@ function drawContest(box) {
   const mine = () => {
     const items = myItems(); if (!items.length) return `<div class="empty small">Chưa có số thi đua của bạn tháng này.</div>`;
     const cm = new Map(D.cm.map((c) => [norm(c.item), c]));
-    const row = (x) => { const c = cm.get(norm(x.name)), need = needOf(x), wait = c && waiting(c);
-      return `<div class="card e-item ${x.pct <= 0 ? "bad" : ""}"><div class="row e-between"><b>${esc(x.name)}</b>${x.pct <= 0 ? `<span class="pill bad">chưa bán</span>` : `<b>${fmt(x.pct, 0)}%</b>`}</div>${bar(x.pct, m.pace)}
-        <div class="row e-between"><span class="tiny muted">${x.pct >= 100 ? "✅ Đã đạt" : x.target === null ? (x.pct < m.pace ? `thiếu ${fmt(m.pace - x.pct, 0)}% để kịp tiến độ` : "đang kịp tiến độ") : `${fmt(x.actual, 2)} / ${fmt(x.target, 2)} · cần <b class="star">${qty(need)}</b>/ngày`}</span>
+    const row = (x) => { const c = cm.get(norm(x.name)), need = needOf(x), wait = c && waiting(c), g = goalOf(x.name), pc = (m.pace * g) / 100;
+      return `<div class="card e-item ${x.pct <= 0 ? "bad" : ""}"><div class="row e-between"><b>${esc(x.name)}</b>${x.pct <= 0 ? `<span class="pill bad">chưa bán</span>` : `<b>${fmt(x.pct, 0)}%</b>`}</div>${bar(x.pct, m.pace, g)}
+        <div class="row e-between"><span class="tiny muted">${x.pct >= g ? (g > 100 ? `🚩 Đã về đích ${g}%` : "✅ Đã đạt") : (x.pct >= 100 ? "✅ Đạt 100% · " : "") + (x.target === null ? (x.pct < pc ? `thiếu ${fmt(pc - x.pct, 0)}% để kịp đích ${g}%` : `đang kịp đích ${g}%`) : `${fmt(x.actual, 2)} / ${fmt(x.target, 2)}${g > 100 ? ` · đích <b>${fmt(aim(x.target, g), 2)}</b>` : ""} · cần <b class="star">${qty(need)}</b>/ngày`)}</span>
           ${wait ? `<button type="button" class="btn small primary" data-go="commit">🎯 Cam kết ngay</button>` : c ? (c.achieved_at ? `<span class="pill ok">🏆 hoàn tất cam kết</span>` : `<span class="pill info">cam kết ${c.target_pct}% · còn ${needInfo(c, D.rd).gapTxt}</span>`) : ""}</div></div>`; };
-    const asc = [...items].sort((a, b) => a.pct - b.pct), late = asc.filter((x) => x.pct < Math.min(100, m.pace)), ok = asc.filter((x) => x.pct >= m.pace && x.pct < 100), done = asc.filter((x) => x.pct >= 100);
-    return `<div class="td-stats"><span class="neg"><b>${late.length}</b>cần đẩy</span><span class="star"><b>${ok.length}</b>kịp tiến độ</span><span class="pos"><b>${done.length}</b>đã đạt</span><span><b>${m.pace}%</b>tiến độ chuẩn</span></div>
+    const pc = (x) => Math.min(100, (m.pace * goalOf(x.name)) / 100), asc = [...items].sort((a, b) => a.pct - b.pct);
+    const late = asc.filter((x) => x.pct < pc(x) && x.pct < goalOf(x.name)), ok = asc.filter((x) => x.pct >= pc(x) && x.pct < 100), over = asc.filter((x) => x.pct >= 100 && x.pct < goalOf(x.name)), done = asc.filter((x) => x.pct >= goalOf(x.name));
+    return `<div class="td-stats"><span class="neg"><b>${late.length}</b>cần đẩy</span><span class="star"><b>${ok.length}</b>kịp tiến độ</span><span class="pos"><b>${over.length + done.length}</b>đạt 100%</span><span><b>${done.length}</b>🚩 về đích</span></div>
       <div id="empCommit"></div>
       ${late.length ? `<h3 class="e-h">⚠️ Cần đẩy · ${late.length}</h3>${late.map(row).join("")}` : ""}
       ${ok.length ? `<h3 class="e-h">👍 Kịp tiến độ · ${ok.length}</h3>${ok.map(row).join("")}` : ""}
-      ${done.length ? `<details class="e-more"><summary>🏆 Đã đạt · ${done.length}</summary>${done.map(row).join("")}</details>` : ""}`;
+      ${over.length ? `<h3 class="e-h">🚀 Đã đạt 100% · đẩy tiếp tới đích · ${over.length}</h3>${over.map(row).join("")}` : ""}
+      ${done.length ? `<details class="e-more"><summary>🏆 Đã về đích siêu thị · ${done.length}</summary>${done.map(row).join("")}</details>` : ""}`;
   };
   const store = () => {
     const brs = [...new Set(D.ct.map((r) => r.branch))].sort((a, b) => (a === "TỔNG" ? -1 : b === "TỔNG" ? 1 : a.localeCompare(b)));
     if (!brs.length) return `<div class="empty small">Chưa có số thi đua siêu thị.</div>`;
     if (!brs.includes(T.br)) T.br = brs[0];
     const list = D.ct.filter((r) => r.branch === T.br), left = Math.max(1, D.bi?.days?.left ?? m.dim - m.day + 1), f = (r) => Number(r.forecast) || 0;
-    const row = (r) => { const gap = Math.max(0, Number(r.target) - Number(r.actual)), rate = Number(r.rate_month) || 0;
-      return `<div class="card e-item ${f(r) <= 0 ? "bad" : ""}"><div class="row e-between"><b>${esc(r.name)}</b><b>${fmt(rate, 0)}%</b></div>${bar(rate, m.pace)}
-        <div class="row e-between"><span class="tiny muted">${fmt(r.actual, 2)} / ${fmt(r.target, 2)}${gap ? ` · cần <b class="star">${qty(gap / left)}</b>/ngày` : " · ✅"}</span><span class="tiny ${f(r) >= 100 ? "pos" : "neg"}">dự báo ${fmt(f(r), 0)}%</span></div></div>`; };
-    const push = list.filter((r) => f(r) < 100).sort((a, b) => f(b) - f(a)), done = list.filter((r) => f(r) >= 100).sort((a, b) => f(b) - f(a));
+    const row = (r) => { const g = goalOf(r.name), gap = gapTo(r.actual, r.target, g), rate = Number(r.rate_month) || 0;
+      return `<div class="card e-item ${f(r) <= 0 ? "bad" : ""}"><div class="row e-between"><b>${esc(r.name)}</b><b>${fmt(rate, 0)}%</b></div>${bar(rate, m.pace, g)}
+        <div class="row e-between"><span class="tiny muted">${fmt(r.actual, 2)} / ${fmt(r.target, 2)}${g > 100 ? ` · đích <b>${fmt(aim(r.target, g), 2)}</b>` : ""}${gap ? ` · cần <b class="star">${qty(gap / left)}</b>/ngày` : " · ✅"}</span><span class="tiny ${f(r) >= g ? "pos" : f(r) >= 100 ? "star" : "neg"}">dự báo ${fmt(f(r), 0)}%</span></div></div>`; };
+    const push = list.filter((r) => f(r) < goalOf(r.name)).sort((a, b) => f(b) - f(a)), done = list.filter((r) => f(r) >= goalOf(r.name)).sort((a, b) => f(b) - f(a));
     const at = list.map((r) => r.updated_at).filter(Boolean).sort().pop();
     const name = { "TỔNG": "Tổng", TGD: "TGDĐ", AAR: "Topzone" };
     return `${brs.length > 1 ? seg("br", T.br, brs.map((b) => [b, esc(name[b] || b)])) : ""}<p class="tiny muted">🕒 Cập nhật ${upd(at) || "—"} · còn ${left} ngày</p>
       ${push.length ? `<h3 class="e-h">🎯 Cần đẩy · ${push.length} (sát nút ở trên)</h3>${push.map(row).join("")}` : ""}
-      ${done.length ? `<details class="e-more"><summary>🏆 Dự báo về số · ${done.length}</summary>${done.map(row).join("")}</details>` : ""}`;
+      ${done.length ? `<details class="e-more"><summary>🏆 Dự báo về đích siêu thị · ${done.length}</summary>${done.map(row).join("")}</details>` : ""}`;
   };
-  box.innerHTML = `${seg("td", T.td, [["me", "👤 Của tôi"], ["st", "🏢 Siêu thị"]])}${T.td === "me" ? mine() : store()}`;
+  box.innerHTML = `${goalNote()}${seg("td", T.td, [["me", "👤 Của tôi"], ["st", "🏢 Siêu thị"]])}${T.td === "me" ? mine() : store()}`;
   if (T.td === "me") commitCard($("#empCommit"));
 }
 

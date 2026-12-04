@@ -6,6 +6,7 @@ import { esc, fmt, toast, dmy, dm, cardProgs } from "./ui.js";
 import { sb, rpc, callFn, errMsg } from "./store.js";
 import { compress } from "./photos.js";
 import { summaryCells } from "./staff-insight.js";
+import { goalRevLine } from "./goal.js";   // D75
 import { ocrNums, verifyPending } from "./bi-ocr.js";
 
 const COLS = "id,file_id,name,url,kind,channel,staff_id,captured_at,data_through,month,data,status,error,processed_at";
@@ -129,7 +130,7 @@ function revCard(title, p, sub = "") {
       <span><small>Còn thiếu</small><b>${p.gap === null ? "—" : p.gap ? money(p.gap) + " tr" : "✅ Đạt"}</b></span>
       <span><small>Cần bán / ngày${p.left !== null ? ` (${p.left} ngày)` : ""}</small><b class="star">${p.gap ? money(p.perDay) + " tr" : "—"}</b></span>
       <span><small>Đang bán / ngày</small><b>${p.pace === null ? "—" : money(p.pace) + " tr"}</b></span>
-    </div></div>`;
+    </div>${goalRevLine(p)}</div>`;
 }
 
 // Khối doanh thu & mục tiêu (trang 🏢 Siêu thị)
@@ -270,7 +271,7 @@ export async function myBiHtml(staffId) {
     <div class="bi-kv"><span><small>Dự kiến</small><b class="${(p.fcPct ?? 0) >= 100 ? "pos" : "neg"}">${pctTxt(p.fcPct)}</b></span>
       <span><small>Còn thiếu</small><b>${p.gap === null ? "—" : p.gap ? money(p.gap) + " tr" : "✅ Đạt"}</b></span>
       <span><small>Cần bán / ngày${p.left !== null ? ` (${p.left} ngày)` : ""}</small><b class="star">${p.gap ? money(p.perDay) + " tr" : "—"}</b></span>
-      <span><small>Thi đua đạt</small><b>${s.contest_total ? `${s.contest_passed ?? 0}/${s.contest_total}` : "—"}</b></span></div>
+      <span><small>Thi đua đạt</small><b>${s.contest_total ? `${s.contest_passed ?? 0}/${s.contest_total}` : "—"}</b></span></div>${goalRevLine(p)}
     <button class="btn small" type="button" data-insight="${esc(staffId)}" style="align-self:flex-start">📊 Xem phân tích</button>
     ${zero.length ? `<p class="small" style="margin:8px 0 0">⚠️ Chưa bán (0%): ${zero.map((x) => `<span class="pill bad">${esc(x.name)}</span>`).join(" ")}</p>` : ""}
     ${weak.length ? `<p class="small" style="margin:8px 0 0">Cần đẩy: ${weak.map((x) => `<span class="pill ${x.pct < 50 ? "bad" : "warn"}">${esc(x.name)} ${fmt(x.pct, 0)}%</span>`).join(" ")}</p>` : ""}

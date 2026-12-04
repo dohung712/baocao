@@ -5,6 +5,7 @@ import * as BI from "../bi.js";
 const { loadBi, biRevenueHtml, biStaffHtml, biToolsHtml, bindBiTools } = BI;
 import { loadProposals, proposalsHtml, bindProposals } from "../bi-approve.js";
 import { openStaffInsight } from "../staff-insight.js";
+import { goalOf, gapTo, aim, goalNote } from "../goal.js";   // D75
 
 // Bóc tách văn bản báo cáo nội bộ (giữ đúng cách làm của bản cũ)
 export function parseStoreText(text) {
@@ -53,6 +54,7 @@ export async function render(view) {
     ${isManager() ? `<div id="sBiQuick"></div><div id="sBiTools"></div>` : ""}
     <div id="sBi"></div>
     <h3 class="td-sec">🏁 Thi đua từng môn</h3>
+    <div id="sGoal"></div>
     <div class="stats" id="sStats"></div>
     <div class="row" style="margin-bottom:10px">
       <div class="seg" id="sBranch"><button data-b="TỔNG" class="on" type="button">Toàn siêu thị</button><button data-b="TGD" type="button">TGDĐ</button><button data-b="AAR" type="button">Topzone</button></div>
@@ -128,7 +130,7 @@ function current() {
     if (st.filter === "zero") return f === 0;
     return true;
   }).map((r) => {
-    const gap = Number(r.target) ? Math.max(0, Number(r.target) - Number(r.actual)) : 0;
+    const gap = Number(r.target) ? gapTo(r.actual, r.target, goalOf(r.name)) : 0;   // D75: còn thiếu tới mục tiêu siêu thị
     return { ...r, rankNum: parseInt(r.rank) || 9999, sug: suggest(r), gap, perDay: gap ? gap / Math.max(1, daysLeft()) : 0 };
   });
 }
@@ -141,6 +143,7 @@ function daysLeft() {
 
 function draw() {
   if (!$("#sTable")) return;
+  $("#sGoal").innerHTML = goalNote();
   const all = (st.draft ? st.draft : st.rows).filter((r) => r.branch === st.branch);
   const done = all.filter((r) => r.forecast >= 100).length, near = all.filter((r) => r.forecast >= 70 && r.forecast < 100).length, zero = all.filter((r) => !r.forecast).length;
   $("#sStats").innerHTML = `<div class="stat"><small>Số môn</small><b>${all.length}</b></div><div class="stat"><small>Dự báo về số</small><b class="pos">${done}</b></div>
@@ -148,9 +151,9 @@ function draw() {
   $("#sUpdated").innerHTML = st.draft ? '<span class="pill warn">Bản xem trước — chưa lưu</span>' : st.updated ? `🕒 Cập nhật lúc <b>${upd(st.updated)}</b>${st.bi?.contestCap ? ` · BI chụp ${upd(st.bi.contestCap)}` : ""}` : "";
   const list = applySort(current(), st.sort);
   if (!list.length) { $("#sTable").innerHTML = `<div class="tbl-wrap"><div class="empty">Chưa có số liệu${isManager() ? " — dán báo cáo ở khung phía trên" : ""}.</div></div>`; return; }
-  $("#sTable").innerHTML = `<div class="tbl-wrap"><table><thead><tr><th>#</th>${sortTh(st.sort, "name", "Môn thi đua")}${sortTh(st.sort, "actual", "Đạt", "num")}${sortTh(st.sort, "target", "Target", "num")}${sortTh(st.sort, "gap", "Còn thiếu", "num")}${sortTh(st.sort, "perDay", `Cần/ngày (${daysLeft()}n)`, "num")}${sortTh(st.sort, "rate_month", "% HT tháng", "num")}${sortTh(st.sort, "forecast", "% Dự báo")}${sortTh(st.sort, "rankNum", "Hạng vùng", "num")}<th>Gợi ý sao</th></tr></thead><tbody>
+  $("#sTable").innerHTML = `<div class="tbl-wrap"><table><thead><tr><th>#</th>${sortTh(st.sort, "name", "Môn thi đua")}${sortTh(st.sort, "actual", "Đạt", "num")}${sortTh(st.sort, "target", "Target", "num")}${sortTh(st.sort, "gap", "Thiếu tới đích", "num")}${sortTh(st.sort, "perDay", `Cần/ngày (${daysLeft()}n)`, "num")}${sortTh(st.sort, "rate_month", "% HT tháng", "num")}${sortTh(st.sort, "forecast", "% Dự báo")}${sortTh(st.sort, "rankNum", "Hạng vùng", "num")}<th>Gợi ý sao</th></tr></thead><tbody>
     ${list.map((r, i) => { const f = Number(r.forecast) || 0; return `<tr><td class="muted">${i + 1}</td><td><b>${esc(r.name)}</b><div class="tiny muted">${esc(r.type)}</div></td>
-      <td class="num">${fmt(r.actual, 2)}</td><td class="num">${fmt(r.target, 2)}</td>
+      <td class="num">${fmt(r.actual, 2)}</td><td class="num">${fmt(r.target, 2)}${Number(r.target) && goalOf(r.name) > 100 ? `<div class="tiny muted">đích ${fmt(aim(r.target, goalOf(r.name)), 2)}</div>` : ""}</td>
       <td class="num">${!Number(r.target) ? '<span class="muted">—</span>' : r.gap ? fmt(r.gap, 2) : '<span class="pos">✅</span>'}</td><td class="num">${r.gap ? `<b>${fmt(r.perDay, r.type === "SỐ LƯỢNG" ? 1 : 2)}</b>` : '<span class="muted">—</span>'}</td><td class="num">${fmt(r.rate_month, 1)}%</td>
       <td><div class="row" style="gap:6px;flex-wrap:nowrap"><div class="bar ${f >= 100 ? "" : f >= 70 ? "mid" : "low"}" style="width:80px"><i style="width:${Math.min(100, f)}%"></i></div><b class="small">${fmt(f, 1)}%</b></div></td>
       <td class="num">${r.rank === "-" ? '<span class="muted">—</span>' : esc(r.rank)}</td>
@@ -161,7 +164,7 @@ function draw() {
 async function copyReport(onlyNear) {
   const list = current().filter((r) => !onlyNear || (r.forecast >= 70 && r.forecast <= 100)).sort((a, b) => b.forecast - a.forecast);
   const label = { TỔNG: "TOÀN SIÊU THỊ", TGD: "TGDĐ", AAR: "TOPZONE" }[st.branch];
-  const text = [`📊 TIẾN ĐỘ THI ĐUA ${label}${onlyNear ? " – MÔN 70–100%" : ""}`, `${setting("STORE_NAME", "")} · ${dmy(new Date().toISOString().slice(0, 10))}`, "",
-    ...list.map((r, i) => `${i + 1}. ${r.name} (${r.type})\n   • Đạt ${fmt(r.actual, 2)} / ${fmt(r.target, 2)} · Tháng ${fmt(r.rate_month, 1)}% · Dự báo ${fmt(r.forecast, 1)}%${r.rank !== "-" ? " · Hạng " + r.rank : ""}${r.gap ? `\n   • Còn thiếu ${fmt(r.gap, 2)} → cần ${fmt(r.perDay, 2)}/ngày (${daysLeft()} ngày)` : ""}`)].join("\n");
+  const text = [`📊 TIẾN ĐỘ THI ĐUA ${label}${onlyNear ? " – MÔN 70–100%" : ""}`, `${setting("STORE_NAME", "")} · ${dmy(new Date().toISOString().slice(0, 10))}`, `🚩 Mục tiêu chung siêu thị: ${goalOf("")}%`, "",
+    ...list.map((r, i) => `${i + 1}. ${r.name} (${r.type})\n   • Đạt ${fmt(r.actual, 2)} / ${fmt(r.target, 2)} · Tháng ${fmt(r.rate_month, 1)}% · Dự báo ${fmt(r.forecast, 1)}%${r.rank !== "-" ? " · Hạng " + r.rank : ""}${r.gap ? `\n   • Còn thiếu tới đích ${fmt(r.gap, 2)} → cần ${fmt(r.perDay, 2)}/ngày (${daysLeft()} ngày)` : ""}`)].join("\n");
   toast((await copyText(text)) ? "Đã copy" : "Không copy được");
 }

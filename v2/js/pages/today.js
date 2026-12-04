@@ -16,6 +16,7 @@ import { keepTodo } from "../simplify.js";
 import { openTeamShift } from "../team-shift.js";
 import { openStaffInsight } from "../staff-insight.js";
 import { commitCard } from "../commit-card.js";
+import { goalOf, revGoal, gapTo, aim, goalNote, goalRevLine } from "../goal.js";   // D75
 
 const APPS = [
   ["report", "📝", "Báo cáo ngày"], ["cv:clean", "🧹", "Đăng ký vệ sinh"], ["cv:flyer", "📄", "Tờ rơi"],
@@ -148,14 +149,14 @@ function revHtml() {
   const mini = (label, p) => p ? `<div class="td-mini"><small>${label}</small><b>${money(p.actual)}<span class="muted"> / ${money(p.target)}</span></b>
     <div class="bar ${barCls(p.fcPct ?? 0)}"><i style="width:${Math.min(100, p.pct ?? 0)}%"></i></div>
     <span class="tiny">Dự kiến <b class="${(p.fcPct ?? 0) >= 100 ? "pos" : "neg"}">${pctTxt(p.fcPct)}</b></span>
-    <span class="tiny">${p.gap ? `Thiếu <b>${money(p.gap)}</b> · cần <b class="star">${money(p.perDay)}</b>/ngày` : "✅ Đã đạt target"}</span></div>` : "";
+    <span class="tiny">${p.gap ? `Thiếu <b>${money(p.gap)}</b> · cần <b class="star">${money(p.perDay)}</b>/ngày` : "✅ Đã đạt target"}</span>${revGoal() > 100 && p.target ? `<span class="tiny">🚩 Đích ${revGoal()}%: cần <b class="star">${money(gapTo(p.actual, p.target, revGoal()) / Math.max(1, p.left || 1))}</b>/ngày</span>` : ""}</div>` : "";
   return `${secH(2, "td-rev", "💰", "Doanh thu siêu thị", more)}${dayHtml(BI)}
     <div class="card td-revbig">
       <div class="row" style="justify-content:space-between;align-items:baseline"><small class="muted">Toàn siêu thị · DT quy đổi (triệu)</small><span class="tiny muted">số tới hết ${BI.through ? dm(BI.through) : "?"} · ngày ${BI.days.el ?? "?"}/${BI.days.tot ?? "?"}</span></div>
       <span class="td-upd">🕒 Cập nhật lúc <b>${upd(BI.revAt) || "—"}</b>${BI.revCap ? ` · BI chụp ${upd(BI.revCap)}` : ""}</span>
       <div class="bi-big"><b>${money(t.actual)}</b><span class="muted"> / ${money(t.target)} tr</span> <b class="small">${pctTxt(t.pct)}</b></div>
       <div class="bar ${barCls(t.fcPct ?? 0)}"><i style="width:${Math.min(100, t.pct ?? 0)}%"></i></div>
-      <div class="td-kv"><span><small>Dự kiến</small><b class="${(t.fcPct ?? 0) >= 100 ? "pos" : "neg"}">${pctTxt(t.fcPct)}</b></span><span><small>Còn thiếu</small><b>${t.gap ? money(t.gap) : "✅"}</b></span><span><small>Cần/ngày · ${t.left ?? "?"}n</small><b class="star">${t.gap ? money(t.perDay) : "—"}</b></span></div>
+      <div class="td-kv"><span><small>Dự kiến</small><b class="${(t.fcPct ?? 0) >= 100 ? "pos" : "neg"}">${pctTxt(t.fcPct)}</b></span><span><small>Còn thiếu</small><b>${t.gap ? money(t.gap) : "✅"}</b></span><span><small>Cần/ngày · ${t.left ?? "?"}n</small><b class="star">${t.gap ? money(t.perDay) : "—"}</b></span></div>${goalRevLine(t)}
     </div>
     <div class="td-mini2">${mini("TGDĐ", BI.rev.TGD)}${mini("Topzone", BI.rev.AAR)}</div>
     ${biHtml}`;
@@ -167,15 +168,16 @@ function contestHtml() {
   if (!CT.length) return `${secH(3, "td-ct", "🏁", "Thi đua siêu thị", more)}<div class="empty small">Chưa có số liệu thi đua.</div>`;
   const left = Math.max(1, daysLeft()), f = (r) => Number(r.forecast) || 0;
   const done = CT.filter((r) => f(r) >= 100).length, near = CT.filter((r) => f(r) >= 70 && f(r) < 100), zero = CT.filter((r) => !f(r)).length;
-  const push = [...near.sort((a, b) => f(b) - f(a)), ...CT.filter((r) => f(r) > 0 && f(r) < 70).sort((a, b) => f(b) - f(a))].slice(0, 6);
-  const row = (r) => { const gap = Math.max(0, Number(r.target) - Number(r.actual)), sl = r.type === "SỐ LƯỢNG"; return `<div class="td-crow"><div class="td-cname"><b>${esc(r.name)}</b><span class="tiny muted">${sl ? "SL" : "DT"} · ${fmt(r.actual, 2)} / ${fmt(r.target, 2)}</span></div>
+  const push = CT.filter((r) => f(r) > 0 && f(r) < goalOf(r.name)).sort((a, b) => f(b) - f(a)).slice(0, 6);
+  const row = (r) => { const gap = gapTo(r.actual, r.target, goalOf(r.name)), sl = r.type === "SỐ LƯỢNG"; return `<div class="td-crow"><div class="td-cname"><b>${esc(r.name)}</b><span class="tiny muted">${sl ? "SL" : "DT"} · ${fmt(r.actual, 2)} / ${fmt(r.target, 2)}${goalOf(r.name) > 100 ? ` · đích ${fmt(aim(r.target, goalOf(r.name)), 2)}` : ""}</span></div>
     <div class="td-cbar"><div class="bar ${barCls(f(r))}"><i style="width:${Math.min(100, f(r))}%"></i></div><b class="small">${fmt(f(r), 0)}%</b></div>
     <span class="tiny td-cneed">${gap ? `thiếu <b>${fmt(gap, sl ? 0 : 1)}</b> · <b class="star">${fmt(gap / left, sl ? 1 : 1)}</b>/ngày` : "✅"}</span></div>`; };
   const ctAt = CT.map((r) => r.updated_at).filter(Boolean).sort().pop();
   return `${secH(3, "td-ct", "🏁", "Thi đua siêu thị", more)}
     ${ctAt ? `<p class="td-upd">🕒 Cập nhật lúc <b>${upd(ctAt)}</b>${BI?.contestCap ? ` · BI chụp ${upd(BI.contestCap)}` : ""}</p>` : ""}
     <div class="td-stats"><span><b>${CT.length}</b>môn</span><span class="pos"><b>${done}</b>dự báo về số</span><span class="star"><b>${near.length}</b>sát nút</span><span class="neg"><b>${zero}</b>chưa phát sinh</span></div>
-    ${push.length ? `<h3 class="td-sec">🎯 Cần đẩy (${left} ngày còn lại)</h3><div class="card td-clist">${push.map(row).join("")}</div>` : ""}`;
+    ${goalNote()}
+    ${push.length ? `<h3 class="td-sec">🎯 Cần đẩy tới đích (${left} ngày còn lại)</h3><div class="card td-clist">${push.map(row).join("")}</div>` : ""}`;
 }
 
 // 4. Xếp hạng điểm tháng: hạng của mình + đồng đội (bấm để xem chi tiết)
