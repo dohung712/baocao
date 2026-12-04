@@ -35,6 +35,26 @@ export async function render(view) {
   await draw();
 }
 
+// D68: dòng cam kết có môn KHÔNG còn trong môn trọng tâm của siêu thị NV (QL đổi môn sau khi đã mở vòng). Siêu thị chưa chọn môn nào thì không xét.
+async function staleRows(rd, rows) {
+  if (!rows?.length) return [];
+  const { data: cards } = await sb.from("bi_files").select("staff_id,channel,data_through").eq("kind", "staff_card").eq("status", "ok").eq("month", rd.round_date.slice(0, 7)).in("staff_id", [...new Set(rows.map((r) => r.staff_id))]).order("data_through", { ascending: false }).limit(300);
+  const card = new Map(); for (const c of cards || []) if (!card.has(c.staff_id)) card.set(c.staff_id, c);
+  const fm = (setting("PUSH_FOCUS", {}) || {})[addDays(rd.round_date, 2).slice(0, 7)];
+  return rows.filter((r) => { const f = focusOf(fm, chOf(staffById(r.staff_id), card.get(r.staff_id))); return f.length && !f.some((x) => norm(x) === norm(r.item)); });
+}
+async function dropRows(roundId, list) { for (const r of list) await rpc("commit_delete", { p_round: roundId, p_staff: null, p_id: r.id }); }
+// Vòng còn chạy (chưa tới ngày báo cáo) có môn ngoài trọng tâm → hỏi gỡ ngay khi QL đổi môn
+async function askDropStale() {
+  const { data: rounds } = await sb.from("commit_rounds").select("*").gte("report_at", new Date().toISOString());
+  for (const rd of rounds || []) {
+    const { data: rows } = await sb.from("commitments").select("id,staff_id,item,status").eq("round_id", rd.id);
+    const st = await staleRows(rd, rows); if (!st.length) continue;
+    const done = st.filter((r) => r.status === "committed" || r.status === "reported").length;
+    if (await confirmBox(`Gỡ môn ngoài trọng tâm khỏi vòng ${dow(rd.round_date)} ${dm(rd.round_date)}?`, `<b>${st.length} dòng</b> (${esc([...new Set(st.map((r) => r.item))].join(", "))}) không còn là môn trọng tâm${done ? ` — trong đó <b class="neg">${done} dòng NV đã cam kết</b>` : ""}. Thẻ việc chưa xong được gỡ theo.`, "Gỡ khỏi vòng", true)) { try { await dropRows(rd.id, st); toast(`✅ Đã gỡ ${st.length} dòng`, 4000); } catch (x) { toast(errMsg(x), 5000); } }
+  }
+}
+
 // ---------- QL: mở vòng ----------
 async function openTab(el) {
   Q.date ||= roundDay();
@@ -84,7 +104,7 @@ async function openTab(el) {
       const value = { ...all, [fmonth]: obj };
       const { error: er } = await sb.from("settings").upsert({ key: "PUSH_FOCUS", value, updated_by: S.me.email, updated_at: new Date().toISOString() });
       if (er) return toast(errMsg(er), 4000);
-      await loadSettings(); Q.sel = null; return openTab(el);
+      await loadSettings(); Q.sel = null; await openTab(el); return askDropStale();
     }
     if (e.target.closest("#cmOpen")) {
       const rows = [];
@@ -94,6 +114,8 @@ async function openTab(el) {
       if (!(await confirmBox(`Mở vòng cam kết ${dow(Q.date)} ${dm(Q.date)}?`, `<b>${new Set(rows.map((r) => r.staff_id)).size} NV · ${rows.length} môn</b> · hạn cam kết ${esc(hmDl)} ${dm(Q.date)}. Tool sẽ báo NV ngay.${past ? `<br><b class="neg">⚠️ Hạn này đã qua — NV sẽ bị ghi “chưa cam kết”. Kiểm tra lại “Ngày cam kết”.</b>` : ""}`, "Mở vòng & báo NV", past))) return;
       b.disabled = true;
       try { const r = await rpc("commit_round_open", { p_date: Q.date, p_rows: rows, p_items: [...new Set(ST.flatMap((x) => focusOf(fm, x.ch)))] });
+        const { data: all } = await sb.from("commitments").select("id,staff_id,item,status").eq("round_id", r.id);   // D68
+        await dropRows(r.id, (await staleRows({ round_date: Q.date }, all)).filter((x) => x.status === "pending" || x.status === "none"));
         const p = await callFn("advisor", { mode: "commit_push", round: r.id }).catch(() => null);
         toast(`${r.message}${p ? ` · 🔔 đã báo ${p.pushed ?? 0}/${p.staff} NV` : ""}`, 5000); tab = "track"; render(VIEW); }
       catch (x) { toast(errMsg(x), 5000); b.disabled = false; }
@@ -117,11 +139,12 @@ async function trackTab(el) {
   const by = new Map(); for (const r of rows || []) by.set(r.staff_id, [...(by.get(r.staff_id) || []), r]);
   const ST = { pending: "⏳ chưa cam kết", none: "❌ không cam kết", committed: "✅ đã cam kết", reported: "📨 đã báo cáo" };
   const done = (rows || []).filter((r) => r.status === "committed" || r.status === "reported").length;
-  el.innerHTML = `<div class="row" style="margin-bottom:8px"><select id="cmRound">${rounds.map((r) => `<option value="${r.id}" ${r.id === rd.id ? "selected" : ""}>${dow(r.round_date)} ${dm(r.round_date)} → ${dm(r.next_date)}</option>`).join("")}</select>
+  const stale = await staleRows(rd, rows), isStale = new Set(stale.map((r) => r.id));   // D68
+  el.innerHTML = `${stale.length ? `<div class="banner bad" style="margin-bottom:8px"><div>⚠️ <b>${stale.length} dòng</b> có môn không còn trong môn trọng tâm của siêu thị NV: ${esc([...new Set(stale.map((r) => r.item))].join(", "))}. <button class="btn small danger" type="button" id="cmStale">🧹 Gỡ ${stale.length} dòng này</button></div></div>` : ""}<div class="row" style="margin-bottom:8px"><select id="cmRound">${rounds.map((r) => `<option value="${r.id}" ${r.id === rd.id ? "selected" : ""}>${dow(r.round_date)} ${dm(r.round_date)} → ${dm(r.next_date)}</option>`).join("")}</select>
       <span class="small"><b>${done}/${rows?.length || 0}</b> môn đã cam kết · ${by.size} NV</span><button class="btn small" type="button" id="cmPrev">📨 Xem bản gửi QL</button><button class="btn small" type="button" id="cmEdit">✏️ Sửa vòng</button><button class="btn small danger" type="button" id="cmDel">🗑️ Xoá vòng</button></div><div id="cmPrevBox"></div>
     ${[...by.entries()].map(([sid, l]) => `<div class="card" style="margin-bottom:10px"><div class="row" style="justify-content:space-between"><b>${esc(staffById(sid)?.name || sid)}</b><button type="button" class="btn small ghost" data-dels="${esc(sid)}">🗑️ Xoá NV này</button></div>
       ${l.map((r) => { const js = (jobs || []).filter((j) => (r.job_ids || []).includes(j.id) && !/^🎯 Báo cáo/.test(j.title));
-        return `<div style="border-top:1px solid var(--line);padding:6px 0;margin-top:6px"><div class="row" style="justify-content:space-between"><span><b>${esc(r.item)}</b> · đang ${r.pct_now ?? "?"}% / tiến độ ${r.pct_expected ?? "?"}%</span><span class="small">${ST[r.status]}${r.late ? " (trễ)" : ""}${r.verdict ? ` · ${r.verdict === "dat" ? "🏆 Đạt" : "⚠️ Chưa đạt"}${r.pct_new !== null ? ` (${r.pct_new}%)` : ""}` : ""} <button type="button" class="btn small ghost" data-edr="${r.id}" title="Sửa mục tiêu">✏️</button><button type="button" class="btn small ghost" data-delr="${r.id}" title="Xoá môn này">✕</button></span></div>
+        return `<div style="border-top:1px solid var(--line);padding:6px 0;margin-top:6px"><div class="row" style="justify-content:space-between"><span><b>${esc(r.item)}</b>${isStale.has(r.id) ? ' <span class="small neg">(ngoài trọng tâm)</span>' : ""} · đang ${r.pct_now ?? "?"}% / tiến độ ${r.pct_expected ?? "?"}%</span><span class="small">${ST[r.status]}${r.late ? " (trễ)" : ""}${r.verdict ? ` · ${r.verdict === "dat" ? "🏆 Đạt" : "⚠️ Chưa đạt"}${r.pct_new !== null ? ` (${r.pct_new}%)` : ""}` : ""} <button type="button" class="btn small ghost" data-edr="${r.id}" title="Sửa mục tiêu">✏️</button><button type="button" class="btn small ghost" data-delr="${r.id}" title="Xoá môn này">✕</button></span></div>
           ${r.status === "committed" || r.status === "reported" ? `<div class="small">Cam kết <b>${r.target_pct ?? "?"}%</b> tới ${dm(rd.next_date)}${r.qty ? ` · ${esc(r.qty)}` : ""}</div>
             <ul class="small" style="margin:2px 0 0 18px">${js.map((j) => `<li>${esc(j.title.replace(/ · .*?: /, ": "))} — hạn ${hm(j.due_at)} ${dmIso(j.due_at)} · ${j.status === "done" ? (j.late_min ? "⏰ xong trễ" : "✅ xong") : j.status === "missed" ? "❌ bỏ lỡ" : Date.parse(j.due_at) < Date.now() ? "⚠️ quá hạn" : "⏳ chưa làm"}${j.links?.length ? ` · <a href="${esc(j.links[0])}" target="_blank" rel="noopener">link</a>` : ""}</li>`).join("")}</ul>` : ""}
           ${r.report_text ? `<div class="small" style="margin-top:4px">📨 ${esc(r.report_text)}</div>` : ""}</div>`; }).join("")}</div>`).join("")}`;
@@ -131,6 +154,11 @@ async function trackTab(el) {
   const del = async (title, text, args) => { if (await confirmBox(title, text + " Thẻ việc chưa xong của phần này được gỡ theo; việc đã làm xong giữ nguyên.", "Xoá", true)) await run("commit_delete", { p_round: rd.id, ...args }); };
   el.onclick = async (e) => {
     const t = e.target.closest("button"); if (!t) return;
+    if (t.id === "cmStale") {
+      const n = stale.filter((r) => r.status === "committed" || r.status === "reported").length;
+      if (await confirmBox("Gỡ môn ngoài trọng tâm?", `<b>${stale.length} dòng</b> sẽ bị xoá${n ? `, trong đó <b class="neg">${n} dòng NV đã cam kết</b>` : ""}. Thẻ việc chưa xong được gỡ theo.`, "Gỡ", true)) { try { await dropRows(rd.id, stale); toast(`✅ Đã gỡ ${stale.length} dòng`, 4000); const { data: left } = await sb.from("commit_rounds").select("id").eq("id", rd.id); if (!left?.length) Q.round = null; } catch (x) { toast(errMsg(x), 5000); } Q.sel = null; await trackTab(el); }
+      return;
+    }
     if (t.id === "cmDel") return del(`Xoá cả vòng ${dow(rd.round_date)} ${dm(rd.round_date)}?`, `<b>${by.size} NV · ${rows?.length || 0} môn</b> sẽ bị xoá.`, {});
     if (t.dataset.dels) { const l = by.get(t.dataset.dels) || []; return del("Xoá cam kết của NV này?", `<b>${esc(staffById(t.dataset.dels)?.name || t.dataset.dels)}</b> · ${l.length} môn.`, { p_staff: t.dataset.dels }); }
     if (t.dataset.delr) { const r = (rows || []).find((x) => String(x.id) === t.dataset.delr); if (!r) return; return del("Xoá môn cam kết?", `<b>${esc(staffById(r.staff_id)?.name || r.staff_id)}</b> · ${esc(r.item)}.`, { p_id: r.id }); }
