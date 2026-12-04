@@ -27,7 +27,11 @@ const admin = lazy(() => import("./pages/admin.js"));
 const cv = lazy(() => import("./pages/cv.js"));
 const rules = lazy(() => import("./pages/rules.js"));
 const assistant = lazy(() => import("./pages/assistant.js"));
-const today = lazy(() => import("./pages/today.js"));
+const todayMgr = lazy(() => import("./pages/today.js"));
+// D69: nhân viên dùng bộ trang riêng "Ca của tôi" (pages/emp.js); quản lý giữ trang Hôm nay cũ
+const empPage = (k) => lazy(() => import("./pages/emp.js").then((m) => m[k]));
+const empHome = empPage("home"), empDt = empPage("revenue"), empTd = empPage("contest");
+const today = { render: (...a) => (isManager() ? todayMgr : empHome).render(...a) };
 const jobs = lazy(() => import("./pages/jobs.js"));
 const duyet = lazy(() => import("./pages/duyet.js"));
 const advisor = lazy(() => import("./pages/advisor.js"));
@@ -42,12 +46,14 @@ const qlwork = lazy(() => import("./pages/qlwork.js"));
 const hubOk = rankhub.anyOpen;
 const PAGES = [
   { id: "today", icon: "🏠", label: "Hôm nay", mod: today, tab: true },
-  { id: "report", icon: "📝", label: "Báo cáo", mod: report, tab: () => !isManager() },
+  { id: "dt", icon: "💰", label: "Doanh thu", mod: empDt, emp: true, tab: true },
+  { id: "td", icon: "🏁", label: "Thi đua", mod: empTd, emp: true, tab: true },
+  { id: "report", icon: "📝", label: "Báo cáo", mod: report },
   { id: "jobs", icon: "📋", label: "Giao việc", mod: jobs, manager: true, tab: true },
   { id: "duyet", icon: "📥", label: "Duyệt", mod: duyet, manager: true, tab: true },
   { id: "advisor", icon: "🧠", label: "Cố vấn", mod: advisor, manager: true, tab: true },
   { id: "score", icon: "🏅", label: "Xếp hạng", mod: { render: rankhub.make("score") }, tab: true, ok: hubOk, group: ["ranking", "me", "commit", "race"] },
-  { id: "store", icon: "🏢", label: "Siêu thị", mod: store, tab: () => !isManager() },
+  { id: "store", icon: "🏢", label: "Siêu thị", mod: store },
   { id: "admin", icon: "⚙️", label: "Quản lý", mod: admin, manager: true },
   { id: "cv", icon: "🗂️", label: "CV", mod: cv, more: true, nav: () => false },   // D46: bỏ khỏi menu (trùng) — QL dùng 📋 Giao việc → 🗂️ CV, NV dùng ô ở 🏠 Hôm nay
   { id: "history", icon: "🕒", label: "Báo cáo đã nộp", mod: historyPage, more: true, nav: () => isManager() },
@@ -62,7 +68,7 @@ const PAGES = [
   { id: "ranking", icon: "⭐", label: "BXH sao", mod: { render: rankhub.make("ranking") }, ok: hubOk, alias: true },
   { id: "me", icon: "👤", label: "Của tôi", mod: { render: rankhub.make("me") }, ok: hubOk, alias: true },
 ];
-const allowed = () => PAGES.filter((p) => (!p.manager || isManager()) && (p.ok ? p.ok() : !isHidden(p.id)));
+const allowed = () => PAGES.filter((p) => (!p.manager || isManager()) && (!p.emp || !isManager()) && (p.ok ? p.ok() : !isHidden(p.id)));
 let current = null, cleanup = null, navToken = 0;
 
 function show(id) { for (const x of ["boot", "login", "app"]) $("#" + x).hidden = x !== id; }
@@ -85,8 +91,17 @@ function renderNav() {
     const v = await modal(`<h3>Chức năng khác</h3><div class="sheet">${list.map((p) => `<button type="button" data-v="${p.id}"><span>${p.icon}</span>${p.label}${badgeOf(p) ? " " + badgeOf(p) : ""}</button>`).join("")}</div>`);
     if (v) go(v);
   };
+  if (!isManager()) empTabbar(pages, on);
   $("#nav").querySelector("[data-more]")?.addEventListener("click", () => openSheet(extra));
   $("#btnMore")?.addEventListener("click", () => openSheet(sheet));
+}
+
+// D69: thanh dưới của NV theo thứ tự ưu tiên: Ca · Doanh thu · ➕ Làm nhanh · Thi đua · Hạng
+const EMP_TABS = [["today", "🏠", "Ca"], ["dt", "💰", "Doanh thu"], null, ["td", "🏁", "Thi đua"], ["score", "🏅", "Hạng"]];
+function empTabbar(pages, on) {
+  $("#tabbar").innerHTML = EMP_TABS.map((t) => { if (!t) return `<button type="button" class="e-fab" id="btnQuick" aria-label="Làm nhanh">＋</button>`;
+    const p = pages.find((x) => x.id === t[0]); return p ? `<button type="button" data-page="${p.id}" class="${on(p) ? "on" : ""}"><span>${t[1]}</span>${t[2]}</button>` : ""; }).join("");
+  $("#btnQuick").onclick = () => import("./pages/emp.js").then((m) => m.quick(go)).catch((e) => toast(errMsg(e), 4000));
 }
 
 async function go(id, params = {}) {

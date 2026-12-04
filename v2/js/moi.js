@@ -24,7 +24,7 @@ function header() {
   if (!top || !me || !S.me) return;
   if (!$(".moi-title", top)) { const t = document.createElement("div"); t.className = "moi-title"; $(".brand", top)?.after(t); }
   const label = ($("#tabbar button.on") || $("#nav button.on"))?.textContent.replace(/\d+$/, "").replace(/^[^\p{L}]+/u, "").trim() || "";
-  $(".moi-title", top).textContent = mode === "jobs" && page() === "today" ? "Việc của tôi" : mode === "shift" && page() === "today" ? "Lịch ca" : label;
+  $(".moi-title", top).textContent = isEmp() && page() === "today" ? "Ca của tôi" : mode === "jobs" && page() === "today" ? "Việc của tôi" : mode === "shift" && page() === "today" ? "Lịch ca" : label;
   if (!$(".moi-av", me)) {
     const b = document.createElement("button");
     b.type = "button"; b.className = "moi-av"; b.title = "Tài khoản";
@@ -42,7 +42,7 @@ function tabbar() {
   const tb = $("#tabbar");
   if (!tb) return;
   tb.classList.toggle("moi-mgr", !isEmp());
-  if (!isEmp()) return;
+  return;   // D69: thanh dưới của NV do app.js vẽ (bố cục "Ca của tôi")
   if ($(".moi-tab", tb) && tb.dataset.moiPage === page() + mode) return;
   const more = $("#btnMore", tb);
   quiet(() => {
@@ -166,7 +166,7 @@ function tables() {
 // ---------- 3. Nút nổi 📷 Nộp việc ----------
 let fab = null, nextJob = null, lastQ = 0;
 async function refreshFab(force) {
-  if (!S.me?.staff_id) { if (fab) fab.hidden = true; return; }
+  if (!S.me?.staff_id || isEmp()) { if (fab) fab.hidden = true; return; }   // D69: NV có nút ➕ giữa thanh dưới
   if (!fab) {
     fab = document.createElement("button");
     fab.type = "button"; fab.className = "moi-fab"; fab.hidden = true;

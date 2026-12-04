@@ -246,3 +246,37 @@ tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--bg) 55%,transpare
   #tdBody:not(.moi-m-jobs) .moi-done-open .moi-done-h::after{content:" ▴ thu gọn"}
   .moi-ui .td-hint{display:none}
 }
+/* D69 giao diện nhân viên "Ca của tôi" */
+.emp{display:flex;flex-direction:column;gap:10px;max-width:640px;margin:0 auto}
+.emp .jb-list{margin:0}
+.e-between{justify-content:space-between;gap:8px;flex-wrap:nowrap;align-items:center}
+.e-gap{margin-top:8px}
+.e-who{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline}
+.e-shift{font-size:13.5px;color:var(--muted)}
+.e-next{display:flex;flex-direction:column;gap:8px;background:var(--card);border:2px solid var(--brand);border-radius:var(--radius);padding:14px;box-shadow:var(--shadow)}
+.e-next.bad{border-color:var(--bad)}
+.e-next.ok{border-color:var(--ok)}
+.e-title{font-size:17px;line-height:1.35}
+.e-go{min-height:48px;font-size:16px}
+.e-report{min-height:48px;border-color:var(--warn);color:var(--warn);font-weight:700}
+.e-h{margin:8px 0 0;font-size:15px}
+.e-note{margin:0}
+.e-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.e-tiles button{font:inherit;color:inherit;background:var(--card);border:0;border-radius:14px;padding:10px 6px;display:flex;flex-direction:column;align-items:center;gap:2px;box-shadow:var(--shadow);cursor:pointer}
+.e-tiles span{font-size:12px;color:var(--muted);line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.6em;text-align:center}
+.e-tiles b{font-size:21px;color:var(--brand)}
+.e-tiles small{font-size:11px;color:var(--muted)}
+.e-card{display:flex;flex-direction:column;gap:5px;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;margin:0}
+.e-item{display:flex;flex-direction:column;gap:6px;margin:0}
+.e-item.bad{box-shadow:inset 4px 0 0 var(--bad),var(--shadow)}
+.eb{position:relative;width:100%}
+.eb .bar{height:8px;border-radius:4px}
+.eb u{position:absolute;top:-2px;width:2px;height:12px;background:var(--ink);opacity:.55}
+.e-more summary{cursor:pointer;font-weight:600;font-size:14px;padding:10px 0;min-height:44px}
+.e-more[open]{display:flex;flex-direction:column;gap:8px}
+.eseg{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr))}
+.eseg button{min-height:40px}
+.e-quick{display:flex;flex-direction:column;gap:8px}
+.e-quick button{font:inherit;font-weight:600;display:flex;gap:12px;align-items:center;min-height:52px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);cursor:pointer;text-align:left}
+.e-quick span{font-size:22px}
+.tabbar button.e-fab{flex:0 0 58px;width:58px;height:58px;align-self:center;margin:-18px 4px 0;border-radius:50%;background:var(--grad);color:#fff;font-size:30px;line-height:1;box-shadow:var(--shadow-lg);justify-content:center}
