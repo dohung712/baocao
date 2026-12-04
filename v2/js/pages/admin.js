@@ -13,7 +13,9 @@ const TABS = [
   { id: "accounts", label: "Tài khoản NV", owner: true }, { id: "settings", label: "Cài đặt", owner: true },
   { id: "telegram", label: "Telegram" }, { id: "members", label: "Phân quyền", owner: true }, { id: "audit", label: "Nhật ký", owner: true },
 ];
-let tab = "home", root, offs = [];
+let tab = "home", root, offs = [], wantFocus = "";
+// D74: mở thẳng 1 mục từ ô tìm công cụ / ▦ Tất cả
+export function goto(g) { tab = g.tab; if (g.sub) setScoreSub(g.sub); wantFocus = g.focus || ""; }
 
 export async function render(view) {
   root = view;
@@ -26,7 +28,7 @@ export async function render(view) {
     if (w === "pending") drawTabs();
     if (tab === "lock" && w === "locked") draw();
   }));
-  draw();
+  draw().then(() => { const el = wantFocus ? document.querySelector(wantFocus) : null; wantFocus = ""; el?.scrollIntoView({ block: "start" }); });
   return () => { offs.forEach((f) => f()); offs = []; };
 }
 function drawTabs() {

@@ -8,6 +8,7 @@
 //    biên bản · quỹ · link / file QL · thi đua
 //  • Chữ còn lại sau khi bỏ ngày / người / chủ đề → tìm không dấu trên mọi bảng (search_all), gom theo nguồn, bấm mở đúng trang
 //  • Việc NGÀY TỚI chưa tạo → hiện việc lặp lại sẽ tự giao hôm đó
+import { matchTools, recent, line, runTool } from "./tools.js";
 import { $, esc, vnToday, addDays, weekStart, monthStart, dm, dow, dmy, shortName } from "./ui.js";
 import { S, rpc, setting, errMsg, isManager } from "./store.js";
 import { slotText } from "./lib-shift.js";
@@ -345,19 +346,26 @@ function hints() {
     <p class="tiny muted" style="margin-top:12px">${isManager() ? "Quản lý / chủ sở hữu tìm được tất cả." : "Bạn tìm được: lịch ca, lịch bận, roadshow, vệ sinh của mọi người · việc, báo cáo, sao, cam kết, TikTok của bạn · thông báo · môn thi đua · chức năng."}</p>`;
 }
 
+// D74: quản lý gõ tên là mở thẳng công cụ (hiện ngay, không chờ tìm dữ liệu)
+function showTools(q) {
+  const el = $("#srTools"); if (!el) return;
+  const l = !isManager() ? [] : q.trim() ? matchTools(q).slice(0, 5) : recent().slice(0, 5);
+  el.innerHTML = l.length ? `<h4>${q.trim() ? "🧰 Công cụ" : "🕘 Công cụ dùng gần đây"}</h4>${l.map(line).join("")}` : "";
+}
 export function openSearch(text = "") {
   let ov = $("#srOv");
   if (!ov) {
     ov = document.createElement("div"); ov.id = "srOv"; ov.className = "sr-ov";
-    ov.innerHTML = `<div class="sr-box"><div class="sr-bar"><span>🔎</span><input id="srIn" type="search" enterkeyhint="search" autocomplete="off" placeholder="Tìm: việc TGDĐ ngày 8/12, lịch PG tuần này, ai hay trễ…"><button type="button" class="btn small ghost" id="srX" aria-label="Đóng">✕</button></div><div id="srRes" class="sr-res"></div></div>`;
+    ov.innerHTML = `<div class="sr-box"><div class="sr-bar"><span>🔎</span><input id="srIn" type="search" enterkeyhint="search" autocomplete="off" placeholder="Tìm: việc TGDĐ ngày 8/12, lịch PG tuần này, ai hay trễ…"><button type="button" class="btn small ghost" id="srX" aria-label="Đóng">✕</button></div><div id="srTools" class="sr-tools"></div><div id="srRes" class="sr-res"></div></div>`;
     document.body.appendChild(ov);
     const inp = $("#srIn"), res = $("#srRes"); let tm = null;
-    inp.addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(() => run(inp.value, res), 400); });
+    inp.addEventListener("input", () => { showTools(inp.value); clearTimeout(tm); tm = setTimeout(() => run(inp.value, res), 400); });
     inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { clearTimeout(tm); run(inp.value, res); } if (e.key === "Escape") close(); });
     const close = () => { ov.hidden = true; document.body.classList.remove("sr-lock"); };
     $("#srX").onclick = close;
     ov.addEventListener("click", (e) => {
       if (e.target === ov) return close();
+      const tl = e.target.closest("[data-tool]"); if (tl) { close(); runTool(tl.dataset.tool, goFn); return; }
       const s = e.target.closest("[data-sq]"); if (s) { inp.value = s.dataset.sq; run(inp.value, res); return; }
       if (e.target.closest("a[href]")) return;
       const g = e.target.closest("[data-go]"); if (g && g.dataset.go) { close(); goFn(g.dataset.go); }
@@ -365,6 +373,7 @@ export function openSearch(text = "") {
   }
   ov.hidden = false; document.body.classList.add("sr-lock");
   const inp = $("#srIn"); inp.value = text || inp.value; inp.focus(); inp.select();
+  showTools(inp.value);
   run(inp.value, $("#srRes"));
 }
 // pages: () => danh sách trang người dùng đang được mở · go: mở trang

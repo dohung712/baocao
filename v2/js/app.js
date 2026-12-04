@@ -18,6 +18,7 @@ import { setViewAs } from "./viewas.js";
 import { applyTheme, openThemes } from "./theme.js";
 import { tabIcon } from "./icons.js";
 import { initSearch } from "./search.js";   // D45 🔎 tìm kiếm
+import { initTools, runTool } from "./tools.js";   // D74 🧰
 import { initQuick } from "./quick.js";
 import { initNotif } from "./notif.js";   // D50 🔔 hộp thông báo   // D46 📥 dán nhanh · 💵 quỹ nhập nhanh
 
@@ -33,7 +34,10 @@ const todayMgr = lazy(() => import("./pages/today.js"));
 // D69: nhân viên dùng bộ trang riêng "Ca của tôi" (pages/emp.js); quản lý giữ trang Hôm nay cũ
 const empPage = (k) => lazy(() => import("./pages/emp.js").then((m) => m[k]));
 const empHome = empPage("home"), empDt = empPage("revenue"), empTd = empPage("contest");
-const today = { render: (...a) => (isManager() ? todayMgr : empHome).render(...a) };
+// D74: Quản lý / Chủ quản mở đầu bằng 🏠 Điều hành; trang "Hôm nay" cũ của họ thành 🙋 Việc của tôi
+const home = lazy(() => import("./pages/home.js"));
+const allTools = lazy(() => import("./pages/all.js"));
+const today = { render: (...a) => (isManager() ? home : empHome).render(...a) };
 const jobs = lazy(() => import("./pages/jobs.js"));
 const duyet = lazy(() => import("./pages/duyet.js"));
 const advisor = lazy(() => import("./pages/advisor.js"));
@@ -67,6 +71,8 @@ const PAGES = [
   { id: "top1", icon: "🏆", label: "Trợ Lý top 1", mod: top1, more: true, ok: () => true },
   { id: "guide", icon: "📖", label: "Hướng dẫn", mod: guide, more: true, ok: () => true },
   { id: "rules", icon: "📜", label: "Rule", mod: rules, more: true },
+  { id: "mine", icon: "🙋", label: "Việc của tôi", mod: todayMgr, manager: true, ok: () => true, alias: true },
+  { id: "all", icon: "▦", label: "Tất cả", mod: allTools, manager: true, ok: () => true, alias: true },
   { id: "ranking", icon: "⭐", label: "BXH sao", mod: { render: rankhub.make("ranking") }, ok: hubOk, alias: true },
   { id: "me", icon: "👤", label: "Của tôi", mod: { render: rankhub.make("me") }, ok: hubOk, alias: true },
 ];
@@ -93,9 +99,28 @@ function renderNav() {
     const v = await modal(`<h3>Chức năng khác</h3><div class="sheet">${list.map((p) => `<button type="button" data-v="${p.id}"><span>${p.icon}</span>${p.label}${badgeOf(p) ? " " + badgeOf(p) : ""}</button>`).join("")}</div>`);
     if (v) go(v);
   };
-  if (!isManager()) empTabbar(pages, on);
+  if (!isManager()) empTabbar(pages, on); else mgrNav();
+  document.documentElement.classList.toggle("mgr-ui", isManager());
   $("#nav").querySelector("[data-more]")?.addEventListener("click", () => openSheet(extra));
   $("#btnMore")?.addEventListener("click", () => openSheet(sheet));
+}
+
+// D74: menu gọn cho Quản lý / Chủ quản — máy tính 6 mục · điện thoại Điều hành · Công việc · ➕ Tạo · Số liệu · Tất cả
+const MGR = { today: ["🏠", "Điều hành"], jobs: ["📋", "Công việc"], duyet: ["📥", "Duyệt"], store: ["📊", "Số liệu"], score: ["🏅", "Xếp hạng"], all: ["▦", "Tất cả"] };
+function mgrNav() {
+  const ok = new Set(allowed().map((p) => p.id)), main = Object.keys(MGR).filter((id) => ok.has(id));
+  const cur = PAGES.find((p) => p.id === current), at = main.includes(current) ? current : main.find((id) => PAGES.find((p) => p.id === id)?.group?.includes(current)) || (current === "mine" ? "today" : "all");
+  const btn = (id, wrap) => { const n = id === (wrap ? "today" : "duyet") ? pendingCount() : 0; return `<button type="button" data-page="${id}" class="${at === id ? "on" : ""}"><span>${MGR[id][0]}</span>${wrap ? "" : " "}${MGR[id][1]}${n ? `<b class="badge">${n}</b>` : ""}</button>`; };
+  $("#nav").innerHTML = main.map((id) => btn(id)).join("");
+  const phone = ["today", "jobs", null, "store", "all"];
+  $("#tabbar").innerHTML = phone.map((id) => (id === null ? `<button type="button" class="e-fab" id="btnNew" aria-label="Tạo mới">＋</button>` : ok.has(id) ? btn(id, true) : "")).join("");
+  $("#btnNew").onclick = createSheet;
+  document.body.dataset.title = MGR[current]?.[1] || cur?.label || "";
+}
+async function createSheet() {
+  const list = [["assign", "➕", "Giao việc"], ["paste", "📋", "Dán nhanh tin nhắn / triển khai"], ["fundq", "💸", "Nhập quỹ nhanh"], ["commit", "🎯", "Mở vòng cam kết"], ["ticker", "📢", "Đăng chữ chạy thông báo"], ["report", "📝", "Báo cáo ngày"]];
+  const v = await modal(`<h3>＋ Tạo nhanh</h3><div class="e-quick">${list.map(([id, i, l]) => `<button type="button" data-v="${id}"><span>${i}</span>${l}</button>`).join("")}</div>`);
+  if (v) runTool(v, go);
 }
 
 // D69: thanh dưới của NV theo thứ tự ưu tiên: Ca · Doanh thu · ➕ Làm nhanh · Thi đua · Hạng
@@ -160,6 +185,7 @@ async function enterApp() {
   $("#btnMe").textContent = S.me.viewAs ? `👁️ ${roleLabel(S.me.role)} · ${S.me.role === "employee" ? (S.allStaff || []).find((s) => s.id === S.me.staff_id)?.name || S.me.staff_id : (S.me.stores || []).join(", ")}` : `👤 ${S.me.email.split("@")[0]} · ${roleName(S.me)}`;
   show("app");
   initSearch(() => allowed().filter((p) => !p.alias), go);   // D45 🔎 tìm kiếm (phân quyền ở máy chủ)
+  initTools(allowed, go);   // D74
   initQuick(go);   // D46
   initNotif();   // D50 🔔
   seenPing();   // D56 💤

@@ -23,7 +23,7 @@ function header() {
   const top = $(".top"), me = $(".top .me");
   if (!top || !me || !S.me) return;
   if (!$(".moi-title", top)) { const t = document.createElement("div"); t.className = "moi-title"; $(".brand", top)?.after(t); }
-  const label = ($("#tabbar button.on") || $("#nav button.on"))?.textContent.replace(/\d+$/, "").replace(/^[^\p{L}]+/u, "").trim() || "";
+  const label = (!isEmp() && document.body.dataset.title) || ($("#tabbar button.on") || $("#nav button.on"))?.textContent.replace(/\d+$/, "").replace(/^[^\p{L}]+/u, "").trim() || "";
   $(".moi-title", top).textContent = isEmp() && page() === "today" ? "Ca của tôi" : mode === "jobs" && page() === "today" ? "Việc của tôi" : mode === "shift" && page() === "today" ? "Lịch ca" : label;
   if (!$(".moi-av", me)) {
     const b = document.createElement("button");
@@ -166,11 +166,11 @@ function tables() {
 // ---------- 3. Nút nổi 📷 Nộp việc ----------
 let fab = null, nextJob = null, lastQ = 0;
 async function refreshFab(force) {
-  if (!S.me?.staff_id || isEmp()) { if (fab) fab.hidden = true; return; }   // D69: NV có nút ➕ giữa thanh dưới
+  if (!S.me?.staff_id || isEmp() || page() !== "mine") { if (fab) fab.hidden = true; return; }   // D74: QL có nút ＋ giữa thanh dưới; việc cá nhân ở Điều hành   // D69: NV có nút ➕ giữa thanh dưới
   if (!fab) {
     fab = document.createElement("button");
     fab.type = "button"; fab.className = "moi-fab"; fab.hidden = true;
-    fab.addEventListener("click", async () => { if (nextJob && (await openSubmit(nextJob))) { refreshFab(true); if (page() === "today") location.reload(); } });
+    fab.addEventListener("click", async () => { if (nextJob && (await openSubmit(nextJob))) { refreshFab(true); if (page() === "mine") location.reload(); } });
     document.body.appendChild(fab);
   }
   // Trang có thanh gửi báo cáo riêng (Báo cáo, Báo cáo PG: .sumbar) → ẩn nút nổi để không đè nút 🚀 Gửi báo cáo

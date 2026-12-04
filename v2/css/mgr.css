@@ -1,0 +1,61 @@
+/* D74 giao diện Quản lý / Chủ quản: 🏠 Điều hành · ▦ Tất cả · tìm công cụ. Nạp sau theme.css */
+.mh{display:flex;flex-direction:column;gap:10px;max-width:1100px;margin:0 auto}
+.mh>#mgBody,.mh>#mhBody,.mh-col{display:flex;flex-direction:column;gap:10px;min-width:0}
+#mhBi{scroll-margin-top:84px}
+.mh-sub{margin:0;font-size:13px;color:var(--muted)}
+.mh-find{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:10px 14px;border:1px solid var(--line2);border-radius:14px;background:var(--card);color:var(--muted);font:inherit;font-size:14.5px;text-align:left;cursor:pointer;box-shadow:var(--shadow)}
+.mh-find span{flex:1}.mh-find kbd{font:600 11px inherit;border:1px solid var(--line2);border-radius:6px;padding:2px 6px}
+.mg-filter{flex-direction:row;margin:0}
+.mg-filter input{flex:1;box-shadow:none;min-height:0;min-width:0;border:0;outline:0;background:transparent;color:var(--ink);font:inherit;font-size:16px;padding:0}
+.mg-filter:focus-within{border-color:var(--brand2)}
+.mh-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start}
+@media (min-width:1000px){.mh-cols{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px}}
+@media (max-width:860px){.mh-find kbd{display:none}.mgr-ui #btnPaste,.mgr-ui #btnFund{display:none}}
+.mh-kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.mh-k{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:10px 4px;min-height:66px;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:var(--shadow)}
+.mh-k b{font-size:22px;font-weight:800;letter-spacing:-.5px}.mh-k small{font-size:11.5px;color:var(--muted);text-align:center}
+.mh-k.bad{background:color-mix(in srgb,var(--bad) 11%,var(--card))}.mh-k.bad b{color:var(--bad)}
+.mh-k.warn{background:color-mix(in srgb,var(--warn) 13%,var(--card))}.mh-k.warn b{color:var(--warn)}
+.mh-h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px}
+.mh-h h2{margin:0;font-size:15.5px;font-weight:800}
+.mh-link{font:inherit;font-size:13px;font-weight:700;color:var(--brand2);background:none;border:0;padding:8px 2px;min-height:36px;cursor:pointer;white-space:nowrap}
+.mh-card{display:flex;flex-direction:column;gap:10px;margin:0}
+.mh-stores{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.mh-store{background:color-mix(in srgb,var(--bg) 75%,var(--card));border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.mh-store small{font-size:11.5px;color:var(--muted)}.mh-store small b{color:var(--ink);font-size:12.5px}
+.mh-line{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+.mh-total{font-size:13px}
+.mh-big b{font-size:22px;font-weight:800;letter-spacing:-.5px}
+.mh-tag{font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;white-space:nowrap}
+.mh-tag.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,var(--card))}
+.mh-tag.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 16%,var(--card))}
+.mh-tag.bad{color:var(--bad);background:color-mix(in srgb,var(--bad) 13%,var(--card))}
+.mh-bar{display:block;height:8px;border-radius:8px;background:color-mix(in srgb,var(--muted) 18%,transparent);overflow:hidden}
+.mh-bar i{display:block;height:100%;border-radius:8px;background:var(--ok)}
+.mh-bar.warn i{background:var(--warn)}.mh-bar.bad i{background:var(--bad)}
+.mh-seg button{min-height:36px}
+.mh-ct{display:grid;grid-template-columns:minmax(0,1fr) 48px 78px;gap:8px;align-items:center}
+.mh-ctn{display:flex;flex-direction:column;gap:5px;min-width:0}.mh-ctn b{font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mh-ctp{text-align:right;font-size:14px}.mh-ctg{text-align:right;font-size:11.5px;color:var(--muted);line-height:1.3}
+.mh-item{display:flex;gap:10px;align-items:center}
+.mh-item[data-over]{cursor:pointer}
+.mh-ic{width:36px;height:36px;border-radius:11px;background:color-mix(in srgb,var(--bg) 70%,var(--card));display:grid;place-items:center;font-size:17px;flex:none}
+.mh-it{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.35}.mh-it b{font-size:13.5px}.mh-it small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.mh-btns{display:flex;gap:6px;flex:none}.mh-btns .btn{min-height:38px}
+.mg-data{white-space:normal;height:auto;line-height:1.35}
+.mg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.mg-app{position:relative;font:inherit;color:inherit;cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 4px;min-height:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;box-shadow:var(--shadow)}
+.mg-app span{font-size:23px;line-height:1}.mg-app b{font-size:12px;font-weight:600;text-align:center;line-height:1.25}
+.mg-app .badge{position:absolute;top:5px;right:6px}
+.mg-app:hover{border-color:var(--brand2)}
+.sr-tools{padding:0 10px;max-height:38vh;overflow:auto;flex:none}
+.sr-tools:empty{display:none}
+.sr-tools h4{margin:8px 4px 4px;font-size:11.5px;color:var(--muted);text-transform:uppercase}
+.mg-line{display:flex;gap:10px;align-items:center;width:100%;font:inherit;color:inherit;background:none;border:0;border-radius:10px;padding:8px;min-height:46px;text-align:left;cursor:pointer}
+.mg-line:hover,.mg-line:focus-visible{background:var(--brand-soft)}
+.mg-line>span:first-child{font-size:20px}.mg-line>span:nth-child(2){flex:1;display:flex;flex-direction:column;line-height:1.3}.mg-line small{font-size:11.5px;color:var(--muted)}.mg-line i{font-style:normal;color:var(--muted)}
+.mg-pinlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px;max-height:52vh;overflow:auto}
+.mg-pinlist label{display:flex;flex-direction:row;gap:8px;align-items:center;min-height:40px;font-size:13.5px}
+.mg-pinlist input{width:auto;flex:none}
+.tabbar button .badge{position:absolute;top:4px;right:18%}
+.tabbar button{position:relative}
