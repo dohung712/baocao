@@ -1,6 +1,7 @@
 // D72 🎨 Giao diện: mỗi người tự chọn (lưu trên máy); chủ quản đặt được mặc định cho cả cửa hàng (settings UI_THEME)
 import { modal, toast, esc } from "./ui.js";
 import { sb, S, setting, loadSettings, errMsg } from "./store.js";
+import { runFx, fxOn, setFx } from "./fx.js";
 
 export const THEMES = [
   { id: "mwg", name: "Xanh MWG", sw: ["#1a4c95", "#3b82e6", "#f5b800"], meta: "#1d56a6", hi: "" },
@@ -21,6 +22,7 @@ export function applyTheme() {
   const id = currentTheme();
   document.documentElement.dataset.theme = id;
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", find(id).meta);
+  runFx(id);
 }
 export function greeting() {
   const h = new Date(Date.now() + 7 * 3600e3).getUTCHours(), hi = find(currentTheme()).hi;
@@ -30,10 +32,12 @@ export async function openThemes() {
   const owner = S.me?.role === "owner" && !S.me?.viewAs, mine = find(get(KEY))?.id || "";
   const card = (v, name, sw, on) => `<label class="th-card"><input type="radio" name="theme" value="${v}" ${on ? "checked" : ""}><span class="th-prev" style="background:linear-gradient(135deg,${sw[0]},${sw[1]})"><i style="background:${sw[2]}"></i></span><b>${esc(name)}</b></label>`;
   const v = await modal(`<h3>🎨 Giao diện</h3><form><div class="th-grid">${card("", "Theo cửa hàng", find(storeTheme()).sw, !mine)}${THEMES.map((t) => card(t.id, t.name, t.sw, mine === t.id)).join("")}</div>
+    <label class="row" style="gap:8px;margin-top:12px"><input type="checkbox" name="fx" ${fxOn() ? "checked" : ""}> ✨ Hiệu ứng động (hoa rơi, tuyết, pháo hoa…)</label>
     ${owner ? `<label class="row" style="gap:8px;margin-top:12px"><input type="checkbox" name="all"> Đặt làm giao diện mặc định cho cả cửa hàng</label>` : ""}</form>
     <div class="modal-actions"><button class="btn" data-v="cancel">Huỷ</button><button class="btn primary" data-v="submit">Áp dụng</button></div>`);
   if (!v) return;
   try {
+    setFx(!!v.fx);
     if (owner && v.all) {
       const value = v.theme || storeTheme();
       const { error } = await sb.from("settings").upsert({ key: "UI_THEME", value, updated_by: S.me.email, updated_at: new Date().toISOString() });

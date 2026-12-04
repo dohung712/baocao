@@ -28,7 +28,7 @@
 <!-- D29 giao diện mới (chủ quản duyệt 29/11/2026: mẫu 1 Xanh MWG) -->
 <link rel="stylesheet" href="css/moi.css?v=9">
 <!-- D72 giao diện theo chủ đề (Tết, Giáng Sinh, TGDĐ, Topzone) -->
-<link rel="stylesheet" href="css/theme.css?v=1">
+<link rel="stylesheet" href="css/theme.css?v=2">
 <script>try { var th = localStorage.getItem("thidua-v2-theme") || localStorage.getItem("thidua-v2-theme-store"); if (th) document.documentElement.dataset.theme = th; } catch (e) {}</script>
 <script>
 /* D57: vừa có bản mới mà máy còn file cũ (lệch bản) → tải lại đúng các file rồi mở lại, tối đa 1 lần / phút; không để đứng ở "Đang tải…" */
@@ -47,6 +47,7 @@ addEventListener("error", function (e) {
 <link rel="modulepreload" href="js/store.js">
 <link rel="modulepreload" href="js/viewas.js">
 <link rel="modulepreload" href="js/theme.js">
+<link rel="modulepreload" href="js/fx.js">
 <link rel="modulepreload" href="js/icons.js">
 <link rel="modulepreload" href="js/reminders.js">
 <link rel="modulepreload" href="js/cumulative.js">
@@ -123,7 +124,7 @@ addEventListener("error", function (e) {
 <div id="modal" class="modal" hidden><div class="modal-box" role="dialog" aria-modal="true"><div id="modalBody"></div></div></div>
 <div id="toast" class="toast"></div>
 
-<script type="module" src="js/app.js?v=100"></script>
+<script type="module" src="js/app.js?v=101"></script>
 <script type="module" src="js/moi.js?v=6"></script>
 </body>
 </html>

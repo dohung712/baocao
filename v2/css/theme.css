@@ -76,3 +76,40 @@ body{font-variant-numeric:tabular-nums}
   :root[data-theme="noel"] .emp>.e-hero{animation:thSnow 9s linear infinite}
 }
 @keyframes thSnow{from{background-position:0 0,0 0,0 0,0 0,0 0}to{background-position:24px 80px,24px 80px,24px 80px,24px 80px,0 0}}
+
+/* D73 ✨ hiệu ứng động theo giao diện (js/fx.js) */
+#fx{position:fixed;inset:0;z-index:40;pointer-events:none;overflow:hidden;contain:strict}
+.fx-p{position:absolute;top:-30px;width:var(--s);height:var(--s);animation:fxFall var(--d) linear var(--w) infinite}
+.fx-p i{display:block;width:100%;height:100%;font-style:normal;line-height:1;font-size:var(--s);text-align:center}
+/* Tết: cánh đào, hoa mai, lì xì */
+.fx-dao i{background:radial-gradient(circle at 30% 30%,#ffd1dc,#ff6f91);border-radius:100% 0 100% 20%;animation:fxSway 2.6s ease-in-out var(--w) infinite alternate;opacity:.85}
+.fx-mai i{background:radial-gradient(circle,#e8850c 0 16%,#ffd21f 20%);clip-path:polygon(50% 0,64% 30%,98% 35%,74% 59%,81% 94%,50% 76%,19% 94%,26% 59%,2% 35%,36% 30%);animation:fxSway 3.2s ease-in-out var(--w) infinite alternate;opacity:.92}
+.fx-lixi i{animation:fxSway 3s ease-in-out var(--w) infinite alternate;opacity:.9}
+.fx-boom{position:absolute;width:0;height:0}
+.fx-boom i{position:absolute;left:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:var(--c);box-shadow:0 0 8px 1px var(--c);opacity:0;animation:fxBoom 1.4s cubic-bezier(.15,.7,.3,1) forwards}
+/* Giáng Sinh: tuyết rơi */
+.fx-snow i{border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(96,160,200,.35),0 0 6px rgba(120,185,225,.8);opacity:.9;animation:fxSway 3.4s ease-in-out var(--w) infinite alternate}
+.fx-flake i{color:#6fb4dd;text-shadow:0 0 4px rgba(255,255,255,.9);opacity:.75}
+.fx-flake i{animation:fxSpin var(--d) linear infinite}
+/* Thế Giới Di Động: ánh sao vàng lấp lánh · Topzone: ánh kim loại */
+.fx-spark,.fx-glint{animation:fxTwinkle var(--d) ease-in-out var(--w) infinite;opacity:0}
+.fx-spark i,.fx-glint i{clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%)}
+.fx-spark i{background:linear-gradient(135deg,#ffc400,#ff9d00)}
+.fx-glint i{background:linear-gradient(135deg,#8e9aaf,#4aa3ff)}
+/* Xanh MWG: bong bóng bay lên */
+.fx-bubble{top:auto;bottom:-30px;animation-name:fxRise}
+.fx-bubble i{border-radius:50%;border:1.5px solid rgba(59,130,230,.55);background:radial-gradient(circle at 32% 30%,rgba(255,255,255,.85),rgba(59,130,230,.14) 60%);opacity:.7}
+/* vệt sáng quét qua thẻ đầu trang + đầu trang */
+@media (prefers-reduced-motion:no-preference){
+  :root:is([data-theme="topzone"],[data-theme="tgdd"],[data-theme="mwg"],[data-theme="tet"]) .e-hero::after{content:"";position:absolute;top:-20%;bottom:-20%;width:34%;left:0;pointer-events:none;background:linear-gradient(100deg,transparent,rgba(255,255,255,.28),transparent);transform:translateX(-140%) skewX(-18deg);animation:fxSheen 6s ease-in-out infinite}
+  :root.fx-off .e-hero::after{display:none}
+  :root.fx-off :is(.top,.e-hero,.emp>.e-hero){animation:none!important}
+}
+@keyframes fxFall{from{transform:translate3d(0,0,0)}to{transform:translate3d(var(--x),calc(100vh + 60px),0)}}
+@keyframes fxRise{from{transform:translate3d(0,0,0)}to{transform:translate3d(var(--x),calc(-100vh - 60px),0)}}
+@keyframes fxSway{from{transform:translateX(-12px) rotate(-35deg)}to{transform:translateX(12px) rotate(55deg)}}
+@keyframes fxSpin{from{transform:rotate(0)}to{transform:rotate(var(--r))}}
+@keyframes fxTwinkle{0%,100%{opacity:0;transform:scale(.3) rotate(0)}50%{opacity:.85;transform:scale(1) rotate(45deg)}}
+@keyframes fxBoom{0%{opacity:1;transform:rotate(var(--a)) translateY(0) scale(1.2)}70%{opacity:.9}100%{opacity:0;transform:rotate(var(--a)) translateY(var(--l)) scale(.3)}}
+@keyframes fxSheen{0%,55%{transform:translateX(-140%) skewX(-18deg)}85%,100%{transform:translateX(420%) skewX(-18deg)}}
+@media print{#fx{display:none}}

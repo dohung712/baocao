@@ -80,7 +80,7 @@ async function capture(nodes, { report = false } = {}) {
     await proxyImages(target, restore);
     const bg = getComputedStyle(document.body).backgroundColor || "#fff";
     return await h2i.toBlob(target, { pixelRatio: Math.min(2, window.devicePixelRatio || 1.5), backgroundColor: bg, cacheBust: true, imagePlaceholder: PLACEHOLDER,
-      filter: (n) => !(n.classList && (n.classList.contains("snap-btn") || n.classList.contains("snap-mini") || n.id === "wmark")) && !(report && SKIP_REPORT(n)) });
+      filter: (n) => !(n.classList && (n.classList.contains("snap-btn") || n.classList.contains("snap-mini") || n.id === "wmark" || n.id === "fx")) && !(report && SKIP_REPORT(n)) });
   } finally { for (const f of restore.reverse()) { try { f(); } catch { /* bỏ qua */ } } }
 }
 const fname = (tag) => { const d = new Date(Date.now() + 7 * 3600e3).toISOString(); return `thidua-${(tag || "trang").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").replace(/[^\w]+/g, "-").slice(0, 40)}-${d.slice(0, 10)}-${d.slice(11, 16).replace(":", "")}.png`; };
