@@ -1,5 +1,5 @@
-// D11 Phát tờ rơi: QL / chủ sở hữu nhập số tờ → tool chia ĐỀU số tờ cho từng người (tuyến lớn tách cho nhiều người), hạn chung ngày cuối đợt;
-// xem trước rồi mới tạo; tuỳ chọn đề xuất đi chung khi một tuyến có nhiều người (D11b). Sửa nhân sự sau khi tạo.
+// D11 Phát tờ rơi: QL / chủ sở hữu nhập số tờ → tool chia ĐỀU số tờ cho từng người, hạn chung ngày cuối đợt;
+// D11c: mỗi tuyến đường 1 người (phần nhiều thì nhận 2–3 tuyến), chỉ tuyến Chợ mới chia nhiều người + đề xuất đi chung. Xem trước rồi mới tạo. Sửa nhân sự sau khi tạo.
 // NV / PG xem lịch, phát xong nộp ảnh chụp màn hình album đã tạo trên nhóm (Room). Tới giờ hạn tool báo Telegram cho QL.
 import { esc, fmt, toast, modal, confirmBox, vnToday, vnHM, addDays, dmy, dm, dow, shortName, copyText } from "../ui.js";
 import { S, rpc, isManager, visibleStaff, staffById, errMsg, setting } from "../store.js";
@@ -45,11 +45,11 @@ function createCard() {
         <label>Giờ hạn (ngày cuối đợt)<input name="hm" type="time" value="${esc(B.deadline_hm || "20:00")}"></label>
         <label class="grow">Tên đợt<input name="name" placeholder="Đợt phát tờ rơi ${dm(tm)}"></label>
       </div>
-      <label class="chip inline" style="align-self:flex-start"><input type="checkbox" name="together" checked> 👥 Đề xuất đi chung khi một tuyến chia cho nhiều người</label>
+      <label class="chip inline" style="align-self:flex-start"><input type="checkbox" name="together" checked> 👥 Đề xuất đi chung khi chợ chia cho nhiều người</label>
       <details><summary class="small">👥 Nhân sự tham gia (${visibleStaff().length} người NV + PG — bỏ tick người không phát đợt này)</summary>
         <div class="chips" style="margin-top:6px">${visibleStaff().map((s) => `<label class="chip inline"><input type="checkbox" name="fl_st" value="${esc(s.id)}" checked> ${esc(s.name)} <span class="tiny muted">${esc(s.dept || "")}</span></label>`).join("")}</div></details>
       <p class="tiny muted">🔔 Tạo xong: Telegram báo lịch đợt mới vào nhóm (trong ~5 phút), NV / PG thấy dải nhắc khi mở app; trước giờ hạn ${esc(String(setting("FLYER_REMIND_BEFORE_MIN", 120)))} phút nhắc người chưa nộp ảnh; đúng giờ hạn báo QL ✅/❌.</p>
-      <p class="tiny muted">Chia đều tuyệt đối: tổng số tờ ÷ số người tham gia (lệch tối đa 1 tờ). Tool chọn tuyến lâu chưa phát trước cho tới khi đủ số tờ (đang bật ${active.length} tuyến · ${fmt(cap)} tờ); tuyến lớn hơn phần 1 người thì tách cho nhiều người, tuyến nhỏ thì 1 người nhận vài tuyến liền nhau. Mọi tuyến cùng hạn: ngày cuối đợt + giờ hạn. Chợ cần nhiều người (2–4) chỉnh ở <b>🗺️ Danh mục tuyến</b> bên dưới.</p>
+      <p class="tiny muted">Chia đều tuyệt đối: tổng số tờ ÷ số người tham gia (lệch tối đa 1 tờ). Tool chọn tuyến lâu chưa phát trước (đang bật ${active.length} tuyến · ${fmt(cap)} tờ). <b>Mỗi tuyến đường chỉ 1 người</b>: phần của 1 người nhiều hơn số tờ 1 tuyến thì nhận thêm tuyến liền kề; tuyến lớn hơn phần thì người đó chỉ phát đủ phần mình. <b>Chỉ tuyến Chợ</b> (tên bắt đầu bằng "Chợ") mới chia 2–4 người theo cột Số người ở <b>🗺️ Danh mục tuyến</b>. Mọi tuyến cùng hạn: ngày cuối đợt + giờ hạn.</p>
       <div><button class="btn primary" type="submit">👀 Xem trước cách chia</button></div>
     </form></details>`;
 }
@@ -113,7 +113,7 @@ function routesCard() {
       <td class="num"><input data-f="qty" type="number" min="1" step="1" value="50" style="width:80px;text-align:right"></td><td class="num"><select data-f="people">${[1, 2, 3, 4].map((k) => `<option>${k}</option>`).join("")}</select></td><td></td>
       <td class="num"><button class="btn small primary" data-rsave="" type="button">➕ Thêm</button></td></tr>
     </tbody></table></div>
-    <p class="tiny muted">Số người: tuyến / chợ cần nhiều tờ có thể cho 2–4 người cùng phát (tool chia đều số tờ). Bỏ tick "Bật" để tạm không chia tuyến đó.</p></details>`;
+    <p class="tiny muted">Số người chỉ áp dụng cho tuyến Chợ (tên bắt đầu bằng "Chợ"): 2–4 người cùng phát, tool chia đều số tờ. Tuyến đường luôn 1 người. Số tờ là mức tối đa của tuyến. Bỏ tick "Bật" để tạm không chia tuyến đó.</p></details>`;
 }
 
 // Xem trước cách chia (không ghi gì) → QL bấm Tạo đợt mới ghi
@@ -130,6 +130,7 @@ async function generate(f) {
   const ok = await modal(`<h3>👀 Xem trước · ${esc(P.name)}</h3>
     <p class="small">${fmt(P.total_qty)} tờ · <b>${P.people.length} người, mỗi người ${each} tờ</b> · ${P.tasks.length} tuyến<br>
       Phát từ <b>${dow(P.start_date)} ${dm(P.start_date)}</b> → hạn chung <b>${dow(P.end_date)} ${dmy(P.end_date)} ${esc(P.deadline_hm)}</b>${P.go_together ? " · 👥 đề xuất đi chung" : ""}</p>
+    ${P.over_pct ? `<div class="banner warn small" style="margin:6px 0"><div>⚠️ Không đủ tuyến để mỗi người có tuyến riêng mà giữ đúng số tờ danh mục, nên một số tuyến phát vượt tối đa <b>${P.over_pct}%</b>. Muốn tránh thì bật thêm tuyến, bớt người hoặc giảm số tờ.</div></div>` : ""}
     <div class="tbl-wrap"><table class="nosort"><thead><tr><th>Nhân sự</th><th class="num">Số tờ</th><th>Tuyến</th></tr></thead><tbody>
       ${P.people.map((p) => `<tr><td>${esc(p.name)}</td><td class="num"><b>${p.qty}</b></td><td class="small">${P.tasks.filter((t) => t.assigns.some((a) => a.staff_id === p.staff_id))
         .map((t) => { const a = t.assigns.find((x) => x.staff_id === p.staff_id), o = t.assigns.filter((x) => x.staff_id !== p.staff_id);

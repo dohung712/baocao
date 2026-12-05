@@ -35,6 +35,9 @@ do $$ declare r jsonb; b jsonb; v_c bigint; v_sum int; v_t bigint; n int; begin
   if (select count(distinct a.staff_id) from public.flyer_assign a join public.flyer_tasks t on t.id = a.task_id where t.campaign_id = v_c) <> least(500, (select count(*) from public.staff where not hidden))
     then raise exception 'phải chia cho mọi người tham gia'; end if;
   if (select go_together from public.flyer_campaigns where id = v_c) is not true then raise exception 'mặc định đề xuất đi chung'; end if;
+  -- D11c: tuyến đường chỉ 1 người, chỉ Chợ mới nhiều người
+  if exists (select 1 from public.flyer_tasks t where t.campaign_id = v_c and btrim(t.route_name) !~* '^ch(ợ|Ợ|o)\s'
+      and (select count(*) from public.flyer_assign a where a.task_id = t.id) > 1) then raise exception 'tuyến đường không được ghép nhiều người'; end if;
   -- xem trước không ghi gì
   n := (select count(*) from public.flyer_campaigns);
   r := public.flyer_generate(120, public.vn_today() + 1, 1, null, '{}', null, false, true);
