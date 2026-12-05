@@ -13,6 +13,7 @@ import { reviewRun, reviewAuto } from "../_shared/review.ts";
 import { commitTick, commitPushOpen, commitSummary, qlJobs } from "../_shared/commit.ts";
 import { qlRemindTick } from "../_shared/qlpost.ts";
 import { mplanTick } from "../_shared/mplan.ts";   // D81
+import { planImport, planNew, planFeed } from "../_shared/mplanai.ts";   // D82
 import { cleanTick, cleanLate, cleanAssign, cleanSummary } from "../_shared/cleanauto.ts";   // D47 🧹   // D44c nhắc việc quan trọng của QL
 import { starTick, starDay, hotAlert } from "../_shared/starbot.ts";   // D48 ⭐ bot sao
 import { inactiveTick } from "../_shared/inactive.ts";   // D56 💤
@@ -92,6 +93,7 @@ Deno.serve(async (req) => {
       if (rt?.waitUntil) { rt.waitUntil(job); return json({ status: "success", queued: true }); }
       return json({ status: "success", ...(await job) });
     }
+    if (body.mode === "plan_feed") return json({ status: "success", ...(await planFeed(body.token)) });   // D82 Apps Script (mo bang ma rieng)
     const m = await member(req);
     // D16 💬 Hỏi cách dùng (mọi thành viên): AI trả lời theo guide.json (nguồn hướng dẫn duy nhất), đúng vai trò người hỏi
     if (body.mode === "howto") {
@@ -144,6 +146,8 @@ Deno.serve(async (req) => {
       return json({ status: "success", ...(await reviewRun(kind, m.email)) });
     }
     // D41 🎯 vòng cam kết: báo NV ngay khi QL mở vòng · xem trước bản tổng hợp (không gửi)
+    if (body.mode === "plan_import") return json({ status: "success", ...(await planImport(body)) });   // D82 doc noi dung / file thanh viec
+    if (body.mode === "plan_new") return json({ status: "success", out: await planNew(body.ids) });   // D82 bao ngay viec moi
     if (body.mode === "plan_remind_now") return json({ status: "success", out: await mplanTick(await cfg(), true) });   // D81 gui nhac ke hoach ngay
     if (body.mode === "clean_preview") return json({ status: "success", summary: (await cleanSummary(undefined, false)).text });   // D47 xem trước tổng kết vệ sinh (không gửi)
     if (body.mode === "clean_now") { const c2 = await cfg(); return json({ status: "success", late: await cleanLate(undefined, String(c2.CLEAN_LATE_FROM || "2026-12-01")), assign: await cleanAssign() }); }   // D47 chạy ngay

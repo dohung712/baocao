@@ -3,9 +3,11 @@
 import { $, esc, toast, modal, confirmBox, copyText, vnToday, vnHM, addDays, weekStart, dm, dmy, dow } from "../ui.js";
 import { sb, S, isManager, errMsg } from "../store.js";
 import { GROUPS, FACTORS, STORES, STATUS, grpName, storeText, occurrences, buckets, leftText, repeatText, vtbMap, vtbCells, reportText, reportTable, toTsv } from "../lib-plan.js";
+import { gcalUrl } from "../lib-planin.js";
+import { mount, preload, calEmails } from "./plan-in.js";
 
 let root, P = { items: [], done: [], vtb: [] }, tab = "todo", store = "", period = "week";
-const TABS = [["todo", "⚡ Cần làm"], ["all", "🗂️ Theo nhóm"], ["cal", "📅 Lịch"], ["info", "📌 Thông tin"], ["report", "📤 Báo cáo sếp"]];
+const TABS = [["todo", "⚡ Cần làm"], ["in", "📥 Nhập việc"], ["all", "🗂️ Theo nhóm"], ["cal", "📅 Lịch"], ["info", "📌 Thông tin"], ["report", "📤 Báo cáo sếp"], ["gcal", "🔔 Calendar"]];
 const isUrl = (s) => /^https?:\/\/\S+$/i.test(String(s || "").trim());
 const links = (s) => esc(s).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">🔗 ${u.replace(/^https?:\/\/(www\.)?/, "").slice(0, 46)}…</a>`);
 const mine = () => P.items.filter((x) => !store || !x.store || x.store === store);
@@ -38,10 +40,11 @@ export async function render(view) {
   root = view;
   if (!isManager()) { view.innerHTML = `<div class="empty">Trang này chỉ dành cho quản lý.</div>`; return; }
   view.innerHTML = `<div class="page-h"><div><h1>🎯 Kế hoạch triển khai</h1><p>Việc, hạn và báo cáo của quản lý · chỉ quản lý xem và nhận nhắc việc</p></div>
-    <div class="row"><button class="btn primary" type="button" data-new>＋ Thêm</button></div></div><div id="plBody"><div class="empty">Đang tải…</div></div>`;
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" type="button" data-tab="in">📥 Dán / úp file</button><button class="btn" type="button" data-new>＋ Thêm</button></div></div><div id="plBody"><div class="empty">Đang tải…</div></div>`;
   view.onclick = onClick;
+  await preload();
   await load();
-  const t = setInterval(() => { if ($("#plBody") && !document.hidden && $("#modal").hidden && tab !== "report") load(); }, 120000);
+  const t = setInterval(() => { if ($("#plBody") && !document.hidden && $("#modal").hidden && !["report", "in", "gcal"].includes(tab)) load(); }, 120000);
   return () => { clearInterval(t); view.onclick = null; };
 }
 async function load() {
@@ -65,6 +68,7 @@ function row(o, showDate = true) {
         <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">
           <button class="btn small ghost" type="button" data-note="${it.id}|${o.d}">📝 Cập nhật</button>
           ${isUrl(it.link) ? `<a class="btn small ghost" href="${esc(it.link)}" target="_blank" rel="noopener">🔗 Mở link</a>` : ""}
+          ${o.done || !gcalUrl(it, vnToday()) ? "" : `<a class="btn small ghost" href="${esc(gcalUrl(it, vnToday(), calEmails()))}" target="_blank" rel="noopener">📅 Calendar</a>`}
           <button class="btn small ghost" type="button" data-edit="${it.id}" aria-label="Sửa">✏️</button><button class="btn small ghost danger" type="button" data-del="${it.id}" aria-label="Xoá">🗑️</button>
         </div></div></div></div>`;
 }
@@ -136,9 +140,11 @@ function draw() {
   const t = vnToday(), b = buckets(tasks(), P.done, t), once = tasks().filter((x) => x.repeat === "once"), ok = once.filter((x) => x.status === "done").length;
   const k = (n, label, cls, go) => `<button type="button" class="mh-k ${cls}" data-tab="${go}"><b>${n}</b><small>${label}</small></button>`;
   const next = occurrences(once, P.done, t, addDays(t, 14)).find((o) => !o.done && o.it.prio === 1 && o.at >= Date.now());
+  const tabBar = `<div class="subtabs" style="margin-top:10px">${TABS.map(([id, n]) => `<button type="button" data-tab="${id}" class="${tab === id ? "on" : ""}">${n}</button>`).join("")}</div>`;
+  if (tab === "in" || tab === "gcal") { el.innerHTML = `${tabBar}<div id="plIn" style="margin-top:10px"></div>`; return mount($("#plIn"), tab, { items: () => P.items, reload: async (to) => { tab = to; await load(); } }); }
   el.innerHTML = `${next ? `<div class="banner warn" style="margin-bottom:10px"><div><b>⏳ Hạn gấp gần nhất: ${esc(next.it.title)}</b>${esc(next.it.due_hm)} ${dow(next.d)} ${dmy(next.d)} · ${esc(leftText(next.at))}</div></div>` : ""}
     <div class="mh-kpi">${k(b.over.length, "quá hạn", b.over.length ? "bad" : "", "todo")}${k(b.today.length, "còn lại hôm nay", b.today.length ? "warn" : "", "todo")}${k(`${ok}/${once.length}`, "việc có hạn đã xong", "", "all")}</div>
-    <div class="subtabs" style="margin-top:10px">${TABS.map(([id, n]) => `<button type="button" data-tab="${id}" class="${tab === id ? "on" : ""}">${n}</button>`).join("")}</div>
+    ${tabBar}
     <div class="chips" style="margin:8px 0">${["", ...STORES].map((s) => `<button type="button" class="chip ${store === s ? "on" : ""}" data-store="${s}">${s || "Cả 2 siêu thị"}</button>`).join("")}</div>
     ${({ todo: todoHtml, all: allHtml, cal: calHtml, info: infoHtml, report: reportHtml })[tab]()}`;
 }

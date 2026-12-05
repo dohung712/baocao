@@ -40,7 +40,7 @@ async function claim(keys: string[]): Promise<Set<string>> {
   const r: any[] = await rest("mplan_sent?on_conflict=key&select=key", { method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=representation" }, body: JSON.stringify(keys.map((key) => ({ key }))) });
   return new Set(r.map((x) => x.key));
 }
-async function send(title: string, body: string, text: string, tag: string) {
+export async function send(title: string, body: string, text: string, tag: string) {
   const tg = await tgSend(`${text}\n\nMở kế hoạch: ${APP}#plan`).catch(() => 0);
   const mgr: any[] = await rest("memberships?select=staff_id&active=eq.true&role=in.(owner,manager)&staff_id=not.is.null").catch(() => []);
   const push = mgr.length ? await pushMany([...new Set(mgr.map((m) => m.staff_id))].map((staff_id) => ({ staff_id, data: { title, body: body.slice(0, 230), url: APP + "#plan", tag, kind: "manual" } }))).catch(() => 0) : 0;
