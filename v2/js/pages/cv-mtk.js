@@ -2,9 +2,9 @@
 // QL copy bảng đúng mẫu "Kế hoạch hành động MTK theo từng cụm dân cư".
 import { $, esc, toast, modal, confirmBox, vnToday, addDays, weekStart, monthStart, dm, dow, shortName, copyText } from "../ui.js";
 import { S, rpc, isManager, errMsg } from "../store.js";
-import { buildReport, toHtml, toTsv, headTsv, GROUPS, TITLE } from "../lib-mtk.js";
+import { buildReport, toHtml, toTsv, headTsv, surveyCopy, SURVEY, GROUPS, TITLE } from "../lib-mtk.js";
 
-let B = null, host = null, week = "", month = "", span = "week", sel = "";
+let B = null, host = null, week = "", month = "", span = "week", sel = "", openZone = "";
 const err = (e) => toast(errMsg(e), 4500);
 const KINDS = {
   flyer: { icon: "📄", label: "Phát tờ rơi", place: "Địa điểm / tuyến phát", time: "Thời gian phát", qty: "Số lượng tờ rơi" },
@@ -23,7 +23,7 @@ export async function mtk(body) {
   week ||= weekStart(vnToday());
   month ||= monthStart(vnToday());
   const [from, to] = range();
-  try { B = await rpc("mtk_board", { p_from: from, p_to: to }); } catch (e) { body.innerHTML = `<div class="banner bad"><div>${esc(errMsg(e))}</div></div>`; return; }
+  try { const [b, m] = await Promise.all([rpc("mtk_board", { p_from: from, p_to: to }), rpc("mtk_map")]); B = { ...b, zones: m.zones || [], surveys: m.surveys || [] }; } catch (e) { body.innerHTML = `<div class="banner bad"><div>${esc(errMsg(e))}</div></div>`; return; }
   if (!host.isConnected) return;
   const mgr = isManager(), me = S.me.staff_id;
   if (!mgr) sel = me; else if (!staffOf(sel)) sel = "";
@@ -31,7 +31,7 @@ export async function mtk(body) {
     <button class="btn small" data-nav="-1" type="button">‹</button><b>${span === "week" ? `Tuần ${dm(from)} – ${dm(to)}` : `Tháng ${from.slice(5, 7)}/${from.slice(0, 4)}`}</b>
     <button class="btn small" data-nav="1" type="button">›</button><button class="btn small ghost" data-nav="0" type="button">Hiện tại</button>
     <span class="chips"><button type="button" class="chip ${span === "week" ? "on" : ""}" data-span="week">Tuần</button><button type="button" class="chip ${span === "month" ? "on" : ""}" data-span="month">Tháng</button></span></div>`;
-  body.innerHTML = nav + (mgr ? reportCard() + (sel ? mineCard(sel) : "") + areaCard() : me ? mineCard(me) : `<div class="empty">Tài khoản chưa gắn mã nhân viên.</div>`);
+  body.innerHTML = nav + (mgr ? reportCard() + (sel ? mineCard(sel) : "") + surveyCard() + areaCard() : me ? mineCard(me) + myZone(me) : `<div class="empty">Tài khoản chưa gắn mã nhân viên.</div>`);
   body.onclick = click;
 }
 
@@ -64,26 +64,68 @@ function mineCard(id) {
 function reportCard() {
   const R = buildReport(B, shortName), miss = R.filter((r) => r.missing.length);
   const th = (t, c, a) => `<th ${a} style="background:${c};color:#fff;text-align:center;white-space:nowrap">${esc(t)}</th>`;
-  return `<div class="card" style="margin-bottom:14px"><div class="card-h" style="flex-wrap:wrap;gap:6px"><h2 style="flex:1 1 220px">📋 Báo cáo MTK theo cụm dân cư</h2><span class="small muted">Bấm tên khu vực để bổ sung / đánh giá</span></div>
+  return `<div class="card" style="margin-bottom:14px"><div class="card-h" style="flex-wrap:wrap;gap:6px"><h2 style="flex:1 1 220px">📋 Báo cáo MTK theo cụm dân cư</h2><span class="small muted">Mỗi cụm 1 dòng · bấm tên nhân sự để bổ sung / đánh giá</span></div>
     <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">
-      <button class="btn primary" type="button" data-copy="data" ${R.length ? "" : "disabled"}>📋 Copy dữ liệu (dán vào mẫu)</button>
+      <button class="btn primary" type="button" data-copy="data" ${R.length ? "" : "disabled"}>📋 Copy dữ liệu (dán vào ô A5)</button>
       <button class="btn" type="button" data-copy="all" ${R.length ? "" : "disabled"}>📋 Copy cả bảng (kèm tiêu đề)</button></div>
     ${R.length ? `<div class="tbl-wrap"><table class="nosort" style="font-size:12px"><thead><tr><th colspan="18" style="text-align:center">${esc(TITLE)}</th></tr>
       <tr>${GROUPS.map(([t, sub, c]) => th(t, c, sub.length ? `colspan="${sub.length}"` : 'rowspan="2"')).join("")}</tr>
       <tr>${GROUPS.flatMap(([, sub]) => sub).map((t) => `<th style="white-space:nowrap">${esc(t)}</th>`).join("")}</tr></thead><tbody>
-      ${R.map((r) => r.lines.map((l, i) => `<tr>${i ? "" : `<td rowspan="${r.lines.length}" style="vertical-align:top;min-width:120px">${r.staff.map((s) => `<div><a href="#" data-open="${esc(s.id)}"><b>${esc(r.staff.length > 1 ? r.area + " · " + shortName(s.name) : r.area)}</b></a></div>`).join("")}</td><td rowspan="${r.lines.length}" style="vertical-align:top;min-width:120px">${esc(l[1])}</td>`}${l.slice(2).map((v) => `<td style="vertical-align:top;min-width:90px">${esc(v)}</td>`).join("")}</tr>`).join("")).join("")}
+      ${R.map((r) => `<tr><td style="vertical-align:top;min-width:130px"><b>${esc(r.area)}</b></td><td style="vertical-align:top;min-width:130px">${r.staff.map((s) => `<div><a href="#" data-open="${esc(s.id)}">${esc(s.name)}</a></div>`).join("") || '<span class="neg small">chưa giao</span>'}</td>${r.lines[0].slice(2).map((v) => `<td style="vertical-align:top;min-width:90px;white-space:pre-line">${esc(v)}</td>`).join("")}</tr>`).join("")}
       </tbody></table></div>` : `<p class="muted">Chưa có dữ liệu. Giao khu vực cho nhân sự ở bảng bên dưới trước.</p>`}
-    ${miss.length ? `<div class="banner warn" style="margin-top:10px"><div><b>⚠️ Còn thiếu thông tin (${miss.length} khu vực)</b>${miss.map((r) => `<div>• ${esc(r.area)} — ${esc(r.staff.map((s) => shortName(s.name)).join(", "))}: ${esc(r.missing.join(", "))}</div>`).join("")}
+    ${miss.length ? `<div class="banner warn" style="margin-top:10px"><div><b>⚠️ Còn thiếu thông tin (${miss.length} khu vực)</b>${miss.map((r) => `<div>• ${esc(r.area)}${r.staff.length ? " — " + esc(r.staff.map((s) => shortName(s.name)).join(", ")) : ""}: ${esc(r.missing.join(", "))}</div>`).join("")}
       <button class="btn small" type="button" data-copy="miss" style="margin-top:6px">📋 Copy tin nhắc gửi nhóm</button></div></div>` : ""}</div>`;
 }
 
 function areaCard() {
-  const none = B.staff.filter((s) => !s.area).length;
-  return `<details class="card" ${none === B.staff.length ? "open" : ""}><summary><b>📍 Giao khu vực phụ trách</b> <span class="small muted">— ${B.staff.length - none}/${B.staff.length} người đã có khu vực</span></summary>
-    <form id="mtkArea" class="stack" style="margin-top:10px"><div class="tbl-wrap"><table class="nosort"><thead><tr><th>Nhân sự</th><th>Khu vực / cụm dân cư phụ trách</th></tr></thead><tbody>
-    ${B.staff.map((s) => `<tr><td style="white-space:nowrap">${esc(s.name)} <span class="tiny muted">${esc(s.dept || "")}</span></td><td><input data-area="${esc(s.id)}" data-old="${esc(s.area)}" value="${esc(s.area)}" maxlength="120" placeholder="VD: Tổ 12–18 Khuê Trung" style="min-width:200px;width:100%"></td></tr>`).join("")}
-    </tbody></table></div><div><button class="btn primary" type="submit">💾 Lưu khu vực</button></div>
-    <p class="tiny muted">Hai người ghi giống tên khu vực thì gộp chung 1 dòng trong báo cáo. Để trống = không giao.</p></form></details>`;
+  const none = B.staff.filter((s) => !s.area).length, Z = B.zones;
+  const pick = (s) => Z.length ? `<select data-area="${esc(s.id)}" data-old="${esc(s.area)}" style="min-width:220px;width:100%"><option value="">— không giao —</option>${[...Z, ...(s.area && !Z.includes(s.area) ? [s.area] : [])].map((z) => `<option ${z === s.area ? "selected" : ""}>${esc(z)}</option>`).join("")}</select>`
+    : `<input data-area="${esc(s.id)}" data-old="${esc(s.area)}" value="${esc(s.area)}" maxlength="120" placeholder="Tên cụm dân cư" style="min-width:200px;width:100%">`;
+  return `<details class="card" ${none === B.staff.length ? "open" : ""}><summary><b>📍 Cụm dân cư và nhân sự phụ trách</b> <span class="small muted">— ${Z.length} cụm · ${B.staff.length - none}/${B.staff.length} người đã được giao</span></summary>
+    <form id="mtkZones" class="stack" style="margin-top:10px"><label>Danh sách cụm dân cư (mỗi dòng 1 cụm, đúng thứ tự trong mẫu báo cáo)<textarea name="zones" rows="${Math.max(4, Z.length + 1)}" maxlength="4000">${esc(Z.join("\n"))}</textarea></label>
+      <div><button class="btn small" type="submit">💾 Lưu danh sách cụm</button></div></form>
+    <form id="mtkArea" class="stack" style="margin-top:12px"><div class="tbl-wrap"><table class="nosort"><thead><tr><th>Nhân sự</th><th>Cụm dân cư phụ trách</th></tr></thead><tbody>
+    ${B.staff.map((s) => `<tr><td style="white-space:nowrap">${esc(s.name)} <span class="tiny muted">${esc(s.dept || "")}</span></td><td>${pick(s)}</td></tr>`).join("")}
+    </tbody></table></div><div><button class="btn primary" type="submit">💾 Lưu phân công</button></div>
+    <p class="tiny muted">Hai người cùng 1 cụm thì gộp chung 1 dòng trong báo cáo.</p></form></details>`;
+}
+
+// ---------- khảo sát khu vực (đúng 11 cột của sheet khảo sát) ----------
+const rowsOf = (area) => B.surveys.filter((x) => x.area.toLowerCase() === String(area).toLowerCase());
+const emptyCount = (r) => SURVEY.filter((_, i) => !String(r.data?.[i] ?? "").trim()).length;
+function surveyRows(area) {
+  return rowsOf(area).map((r) => { const n = emptyCount(r); return `<div class="row" style="border-top:1px solid var(--line);padding:8px 0;gap:8px;flex-wrap:wrap">
+    <span class="grow" style="min-width:180px"><b>${esc(r.data[0])}</b><div class="small muted">${r.data[2] ? `🚩 ${esc(r.data[2])} · ` : ""}${n ? `còn trống ${n} mục` : "✅ đủ thông tin"}</div></span>
+    <button class="btn small ${n ? "primary" : "ghost"}" type="button" data-sv="${r.id}">✏️ ${n ? "Bổ sung" : "Xem / sửa"}</button><button class="btn small ghost danger" type="button" data-svdel="${r.id}">🗑</button></div>`; }).join("");
+}
+const svButtons = (area) => `<button class="btn small" type="button" data-svadd="${esc(area)}">➕ Thêm tuyến đường</button>${rowsOf(area).length ? `<button class="btn small ghost" type="button" data-svcopy="${esc(area)}">📋 Copy khảo sát</button>` : ""}`;
+
+function myZone(id) {
+  const s = staffOf(id); if (!s?.area) return "";
+  return `<div class="card" style="margin-bottom:14px" id="mtkZone"><div class="card-h"><h2>🗺️ Khảo sát khu vực của tôi</h2></div>
+    ${surveyRows(s.area) || `<p class="muted small">Chưa có tuyến đường nào. Đi khảo sát tuyến nào thì thêm tuyến đó.</p>`}
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn small primary" type="button" data-svadd="${esc(s.area)}">➕ Thêm tuyến đường</button></div></div>`;
+}
+
+function surveyCard() {
+  const areas = [...B.zones, ...[...new Set([...B.staff.map((s) => s.area), ...B.surveys.map((x) => x.area)])].filter((a) => a && !B.zones.some((z) => z.toLowerCase() === a.toLowerCase()))];
+  if (!areas.length) return "";
+  return `<div class="card" style="margin-bottom:14px" id="mtkSurvey"><div class="card-h"><h2>🗺️ Khảo sát theo cụm dân cư</h2></div>
+    ${areas.map((a) => { const n = rowsOf(a).length, who = B.staff.filter((s) => s.area.toLowerCase() === a.toLowerCase()).map((s) => shortName(s.name)).join(", ");
+      return `<details data-zone="${esc(a)}" style="border-top:1px solid var(--line);padding:8px 0" ${openZone === a ? "open" : ""}><summary><b>${esc(a)}</b> <span class="small muted">· ${who ? esc(who) : "chưa giao"}</span> <span class="pill ${n ? "ok" : "mute"}">${n} tuyến</span></summary>
+        ${surveyRows(a)}<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">${svButtons(a)}</div></details>`; }).join("")}</div>`;
+}
+
+function editSurvey(r) {
+  openZone = r.area;
+  return form("🗺️ Khảo sát tuyến đường", `📍 ${esc(r.area)} · biết tới đâu ghi tới đó, bổ sung sau được`,
+    SURVEY.map((l, i) => `<label>${i + 1}. ${esc(l)}${i ? "" : " *"}<textarea name="c${i}" rows="${i === 10 ? 3 : 1}" maxlength="600" ${i ? "" : "required"}>${esc(r.data?.[i] || "")}</textarea></label>`).join(""),
+    "💾 Lưu khảo sát", (v) => rpc("mtk_survey_save", { p_id: r.id || null, p_area: r.area, p_data: SURVEY.map((_, i) => v["c" + i] || "") }));
+}
+
+async function writeClip(html, text) {
+  try { await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([text], { type: "text/plain" }) })]); return true; }
+  catch { return copyText(text); }
 }
 
 async function click(e) {
@@ -111,6 +153,14 @@ async function click(e) {
     }
     if (ds.fl) { const [tid, sid] = ds.fl.split("|"); return editFlyer(B.flyers.find((f) => f.task_id == tid && f.staff_id === sid)); }
     if (ds.eval) return evaluate(ds.eval);
+    if (ds.svadd) return editSurvey({ area: ds.svadd });
+    if (ds.sv) return editSurvey(B.surveys.find((x) => x.id == ds.sv));
+    if (ds.svdel) {
+      const r = B.surveys.find((x) => x.id == ds.svdel);
+      if (!(await confirmBox("Xoá tuyến khảo sát?", `${esc(r.area)} · ${esc(r.data[0])}`, "Xoá", true))) return;
+      openZone = r.area; toast((await rpc("mtk_survey_delete", { p_id: r.id })).message); return mtk(host);
+    }
+    if (ds.svcopy) { const c = surveyCopy(rowsOf(ds.svcopy)); return toast((await writeClip(c.html, c.text)) ? "Đã copy — mở sheet khảo sát của cụm, bấm ô cột B ngay dưới dòng ví dụ rồi Ctrl+V" : "Không copy được", 5000); }
     if (ds.copy) return doCopy(ds.copy);
   } catch (x) { err(x); }
 }
@@ -122,6 +172,8 @@ async function submit(f, btn) {
     if (f.id === "mtkRes") {
       const v = Object.fromEntries(new FormData(f));
       toast("✅ " + (await rpc("mtk_result_save", { p_staff: f.dataset.staff, p_week: week, p_result: v.result, p_note: v.note })).message);
+    } else if (f.id === "mtkZones") {
+      toast("✅ " + (await rpc("mtk_zones_save", { p_names: f.zones.value.split("\n").map((x) => x.trim()).filter(Boolean) })).message);
     } else {
       const items = [...f.querySelectorAll("[data-area]")].filter((i) => i.value.trim() !== i.dataset.old).map((i) => ({ staff_id: i.dataset.area, area: i.value.trim() }));
       if (!items.length) { btn.disabled = false; return toast("Chưa thay đổi gì"); }
@@ -177,9 +229,6 @@ async function doCopy(kind) {
       .map((x) => `• ${x.r.staff.map((s) => shortName(s.name)).join(", ")} (${x.r.area}): ${x.m.join(", ")}`), "Vào tool: CV → 📣 Truyền thông để bổ sung."];
     return toast((await copyText(L.join("\n"))) ? "Đã copy tin nhắc" : "Không copy được");
   }
-  const all = kind === "all", html = toHtml(R, all), text = (all ? headTsv() + "\n" : "") + toTsv(R);
-  let ok = false;
-  try { await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([text], { type: "text/plain" }) })]); ok = true; }
-  catch { ok = await copyText(text); }
-  toast(ok ? (all ? "Đã copy cả bảng — mở Excel / Google Sheet, bấm ô A1 rồi Ctrl+V" : "Đã copy dữ liệu — bấm ô đầu tiên dưới cột KHU VỰC trong mẫu rồi Ctrl+V") : "Không copy được", 5000);
+  const all = kind === "all", ok = await writeClip(toHtml(R, all), (all ? headTsv() + "\n" : "") + toTsv(R));
+  toast(ok ? (all ? "Đã copy cả bảng — mở trang tính trống, bấm ô A1 rồi Ctrl+V" : "Đã copy — mở sheet HĐ truyền thông theo cụm dân cư, bấm ô A5 rồi Ctrl+V") : "Không copy được", 5000);
 }
