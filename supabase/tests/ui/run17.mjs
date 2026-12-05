@@ -24,10 +24,15 @@ async function open(email, vp = { width: 1360, height: 900 }) {
 }
 // Chủ quản tạo đợt 400 tờ, 1 ngày bắt đầu hôm nay
 let p = await open("dohung712@gmail.com");
-await p.evaluate(() => document.querySelector('[data-page="cv"]').click()); await p.waitForTimeout(1500);
+await p.evaluate(() => document.querySelector('.td-app[data-go="cv:flyer"]').click()); await p.waitForTimeout(2000);
+await p.evaluate(() => { const d = document.querySelector("#flGen")?.closest("details"); if (d) d.open = true; });
 await p.fill('#flGen [name=qty]', "400");
 await p.evaluate(() => { const f = document.querySelector("#flGen"); f.start.value = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10); f.days.value = "1"; });
-await p.click('#flGen [type=submit]'); await p.waitForTimeout(1800);
+await p.click('#flGen [type=submit]'); await p.waitForTimeout(1500);
+// D11b: xem trước (chưa ghi gì) rồi mới tạo
+console.log("xem trước:", (await p.textContent("#modalBody")).replace(/\s+/g, " ").slice(0, 160), "| DB trước khi tạo:", psql("select count(*) from flyer_campaigns"));
+await p.screenshot({ path: OUT + "/flyer-preview.png" });
+await p.click('#modalBody [data-v=go]'); await p.waitForTimeout(1800);
 console.log("toast tạo:", await p.textContent("#toast"));
 console.log("DB đợt:", psql("select count(*) || ' tuyến, ' || sum(qty) || ' tờ' from flyer_tasks"));
 // sửa nhân sự tuyến đầu: chỉ NV 1001

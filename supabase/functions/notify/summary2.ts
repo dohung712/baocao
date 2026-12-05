@@ -182,21 +182,24 @@ export function flyerMsg(store: string, date: string, tasks: any[], assigns: any
   return L.filter((x, i) => !(x === "" && L[i - 1] === "")).join("\n");
 }
 
-// Tờ rơi: QL vừa tạo đợt → báo cả nhóm lịch phát theo ngày (tuyến, số tờ, người, bản đồ)
+// Tờ rơi: QL vừa tạo đợt → báo cả nhóm khung phát + hạn chung, tuyến, số tờ, người (đi chung), bản đồ
 export function flyerNewMsg(store: string, camp: any, tasks: any[], assigns: any[], names: Map<string, string>, appUrl: string) {
   if (!tasks.length) return null;
   const by = new Map<number, any[]>(); for (const a of assigns) by.set(a.task_id, [...(by.get(a.task_id) || []), a]);
-  const L = [`📄 <b>ĐỢT PHÁT TỜ RƠI MỚI</b>`, esc(store), `<b>${esc(camp.name)}</b> · ${num(camp.total_qty, 0)} tờ · ${tasks.length} tuyến · hạn báo cáo <b>${esc(camp.deadline_hm)}</b> mỗi ngày phát`];
+  // D11b: mọi tuyến cùng hạn = ngày cuối đợt; mỗi người đúng phần bằng nhau; go_together → ghi "đi chung"
+  const days = [...new Set(tasks.map((t) => t.due_date))].sort();
+  const L = [`📄 <b>ĐỢT PHÁT TỜ RƠI MỚI</b>`, esc(store), `<b>${esc(camp.name)}</b> · ${num(camp.total_qty, 0)} tờ · ${tasks.length} tuyến`,
+    `📅 Phát từ ${dow(camp.start_date)} ${dm(camp.start_date)} → hạn chung <b>${dow(camp.end_date)} ${dm(camp.end_date)} ${esc(camp.deadline_hm)}</b>`];
   const people = new Map<string, number>();
-  for (const d of [...new Set(tasks.map((t) => t.due_date))].sort()) {
-    L.push("", `🗓️ <b>${dow(d)} ${dm(d)}</b>`);
+  for (const d of days) {
+    L.push("", days.length > 1 ? `🗓️ <b>Hạn ${dow(d)} ${dm(d)}</b>` : `🗺️ <b>Tuyến</b>`);
     tasks.filter((t) => t.due_date === d).forEach((t, i) => {
       const list = by.get(t.id) || [];
       list.forEach((a) => people.set(a.staff_id, (people.get(a.staff_id) || 0) + Number(a.qty)));
-      L.push(`${i + 1}. <b>${esc(t.route_name)}</b> · ${t.qty} tờ — ${esc(list.map((a) => `${short(names.get(a.staff_id) || a.staff_id)} (${a.qty})`).join(", ") || "chưa có người")}${t.map_url ? `\n   <a href="${esc(t.map_url)}">🗺️ Bản đồ</a>` : ""}`);
+      L.push(`${i + 1}. <b>${esc(t.route_name)}</b> · ${t.qty} tờ — ${esc(list.map((a) => `${short(names.get(a.staff_id) || a.staff_id)} (${a.qty})`).join(", ") || "chưa có người")}${camp.go_together && list.length > 1 ? " 👥 đi chung" : ""}${t.map_url ? `\n   <a href="${esc(t.map_url)}">🗺️ Bản đồ</a>` : ""}`);
     });
   }
-  L.push("", `👥 ${people.size} nhân sự: ${esc([...people].map(([id, q]) => `${short(names.get(id) || id)} ${q}`).join(" · "))}`,
+  L.push("", `👥 ${people.size} nhân sự, mỗi người: ${esc([...people].map(([id, q]) => `${short(names.get(id) || id)} ${q}`).join(" · "))}`,
     "", `Phát xong tạo album trên nhóm, chụp màn hình album → nộp trên tool: ${appUrl} → CV → 📄 Tờ rơi`);
   return L.join("\n");
 }

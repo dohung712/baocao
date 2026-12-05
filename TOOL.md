@@ -57,10 +57,13 @@ Tên file viết tắt: `js/` = `v2/js/`, `pages/` = `v2/js/pages/`. Hàm SQL tr
 | B5 | Bán thêm ngoài thi đua (đề xuất), duyệt | Báo cáo / Quản lý → Duyệt | `pages/report.js`, `pages/admin.js` (approve) | `extra_proposals`, `review_proposal` |
 | B6 | Sửa / xoá báo cáo đã nộp, yêu cầu sửa và duyệt | Lịch sử / Quản lý → Duyệt | `pages/history.js`, `pages/admin.js` | `review_change`, `delete_report_day`, `delete_result` |
 | B7 | Khoá sổ ngày | Quản lý → Khoá sổ | `pages/admin.js` (lock) | `locked_dates` |
-| B8 | BXH sao (tổng sao) | BXH sao | `pages/ranking.js` | `leaderboard`, `staff_stars`, `staff_total` | **30/11: chỉ xếp NV bộ phận All In One** — ank_pool() (setting RANK_POS, bộ phận theo lịch ca gần nhất / XEPCA_CFG.pos; NV chưa có ca thuộc nhóm có người All In One vẫn được xếp) → ankFilter (store.js) lọc + xếp lại hạng ở tab Điểm, Sao, Hôm nay, Của tôi, Trang chủ QL.
+| B8 | BXH sao (tổng sao) | BXH sao | `pages/ranking.js` | `leaderboard`, `staff_stars`, `staff_total` | **30/11: chỉ xếp NV bộ phận All In One** — 
+ank_pool() (setting RANK_POS, bộ phận theo lịch ca gần nhất / XEPCA_CFG.pos; NV chưa có ca thuộc nhóm có người All In One vẫn được xếp) → 
+ankFilter (store.js) lọc + xếp lại hạng ở tab Điểm, Sao, Hôm nay, Của tôi, Trang chủ QL.
 | B9 | Lịch sử báo cáo | Lịch sử | `pages/history.js` | `daily_results` |
 | B10 | Thi đua siêu thị (chỉ tiêu chung) + cột **Còn thiếu / Cần mỗi ngày** (số ngày còn lại lấy theo ảnh BI, không có thì theo lịch) | Siêu thị | `pages/store.js` | `store_contest`, `save_store_contest` |
-| B16 | **Số liệu BI từ ảnh chụp**: QL bỏ ảnh chụp app BI công ty (Doanh thu hợp nhất, BC Thi đua lũy kế, thẻ NV) vào Drive `Tool Báo Cáo/00 - Nhập doanh thu và thi đua` (đường dẫn = cài đặt `BI_DRIVE_PATH`) → AI (Gemini) đọc → doanh thu QĐ / target / dự kiến / còn thiếu / cần bán mỗi ngày từng kênh + toàn siêu thị; ảnh BC Thi đua mới nhất mỗi kênh **thay bảng B10** (TGD, AAR + dòng TỔNG cộng 2 kênh); bảng NV theo BI; NV thấy thẻ chỉ tiêu của mình ở 🏠 Hôm nay. Tự đọc mỗi 5 phút từ 06:00–22:59, **chỉ ảnh úp / sửa trong ngày** (≤ 2 ảnh / lượt, 12 ảnh ≈ 30 phút; ảnh lỗi tự đọc lại sau 10 phút, tối đa 4 lần; AI quá tải → dừng lượt, lượt sau đọc tiếp; nút "Đọc lại" đọc được cả ảnh cũ); AI: `common.ts` gemini() thử `GEMINI_MODELS` (gemini-3.8-flash…), hỏng hết thì tự tìm model flash mới nhất qua ListModels, nút 🤖 Kiểm tra AI (Edge `bi` mode ai_check); dữ liệu cũ giữ nguyên trong `bi_files` (mỗi ảnh 1 dòng), bảng thi đua mỗi ngày lưu 1 bản ở `store_contest_snapshots`, QL bấm "Đọc ảnh mới" hoặc chọn ảnh từ máy; ảnh lỗi → "Đọc lại". Mã siêu thị → kênh: cài đặt `BI_STORES`. Cần Apps Script **bản 3** (`list`, `get`) | Siêu thị (khối 📥 Số liệu BI, 📊 Doanh thu, 👥 NV theo BI); Hôm nay (🎯 Chỉ tiêu) | `js/bi.js`, `pages/store.js`, `pages/today.js`; Edge `bi` (sync / upload / apply), `_shared/bi.ts`, `notify/jobs.ts` (biAuto) | `bi_files`, `_store_contest_set`, `bi_forget` | **30/11: đọc ít lỗi** — (3) checkBi kiểm tra % = thực hiện / mục tiêu (hoặc so tiến độ), đạt ≤ tổng, ngày hợp lệ → lỗi thì AI đọc lại 1 lần chỉ rõ ô nghi sai (eadBi); (2) Tesseract.js trên máy QL (2/js/bi-ocr.js: lúc 📷 Chọn ảnh + so ngầm ≤ 3 ảnh / lần mở trang Siêu thị, Edge i mode img / ocr / accept, ocrCompare) → số chính không khớp = data._check.hold: không ghi thẻ NV / bảng thi đua / không hiện, chờ QL ✅ Số đúng hoặc Đọc lại; (4) AI hết lượt (429) không tính lần thử, tự đọc lại sau 1 giờ (≤ 24 lần, data.busy). **30/11b: 📅 lịch sử theo ngày** — trang Siêu thị chọn ngày có số BI (loadBi(asOf): ảnh có data_through ≤ ngày, cùng tháng; bảng thi đua dựng lại từ ảnh BC Thi đua contestRowsFrom) · **📁 ảnh xong chuyển thư mục** — Apps Script bản 7 action move (+ get nhận path2 = thư mục Đã úp lên tool, tìm cả thư mục con): ảnh đọc OK, không bị giữ → <BI>/Đã úp lên tool/<ngày số liệu>/ + đổi tên YYYY-MM-DD HHhMM Doanh thu|Thi đua|Thẻ NV <kênh | mã tên> (moveDone, data._moved; biSync / upload / accept).
+| B16 | **Số liệu BI từ ảnh chụp**: QL bỏ ảnh chụp app BI công ty (Doanh thu hợp nhất, BC Thi đua lũy kế, thẻ NV) vào Drive `Tool Báo Cáo/00 - Nhập doanh thu và thi đua` (đường dẫn = cài đặt `BI_DRIVE_PATH`) → AI (Gemini) đọc → doanh thu QĐ / target / dự kiến / còn thiếu / cần bán mỗi ngày từng kênh + toàn siêu thị; ảnh BC Thi đua mới nhất mỗi kênh **thay bảng B10** (TGD, AAR + dòng TỔNG cộng 2 kênh); bảng NV theo BI; NV thấy thẻ chỉ tiêu của mình ở 🏠 Hôm nay. Tự đọc mỗi 5 phút từ 06:00–22:59, **chỉ ảnh úp / sửa trong ngày** (≤ 2 ảnh / lượt, 12 ảnh ≈ 30 phút; ảnh lỗi tự đọc lại sau 10 phút, tối đa 4 lần; AI quá tải → dừng lượt, lượt sau đọc tiếp; nút "Đọc lại" đọc được cả ảnh cũ); AI: `common.ts` gemini() thử `GEMINI_MODELS` (gemini-3.8-flash…), hỏng hết thì tự tìm model flash mới nhất qua ListModels, nút 🤖 Kiểm tra AI (Edge `bi` mode ai_check); dữ liệu cũ giữ nguyên trong `bi_files` (mỗi ảnh 1 dòng), bảng thi đua mỗi ngày lưu 1 bản ở `store_contest_snapshots`, QL bấm "Đọc ảnh mới" hoặc chọn ảnh từ máy; ảnh lỗi → "Đọc lại". Mã siêu thị → kênh: cài đặt `BI_STORES`. Cần Apps Script **bản 3** (`list`, `get`) | Siêu thị (khối 📥 Số liệu BI, 📊 Doanh thu, 👥 NV theo BI); Hôm nay (🎯 Chỉ tiêu) | `js/bi.js`, `pages/store.js`, `pages/today.js`; Edge `bi` (sync / upload / apply), `_shared/bi.ts`, `notify/jobs.ts` (biAuto) | `bi_files`, `_store_contest_set`, `bi_forget` | **30/11: đọc ít lỗi** — (3) checkBi kiểm tra % = thực hiện / mục tiêu (hoặc so tiến độ), đạt ≤ tổng, ngày hợp lệ → lỗi thì AI đọc lại 1 lần chỉ rõ ô nghi sai (
+eadBi); (2) Tesseract.js trên máy QL (2/js/bi-ocr.js: lúc 📷 Chọn ảnh + so ngầm ≤ 3 ảnh / lần mở trang Siêu thị, Edge i mode img / ocr / accept, ocrCompare) → số chính không khớp = data._check.hold: không ghi thẻ NV / bảng thi đua / không hiện, chờ QL ✅ Số đúng hoặc Đọc lại; (4) AI hết lượt (429) không tính lần thử, tự đọc lại sau 1 giờ (≤ 24 lần, data.busy). **30/11b: 📅 lịch sử theo ngày** — trang Siêu thị chọn ngày có số BI (loadBi(asOf): ảnh có data_through ≤ ngày, cùng tháng; bảng thi đua dựng lại từ ảnh BC Thi đua contestRowsFrom) · **📁 ảnh xong chuyển thư mục** — Apps Script bản 7 action move (+ get nhận path2 = thư mục Đã úp lên tool, tìm cả thư mục con): ảnh đọc OK, không bị giữ → <BI>/Đã úp lên tool/<ngày số liệu>/ + đổi tên YYYY-MM-DD HHhMM Doanh thu|Thi đua|Thẻ NV <kênh | mã tên> (moveDone, data._moved; biSync / upload / accept).
 | B16b | **Duyệt số BI của NV trước khi nối vào bảng điểm**: mỗi thẻ NV đọc được → 1 đề xuất (DT QĐ lũy kế + môn thi đua ghép tên với môn tháng của NV, giá trị = % trên thẻ × target tháng trong tool; môn số lượng làm tròn). Đề xuất cũ chưa duyệt của cùng NV / tháng → "có ảnh mới hơn". QL tick dòng cần lấy → **Duyệt** = ghi phần chênh lệch đến **ngày số liệu BI** (DT → `revenue_entries` adjust, môn → `item_adjustments`, ghi `score_log` kind cumulative / action bi_approve) như C12 → C10, Của tôi dùng số mới; **Từ chối** = không ghi. QL bộ phận chỉ duyệt NV bộ phận mình, ngày đã khoá sổ không duyệt được. Có đề xuất mới → thông báo đẩy cho QL | Siêu thị → 🟡 Số BI của NV chờ duyệt (chỉ QL) | `js/bi-approve.js`, `pages/store.js`; `_shared/bi.ts` (proposeFromCards, matchAll) | `bi_proposals`, `_bi_propose`, `bi_review` |
 | B16c | **Tự cập nhật số BI của NV (bỏ bước duyệt, 23/11/2026)** + **giờ cập nhật trên mọi khối số**: cài đặt `BI_AUTO_APPLY` = true (migration 0990) → thẻ NV đọc xong ghi luôn vào lũy kế đến ngày số liệu BI (`_bi_apply`, `score_log` action `bi_auto`); thẻ không ghi được (ngày đã khoá sổ, hoặc tắt tự cập nhật) mới nằm ở "cần xử lý tay" + thông báo đẩy cho QL. Trang Siêu thị: bảng 🔄 Số BI của NV (lần cập nhật mới nhất từng NV + 🕒 giờ). Hiện 🕒 *Cập nhật lúc HH:MM DD/MM · BI chụp …* ở Doanh thu, Thi đua (Siêu thị + 🏠 Hôm nay), NV theo BI, thẻ 🎯 chỉ tiêu NV, mục 🏅 Xếp hạng (giờ DT & môn của NV cập nhật từ BI). Tắt tự cập nhật: đặt `BI_AUTO_APPLY` = false | Siêu thị · 🏠 Hôm nay | `js/bi.js`, `js/bi-approve.js`, `pages/today.js`, `pages/store.js`, `_shared/bi.ts` | `_bi_apply`, `_bi_propose`, `bi_review`, `BI_AUTO_APPLY` |
 | B16d | **Phân tích từng NV theo thẻ BI** (23/11/2026): AI đọc đủ thẻ NV mẫu mới — điểm 5 mảng (Doanh thu / Năng suất / Hiệu quả / Đơn giá / Thi đua), nhận xét BI, mọi số + **TB nhóm** (chip "TB …"), % trả chậm, % quy đổi, năng suất / giờ công, **hiệu quả khai thác** (so 100% TB), thi đua (đạt / gần đạt / cần cố gắng / chưa có số, TB siêu thị), đơn giá, **tỷ trọng ngành hàng**, **DT QĐ 6 tháng**. Bảng phân tích (`js/staff-insight.js` analyze): 📌 đánh giá nhanh (DT so TB, tốc độ tháng này so tháng trước & TB 3 tháng, đang tập trung ngành nào / quá dồn, hiệu quả mạnh / yếu, thi đua sát nút, **trả chậm có tập trung không**, năng suất, so lần đọc trước) + biểu đồ tháng, thanh hiệu quả / thi đua. Mở từ: Siêu thị → bảng 👥 NV theo BI (bấm dòng; thêm cột Đang tập trung · Trả chậm · Thi đua / TB · So T. trước), 🏠 Hôm nay → thẻ 🎯 → 📊 Xem phân tích, Xếp hạng → chi tiết → 📊 Phân tích BI. NV chỉ xem thẻ của mình (RLS), QL xem mọi NV | Siêu thị · Hôm nay · Xếp hạng | `js/staff-insight.js`, `js/bi.js`, `_shared/bi.ts` (BI_SCHEMA, BI_PROMPT) | `bi_files.data` |
@@ -93,7 +96,7 @@ Tên file viết tắt: `js/` = `v2/js/`, `pages/` = `v2/js/pages/`. Hàm SQL tr
 | D3 | Lịch bận/OFF + kiểm tra HRM | CV → Lịch bận | `pages/cv.js`, `js/lib-hrm.js` | `busy_*` |
 | D4 | Roadshow | CV → Roadshow | `pages/cv.js` | `rs_*` |
 | D10 | **📄 Biên bản vi phạm**: QL úp biên bản (NV, ngày, giờ, loại lỗi, ghi chú, chụp/chọn 1–10 ảnh, bắt buộc ≥ 1 ảnh khi đã nối Drive) → ảnh nén rồi tải lên Google Drive (thư mục `Bien ban YYYY-MM`) → ghi 1 vi phạm (trừ `VIOLATION_POINTS`). Bảng **số lần vi phạm** theo NV trong tháng (điểm trừ, lần gần nhất có giờ), bấm NV để lọc; danh sách biên bản có ảnh, người lập, thời gian. QL xoá (ghi lý do, ảnh Drive vào thùng rác). Ai thấy gì theo RLS `violations` (`can_see_staff`): chủ quản tất cả, QL theo bộ phận, NV chỉ của mình | CV → 📄 Biên bản | `pages/cv-vio.js`, Edge function `tasks` (upload / delete), `js/photos.js` (compress, fillPhotos) | `violations.v_time`, `violations.photos`, `add_violation`, `delete_violation`; ẩn được ở F4 (`cv.vio`) |
-| D11 | **📄 Phát tờ rơi** (QL / chủ sở hữu quản lý, NV + PG xem & báo cáo): danh mục tuyến / chợ (`flyer_routes`: tên, link bản đồ, số tờ, **số người cùng phát 1–4**, bật/tắt; seed 31 tuyến từ file "Ma trận tờ rơi", bỏ dòng trùng). **Tạo đợt**: nhập số tờ (+ ngày bắt đầu, số ngày tự động/1–4, giờ hạn `FLYER_DEADLINE_HM` 20:00, bỏ tick người không phát) → chọn tuyến lâu chưa phát cho đủ số tờ, chia ngày theo số lượt người, chia người công bằng (ít lượt trước, tránh người đăng ký bận/OFF ngày đó, lâu chưa phát), chia đều số tờ. QL sửa người / ngày / giờ hạn / số tờ từng tuyến, xoá đợt, copy danh sách gửi nhóm. NV nộp 1–6 ảnh chụp màn hình album trên nhóm (`v2:flyer/…`); QL nộp hộ / xoá ảnh cho nộp lại. Việc cần làm trong báo cáo ngày (`flyer_todo`). **Nhắc**: dải nhắc đầu app cho NV (quá hạn / hôm nay / mai / lịch sắp tới 2–7 ngày, `flyer_todo`, `js/reminders.js`) ngay khi QL tạo đợt. **Telegram** (vào nhóm nhận thông báo): đợt mới → báo lịch theo ngày (mục `flyernew`, `flyer_campaigns.announced_at`, gửi ở lần tick kế tiếp ≤ 5 phút); trước giờ hạn `FLYER_REMIND_BEFORE_MIN` (120) phút nhắc người chưa nộp ảnh (mục `flyerpre`, `flyer_tasks.reminded_at`, đổi ngày/giờ hạn thì nhắc lại); tới giờ hạn gửi QL danh sách ✅/❌ (mục `flyer`, `flyer_tasks.notified_at`). Migration 0880 + 0930 | CV → 📄 Tờ rơi | `pages/cv-flyer.js`, `pages/report.js` (todoAll), `notify/index.ts` (flyerText, tick), `notify/summary2.ts` (flyerMsg) | `flyer_routes`, `flyer_campaigns`, `flyer_tasks`, `flyer_assign`, `flyer_board`, `flyer_generate`, `flyer_route_save`, `flyer_route_delete`, `flyer_task_assign`, `flyer_task_update`, `flyer_campaign_delete`, `flyer_report`, `flyer_report_clear`, `flyer_todo` |
+| D11 | **📄 Phát tờ rơi** (QL / chủ sở hữu quản lý, NV + PG xem & báo cáo): danh mục tuyến / chợ (`flyer_routes`: tên, link bản đồ, số tờ, **số người cùng phát 1–4**, bật/tắt; seed 31 tuyến từ file "Ma trận tờ rơi", bỏ dòng trùng). **Tạo đợt** (D11b, 05/12/2026): nhập số tờ (+ ngày bắt đầu, số ngày của đợt 1–7 mặc định 3, giờ hạn `FLYER_DEADLINE_HM` 20:00, ☑ đề xuất đi chung, bỏ tick người không phát) → **👀 Xem trước** (`p_preview`, không ghi) → ✅ Tạo đợt. Chia **đều tuyệt đối theo người** (tổng ÷ số người, lệch ≤ 1 tờ): chọn tuyến lâu chưa phát cho đủ số tờ, xếp theo thứ tự danh mục, tuyến cần 2–4 người chia sẵn thành đoạn, rồi cắt dải lần lượt cho từng người (ai lâu chưa phát nhận trước) → tuyến lớn tách cho nhiều người, tuyến nhỏ 1 người nhận vài tuyến liền nhau. **Mọi tuyến cùng hạn = ngày cuối đợt + giờ hạn** (`flyer_campaigns.go_together`: tuyến ≥ 2 người ghi "👥 đi chung với" ở app, thẻ việc, Telegram). Sửa tuyến: chỉ đổi hạn thì giữ phần từng người; đổi người / số tờ thì chia đều lại trong tuyến. QL sửa người / ngày / giờ hạn / số tờ từng tuyến, xoá đợt, copy danh sách gửi nhóm. NV nộp 1–6 ảnh chụp màn hình album trên nhóm (`v2:flyer/…`); QL nộp hộ / xoá ảnh cho nộp lại. Việc cần làm trong báo cáo ngày (`flyer_todo`). **Nhắc**: dải nhắc đầu app cho NV (quá hạn / đang trong đợt · hạn chung / sắp bắt đầu 1–7 ngày, `flyer_todo`, `js/reminders.js`) ngay khi QL tạo đợt. **Telegram** (vào nhóm nhận thông báo): đợt mới → báo khung phát + hạn chung, tuyến, người, đi chung (mục `flyernew`, `flyer_campaigns.announced_at`, gửi ở lần tick kế tiếp ≤ 5 phút); trước giờ hạn `FLYER_REMIND_BEFORE_MIN` (120) phút nhắc người chưa nộp ảnh (mục `flyerpre`, `flyer_tasks.reminded_at`, đổi ngày/giờ hạn thì nhắc lại); tới giờ hạn gửi QL danh sách ✅/❌ (mục `flyer`, `flyer_tasks.notified_at`). Migration 0880 + 0930 + 1730 | CV → 📄 Tờ rơi | `pages/cv-flyer.js`, `pages/report.js` (todoAll), `notify/index.ts` (flyerText, tick), `notify/summary2.ts` (flyerMsg) | `flyer_routes`, `flyer_campaigns`, `flyer_tasks`, `flyer_assign`, `flyer_board`, `flyer_generate`, `flyer_route_save`, `flyer_route_delete`, `flyer_task_assign`, `flyer_task_update`, `flyer_campaign_delete`, `flyer_report`, `flyer_report_clear`, `flyer_todo` |
 | D7 | **Việc**: 🔗 Link trang tính (chỉ QL) · ⏰ Việc QL có deadline (QL bấm Hoàn thành + ghi chú) · 📢 Triển khai toàn NV / theo bộ phận (NV bấm "Đã đọc & nắm rõ") · 📌 Giao việc NV (NV bấm "Hoàn thành" + ghi chú). QL dán nội dung + đính kèm ảnh, PDF, Excel, Word, PowerPoint, file nén ≤ 10MB/file (lưu Google Drive qua Apps Script; chữ trong Word/Excel/PowerPoint được đọc bằng `js/lib-office.js` để AI tóm tắt) → ✨ AI tóm tắt (Gemini, lời nhắc + khuôn JSON trong `supabase/functions/tasks/prompt.ts`): **tiêu đề, hạn hoàn tất (+giờ), thời gian áp dụng, nội dung chính (đủ mọi mức %/điều kiện), lưu ý, người hỗ trợ, gợi ý lặp lại / lâu dài**; mẫu chuẩn `supabase/tests/fixtures/task-unipass.*` kiểm tra mỗi lần deploy (`ai_summary_test.mjs`); link trong nội dung hiện thành nút → cảnh báo nếu chọn nhắc lại chưa đúng (cả khi không dùng AI, dò chữ "hằng tuần, quy định…") → tick ⭐ Quan trọng, nhắc lại tuần / tháng / 2 tháng (mỗi kỳ NV xác nhận lại), 📌 Lâu dài. **Việc thời vụ tự ẩn** với NV sau hạn + `TASK_HIDE_GRACE_DAYS` (3) ngày, không có hạn thì sau `TASK_AUTO_HIDE_DAYS` (30) ngày; QL tìm lại bằng ô 🔎. QL xem tiến độ ai đã đọc / hoàn thành lúc nào, copy lời nhắc | CV → 📋 Việc | `pages/cv-tasks.js`, Edge function `tasks` (summarize / upload / delete), `supabase/apps-script/drive-upload.gs` | `tasks`, `task_acks`, `task_save`, `task_set_status`, `task_ack`, `_task_period`, `_task_hide_after`, `can_see_task`; khoá `GEMINI_API_KEY`, `DRIVE_UPLOAD_URL`, `DRIVE_UPLOAD_SECRET` (GitHub Secrets → `set-private.mjs`) |
 | D6 | **Quỹ thu chi** (thay tool quy cũ dùng Firebase): số dư, thu/chi tháng, thêm khoản (mọi thành viên), sửa/xoá (quản lý; người tạo trong 24 giờ), lọc tháng/loại/danh mục/người, thống kê, copy, CSV, nhật ký; danh mục & đối tác (chủ quản). Dữ liệu cũ chép 1 lần bằng GitHub Actions | CV → 💵 Quỹ | `pages/cv-fund.js` | `fund_tx`, `fund_save`, `fund_delete`, `fund_log`, settings `FUND_CATEGORIES`, `FUND_PARTNERS`; `supabase/scripts/import-quy.mjs` |
 | D5 | Thống kê CV theo NV | CV → Thống kê | `pages/cv.js` | (đọc các bảng trên) |
@@ -131,8 +134,16 @@ Tên file viết tắt: `js/` = `v2/js/`, `pages/` = `v2/js/pages/`. Hàm SQL tr
 | D40 | **🤖 Trợ lý AI** (29/11/2026, chủ quản chọn): trang `pages/ai.js` (#ai, ☰ Thêm) gom mọi AI — QL: danh sách AI + bật / tắt (chủ quản, setting `*_ON`), 📊 tổng kết, 🚩 bất thường 7 ngày; NV chỉ thấy Trợ Lý top 1 + hỏi cách dùng. **📸 Kiểm tra ảnh** (`_shared/photoai.ts`, chạy trong cron 10 phút của `advisor`): máy NV tính dHash 64 bit + ngày chụp EXIF (`jobs-common.js` → `photos[].h / .t`), máy chủ so 60 ngày (lệch ≤ `PHOTO_DUP_DIST` 4 bit = trùng, chụp trước khi nộp > 36 giờ = cũ) — 0 đồng; AI xem ảnh có đúng việc chỉ lấy mẫu `PHOTO_AI_RATE` 30% việc quan trọng (giao tay / có trừ sao / nhóm Hình ảnh, Hàng hóa, Vệ sinh; bỏ việc chụp màn hình), tối đa `PHOTO_AI_DAILY` 15 việc / ngày, ≤ 2 ảnh nhỏ / việc. Có vấn đề → `ai_findings` + 📥 Duyệt `photo_flag` (✅ Ảnh đạt / ↩️ Bắt nộp lại, `agent_decide` thêm nhánh). **🚩 Canh bất thường** `fraudDigest` `FRAUD_TIME` 22:30: thêm nộp dồn (≥ 5 việc / 10 phút), gửi chủ quản (Telegram bot) + QL (đẩy). **📊 Tổng kết** `_shared/review.ts`: tuần CN `REVIEW_WEEK_TIME` 21:00, tháng ngày cuối `REVIEW_MONTH_TIME` 17:00, hoặc bấm (advisor mode `review`); số tính sẵn (score_board kỳ này + kỳ trước, việc đúng hạn / trễ / bỏ lỡ, bất thường, thi đua siêu thị) → AI viết + nội dung họp → `advisor_reports` kind week / month. Sửa kèm: nộp lỗi giữa chừng giữ lại ảnh đã tải. | **30/11: tạm ẩn gắn cờ ảnh** — setting PHOTO_FLAG_ON (false = photoTick bỏ qua, cờ photo_flag đang mở bị ẩn ở Duyệt / bản tin / số chờ duyệt); bật lại ở thẻ 📸.
 | D41 | **🎯 Vòng cam kết T2 – T5** (29/11/2026, chủ quản chốt): data = ảnh BI thẻ NV (`bi_files` staff_card, % từng môn). QL chọn **môn trọng tâm** tháng (`PUSH_FOCUS` { "YYYY-MM": [môn] }); môn yếu = % < tiến độ chuẩn (ngày số liệu ÷ số ngày tháng). Trang `pages/commit.js` (#commit): QL 🚀 Mở vòng (tick NV, tool tick sẵn NV có môn yếu) → `commit_round_open` + báo NV (advisor mode `commit_push`); 📋 Theo dõi (cam kết, hành động + trạng thái thẻ việc, báo cáo, Đạt / Chưa đạt, xem trước bản gửi QL `commit_preview`). NV: cam kết trước `COMMIT_DEADLINE_HM` 9:00 (% tới kỳ sau, số, hành động tự đưa: 📚 học / ⏰ tăng ca / 🎬 video có ô link / 🏃 RS / ✍️ khác, mỗi cái có hạn) → `commit_save` tạo thẻ việc từng hành động (không src) + 1 thẻ "🎯 Báo cáo kết quả cam kết" (src `commit:r<vòng>:<NV>`, mở trang Cam kết) đúng 9:00 kỳ sau; `commit_report`. `_shared/commit.ts` (cron advisor): nhắc 30 / 10 phút trước hạn, quá hạn → status none (vẫn cam kết bù, ghi trễ), `COMMIT_SUMMARY_HM` 11:30 tổng hợp → Telegram nhóm QL (`AGENT_CHAT_IDS`, trống thì Admin) + đẩy QL, kỳ sau chấm Đạt / Chưa đạt theo ảnh BI mới (≥ % cam kết). Chưa cộng / trừ sao. Thẻ 🎯 trên Hôm nay (`commit-card.js`). Kỳ: T2 → T5, T5 → T2. | **30/11: môn trọng tâm riêng từng siêu thị** — PUSH_FOCUS { tháng: { TGD: [...], AAR: [...] } } (dạng cũ [môn] = chung, bấm sửa là tách), siêu thị của NV = kênh thẻ BI (hoặc bộ phận); Mở vòng 1 lần cho cả 2 siêu thị, mỗi NV theo môn siêu thị mình; việc nhắc QL chọn môn tới khi mọi siêu thị (BI_STORES) có môn. **Trang Cam kết nằm trong 🏅 Xếp hạng** (tab 🎯 Cam kết, #commit vẫn mở được).
 | D42 | **📋 Giao việc cho QL — 3 nhóm + 📊 Theo dõi** (30/11/2026, chủ quản chốt): `pages/jobs.js` gom tab thành 📊 Theo dõi (Tổng quan · Theo hạng mục · Theo nhân viên · Kết quả báo cáo · Bảng hôm nay · Thống kê chi tiết) · ➕ Giao việc (Giao 1 lần · Việc lặp lại · Chữ chạy) · ⚙️ Thiết lập (Hạng mục & điểm · Lịch ca · Xếp ca · Cài đặt). `v2/js/jobs-track.js`: % hoàn thành = đã nộp / việc tới hạn (bỏ việc miễn, việc thông báo); **điểm việc** `JOB_SCORE` (hàng ngày 1 · tuần 3 · tháng 5 · phát sinh 2; trễ × 0.5, bỏ lỡ × 0; chỉ hiển thị, chưa cộng xếp hạng); loại việc tự nhận từ mẫu lặp lại (days daily / ≥ 5 ngày = ngày, còn lại = tuần, giao tay = phát sinh), chỉnh từng mẫu `JOB_FREQ`. Migration 1310: gộp hạng mục trùng hoa thường, `_rt_save_templates` tìm hạng mục không phân biệt hoa thường. **30/11b: ↔ việc dời lịch** — xState (jobs-common): việc được miễn có ghi chú dời = moved (↔ Dời lịch), miễn khác = excused; không tính đã nộp / %, đếm riêng ở Theo dõi, Bảng hôm nay, Thống kê chi tiết (cột ↔ Dời, drill moved). Migration 1320: _agent_clone gắn src moved:<id gốc> / late:<id gốc> + giữ 	emplate_id; gắn lại 10 việc dời + 5 nộp bù cũ. **30/11c: 🚫 báo cáo sai** — jobs.rejects / rejected_at / reject_note (trigger _job_reject_count: done → todo với ghi chú 'QL yêu cầu nộp lại…'; 📥 Duyệt từ chối ảnh + RPC job_reject nút 🚫 ở Kết quả báo cáo / Theo nhân viên, báo NV qua thông báo đẩy); điểm JOB_SCORE.wrong −0.5 (không đạt, trừ 50% điểm việc, kể cả nộp lại); cột 🚫 Sai ở Theo dõi + Thống kê chi tiết (drill wrong), lọc Kết quả báo cáo. |
-| D43 | **🏁 Agent Nhắc Nhở Thi Đua** (30/11/2026, chủ quản chốt): tab 🏅 Xếp hạng → 🏁 Agent (pages/race.js, #race) · Edge dvisor mode ace {from,to} (NV chỉ thấy mình) + preview bản tin · lõi _shared/race.ts: aceAnalyze so đầu kỳ (ảnh thẻ BI mới nhất ≤ từ ngày) → cuối kỳ (≤ đến ngày) từng NV All In One (ank_pool) × từng môn: % đầu/cuối, tăng, /ngày, cần /ngày, trạng thái ✅ đạt / 🟢 kịp tiến độ / 🟠 chậm / 🔴 đứng yên / ⚪ chưa có số (gồm nodata_programs), ⭐ môn trọng tâm PUSH_FOCUS; cam kết trong kỳ (commitments: đã cam kết / chưa / Đạt / Chưa); hành động cam kết (jobs trong commitments.job_ids): đã nộp ảnh / quá hạn / xong mà thiếu ảnh; thi đua siêu thị đầu → cuối kỳ (store_contest). aceTick (cron advisor): từ RACE_DATA_HM 09:00 việc QL ace:<ngày>:<QL> úp ảnh BI NV chưa có số / số cũ > RACE_STALE_DAYS (tự xong khi đủ) · RACE_NV_TIME 20:00 thông báo từng NV (môn chậm + hành động chưa nộp ảnh) · RACE_TIME 21:00 Telegram QL (aceText, lưu advisor_reports kind race). Kỳ mặc định = từ vòng cam kết gần nhất. Không dùng AI. Migration 1310: **mọi hành động cam kết bắt nộp ≥ 1 ảnh báo cáo LINE** (_commit_job proof photo, thẻ đang mở cũng đổi). |
-| D44 | **🗂️ Công việc của QL** (01/12/2026, chủ quản yêu cầu): trang `pages/qlwork.js` (#qlwork, ☰ Thêm, chỉ QL). 🔗 Link quan trọng (`ql_links`: nhóm, tên, link, ghi chú, thứ tự; tìm nhanh, copy, ↑ sắp xếp; dán 1 đường link trên trang = mở form thêm) · 📎 Ảnh & file: dán Ctrl+V / chạm giữ → Dán / kéo thả / chọn file (ảnh > 400KB nén 2400px), ≤ 10MB → Edge `tasks` mode `ql_upload` → Google Drive `QL_WORK_PATH` (mặc định "Tool Báo Cáo / Công việc", tự tạo thư mục) + `ql_files`; xoá = `ql_delete` (thùng rác Drive). Danh sách link tự ghi thành "Link công việc.html" cùng thư mục (`ql_links_sync`: tải bản mới, bỏ bản cũ; `QL_LINKS_FILE`, `QL_WORK_FOLDER`). RLS: chỉ `is_manager()`. **D44b 📌 Triển khai công việc** (01/12): bảng ql_posts (tiêu đề, nguyên văn, ảnh Drive, prio 1 Gấp / 2 Quan trọng / 3 Thường, sort, done); dán chữ dài trên trang → mở khung thêm; ảnh dán / kéo thả / chọn → ql_upload; kéo thả ⠿ hoặc ↑ ↓, bấm mức ưu tiên để đổi; 📋 copy để gửi; Edge 	asks mode ql_posts_sync → 'Triển khai công việc.html' trong thư mục Drive. Link có thêm ↓. **D44c 📲 #quantrong** (01/12): tin nhắn bot Telegram có #quantrong → qlAddFromText (_shared/qlpost.ts): bài ql_posts 🔴 Gấp, emind, hạn đọc từ chữ (parseDeadline: dd/mm[/yyyy], 'ngày D tháng M', hôm nay / (sáng…) mai / thứ X, giờ gần ngày, mặc định 17:00), trả lời kèm nút ✅ Xong (callback qd:<id> → qlDone); cron advisor qlRemindTick giờ QL_REMIND_TIMES (08:00 mọi việc chưa xong, 15:00 việc hạn hôm nay / mai / quá hạn) → Telegram chủ quản (nút ✅ từng việc) + thông báo đẩy QL; trang Công việc hiện ⏰ hạn + 🔔, sửa hạn / bật nhắc trong khung sửa. **Việc lặp lại tự sửa** (rtask2 ixes): thiếu Siêu thị → TGDĐ + Topzone, Lặp lại / Mở nộp / Quá hạn / Cách xác nhận / Giờ diễn ra chưa hiểu → mặc định an toàn, tick không có mục → 1 mục 'Đã làm xong', thiếu giờ hạn → 21:00, Hết ca + Ca áp dụng → tự chỉnh; vẫn giao, 'Tool hiểu' ghi '⚠️ Tool tự sửa: …', tErrAlert báo cả dòng tự sửa. |
+| D43 | **🏁 Agent Nhắc Nhở Thi Đua** (30/11/2026, chủ quản chốt): tab 🏅 Xếp hạng → 🏁 Agent (pages/race.js, #race) · Edge dvisor mode 
+ace {from,to} (NV chỉ thấy mình) + preview bản tin · lõi _shared/race.ts: 
+aceAnalyze so đầu kỳ (ảnh thẻ BI mới nhất ≤ từ ngày) → cuối kỳ (≤ đến ngày) từng NV All In One (
+ank_pool) × từng môn: % đầu/cuối, tăng, /ngày, cần /ngày, trạng thái ✅ đạt / 🟢 kịp tiến độ / 🟠 chậm / 🔴 đứng yên / ⚪ chưa có số (gồm nodata_programs), ⭐ môn trọng tâm PUSH_FOCUS; cam kết trong kỳ (commitments: đã cam kết / chưa / Đạt / Chưa); hành động cam kết (jobs trong commitments.job_ids): đã nộp ảnh / quá hạn / xong mà thiếu ảnh; thi đua siêu thị đầu → cuối kỳ (store_contest). 
+aceTick (cron advisor): từ RACE_DATA_HM 09:00 việc QL 
+ace:<ngày>:<QL> úp ảnh BI NV chưa có số / số cũ > RACE_STALE_DAYS (tự xong khi đủ) · RACE_NV_TIME 20:00 thông báo từng NV (môn chậm + hành động chưa nộp ảnh) · RACE_TIME 21:00 Telegram QL (
+aceText, lưu advisor_reports kind race). Kỳ mặc định = từ vòng cam kết gần nhất. Không dùng AI. Migration 1310: **mọi hành động cam kết bắt nộp ≥ 1 ảnh báo cáo LINE** (_commit_job proof photo, thẻ đang mở cũng đổi). |
+| D44 | **🗂️ Công việc của QL** (01/12/2026, chủ quản yêu cầu): trang `pages/qlwork.js` (#qlwork, ☰ Thêm, chỉ QL). 🔗 Link quan trọng (`ql_links`: nhóm, tên, link, ghi chú, thứ tự; tìm nhanh, copy, ↑ sắp xếp; dán 1 đường link trên trang = mở form thêm) · 📎 Ảnh & file: dán Ctrl+V / chạm giữ → Dán / kéo thả / chọn file (ảnh > 400KB nén 2400px), ≤ 10MB → Edge `tasks` mode `ql_upload` → Google Drive `QL_WORK_PATH` (mặc định "Tool Báo Cáo / Công việc", tự tạo thư mục) + `ql_files`; xoá = `ql_delete` (thùng rác Drive). Danh sách link tự ghi thành "Link công việc.html" cùng thư mục (`ql_links_sync`: tải bản mới, bỏ bản cũ; `QL_LINKS_FILE`, `QL_WORK_FOLDER`). RLS: chỉ `is_manager()`. **D44b 📌 Triển khai công việc** (01/12): bảng ql_posts (tiêu đề, nguyên văn, ảnh Drive, prio 1 Gấp / 2 Quan trọng / 3 Thường, sort, done); dán chữ dài trên trang → mở khung thêm; ảnh dán / kéo thả / chọn → ql_upload; kéo thả ⠿ hoặc ↑ ↓, bấm mức ưu tiên để đổi; 📋 copy để gửi; Edge 	asks mode ql_posts_sync → 'Triển khai công việc.html' trong thư mục Drive. Link có thêm ↓. **D44c 📲 #quantrong** (01/12): tin nhắn bot Telegram có #quantrong → qlAddFromText (_shared/qlpost.ts): bài ql_posts 🔴 Gấp, 
+emind, hạn đọc từ chữ (parseDeadline: dd/mm[/yyyy], 'ngày D tháng M', hôm nay / (sáng…) mai / thứ X, giờ gần ngày, mặc định 17:00), trả lời kèm nút ✅ Xong (callback qd:<id> → qlDone); cron advisor qlRemindTick giờ QL_REMIND_TIMES (08:00 mọi việc chưa xong, 15:00 việc hạn hôm nay / mai / quá hạn) → Telegram chủ quản (nút ✅ từng việc) + thông báo đẩy QL; trang Công việc hiện ⏰ hạn + 🔔, sửa hạn / bật nhắc trong khung sửa. **Việc lặp lại tự sửa** (rtask2 ixes): thiếu Siêu thị → TGDĐ + Topzone, Lặp lại / Mở nộp / Quá hạn / Cách xác nhận / Giờ diễn ra chưa hiểu → mặc định an toàn, tick không có mục → 1 mục 'Đã làm xong', thiếu giờ hạn → 21:00, Hết ca + Ca áp dụng → tự chỉnh; vẫn giao, 'Tool hiểu' ghi '⚠️ Tool tự sửa: …', 
+tErrAlert báo cả dòng tự sửa. |
 | D41b | **Việc nhắc QL cho vòng cam kết** (29/11/2026): `commit.ts` `qlJobs` (cron advisor) — T2, T5 từ 6:00 tạo cho mỗi QL (memberships owner / manager có mã NV) việc "📊 Úp ảnh BI thẻ NV" hạn 8:00 (src `bi:<ngày>:<NV>`), tự xong khi có `bi_files` staff_card đọc trong ngày; mỗi ngày từ 7:00 "⭐ Chọn môn trọng tâm" hạn 12:00 (src `focus:<ngày>:<NV>`, việc hôm trước tự đóng) tới khi `PUSH_FOCUS` tháng có môn — 2 ngày cuối tháng nhắc cho tháng sau (trang Cam kết lưu đúng tháng đó). Bấm thẻ → mở Siêu thị / Cam kết. Quá hạn được nhắc 15 phút / lần như việc thường. |
 | D45 | **🔎 Tìm kiếm toàn tool** (01/12/2026, chủ quản chốt: chỉ dữ liệu trong DB, không AI): nút 🔎 đầu trang + phím `/` / Ctrl+K → `v2/js/search.js` hiểu câu gõ (ngày: hôm nay / mai / thứ 2–CN / tuần này–sau–trước / tháng này–trước / dd/mm[-dd/mm]; người: tên, mã, PG / Topzone / TGDĐ, "tôi"; chủ đề: lịch ca, bận / OFF, việc / chưa nộp, trễ / bỏ lỡ / báo cáo sai / làm tốt / kém, biên bản, thi đua; chỉ tên NV → thẻ NV) → RPC `search_q(kind, from, to, staff[])` (security definer, phân quyền máy chủ: QL / chủ sở hữu tất cả; NV: lịch ca + lịch bận đồng nghiệp, việc + điểm của mình (cả đội khi `EMPLOYEE_SEE_LEADERBOARD`), không thấy thông tin chủ sở hữu, ca riêng tư, biên bản). Không nhận ra chủ đề → NV / chức năng (FEATURES cho QL) / môn thi đua khớp chữ. **D45b (01/12): tìm mọi thứ trong DB** — search_all(words, from, to, staff[], src[]) (migration 1360, unaccent + _fold / _sm / _snip): công việc, việc lặp lại, Việc QL giao (tasks), thông báo, môn thi đua, tờ rơi, khu vệ sinh, roadshow, đăng ký vệ sinh, lịch PG, TikTok, báo cáo ngày, đề xuất / thưởng / điều chỉnh sao, cam kết, top 1, doanh thu BI; QL thêm biên bản, quỹ, link / file QL, Cố vấn, chờ duyệt — NV chỉ của mình. Hiểu câu: 'ngày 8 tháng 12', 'tháng 12', 'từ ngày 1 đến ngày 5', hạng mục + trạng thái việc, tên NV chỉ khi viết hoa / đủ 2 chữ (bỏ cụm 'nhân viên', 'quản lý'…), dòng 'Tool hiểu: …'; chữ còn lại → tìm trên mọi bảng; ngày tới → việc lặp lại sẽ tự giao. |
 | D46 | **📥 Dán nhanh · 💵 Quỹ nhập nhanh · gộp CV vào Giao việc** (01/12/2026, chủ quản chốt): `v2/js/quick.js` `smartParse` (không AI) tách Tiêu đề · Thông tin quan trọng · Số tiền (`parseMoney`: 35k, 1tr2, 1.200.000đ) · Phân loại (danh mục quỹ theo từ khoá / hạng mục việc) · Deadline (`parseDeadline`) + NV được nhắc tên → gợi ý nơi đưa (💵 Quỹ / 📌 Việc quan trọng QL / 📌 Triển khai / ⚡ Giao việc 1 lần), mở đúng form điền sẵn (sessionStorage `qlwork-prefill` / `jobs-prefill`). Nút đầu trang 📥 (QL) + 💵 (mọi người, `fund_save`); ô 📥 trong ⚡ Giao 1 lần, khung Triển khai tự điền hạn. Quỹ: NV ghi thẳng, sửa / xoá trong 5 phút (migration 1390). Trang CV bỏ khỏi menu: QL dùng 📋 Giao việc → 🗂️ CV (`cv.renderTab`), ô ở 🏠 Hôm nay của QL mở thẳng đó; NV vẫn mở CV từ ô Hôm nay. |
@@ -300,35 +311,87 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 
 | Tên | Loại | File:dòng (bản mới nhất) |
 |---|---|---|
-| `_agent_clone` | function | 001030_agent.sql:97 |
+| `_account_act` | function | 001490_inactive_accounts.sql:63 |
+| `_agent_clone` | function | 001320_jobs_moved.sql:5 |
 | `_bi_apply` | function | 000990_bi_auto_apply.sql:9 |
 | `_bi_propose` | function | 000990_bi_auto_apply.sql:46 |
+| `_bot_as` | function | 001180_tgbot.sql:20 |
+| `_bot_job_assign` | function | 001180_tgbot.sql:26 |
+| `_bot_job_assign2` | function | 001260_job_receipt.sql:62 |
+| `_bot_ticker_save` | function | 001180_tgbot.sql:29 |
+| `_busy_reset_off` | function | 001250_off_bcnb.sql:13 |
+| `_busy_thu` | function | 001590_busy_thursday.sql:12 |
+| `_commit_achieve` | function | 001610_commit_track.sql:81 |
+| `_commit_check` | function | 001620_commit_lock.sql:11 |
+| `_commit_edit_min` | function | 001620_commit_lock.sql:8 |
+| `_commit_job` | function | 001310_race_agent.sql:14 |
+| `_commit_next` | function | 001280_commit.sql:50 |
 | `_compute_report` | function | 000730_x3_scoreboard.sql:71 |
+| `_contest_split` | function | 001570_contest_split.sql:7 |
+| `_contest_sync` | function | 001570_contest_split.sql:36 |
 | `_cum_tool` | function | 000820_cumulative.sql:62 |
 | `_cum_window` | function | 000820_cumulative.sql:46 |
 | `_daily_target` | function | 000750_daily_target_x2.sql:8 |
 | `_ensure_contest_items` | function | 000720_report_items_from_contest.sql:59 |
+| `_fl_assign_sync` | function | 001230_rs_gap_jobs.sql:178 |
+| `_fl_job_sync_one` | function | 001730_flyer_even.sql:100 |
+| `_fl_task_sync` | function | 001230_rs_gap_jobs.sql:184 |
 | `_flyer_mgr` | function | 000880_flyer.sql:87 |
+| `_fold` | function | 001360_search_all.sql:11 |
 | `_guide_rank` | function | 001070_guide_private.sql:15 |
+| `_hm_min` | function | 001120_pg_week.sql:25 |
+| `_hot_cap` | function | 001410_star_bot.sql:30 |
+| `_hot_check` | function | 001410_star_bot.sql:47 |
+| `_hot_scan` | function | 001410_star_bot.sql:96 |
+| `_hrm_done` | function | 001240_hrm_bookmarklet.sql:51 |
+| `_hrm_plan` | function | 001240_hrm_bookmarklet.sql:32 |
+| `_inactive_due` | function | 001490_inactive_accounts.sql:53 |
+| `_inactive_list` | function | 001490_inactive_accounts.sql:27 |
 | `_is_pg` | function | 000910_pg_reports.sql:35 |
 | `_item_measure` | function | 000820_cumulative.sql:38 |
 | `_item_no_pen` | function | 000890_items_quick_violation_docs.sql:51 |
 | `_item_streak` | function | 000200_logic.sql:24 |
+| `_job_excuse` | function | 001560_job_excuse.sql:6 |
 | `_job_mgr` | function | 000940_jobs.sql:118 |
+| `_job_receipt_new` | function | 001260_job_receipt.sql:24 |
+| `_job_reject_count` | function | 001330_job_wrong.sql:9 |
 | `_job_star` | function | 000940_jobs.sql:140 |
+| `_jobs_lock_shift` | function | 001160_rt_v2.sql:13 |
 | `_keep_one_owner` | function | 000830_manager_owner.sql:8 |
 | `_manager_scope` | function | 000200_logic.sql:271 |
 | `_member_for_staff` | function | 000600_modules.sql:125 |
+| `_memberships_guard` | function | 001110_admin_roles.sql:35 |
 | `_mins_txt` | function | 000940_jobs.sql:132 |
 | `_pg_cum` | function | 000910_pg_reports.sql:43 |
+| `_pg_day_ranges` | function | 001640_shift_fix.sql:40 |
+| `_pg_deadline` | function | 001640_shift_fix.sql:35 |
+| `_pg_end` | function | 001440_pg_hours.sql:33 |
+| `_pg_fit` | function | 001440_pg_hours.sql:45 |
+| `_pg_norm` | function | 001450_pg_unit.sql:6 |
+| `_pg_ranges` | function | 001440_pg_hours.sql:11 |
+| `_pg_start` | function | 001440_pg_hours.sql:37 |
+| `_pg_to_shift` | function | 001460_shift_ranges.sql:13 |
 | `_require_member` | function | 000200_logic.sql:189 |
-| `_rt_save_templates` | function | 001010_recurring.sql:79 |
+| `_rs_conflict` | function | 001230_rs_gap_jobs.sql:16 |
+| `_rs_do_move` | function | 001230_rs_gap_jobs.sql:60 |
+| `_rs_gap_err` | function | 001230_rs_gap_jobs.sql:23 |
+| `_rs_job_sync` | function | 001230_rs_gap_jobs.sql:122 |
+| `_rt_block_start` | function | 001230_rs_gap_jobs.sql:108 |
+| `_rt_on` | function | 001440_pg_hours.sql:17 |
+| `_rt_save_templates` | function | 001310_jobs_ql.sql:17 |
 | `_rt_slot_at` | function | 001010_recurring.sql:71 |
 | `_rt_slot_hm` | function | 001010_recurring.sql:66 |
 | `_rt_store` | function | 001010_recurring.sql:60 |
+| `_shift_apply` | function | 001640_shift_fix.sql:67 |
+| `_shift_change` | function | 001640_shift_fix.sql:111 |
 | `_shift_conflicts` | function | 001000_shift_busy.sql:27 |
+| `_shift_keep_fix` | function | 001640_shift_fix.sql:20 |
 | `_shift_private` | function | 001000_shift_busy.sql:16 |
+| `_shift_ranges` | function | 001460_shift_ranges.sql:5 |
 | `_shift_save` | function | 001000_shift_busy.sql:51 |
+| `_shift_txt` | function | 001640_shift_fix.sql:59 |
+| `_sm` | function | 001360_search_all.sql:14 |
+| `_snip` | function | 001360_search_all.sql:19 |
 | `_staff_items` | function | 000890_items_quick_violation_docs.sql:7 |
 | `_store_contest_set` | function | 000950_bi.sql:41 |
 | `_task_hide_after` | function | 000790_tasks_notes_autohide.sql:12 |
@@ -336,26 +399,39 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `_vn_ts` | function | 000940_jobs.sql:127 |
 | `_watchdog` | function | 001040_watchdog.sql:20 |
 | `_work_days` | function | 000720_report_items_from_contest.sql:9 |
+| `account_act` | function | 001490_inactive_accounts.sql:87 |
 | `add_violation` | function | 000890_items_quick_violation_docs.sql:140 |
 | `adjust_revenue` | function | 000700_scoring.sql:229 |
 | `adjust_stars` | function | 000700_scoring.sql:157 |
-| `agent_decide` | function | 001030_agent.sql:113 |
+| `agent_decide` | function | 001640_shift_fix.sql:218 |
 | `agent_request` | function | 001030_agent.sql:69 |
-| `app_member` | function | 000100_core.sql:139 |
+| `app_member` | function | 001630_view_as.sql:4 |
 | `apply_star_suggestions` | function | 000740_star_suggest_hot.sql:57 |
+| `avatar_set` | function | 001140_avatars.sql:17 |
 | `bi_forget` | function | 000950_bi.sql:61 |
 | `bi_review` | function | 000990_bi_auto_apply.sql:68 |
-| `busy_deadline` | function | 000840_report_todo_media.sql:41 |
+| `busy_bcnb` | function | 001250_off_bcnb.sql:23 |
+| `busy_deadline` | function | 001590_busy_thursday.sql:5 |
 | `busy_delete` | function | 000600_modules.sql:262 |
+| `busy_off_decide` | function | 001250_off_bcnb.sql:38 |
 | `busy_register` | function | 000840_report_todo_media.sql:47 |
 | `busy_set` | function | 001000_shift_busy.sql:83 |
-| `can_see_staff` | function | 000100_core.sql:150 |
+| `can_see_staff` | function | 001110_admin_roles.sql:17 |
 | `can_see_task` | function | 000790_tasks_notes_autohide.sql:22 |
-| `check_hot_bonus` | function | 000740_star_suggest_hot.sql:112 |
+| `check_hot_bonus` | function | 001410_star_bot.sql:88 |
+| `claim_admin` | function | 001110_admin_roles.sql:60 |
 | `clean_delete` | function | 000600_modules.sql:232 |
 | `clean_reassign` | function | 000810_zone_staff_map.sql:26 |
 | `clean_register` | function | 000600_modules.sql:206 |
 | `clean_report` | function | 000600_modules.sql:218 |
+| `commit_delete` | function | 001600_commit_edit.sql:3 |
+| `commit_report` | function | 001610_commit_track.sql:57 |
+| `commit_request` | function | 001620_commit_lock.sql:72 |
+| `commit_request_decide` | function | 001620_commit_lock.sql:90 |
+| `commit_round_edit` | function | 001600_commit_edit.sql:35 |
+| `commit_round_open` | function | 001280_commit.sql:54 |
+| `commit_save` | function | 001620_commit_lock.sql:31 |
+| `commit_target` | function | 001610_commit_track.sql:101 |
 | `cum_form` | function | 000820_cumulative.sql:70 |
 | `cum_submit` | function | 000820_cumulative.sql:91 |
 | `cum_unlock` | function | 000820_cumulative.sql:133 |
@@ -365,37 +441,46 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `delete_result` | function | 000200_logic.sql:296 |
 | `delete_revenue_adjust` | function | 000700_scoring.sql:241 |
 | `delete_violation` | function | 000890_items_quick_violation_docs.sql:162 |
-| `flyer_board` | function | 000880_flyer.sql:97 |
+| `flyer_board` | function | 001730_flyer_even.sql:157 |
 | `flyer_campaign_delete` | function | 000880_flyer.sql:256 |
-| `flyer_generate` | function | 000880_flyer.sql:149 |
+| `flyer_detail_save` | function | 001650_mtk.sql:157 |
+| `flyer_generate` | function | 001730_flyer_even.sql:10 |
 | `flyer_report` | function | 000880_flyer.sql:269 |
 | `flyer_report_clear` | function | 000880_flyer.sql:282 |
 | `flyer_route_delete` | function | 000880_flyer.sql:137 |
 | `flyer_route_save` | function | 000880_flyer.sql:117 |
 | `flyer_task_assign` | function | 000880_flyer.sql:212 |
-| `flyer_task_update` | function | 000930_flyer_remind.sql:9 |
-| `flyer_todo` | function | 000930_flyer_remind.sql:33 |
-| `fund_delete` | function | 000770_fund.sql:62 |
+| `flyer_task_update` | function | 001730_flyer_even.sql:133 |
+| `flyer_todo` | function | 001730_flyer_even.sql:178 |
+| `fund_delete` | function | 001390_fund_5min.sql:33 |
 | `fund_log` | function | 000770_fund.sql:79 |
-| `fund_save` | function | 000770_fund.sql:32 |
+| `fund_save` | function | 001390_fund_5min.sql:3 |
 | `fund_summary` | function | 000920_fund_notify.sql:3 |
 | `guide_ack` | function | 001060_guide.sql:20 |
 | `guide_get` | function | 001070_guide_private.sql:18 |
 | `guide_overview` | function | 001060_guide.sql:35 |
 | `guide_set` | function | 001070_guide_private.sql:37 |
 | `hook_before_user_created` | function | 000880_security_hardening.sql:7 |
+| `hrm_token_create` | function | 001240_hrm_bookmarklet.sql:18 |
 | `import_month_targets` | function | 000720_report_items_from_contest.sql:274 |
+| `inactive_accounts` | function | 001490_inactive_accounts.sql:44 |
+| `is_admin` | function | 001110_admin_roles.sql:11 |
 | `is_after_cutoff` | function | 000100_core.sql:175 |
 | `is_manager` | function | 000100_core.sql:146 |
 | `is_member` | function | 000100_core.sql:148 |
 | `is_owner` | function | 000100_core.sql:144 |
 | `items_quick_save` | function | 000890_items_quick_violation_docs.sql:93 |
-| `job_assign` | function | 000940_jobs.sql:185 |
+| `job_ack_require` | function | 001260_job_receipt.sql:38 |
+| `job_assign` | function | 001150_info_ticker_rs.sql:10 |
 | `job_delete` | function | 000940_jobs.sql:264 |
+| `job_excuse` | function | 001560_job_excuse.sql:26 |
+| `job_receive` | function | 001260_job_receipt.sql:49 |
+| `job_reject` | function | 001330_job_wrong.sql:28 |
 | `job_reopen` | function | 000940_jobs.sql:285 |
 | `job_seen` | function | 001020_push_track.sql:35 |
-| `job_submit` | function | 001010_recurring.sql:221 |
-| `job_tick` | function | 001030_agent.sql:54 |
+| `job_shot_flag` | function | 001100_shot_check.sql:5 |
+| `job_submit` | function | 001230_rs_gap_jobs.sql:314 |
+| `job_tick` | function | 001160_rt_v2.sql:126 |
 | `job_type_delete` | function | 000940_jobs.sql:170 |
 | `job_type_save` | function | 000940_jobs.sql:150 |
 | `job_update` | function | 000940_jobs.sql:226 |
@@ -407,15 +492,28 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `migrate_check` | function | 000610_update_logic.sql:441 |
 | `migrate_legacy` | function | 000610_update_logic.sql:221 |
 | `migrate_legacy_all` | function | 000700_scoring.sql:420 |
+| `mtk_area_save` | function | 001650_mtk.sql:69 |
+| `mtk_board` | function | 001650_mtk.sql:45 |
+| `mtk_eval_save` | function | 001650_mtk.sql:144 |
+| `mtk_log_delete` | function | 001650_mtk.sql:117 |
+| `mtk_log_save` | function | 001650_mtk.sql:90 |
+| `mtk_map` | function | 001700_mtk_map.sql:18 |
+| `mtk_result_save` | function | 001650_mtk.sql:131 |
+| `mtk_survey_delete` | function | 001700_mtk_map.sql:81 |
+| `mtk_survey_save` | function | 001700_mtk_map.sql:59 |
+| `mtk_zones_save` | function | 001700_mtk_map.sql:32 |
+| `notif_read` | function | 001430_notif_inbox.sql:10 |
 | `pg_report_form` | function | 000910_pg_reports.sql:59 |
 | `pg_report_save` | function | 000910_pg_reports.sql:79 |
+| `pg_week_save` | function | 001640_shift_fix.sql:180 |
 | `preview_daily_report` | function | 000200_logic.sql:198 |
 | `private_setting_status` | function | 000780_tasks.sql:153 |
 | `push_overview` | function | 000940_jobs.sql:421 |
 | `push_status` | function | 000940_jobs.sql:411 |
 | `push_subscribe` | function | 000940_jobs.sql:391 |
 | `push_unsubscribe` | function | 000940_jobs.sql:403 |
-| `rank_reward_close` | function | 000870_rank_reward.sql:50 |
+| `rank_pool` | function | 001300_rank_aio.sql:7 |
+| `rank_reward_close` | function | 001410_star_bot.sql:111 |
 | `rank_reward_preview` | function | 000870_rank_reward.sql:23 |
 | `report_form` | function | 000900_report_month_staff_overview.sql:5 |
 | `reset_stars` | function | 000700_scoring.sql:175 |
@@ -424,12 +522,13 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `review_change` | function | 000200_logic.sql:251 |
 | `review_hot_bonus` | function | 000740_star_suggest_hot.sql:146 |
 | `review_proposal` | function | 000200_logic.sql:318 |
-| `rs_assign` | function | 000600_modules.sql:291 |
+| `rs_assign` | function | 001230_rs_gap_jobs.sql:43 |
 | `rs_delete` | function | 000600_modules.sql:322 |
-| `rs_register` | function | 000600_modules.sql:278 |
-| `rs_report` | function | 000600_modules.sql:306 |
-| `rs_valid_time` | function | 000600_modules.sql:273 |
-| `rt_generate` | function | 001010_recurring.sql:106 |
+| `rs_move` | function | 001230_rs_gap_jobs.sql:79 |
+| `rs_register` | function | 001230_rs_gap_jobs.sql:28 |
+| `rs_report` | function | 001150_info_ticker_rs.sql:59 |
+| `rs_valid_time` | function | 001230_rs_gap_jobs.sql:10 |
+| `rt_generate` | function | 001440_pg_hours.sql:59 |
 | `save_media` | function | 000840_report_todo_media.sql:26 |
 | `save_monthly_target` | function | 000720_report_items_from_contest.sql:75 |
 | `save_notify_items` | function | 000800_clean_zones_notify.sql:97 |
@@ -437,23 +536,39 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `save_revenue` | function | 000700_scoring.sql:208 |
 | `save_store_contest` | function | 000200_logic.sql:346 |
 | `score_board` | function | 000970_today_sections.sql:6 |
+| `search_all` | function | 001360_search_all.sql:28 |
+| `search_q` | function | 001350_search.sql:7 |
+| `seen_ping` | function | 001490_inactive_accounts.sql:19 |
 | `set_item_measure` | function | 000820_cumulative.sql:149 |
 | `set_private_setting` | function | 000780_tasks.sql:143 |
 | `set_staff_total` | function | 000700_scoring.sql:141 |
 | `setting_num` | function | 000100_core.sql:160 |
 | `setting_text` | function | 000100_core.sql:170 |
 | `shift_conflicts` | function | 001000_shift_busy.sql:41 |
+| `shift_fix` | function | 001640_shift_fix.sql:150 |
 | `shift_import` | function | 000940_jobs.sql:382 |
+| `shift_team` | function | 001210_shift_team.sql:4 |
 | `staff_overview` | function | 000900_report_month_staff_overview.sql:33 |
 | `staff_total` | function | 000700_scoring.sql:120 |
 | `submit_daily_report` | function | 000200_logic.sql:225 |
+| `super_fanpage_claim` | function | 001500_super351.sql:16 |
 | `task_ack` | function | 000780_tasks.sql:120 |
 | `task_save` | function | 000790_tasks_notes_autohide.sql:35 |
 | `task_set_status` | function | 000780_tasks.sql:99 |
+| `ticker_delete` | function | 001150_info_ticker_rs.sql:129 |
+| `ticker_save` | function | 001150_info_ticker_rs.sql:110 |
 | `tiktok_due_dates` | function | 000600_modules.sql:136 |
 | `tiktok_manage` | function | 000600_modules.sql:189 |
 | `tiktok_submit` | function | 000760_tiktok_early.sql:10 |
 | `todo_list` | function | 000840_report_todo_media.sql:71 |
+| `v3_line_claim_command` | function | 20261115001550_v3_line_command_guard.sql:8 |
+| `v3_line_digest_people` | function | 20261115001520_v3_line_digest.sql:58 |
+| `v3_line_digest_sample` | function | 20261115001520_v3_line_digest.sql:39 |
+| `v3_line_group_event` | function | 20261115001540_v3_line_group_picker.sql:12 |
+| `v3_line_record` | function | 20261115001520_v3_line_digest.sql:15 |
+| `v3_tool_open` | function | 20261115001510_v3_tool_catalog.sql:31 |
+| `v3_tool_set` | function | 20261115001510_v3_tool_catalog.sql:44 |
+| `v3_tools_list` | function | 20261115001510_v3_tool_catalog.sql:18 |
 | `vn_hm` | function | 000600_modules.sql:122 |
 | `vn_now` | function | 000100_core.sql:7 |
 | `vn_today` | function | 000100_core.sql:9 |
@@ -464,14 +579,18 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `zone_check` | function | 000800_clean_zones_notify.sql:78 |
 | `zone_delete` | function | 000800_clean_zones_notify.sql:67 |
 | `zone_save` | function | 000800_clean_zones_notify.sql:45 |
+| `account_seen` | table | 001490_inactive_accounts.sql:7 |
 | `advisor_reports` | table | 001050_advisor.sql:4 |
 | `agent_items` | table | 001030_agent.sql:11 |
+| `ai_findings` | table | 001270_ai_hub.sql:14 |
 | `bi_files` | table | 000950_bi.sql:10 |
 | `bi_proposals` | table | 000960_bi_approve.sql:4 |
 | `busy` | table | 000600_modules.sql:47 |
 | `clean_zone_checks` | table | 000800_clean_zones_notify.sql:16 |
 | `clean_zones` | table | 000800_clean_zones_notify.sql:5 |
 | `cleaning` | table | 000600_modules.sql:33 |
+| `commit_rounds` | table | 001280_commit.sql:9 |
+| `commitments` | table | 001280_commit.sql:20 |
 | `daily_results` | table | 000100_core.sql:40 |
 | `extra_proposals` | table | 000100_core.sql:58 |
 | `flyer_assign` | table | 000880_flyer.sql:38 |
@@ -482,39 +601,67 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `guide_content` | table | 001070_guide_private.sql:5 |
 | `guide_progress` | table | 001060_guide.sql:4 |
 | `hot_bonuses` | table | 000740_star_suggest_hot.sql:91 |
+| `hrm_tokens` | table | 001240_hrm_bookmarklet.sql:5 |
 | `item_adjustments` | table | 000820_cumulative.sql:19 |
 | `item_measures` | table | 000820_cumulative.sql:7 |
 | `items` | table | 000100_core.sql:26 |
 | `job_folders` | table | 000940_jobs.sql:68 |
 | `job_nudges` | table | 001010_recurring.sql:40 |
+| `job_receipts` | table | 001260_job_receipt.sql:9 |
 | `job_templates` | table | 001010_recurring.sql:22 |
 | `job_types` | table | 000940_jobs.sql:22 |
 | `jobs` | table | 000940_jobs.sql:35 |
 | `locked_dates` | table | 000100_core.sql:86 |
 | `media_reports` | table | 000840_report_todo_media.sql:7 |
 | `monthly_targets` | table | 000700_scoring.sql:32 |
+| `mplan_cfg` | table | 001720_mplan_cal.sql:2 |
+| `mplan_done` | table | 001710_mplan.sql:31 |
+| `mplan_item` | table | 001710_mplan.sql:3 |
+| `mplan_sent` | table | 001710_mplan.sql:47 |
+| `mplan_vtb` | table | 001710_mplan.sql:39 |
+| `mtk_area` | table | 001650_mtk.sql:3 |
+| `mtk_log` | table | 001650_mtk.sql:9 |
+| `mtk_survey` | table | 001700_mtk_map.sql:7 |
+| `mtk_week` | table | 001650_mtk.sql:23 |
+| `mtk_zone` | table | 001700_mtk_map.sql:3 |
 | `notify_log` | table | 000100_core.sql:114 |
 | `pg_reports` | table | 000910_pg_reports.sql:13 |
+| `pg_schedule` | table | 001120_pg_week.sql:8 |
 | `private_settings` | table | 000100_core.sql:80 |
 | `push_log` | table | 001020_push_track.sql:8 |
 | `push_subs` | table | 000940_jobs.sql:86 |
+| `ql_files` | table | 001340_ql_work.sql:17 |
+| `ql_links` | table | 001340_ql_work.sql:6 |
+| `ql_posts` | table | 001370_ql_posts.sql:6 |
 | `rank_rewards` | table | 000870_rank_reward.sql:8 |
 | `ratings` | table | 000700_scoring.sql:42 |
 | `revenue_entries` | table | 000700_scoring.sql:18 |
 | `roadshow` | table | 000600_modules.sql:59 |
 | `score_log` | table | 000700_scoring.sql:70 |
 | `settings` | table | 000100_core.sql:72 |
+| `shift_overrides` | table | 001640_shift_fix.sql:7 |
 | `shift_plans` | table | 001090_xepca.sql:6 |
 | `shifts` | table | 000940_jobs.sql:75 |
 | `staff` | table | 000100_core.sql:13 |
+| `staff_avatars` | table | 001140_avatars.sql:4 |
 | `staff_targets` | table | 000600_modules.sql:6 |
 | `star_adjustments` | table | 000700_scoring.sql:7 |
 | `store_contest` | table | 000100_core.sql:92 |
 | `store_contest_snapshots` | table | 000100_core.sql:107 |
+| `super_fanpage_ai` | table | 001500_super351.sql:2 |
 | `system_health` | table | 001040_watchdog.sql:5 |
 | `task_acks` | table | 000780_tasks.sql:25 |
 | `tasks` | table | 000780_tasks.sql:6 |
+| `tg_chats` | table | 001180_tgbot.sql:5 |
+| `tg_memory` | table | 001190_tgbot_memory.sql:4 |
+| `tg_pending` | table | 001180_tgbot.sql:11 |
+| `tickers` | table | 001150_info_ticker_rs.sql:92 |
 | `tiktok_submissions` | table | 000600_modules.sql:17 |
+| `top1_reports` | table | 001200_top1.sql:5 |
+| `v3_line_command_guard` | table | 20261115001550_v3_line_command_guard.sql:1 |
+| `v3_line_group_candidates` | table | 20261115001540_v3_line_group_picker.sql:1 |
+| `v3_line_messages` | table | 20261115001520_v3_line_digest.sql:1 |
+| `v3_tool_catalog` | table | 20261115001510_v3_tool_catalog.sql:1 |
 | `violations` | table | 000700_scoring.sql:57 |
 | `staff_stars` | view | 000700_scoring.sql:129 |
 

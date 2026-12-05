@@ -1,5 +1,7 @@
 -- D11 Phát tờ rơi: tạo đợt, chia người / ngày, sửa nhân sự, NV nộp ảnh, quyền
 \set ON_ERROR_STOP 1
+select set_config('app.claim_admin', '1', false) \g /dev/null
+insert into staff(id, name, dept) select g::text, 'NV ' || g, 'Topzone' from generate_series(1001, 1007) g on conflict do nothing;
 insert into memberships(email, role, staff_id, stores) values ('own@x.vn','owner',null,'{}'), ('nv1001@x.vn','employee','1001','{Topzone}'), ('nv1003@x.vn','employee','1003','{Topzone}') on conflict do nothing;
 -- chỉ cho kiểm thử: đọc thẳng bảng (bảng thật chỉ đọc qua hàm)
 do $$ declare t text; begin foreach t in array array['flyer_routes','flyer_campaigns','flyer_tasks','flyer_assign'] loop
@@ -25,7 +27,20 @@ do $$ declare r jsonb; b jsonb; v_c bigint; v_sum int; v_t bigint; n int; begin
   if exists (select 1 from public.flyer_tasks where campaign_id = v_c and due_hm <> '19:30') then raise exception 'giờ hạn sai'; end if;
   if exists (select 1 from public.flyer_tasks t where t.campaign_id = v_c and not exists (select 1 from public.flyer_assign a where a.task_id = t.id)) then raise exception 'có tuyến chưa có người'; end if;
   if exists (select 1 from public.flyer_tasks t where t.campaign_id = v_c and (select sum(qty) from public.flyer_assign a where a.task_id = t.id) <> t.qty) then raise exception 'chia số tờ cho người không khớp'; end if;
-  if (select max(due_date) - min(due_date) from public.flyer_tasks where campaign_id = v_c) > 3 then raise exception 'tối đa 4 ngày'; end if;
+  -- D11b: hạn chung = ngày cuối đợt (mặc định 3 ngày), mỗi người đúng phần bằng nhau (lệch ≤ 1 tờ)
+  if exists (select 1 from public.flyer_tasks where campaign_id = v_c and due_date <> public.vn_today() + 3) then raise exception 'hạn phải chung ngày cuối đợt'; end if;
+  if (select end_date from public.flyer_campaigns where id = v_c) <> public.vn_today() + 3 then raise exception 'ngày cuối đợt sai'; end if;
+  if (select max(q) - min(q) from (select sum(a.qty) q from public.flyer_assign a join public.flyer_tasks t on t.id = a.task_id where t.campaign_id = v_c group by a.staff_id) x) > 1
+    then raise exception 'chia theo người chưa đều'; end if;
+  if (select count(distinct a.staff_id) from public.flyer_assign a join public.flyer_tasks t on t.id = a.task_id where t.campaign_id = v_c) <> least(500, (select count(*) from public.staff where not hidden))
+    then raise exception 'phải chia cho mọi người tham gia'; end if;
+  if (select go_together from public.flyer_campaigns where id = v_c) is not true then raise exception 'mặc định đề xuất đi chung'; end if;
+  -- xem trước không ghi gì
+  n := (select count(*) from public.flyer_campaigns);
+  r := public.flyer_generate(120, public.vn_today() + 1, 1, null, '{}', null, false, true);
+  if r ->> 'status' <> 'preview' or (select count(*) from public.flyer_campaigns) <> n then raise exception 'xem trước không được ghi'; end if;
+  if (select sum((x ->> 'qty')::int) from jsonb_array_elements(r -> 'people') x) <> 120 then raise exception 'xem trước tổng sai'; end if;
+  begin perform public.flyer_generate(100, null, 9); raise exception 'phải chặn số ngày > 7'; exception when others then if sqlerrm not like '%1 đến 7%' then raise; end if; end;
   -- 2 lượt phát liên tiếp: tuyến đã phát đợt 1 không bị chọn lại trước tuyến chưa phát
   r := public.flyer_generate(300, public.vn_today() + 5, 2);
   if exists (select 1 from public.flyer_tasks t2 where t2.campaign_id = (r ->> 'campaign_id')::bigint and t2.route_id in (select route_id from public.flyer_tasks where campaign_id = v_c)) then raise exception 'đợt 2 chọn lại tuyến đã phát'; end if;

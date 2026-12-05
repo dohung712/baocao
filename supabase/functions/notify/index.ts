@@ -219,7 +219,7 @@ async function flyerText(date: string, store: string, hm: string | null, out?: {
 }
 // Đợt mới: auto = đợt chưa báo (announced_at trống); gửi thử = đợt tạo gần nhất
 async function flyerNewText(store: string, auto: boolean, out?: { ids: number[] }) {
-  const camps: any[] = await rest(`flyer_campaigns?select=id,name,total_qty,deadline_hm,start_date,end_date${auto ? "&announced_at=is.null" : ""}&order=id.desc&limit=${auto ? 5 : 1}`);
+  const camps: any[] = await rest(`flyer_campaigns?select=id,name,total_qty,deadline_hm,start_date,end_date,go_together${auto ? "&announced_at=is.null" : ""}&order=id.desc&limit=${auto ? 5 : 1}`);
   if (!camps.length) return null;
   if (out) out.ids = camps.map((c) => c.id);
   const staff: any[] = await rest("staff?select=id,name"), names = new Map(staff.map((x: any) => [x.id, x.name]));

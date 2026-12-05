@@ -13,3 +13,11 @@ create or replace function auth.jwt() returns jsonb language sql stable as $$ se
 create or replace function auth.uid() returns uuid language sql stable as $$ select nullif(auth.jwt() ->> 'sub', '')::uuid $$;
 grant execute on function auth.jwt(), auth.uid() to anon, authenticated;
 create publication supabase_realtime;
+-- bổ sung cho migration mới (0880 security, 1360 tìm kiếm, 1490 tài khoản): chỉ để dựng DB thử
+do $$ begin if not exists (select 1 from pg_roles where rolname='supabase_auth_admin') then create role supabase_auth_admin nologin; end if; end $$;
+create or replace function auth.role() returns text language sql stable as $$ select coalesce(auth.jwt() ->> 'role', '') $$;
+grant execute on function auth.role() to anon, authenticated;
+create table if not exists auth.users (id uuid primary key default gen_random_uuid(), email text, last_sign_in_at timestamptz, created_at timestamptz default now());
+create schema if not exists extensions;
+grant usage on schema extensions to anon, authenticated, service_role;
+create table if not exists auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid, created_at timestamptz default now(), updated_at timestamptz, refreshed_at timestamp, not_after timestamptz);
