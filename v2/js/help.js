@@ -5,6 +5,7 @@ import { setting, isManager } from "./store.js";
 
 // [selector, tiêu đề, nội dung, chỉ quản lý?] — selector khớp phần tử gần nhất (closest)
 const H = [
+["#cdDate", "📅 Cam kết theo ngày", "Chọn ngày để xem NV nào đã xong, gần xong, chưa xong, chưa cam kết. Bấm ô trong bảng tuần để nhảy sang ngày đó, bấm nhãn trạng thái để lọc.", true],
 ["#rcGo", "🏁 Agent Thi Đua", "Chọn kỳ (từ ngày → đến ngày) rồi bấm Phân tích: so số đầu kỳ / cuối kỳ từng môn, cam kết và các hành động phải báo cáo trên LINE + nộp ảnh chụp màn hình vào thẻ việc."],
 [".td-hero", "🏠 Hôm nay", "Vòng tròn = số việc đã nộp / việc hôm nay. Ca làm lấy từ lịch ca của tool sắp ca. Chạm vào từng thẻ việc để chụp / chọn ảnh rồi nộp — ảnh lưu vào thư mục của bạn trên Google Drive."],
 [".td-push", "🔔 Thông báo trên điện thoại", "Bật để nhận việc mới, nhắc trước hạn và báo quá hạn ngay trên màn hình khoá. iPhone: thêm tool ra màn hình chính trước (Chia sẻ → Thêm vào MH chính)."],

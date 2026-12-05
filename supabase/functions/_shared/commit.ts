@@ -3,6 +3,7 @@
 //  • 8:30 và 8:50: nhắc NV chưa cam kết · 9:00 (COMMIT_DEADLINE_HM): chưa cam kết → "không cam kết" (vẫn cam kết bù được, ghi trễ)
 //  • 11:30 (COMMIT_SUMMARY_HM): tổng hợp cam kết + hành động từng NV → QL qua Telegram (nhóm QL AGENT_CHAT_IDS, chưa có thì Admin) + thông báo đẩy
 //  • Chấm Đạt / Chưa đạt: kỳ sau, khi có ảnh BI thẻ NV mới (số liệu ≥ ngày trước kỳ sau) → % môn ≥ % cam kết = Đạt (chưa cộng / trừ sao)
+//    D78: vòng vắt tháng → mục tiêu và kết quả đều theo tháng của ngày báo cáo (% tháng mới tính từ 0)
 import { rest, rpc, vnParts, addDays } from "./common.ts";
 import { cardBases } from "./bi.ts";
 import { pushMany, type PushData } from "./webpush.ts";
@@ -48,7 +49,7 @@ export async function qlJobs(cfg: Record<string, any>) {
   }
   // ⭐ môn trọng tâm tháng
   // 30/11/2026 môn trọng tâm riêng từng siêu thị: { TGD: [...], AAR: [...] } — đủ khi MỌI siêu thị (BI_STORES) có ≥ 1 môn; dạng cũ [môn] = chung
-  const month = addDays(vn.date, 2).slice(0, 7), fm = cfg.PUSH_FOCUS && typeof cfg.PUSH_FOCUS === "object" ? cfg.PUSH_FOCUS[month] : null;   // 2 ngày cuối tháng: nhắc chọn môn cho tháng sau
+  const month = addDays(vn.date, 4).slice(0, 7), fm = cfg.PUSH_FOCUS && typeof cfg.PUSH_FOCUS === "object" ? cfg.PUSH_FOCUS[month] : null;   // D78: 4 ngày cuối tháng (vòng dài nhất T5 → T2) nhắc chọn môn cho tháng sau
   const chs = [...new Set(Object.values(cfg.BI_STORES || {}).map(String))].filter((c) => ["TGD", "AAR"].includes(c));
   const missing = Array.isArray(fm) ? (fm.length ? [] : chs.length ? chs : ["?"]) : fm && typeof fm === "object" ? (chs.length ? chs : Object.keys(fm)).filter((c) => !(fm[c] || []).length) : chs.length ? chs : ["?"];
   if (fm && !missing.length) await done("focus:%", "Đã chọn môn trọng tâm");
@@ -150,7 +151,7 @@ export async function commitProgress() {
   if (!rounds.length) return null;
   const rows: any[] = await rest(`commitments?select=id,round_id,staff_id,item,status,pct_now,target_pct,data_through,cur_pct,cur_through,base,base_sl,achieved_at&round_id=in.(${rounds.map((r) => r.id).join(",")})&limit=2000`);
   if (!rows.length) return null;
-  const monthOf = (r: any) => String(r.data_through || rounds.find((x) => x.id === r.round_id).round_date).slice(0, 7);
+  const monthOf = (r: any) => String(rounds.find((x) => x.id === r.round_id).next_date).slice(0, 7);   // D78: % lũy kế theo tháng của ngày báo cáo
   const ids = [...new Set(rows.map((r) => r.staff_id))], months = [...new Set(rows.map(monthOf))];
   const cards: any[] = (await rest(`bi_files?select=staff_id,month,data_through,data&kind=eq.staff_card&status=eq.ok&month=in.(${months.join(",")})&staff_id=in.(${ids.map((x) => `"${encodeURIComponent(x)}"`).join(",")})&order=data_through.desc,processed_at.desc&limit=1000`))
     .filter((c: any) => c.data_through && !c.data?._check?.hold);   // số nghi sai chờ QL xem thì chưa dùng

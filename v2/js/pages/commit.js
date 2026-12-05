@@ -7,6 +7,7 @@ import { $, $$, esc, toast, vnToday, addDays, dm, dow, shortName, cardProgs, mod
 import { sb, S, rpc, callFn, setting, loadSettings, isManager, visibleStaff, errMsg, staffById } from "../store.js";
 import { trackHtml, needInfo, waiting } from "../commit-card.js";
 import { goalOf, goalCfg } from "../goal.js";   // D75
+import { dayTab } from "../commit-day.js";   // D77
 
 const ACT = [["hoc", "📚 Đi học", "Học bài môn này trên app (tên bài)"], ["tangca", "⏰ Tăng ca", "VD: 18h–21h tối T3"], ["video", "🎬 Quay video", "VD: video review máy giặt, đăng TikTok"], ["rs", "🏃 Chạy RS", "VD: RS khu chợ Hoà Khánh sáng T4"], ["khac", "✍️ Khác", "Hành động khác"]];
 const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -22,7 +23,9 @@ const CHN = { TGD: "TGDĐ", AAR: "Topzone" };
 const stores = () => { const m = setting("BI_STORES", {}) || {}, l = Object.entries(m).map(([code, ch]) => ({ code, ch: String(ch) })).filter((x) => CHN[x.ch]); return l.length ? l : [{ code: "", ch: "TGD" }, { code: "", ch: "AAR" }]; };
 const chOf = (s, card) => (card?.channel && CHN[card.channel] ? card.channel : /topzone|aar/i.test(s?.dept || "") ? "AAR" : "TGD");
 const focusOf = (fm, ch) => (Array.isArray(fm) ? fm : (fm && typeof fm === "object" ? fm[ch] : null)) || [];
-let tab = "open", Q = { date: null, sel: null, ch: null }, VIEW = null;
+const monthNo = (d) => Number(d.slice(5, 7));
+const crossNote = (from, next) => from.slice(0, 7) === next.slice(0, 7) ? "" : `<p class="small" style="margin:4px 0">📆 Vòng vắt sang tháng mới: môn yếu xét theo số tháng ${monthNo(from)}, còn <b>% đang có (tính lại từ 0), % cam kết và kết quả là của tháng ${monthNo(next)}</b>.</p>`;
+let tab = "day", Q = { date: null, sel: null, ch: null }, VIEW = null;
 
 export async function render(view) {
   VIEW = view;
@@ -30,10 +33,10 @@ export async function render(view) {
   if (!isManager()) return mine($("#cmBody"));
   const draw = async () => {
     const b = $("#cmBody"); if (!b) return;
-    b.innerHTML = `<div id="cmReq"></div><div class="seg" style="margin-bottom:10px"><button type="button" data-tab="open" class="${tab === "open" ? "on" : ""}">🚀 Mở vòng</button><button type="button" data-tab="track" class="${tab === "track" ? "on" : ""}">📋 Theo dõi</button>${S.me?.staff_id ? `<button type="button" data-tab="mine" class="${tab === "mine" ? "on" : ""}">🙋 Của tôi</button>` : ""}</div><div id="cmTab"></div>`;
+    b.innerHTML = `<div id="cmReq"></div><div class="seg" style="margin-bottom:10px"><button type="button" data-tab="day" class="${tab === "day" ? "on" : ""}">📅 Theo ngày</button><button type="button" data-tab="open" class="${tab === "open" ? "on" : ""}">🚀 Mở vòng</button><button type="button" data-tab="track" class="${tab === "track" ? "on" : ""}">📋 Theo dõi</button>${S.me?.staff_id ? `<button type="button" data-tab="mine" class="${tab === "mine" ? "on" : ""}">🙋 Của tôi</button>` : ""}</div><div id="cmTab"></div>`;
     b.querySelector(".seg").onclick = (e) => { const t = e.target.closest("[data-tab]"); if (t) { tab = t.dataset.tab; draw(); } };
     reqPanel($("#cmReq"), draw);
-    if (tab === "open") await openTab($("#cmTab")); else if (tab === "track") await trackTab($("#cmTab")); else await mine($("#cmTab"));
+    if (tab === "day") await dayTab($("#cmTab")); else if (tab === "open") await openTab($("#cmTab")); else if (tab === "track") await trackTab($("#cmTab")); else await mine($("#cmTab"));
   };
   await draw();
 }
@@ -43,7 +46,7 @@ async function staleRows(rd, rows) {
   if (!rows?.length) return [];
   const { data: cards } = await sb.from("bi_files").select("staff_id,channel,data_through").eq("kind", "staff_card").eq("status", "ok").eq("month", rd.round_date.slice(0, 7)).in("staff_id", [...new Set(rows.map((r) => r.staff_id))]).order("data_through", { ascending: false }).limit(300);
   const card = new Map(); for (const c of cards || []) if (!card.has(c.staff_id)) card.set(c.staff_id, c);
-  const fm = (setting("PUSH_FOCUS", {}) || {})[addDays(rd.round_date, 2).slice(0, 7)];
+  const fm = (setting("PUSH_FOCUS", {}) || {})[rd.next_date.slice(0, 7)];   // D78: môn trọng tâm theo tháng chấm kết quả
   return rows.filter((r) => { const f = focusOf(fm, chOf(staffById(r.staff_id), card.get(r.staff_id))); return f.length && !f.some((x) => norm(x) === norm(r.item)); });
 }
 async function dropRows(roundId, list) { for (const r of list) await rpc("commit_delete", { p_round: roundId, p_staff: null, p_id: r.id }); }
@@ -86,7 +89,7 @@ async function reqPanel(el, redraw) {
 // ---------- QL: mở vòng ----------
 async function openTab(el) {
   Q.date ||= roundDay();
-  const month = Q.date.slice(0, 7), fmonth = addDays(Q.date, 2).slice(0, 7), next = nextOf(Q.date);   // fmonth: tháng của môn trọng tâm (2 ngày cuối tháng → tháng sau)
+  const month = Q.date.slice(0, 7), next = nextOf(Q.date), fmonth = next.slice(0, 7);   // D78: vòng vắt tháng chọn môn, đặt mục tiêu và chấm theo THÁNG MỚI (tháng của ngày báo cáo)
   let { data: cards, error } = await sb.from("bi_files").select("staff_id,channel,data_through,data").eq("kind", "staff_card").eq("status", "ok").eq("month", month).not("staff_id", "is", null).order("data_through", { ascending: false }).limit(300);
   if (error) { el.innerHTML = `<div class="banner bad"><div>${esc(errMsg(error))}</div></div>`; return; }
   const latest = new Map(); for (const c of cards || []) if (!latest.has(c.staff_id)) latest.set(c.staff_id, c);
@@ -97,7 +100,7 @@ async function openTab(el) {
   const fx = setting("PUSH_FOCUS", {}) || {}, fm = fx[fmonth], focus = focusOf(fm, Q.ch), shared = Array.isArray(fm) && fm.length;
   const noCard = visibleStaff().filter((s) => !latest.has(s.id) && (s.dept === "TGDĐ" || s.dept === "Topzone") && chOf(s) === Q.ch);
   const through = [...latest.values()].map((c) => c.data_through).filter(Boolean).sort().pop();
-  const expAt = (d, g) => Math.round((prog(d) * g) / 100), nextAt = (g) => (next.slice(0, 7) === month ? expAt(next, g) : g), G = goalCfg().pct, nextExp = nextAt(G);   // D75: tiến độ cần để về mục tiêu siêu thị
+  const expAt = (d, g) => Math.round((prog(d) * g) / 100), nextAt = (g) => expAt(next, g), G = goalCfg().pct, nextExp = nextAt(G), cross = next.slice(0, 7) !== month;   // D75: tiến độ cần để về mục tiêu siêu thị · D78: tính theo tháng của ngày báo cáo
   const pctOf = (c, item) => { const p = cardProgs(c.data).find((x) => norm(x.name) === norm(item)); return p && p.pct !== null && p.pct !== undefined ? Number(p.pct) : null; };
   const rowsFor = (s) => { const c = latest.get(s.id);
     return focusOf(fm, chS(s)).map((it) => ({ it, pct: pctOf(c, it), exp: c.data_through ? expAt(c.data_through, goalOf(it)) : null, next: nextAt(goalOf(it)) })).map((x) => ({ ...x, weak: x.pct !== null && x.exp !== null && x.pct < x.exp })); };
@@ -112,6 +115,7 @@ async function openTab(el) {
     <div class="card"><div class="card-h"><h3>🚀 Vòng cam kết</h3>
       <label class="small">Ngày cam kết <input type="date" id="cmDate" value="${Q.date}"></label></div>
       <p class="small" style="margin:0 0 6px">Cam kết trước <b>${esc(setting("COMMIT_DEADLINE_HM", "09:00"))} ${dow(Q.date)} ${dm(Q.date)}</b> · báo cáo kết quả <b>${esc(setting("COMMIT_DEADLINE_HM", "09:00"))} ${dow(next)} ${dm(next)}</b> · tiến độ cần tới ${dm(next)}: <b>${nextExp}%</b>${G > 100 ? ` (theo mục tiêu siêu thị ${G}%)` : ""} · tổng hợp gửi QL ${esc(setting("COMMIT_SUMMARY_HM", "11:30"))}.</p>
+      ${crossNote(Q.date, next)}
       ${through ? `<p class="small ${old ? "neg" : "muted"}" style="margin:0 0 8px">Ảnh BI mới nhất: số liệu tới ${dm(through)}${old ? " — cũ rồi, úp ảnh BI mới trước khi mở vòng" : ""}.</p>` : ""}
       ${!focus.length ? `<p class="small muted">Chọn môn trọng tâm ở trên trước.</p>` : `<div class="tbl-wrap"><table class="nosort"><thead><tr><th></th><th>NV</th>${focus.map((f) => `<th class="num">${esc(f)}</th>`).join("")}</tr></thead><tbody>
         ${staff.map((s) => { const rs = rowsFor(s), c = latest.get(s.id); return `<tr><td><input type="checkbox" data-cs="${esc(s.id)}" ${Q.sel.has(s.id) ? "checked" : ""}></td><td style="white-space:nowrap">${esc(shortName(s.name))}<div class="tiny muted">BI tới ${c.data_through ? dm(c.data_through) : "?"} · tiến độ cần ${c.data_through ? expAt(c.data_through, G) : "?"}%</div></td>
@@ -136,14 +140,14 @@ async function openTab(el) {
     }
     if (e.target.closest("#cmOpen")) {
       const rows = [];
-      for (const s of allStaff) if (Q.sel.has(s.id)) for (const x of rowsFor(s)) if (x.weak) rows.push({ staff_id: s.id, item: x.it, pct_now: x.pct, pct_expected: x.exp, pct_next_expected: x.next, data_through: latest.get(s.id).data_through });
+      for (const s of allStaff) if (Q.sel.has(s.id)) for (const x of rowsFor(s)) if (x.weak) rows.push({ staff_id: s.id, item: x.it, pct_now: cross ? 0 : x.pct, pct_expected: cross ? 0 : x.exp, pct_next_expected: x.next, data_through: latest.get(s.id).data_through });
       if (!rows.length) return toast("NV đã chọn không có môn trọng tâm nào yếu");
       const b = e.target.closest("#cmOpen"), hmDl = setting("COMMIT_DEADLINE_HM", "09:00"), past = Date.now() > Date.parse(`${Q.date}T${hmDl}:00+07:00`);   // D66
       if (!(await confirmBox(`Mở vòng cam kết ${dow(Q.date)} ${dm(Q.date)}?`, `<b>${new Set(rows.map((r) => r.staff_id)).size} NV · ${rows.length} môn</b> · hạn cam kết ${esc(hmDl)} ${dm(Q.date)}. Tool sẽ báo NV ngay.${past ? `<br><b class="neg">⚠️ Hạn này đã qua — NV sẽ bị ghi “chưa cam kết”. Kiểm tra lại “Ngày cam kết”.</b>` : ""}`, "Mở vòng & báo NV", past))) return;
       b.disabled = true;
       try { const r = await rpc("commit_round_open", { p_date: Q.date, p_rows: rows, p_items: [...new Set(ST.flatMap((x) => focusOf(fm, x.ch)))] });
         const { data: all } = await sb.from("commitments").select("id,staff_id,item,status").eq("round_id", r.id);   // D68
-        await dropRows(r.id, (await staleRows({ round_date: Q.date }, all)).filter((x) => x.status === "pending" || x.status === "none"));
+        await dropRows(r.id, (await staleRows({ round_date: Q.date, next_date: next }, all)).filter((x) => x.status === "pending" || x.status === "none"));
         const p = await callFn("advisor", { mode: "commit_push", round: r.id }).catch(() => null);
         toast(`${r.message}${p ? ` · 🔔 đã báo ${p.pushed ?? 0}/${p.staff} NV` : ""}`, 5000); tab = "track"; render(VIEW); }
       catch (x) { toast(errMsg(x), 5000); b.disabled = false; }
@@ -219,12 +223,13 @@ async function mine(el) {
     const my = rows.filter((r) => r.round_id === rd.id), canCommit = now < Date.parse(rd.report_at), canReport = now >= Date.parse(rd.report_at) - 3 * 3600e3;
     return `<div class="card" style="margin-bottom:12px"><div class="card-h"><h3>🎯 Vòng ${dow(rd.round_date)} ${dm(rd.round_date)} → ${dm(rd.next_date)}</h3>
         <span class="small ${now > Date.parse(rd.deadline) ? "neg" : "muted"}">Cam kết trước ${hm(rd.deadline)} ${dmIso(rd.deadline)} · báo cáo ${hm(rd.report_at)} ${dmIso(rd.report_at)}</span></div>
+      ${crossNote(rd.round_date, rd.next_date)}
       ${my.map((r) => `<div class="cm-item" data-cm="${r.id}" style="border-top:1px solid var(--line);padding:8px 0">
         ${waiting(r) ? `<div class="row" style="justify-content:space-between"><b>${esc(r.item)}</b><span class="small">đang <b class="neg">${r.cur_pct ?? r.pct_now ?? "?"}%</b> · tiến độ ${r.pct_expected ?? "?"}%</span></div>` : trackHtml({ ...r, req: null }, rd)}
         ${r.verdict && !r.achieved_at ? `<p class="small" style="margin:4px 0 0">${r.verdict === "dat" ? "🏆 Đạt" : "⚠️ Chưa đạt"}</p>` : ""}
         ${r.achieved_at ? `<p class="small pos" style="margin:4px 0 0">Số BI đã đạt mức cam kết: các thẻ việc của môn này đã tự đóng, không cần báo cáo.</p>`
           : r.status === "reported" ? `<p class="small" style="margin:4px 0 0">📨 Đã báo cáo: ${esc(r.report_text)}</p>`
-          : canReport && (r.status === "committed" || r.status === "none") ? reportForm(r)
+          : canReport && (r.status === "committed" || r.status === "none") ? reportForm(r, rd)
           : !canCommit ? `<p class="small neg">Hết hạn cam kết.</p>`
           : r.status === "committed" ? editBox(r, rd) : commitForm(r, rd)}</div>`).join("")}</div>`;
   }).join("");
@@ -293,9 +298,9 @@ function commitForm(r, rd, ask = false) {
     ${r.status !== "committed" && !isManager() ? `<p class="small muted" style="margin:8px 0 0">⏱ Sau khi cam kết bạn có ${editMin()} phút để sửa. Quá giờ, muốn đổi phải gửi quản lý duyệt.</p>` : ""}
     <div class="row" style="margin-top:8px"><button type="button" class="btn small primary" ${ask ? "data-req" : "data-save"}>${ask ? "📨 Gửi quản lý duyệt" : r.status === "committed" ? "💾 Cập nhật cam kết" : "🤝 Cam kết"}</button></div>`;
 }
-function reportForm(r) {
+function reportForm(r, rd) {
   return `<p class="small" style="margin:4px 0">Đã cam kết <b>${r.target_pct ?? "?"}%</b>${r.qty ? ` · ${esc(r.qty)}` : ""}. Báo cáo kết quả:</p>
     <div class="fields"><label>Kết quả (đã bán được, hành động đã làm)<textarea data-rt rows="2" placeholder="VD: bán được 2 máy giặt, đã học xong bài, video đã đăng"></textarea></label>
-      <label>% môn hiện tại (nếu biết)<input data-rp type="number" min="0" max="300"></label></div>
+      <label>% môn hiện tại của tháng ${monthNo(rd.next_date)} (nếu biết)<input data-rp type="number" min="0" max="300"></label></div>
     <button type="button" class="btn small primary" data-rep>📨 Báo cáo</button>`;
 }
