@@ -14,6 +14,7 @@ const H = [
 ["#jTabs [data-t=stats]", "📈 Thống kê công việc", "Theo NV, theo ngày, theo hạng mục: số việc, đã nộp, đúng hạn, trễ, bỏ lỡ, số ảnh. Bấm tên NV để xem từng việc và ảnh, 📁 mở thư mục ảnh của NV trên Drive.", true],
   // Menu trang
   ['[data-page="report"]', "📝 Báo cáo", "Nhập thực đạt từng môn và doanh thu QĐ mỗi ngày trước giờ chốt. Gửi xong có thể lưu ảnh để gửi Zalo/Line."],
+  ['[data-page="plan"]', "🎯 Kế hoạch triển khai", "Bảng việc có hạn của quản lý: ⚡ Cần làm (quá hạn, hôm nay, 3 ngày tới), theo nhóm, theo lịch, 📌 thông tin quan trọng, 📤 báo cáo copy gửi sếp. Tool nhắc quản lý qua thông báo và Telegram (07:45 · 14:00 · 20:00, trước hạn 2 giờ và khi quá hạn).", true],
   ['[data-page="qlwork"]', "🗂️ Công việc", "Link quan trọng của QL + dán ảnh / file (Ctrl+V, kéo thả, chọn file). Tất cả tự lưu lên Google Drive thư mục Tool Báo Cáo / Công việc."],
   ['[data-page="cv"]', "🗂️ CV", "TikTok (hạn Thứ 3, Thứ 6), đăng ký vệ sinh, lịch bận/OFF, roadshow và thống kê."],
   ['[data-page="score"]', "🏅 Xếp hạng điểm", "Doanh thu 40% · Thi đua 40% · Phục vụ 20%, trừ 2 điểm mỗi lỗi. Bấm vào tên để xem điểm đến từ đâu."],

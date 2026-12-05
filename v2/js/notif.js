@@ -26,7 +26,7 @@ const goHash = (url, kind) => { let h = ""; try { h = url ? new URL(url, locatio
 const clean = (s) => String(s || "").replace(/^(?:\p{Extended_Pictographic}|\p{Emoji_Presentation}|\uFE0F|\u200D|\s)+/u, "").trim();
 const ST = { todo: ["Chưa nộp", "warn"], done: ["Đã nộp", "ok"], missed: ["Bỏ lỡ", "bad"] };
 const jobCache = new Map();
-const PAGE = { "#today": "🏠 Hôm nay", "#jobs": "📋 Giao việc", "#duyet": "📥 Duyệt", "#report": "📝 Báo cáo", "#advisor": "📊 Cố vấn", "#qlwork": "🗂️ Công việc", "#store": "🏪 Siêu thị", "#ranking": "🏆 Xếp hạng" };
+const PAGE = { "#today": "🏠 Hôm nay", "#jobs": "📋 Giao việc", "#duyet": "📥 Duyệt", "#report": "📝 Báo cáo", "#advisor": "📊 Cố vấn", "#qlwork": "🗂️ Công việc", "#plan": "🎯 Kế hoạch", "#store": "🏪 Siêu thị", "#ranking": "🏆 Xếp hạng" };
 // nội dung: link bấm được, giờ / ngày / tiền nổi bật, dòng "• …" thành danh sách
 function richBody(s) {
   const URL_RE = /(https?:\/\/[^\s<>"']+)/g;

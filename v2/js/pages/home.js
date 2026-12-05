@@ -21,8 +21,9 @@ export async function render(view, _p, ctx = {}) {
   view.innerHTML = `<div class="mh"><div class="page-h e-ph"><div><h1>🏠 Điều hành</h1></div></div>
     <p class="mh-sub" id="mhSub">${dow(vnToday())} ${dmy(vnToday())}</p>
     <button type="button" class="mh-find" data-find>🔎 <span>Tìm công cụ, nhân viên, số liệu…</span><kbd>Ctrl K</kbd></button>
-    <div id="tdGuide"></div><div id="mhBody"><div class="empty">Đang tải…</div></div></div>`;
+    <div id="tdGuide"></div><div id="mhPlan"></div><div id="mhBody"><div class="empty">Đang tải…</div></div></div>`;
   import("../guide-track.js").then((m) => m.todayBanner($("#tdGuide"), goFn)).catch(() => {});
+  import("./plan.js").then((m) => m.banner($("#mhPlan"), goFn)).catch((e) => console.warn(e));   // D81
   view.onclick = onClick;
   await load();
   let wait = 0;

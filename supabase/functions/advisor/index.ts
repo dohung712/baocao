@@ -12,6 +12,7 @@ import { photoTick, fraudDigest } from "../_shared/photoai.ts";
 import { reviewRun, reviewAuto } from "../_shared/review.ts";
 import { commitTick, commitPushOpen, commitSummary, qlJobs } from "../_shared/commit.ts";
 import { qlRemindTick } from "../_shared/qlpost.ts";
+import { mplanTick } from "../_shared/mplan.ts";   // D81
 import { cleanTick, cleanLate, cleanAssign, cleanSummary } from "../_shared/cleanauto.ts";   // D47 🧹   // D44c nhắc việc quan trọng của QL
 import { starTick, starDay, hotAlert } from "../_shared/starbot.ts";   // D48 ⭐ bot sao
 import { inactiveTick } from "../_shared/inactive.ts";   // D56 💤
@@ -48,6 +49,7 @@ async function cron() {
   try { const k = await commitTick(c); if (k) extra.commit = k; } catch (e) { extra.commitError = String((e as Error).message).slice(0, 120); }   // D41 🎯
   try { const k = await cleanTick(c); if (k) extra.clean = k; } catch (e) { extra.cleanError = String((e as Error).message).slice(0, 120); }   // D47 🧹
   try { const q = await qlRemindTick(c); if (q) extra.qlRemind = q; } catch (e) { extra.qlRemindError = String((e as Error).message).slice(0, 120); }   // D44c 📌
+  try { const k = await mplanTick(c); if (k) extra.mplan = k; } catch (e) { extra.mplanError = String((e as Error).message).slice(0, 120); }   // D81 ke hoach QL
   try { const k = await starTick(c); if (k) extra.star = k; } catch (e) { extra.starError = String((e as Error).message).slice(0, 120); }   // D48 ⭐
   try { const k = await inactiveTick(c); if (k) extra.inactive = k; } catch (e) { extra.inactiveError = String((e as Error).message).slice(0, 120); }   // D56 💤
   try { const k = await raceTick(c); if (k) extra.race = k; } catch (e) { extra.raceError = String((e as Error).message).slice(0, 120); }   // D43 🏁
@@ -142,6 +144,7 @@ Deno.serve(async (req) => {
       return json({ status: "success", ...(await reviewRun(kind, m.email)) });
     }
     // D41 🎯 vòng cam kết: báo NV ngay khi QL mở vòng · xem trước bản tổng hợp (không gửi)
+    if (body.mode === "plan_remind_now") return json({ status: "success", out: await mplanTick(await cfg(), true) });   // D81 gui nhac ke hoach ngay
     if (body.mode === "clean_preview") return json({ status: "success", summary: (await cleanSummary(undefined, false)).text });   // D47 xem trước tổng kết vệ sinh (không gửi)
     if (body.mode === "clean_now") { const c2 = await cfg(); return json({ status: "success", late: await cleanLate(undefined, String(c2.CLEAN_LATE_FROM || "2026-12-01")), assign: await cleanAssign() }); }   // D47 chạy ngay
     if (body.mode === "star_preview") { const c2 = await cfg(); return json({ status: "success", text: (await starDay(c2, String(body.date || vnParts().date), false))?.text || "Chưa có báo cáo nào." }); }   // D48 xem trước (không gửi)

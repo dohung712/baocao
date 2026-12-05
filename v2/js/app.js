@@ -45,6 +45,7 @@ const guide = lazy(() => import("./pages/guide.js"));
 const top1 = lazy(() => import("./pages/top1.js"));
 const aiHub = lazy(() => import("./pages/ai.js"));
 const qlwork = lazy(() => import("./pages/qlwork.js"));
+const plan = lazy(() => import("./pages/plan.js"));
 
 // Menu gọn (23/11/2026): chức năng chính trên menu, phần còn lại trong "☰ Thêm".
 // tab: hiện ở thanh dưới (điện thoại) · more: chỉ nằm trong ☰ Thêm · nav: có liệt kê không (vẫn mở được bằng địa chỉ / nút)
@@ -56,6 +57,7 @@ const PAGES = [
   { id: "td", icon: "🏁", label: "Thi đua", mod: empTd, emp: true, tab: true },
   { id: "report", icon: "📝", label: "Báo cáo", mod: report },
   { id: "jobs", icon: "📋", label: "Giao việc", mod: jobs, manager: true, tab: true },
+  { id: "plan", icon: "🎯", label: "Kế hoạch", mod: plan, manager: true, tab: true, ok: () => true },   // D81 ke hoach trien khai cua QL
   { id: "duyet", icon: "📥", label: "Duyệt", mod: duyet, manager: true, tab: true },
   { id: "advisor", icon: "🧠", label: "Cố vấn", mod: advisor, manager: true, tab: true },
   { id: "score", icon: "🏅", label: "Xếp hạng", mod: { render: rankhub.make("score") }, tab: true, ok: hubOk, group: ["ranking", "me", "commit", "race"] },
@@ -106,13 +108,13 @@ function renderNav() {
 }
 
 // D74: menu gọn cho Quản lý / Chủ quản — máy tính 6 mục · điện thoại Điều hành · Công việc · ➕ Tạo · Số liệu · Tất cả
-const MGR = { today: ["🏠", "Điều hành"], jobs: ["📋", "Công việc"], duyet: ["📥", "Duyệt"], store: ["📊", "Số liệu"], score: ["🏅", "Xếp hạng"], all: ["▦", "Tất cả"] };
+const MGR = { today: ["🏠", "Điều hành"], jobs: ["📋", "Công việc"], plan: ["🎯", "Kế hoạch"], duyet: ["📥", "Duyệt"], store: ["📊", "Số liệu"], score: ["🏅", "Xếp hạng"], all: ["▦", "Tất cả"] };
 function mgrNav() {
   const ok = new Set(allowed().map((p) => p.id)), main = Object.keys(MGR).filter((id) => ok.has(id));
   const cur = PAGES.find((p) => p.id === current), at = main.includes(current) ? current : main.find((id) => PAGES.find((p) => p.id === id)?.group?.includes(current)) || (current === "mine" ? "today" : "all");
   const btn = (id, wrap) => { const n = id === (wrap ? "today" : "duyet") ? pendingCount() : 0; return `<button type="button" data-page="${id}" class="${at === id ? "on" : ""}"><span>${MGR[id][0]}</span>${wrap ? "" : " "}${MGR[id][1]}${n ? `<b class="badge">${n}</b>` : ""}</button>`; };
   $("#nav").innerHTML = main.map((id) => btn(id)).join("");
-  const phone = ["today", "jobs", null, "store", "all"];
+  const phone = ["today", "jobs", null, "plan", "store", "all"];
   $("#tabbar").innerHTML = phone.map((id) => (id === null ? `<button type="button" class="e-fab" id="btnNew" aria-label="Tạo mới">＋</button>` : ok.has(id) ? btn(id, true) : "")).join("");
   $("#btnNew").onclick = createSheet;
   document.body.dataset.title = MGR[current]?.[1] || cur?.label || "";

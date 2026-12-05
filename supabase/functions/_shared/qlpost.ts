@@ -69,7 +69,7 @@ export async function qlDone(id: number, by: string, done = true) {
 }
 
 // ---------- nhắc hằng ngày ----------
-async function tgSend(text: string, kb?: unknown) {
+export async function tgSend(text: string, kb?: unknown) {
   const token = await priv("TELEGRAM_BOT_TOKEN");
   let ids: string[] = []; try { ids = (JSON.parse((await priv("TGBOT_ADMINS")) || "[]") as unknown[]).map(String); } catch { /* bỏ qua */ }
   if (!token || !ids.length) return 0;

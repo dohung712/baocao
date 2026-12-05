@@ -19,6 +19,7 @@ const LIST = [
   ["rt", "🔁", "Việc lặp lại", 0, "lap lai hang ngay trang tinh sheet", J("rt")],
   ["ticker", "📢", "Chữ chạy", 0, "chu chay thong bao dau trang", J("ticker")],
   ["paste", "📋", "Dán nhanh", 0, "dan nhanh copy trien khai tin nhan", { act: "paste" }],
+  ["plan", "🎯", "Kế hoạch triển khai", 0, "ke hoach trien khai deadline han cong viec quan ly bao cao sep vung 4 yeu to nhac viec", P("plan")],
   ["mine", "🙋", "Việc của tôi", 0, "viec cua toi ca nhan nop anh lich ca", P("mine")],
   ["store", "💰", "Doanh thu & BI", 1, "doanh thu bi anh up sieu thi so lieu", P("store")],
   ["commit", "🎯", "Cam kết", 1, "cam ket vong mon yeu mo vong yeu cau sua", P("commit")],
