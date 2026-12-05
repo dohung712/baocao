@@ -20,7 +20,7 @@ import { commitCard } from "../commit-card.js";
 import { goalOf, revGoal, gapTo, aim, goalNote, goalRevLine } from "../goal.js";   // D75
 
 const APPS = [
-  ["report", "📝", "Báo cáo ngày"], ["cv:clean", "🧹", "Đăng ký vệ sinh"], ["cv:flyer", "📄", "Tờ rơi"],
+  ["report", "📝", "Báo cáo ngày"], ["cv:clean", "🧹", "Đăng ký vệ sinh"], ["cv:flyer", "📄", "Tờ rơi"], ["cv:mtk", "📣", "Truyền thông"],
   ["cv:busy", "🗓️", "Lịch bận / OFF"], ["cv:rs", "🏍️", "Roadshow"], ["score", "🏅", "Xếp hạng"],
   ["history", "🕒", "Báo cáo đã nộp"], ["cv:vio", "📋", "Biên bản"],
   ["cv:fund", "💵", "Quỹ"], ["store", "🏢", "Siêu thị"], ["assistant", "🤖", "Trợ lý"], ["rules", "📖", "Rule"],

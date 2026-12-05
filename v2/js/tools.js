@@ -44,6 +44,7 @@ const LIST = [
   ["history", "🕒", "Báo cáo đã nộp", 2, "lich su bao cao da nop", P("history")],
   ["rs", "🏃", "Roadshow", 2, "roadshow chay xe", J("cv:rs")],
   ["flyer", "📰", "Phát tờ rơi", 2, "to roi phat tuyen duong cho", J("cv:flyer")],
+  ["mtk", "📣", "Truyền thông", 2, "truyen thong mtk marketing loa phuon mang xa hoi bao cao cum dan cu khu vuc", J("cv:mtk")],
   ["clean", "🧹", "Vệ sinh", 2, "ve sinh khu vuc truc", J("cv:clean")],
   ["fund", "💵", "Quỹ thu chi", 3, "quy thu chi tien so du", J("cv:fund")],
   ["fundq", "💸", "Nhập quỹ nhanh", 3, "nhap quy nhanh khoan chi thu", { act: "fund" }],

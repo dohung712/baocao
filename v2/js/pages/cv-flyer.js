@@ -152,11 +152,18 @@ function campText(c) {
 async function report(taskId, staffId) {
   const t = allTasks().find((x) => x.id == taskId); if (!t) return;
   const blobs = [];
+  let mineA = t.assigns.find((a) => a.staff_id === staffId);
+  try { const d = (await rpc("mtk_board", { p_from: t.due_date, p_to: t.due_date })).flyers.find((f) => f.task_id == t.id && f.staff_id === staffId); if (d) mineA = { ...mineA, ...d, qty: mineA?.qty }; } catch { /* chưa có thông tin bổ sung */ }
   await modal(`<h3>📸 Báo cáo tờ rơi · ${esc(t.route_name)}</h3>
     <p class="small muted">${esc(staffById(staffId)?.name || staffId)} · ${dow(t.due_date)} ${dmy(t.due_date)} · hạn ${esc(t.due_hm)}</p>
     <p class="small">Chọn <b>ảnh chụp màn hình album</b> đã tạo trên nhóm (Room) — tối đa 6 ảnh.</p>
     <label class="btn" style="display:inline-block">🖼️ Chọn ảnh<input type="file" accept="image/*" multiple id="flFiles" hidden></label>
     <div class="pick" id="flPrev" style="margin-top:8px"></div>
+    <div class="stack" style="gap:8px;margin-top:10px">
+      <label>Khung giờ phát *<input id="flTime" maxlength="60" placeholder="VD: 17:00–19:00" value="${esc(mineA?.time_text || "")}"></label>
+      <label>Số tờ thực phát *<input id="flQty" type="number" min="0" step="1" inputmode="numeric" value="${mineA?.done_qty ?? mineA?.qty ?? ""}"></label>
+      <label>Kết quả đạt được<textarea id="flResult" rows="2" maxlength="600" placeholder="VD: 5 khách hỏi máy, 1 khách hẹn ghé">${esc(mineA?.result || "")}</textarea></label>
+      <p class="tiny muted">Thông tin này vào báo cáo truyền thông. Chạy loa / đăng mạng xã hội / treo phướn ghi ở tab 📣 Truyền thông.</p></div>
     <div class="modal-actions"><button class="btn" data-v="cancel">Huỷ</button><button class="btn primary" id="flSend" type="button">📤 Nộp báo cáo</button></div>`,
   { onOpen: (b) => {
     const prev = b.querySelector("#flPrev");
@@ -168,8 +175,12 @@ async function report(taskId, staffId) {
     };
     b.querySelector("#flSend").onclick = async (ev) => {
       if (!blobs.length) return toast("Chọn ít nhất 1 ảnh chụp màn hình album");
+      const time = b.querySelector("#flTime").value.trim(), q = b.querySelector("#flQty").value;
+      if (!time) { b.querySelector("#flTime").focus(); return toast("Nhập khung giờ phát"); }
+      if (q === "" || Number(q) < 0) { b.querySelector("#flQty").focus(); return toast("Nhập số tờ thực phát"); }
       ev.target.disabled = true; ev.target.textContent = "⏳ Đang tải ảnh…";
       try {
+        await rpc("flyer_detail_save", { p_task: t.id, p_staff: staffId, p_time: time, p_qty: Math.round(Number(q)), p_result: b.querySelector("#flResult").value });
         const paths = await uploadAll(`flyer/${t.camp.id}/${staffId}`, blobs);
         const r = await rpc("flyer_report", { p_task: t.id, p_staff: staffId, p_photos: paths });
         toast("✅ " + r.message); document.dispatchEvent(new Event("remind:refresh"));

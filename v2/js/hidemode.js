@@ -8,7 +8,7 @@ import { isAdmin } from "./roles.js";
 import { esc, toast, modal } from "./ui.js";
 
 const LEGACY = [["cv.nav", "Tab CV trên thanh menu"], ["report.revenue", "Báo cáo › Ô doanh thu QĐ"], ["report.media", "Báo cáo › Báo cáo truyền thông ngày"], ["report.extra", "Báo cáo › Bán thêm ngoài thi đua"],
-  ["cv.tiktok", "CV › TikTok"], ["cv.clean", "CV › Vệ sinh"], ["cv.busy", "CV › Lịch bận"], ["cv.rs", "CV › Roadshow"], ["cv.flyer", "CV › Phát tờ rơi"], ["cv.vio", "CV › Biên bản vi phạm"], ["cv.fund", "CV › Quỹ thu chi"]];
+  ["cv.tiktok", "CV › TikTok"], ["cv.clean", "CV › Vệ sinh"], ["cv.busy", "CV › Lịch bận"], ["cv.rs", "CV › Roadshow"], ["cv.flyer", "CV › Phát tờ rơi"], ["cv.mtk", "CV › Truyền thông"], ["cv.vio", "CV › Biên bản vi phạm"], ["cv.fund", "CV › Quỹ thu chi"]];
 const CAT = "thidua-v2-hide-cat";
 let PAGES = [], on = false, obs = null, raf = 0;
 const page = () => location.hash.slice(1).split("?")[0] || "today";
