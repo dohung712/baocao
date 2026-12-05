@@ -1,4 +1,4 @@
-// D77 📣 Truyền thông: mỗi NV 1 khu vực; ghi phát tờ rơi / chạy loa / MXH / treo phướn; NV ghi kết quả, QL đánh giá;
+// D79 📣 Truyền thông: mỗi NV 1 khu vực; ghi phát tờ rơi / chạy loa / MXH / treo phướn; NV ghi kết quả, QL đánh giá;
 // QL copy bảng đúng mẫu "Kế hoạch hành động MTK theo từng cụm dân cư".
 import { $, esc, toast, modal, confirmBox, vnToday, addDays, weekStart, monthStart, dm, dow, shortName, copyText } from "../ui.js";
 import { S, rpc, isManager, errMsg } from "../store.js";

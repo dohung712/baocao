@@ -5,11 +5,8 @@ import { isAdmin } from "../roles.js";
 
 // go: { tab, sub, focus } = tab trong Quản lý · { page } = trang khác
 export const FEATURES = [
-<<<<<<< Updated upstream
   { c: "D77", t: "📅 Cam kết theo ngày: NV nào xong / gần xong / chưa xong / chưa cam kết, bảng cả tuần, từng việc đến hạn + mục tiêu %", w: "🏅 Xếp hạng → 🎯 Cam kết → 📅 Theo ngày", k: "cam kết theo ngày kiểm tra thực hiện xong chưa xong gần xong tiến độ nhân viên tuần", go: { page: "commit" } },
-=======
-  { c: "D77", t: "📣 Truyền thông: mỗi NV 1 khu vực, ghi phát tờ rơi / chạy loa / MXH / treo phướn, NV ghi kết quả, QL đánh giá · copy bảng Kế hoạch MTK theo cụm dân cư dán vào mẫu", w: "📋 Giao việc → 🗂️ CV → 📣 Truyền thông", k: "truyền thông mtk marketing cụm dân cư khu vực tờ rơi chạy loa mạng xã hội treo phướn báo cáo sếp copy excel", go: { page: "cv", cv: "mtk" } },
->>>>>>> Stashed changes
+  { c: "D79", t: "📣 Truyền thông: mỗi NV 1 khu vực, ghi phát tờ rơi / chạy loa / MXH / treo phướn, NV ghi kết quả, QL đánh giá · copy bảng Kế hoạch MTK theo cụm dân cư dán vào mẫu", w: "📋 Giao việc → 🗂️ CV → 📣 Truyền thông", k: "truyền thông mtk marketing cụm dân cư khu vực tờ rơi chạy loa mạng xã hội treo phướn báo cáo sếp copy excel", go: { page: "cv", cv: "mtk" } },
   { c: "D43", t: "🏁 Agent Nhắc Nhở Thi Đua: so đầu kỳ → cuối kỳ từng NV / từng môn, đánh giá cam kết, hành động đã báo cáo LINE + nộp ảnh chưa, NV chưa có số", w: "🏅 Xếp hạng → 🏁 Agent", k: "agent thi đua so sánh kỳ tăng trưởng môn cam kết hành động line báo cáo chưa có số nhắc", go: { page: "race" } },
   { c: "D61", t: "🆓 Miễn việc cho NV (cả việc tool tự tạo như 📊 Úp ảnh BI): không tính trễ / bỏ lỡ, hoàn sao đã trừ", w: "Bấm vào việc → 🆓 Miễn · 📥 Duyệt → ⏰ Việc trễ → 🆓 Miễn", k: "miễn việc huỷ việc xoá trễ hạn quá hạn bỏ lỡ không tính trễ agent thi đua ảnh bi", go: { page: "duyet" } },
   { c: "D12", t: "Giao việc cho NV (theo ca / chọn người / cả bộ phận, hạn giờ, ảnh / checklist, sao trừ khi trễ / bỏ lỡ)", w: "📋 Giao việc → ➕ Giao việc → ⚡ Giao 1 lần", k: "giao việc phân công nhiệm vụ hạn deadline ảnh minh chứng checklist", go: { page: "jobs" } },

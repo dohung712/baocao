@@ -1,4 +1,4 @@
-// D77: dựng bảng "KẾ HOẠCH HÀNH ĐỘNG MTK THEO TỪNG CỤM DÂN CƯ" đúng mẫu 18 cột (thuần JS, không DOM; chạy được bằng node để kiểm thử).
+// D79: dựng bảng "KẾ HOẠCH HÀNH ĐỘNG MTK THEO TỪNG CỤM DÂN CƯ" đúng mẫu 18 cột (thuần JS, không DOM; chạy được bằng node để kiểm thử).
 export const TITLE = "KẾ HOẠCH HÀNH ĐỘNG MTK THEO TỪNG CỤM DÂN CƯ";
 export const GROUPS = [["KHU VỰC", [], "#1f4e79"], ["NHÂN SỰ PHỤ TRÁCH", [], "#1f4e79"],
   ["1/ PHÁT TỜ RƠI", ["Địa điểm / tuyến phát", "Thời gian", "Số lượng tờ rơi"], "#c55a11"],

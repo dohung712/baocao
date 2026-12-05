@@ -1,4 +1,4 @@
--- D77 📣 Truyền thông (kế hoạch hành động MTK theo cụm dân cư): mỗi NV phụ trách 1 khu vực; ghi phát tờ rơi / chạy loa / truyền thông MXH / treo phướn;
+-- D79 📣 Truyền thông (kế hoạch hành động MTK theo cụm dân cư): mỗi NV phụ trách 1 khu vực; ghi phát tờ rơi / chạy loa / truyền thông MXH / treo phướn;
 -- NV ghi kết quả, QL đánh giá (điểm tốt / cần cải thiện) theo tuần; QL copy bảng đúng mẫu gửi cấp trên.
 create table if not exists public.mtk_area (
   staff_id text primary key references public.staff(id) on update cascade on delete cascade,
