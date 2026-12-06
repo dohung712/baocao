@@ -183,6 +183,7 @@ tErrAlert báo cả dòng tự sửa. |
 | D80 | **🗺️ Truyền thông khớp file kế hoạch** (05/12): QL lưu danh sách cụm dân cư theo thứ tự mẫu; bảng MTK mỗi cụm đúng 1 dòng (nhiều hoạt động xuống dòng trong ô, loại không làm ghi "-", việc ngày sau ghi "(kế hoạch)") → dán thẳng ô A5; NV khảo sát từng tuyến đường của cụm mình (11 cột như file), QL xem / sửa / copy vào sheet khảo sát. Tên cụm là dữ liệu, không ghi trong mã | 📋 Giao việc → 🗂️ CV → 📣 Truyền thông · migration `20261115001700_v2_mtk_map.sql` |
 | D81 | **🎯 Kế hoạch triển khai** (05/12, chỉ quản lý): bảng việc có hạn (1 lần / hằng ngày / theo thứ), ⚡ Cần làm · theo nhóm · lịch · 📌 thông tin quan trọng · 📤 báo cáo (8 ô 4 yếu tố dán vào sheet vùng, tin Zalo, bảng Excel); nhắc quản lý bằng thông báo đẩy + Telegram chủ quản (MPLAN_REMIND_TIMES 07:45/14:00/20:00, trước hạn 2 giờ, khi quá hạn). Nội dung kế hoạch là dữ liệu, không ghi trong mã | 🎯 Kế hoạch · `v2/js/pages/plan.js`, `v2/js/lib-plan.js`, `_shared/mplan.ts` · migration `20261115001710_v2_mplan.sql` |
 | D82 | **📥 Nhập việc + 🔔 Google Calendar** (05/12, chỉ quản lý): dán tin nhắn / ảnh hoặc úp Excel, Word, PowerPoint, PDF → AI đọc ra việc + deadline (hết lượt AI thì đọc nhanh theo ngày giờ) → xem trước, tạo, báo ngay quản lý. Google Calendar: link thêm từng việc; Apps Script (cài 1 lần, mã đọc riêng đổi được) đồng bộ lịch, mời Gmail thêm, bản tin sáng + báo việc mới | 🎯 Kế hoạch · `v2/js/pages/plan-in.js`, `v2/js/lib-planin.js`, `_shared/mplanai.ts` · migration `20261115001720_v2_mplan_cal.sql` |
+| D83 | **📝 Khảo sát thực tế** (06/12): NV mở khu mình, 📝 Nhập số đếm từng tuyến (cột vuông, cột đèn, phướn, nghề, ngày lương, thu nhập), lưu xong tự sang tuyến kế; 🏢 công ty / trường / quán ghi đại diện 1 lần cho cả cụm; 1 người kiêm thêm cụm; QL 📥 Tải file Excel đúng mẫu (mỗi cụm 1 sheet, tuyến chưa đếm tô vàng) | 📋 Giao việc → 🗂️ CV → 📣 Truyền thông · `pages/cv-mtk.js`, `lib-mtk.js`, `lib-mtk-xlsx.js` · `mtk_field_save`, `mtk_zone_info_save`, `mtk_extra_save` · migration `20261115001750_v2_mtk_field.sql` |
 | D14b | **📥 Duyệt = nơi duy nhất + 🛠️ bộ canh** (23/11/2026): trang Duyệt có thêm 🔥 thưởng nóng, 🎁 thưởng bán thêm, ✏️ sửa báo cáo sau giờ chốt (duyệt ngay tại chỗ bằng `review_hot_bonus` / `review_proposal` / `review_change`; trang Quản lý → Duyệt vẫn còn); số đỏ chờ duyệt chuyển từ menu Quản lý sang 📥 Duyệt (`S.pending.agent`); tin hộp duyệt Telegram kèm các mục này. Mỗi lượt `notify` chạy xong ghi nhịp tim `system_health` (lỗi từng phần → mục "🛠️ Lỗi chạy tự động" trong Cần biết); thanh 🟢/🟡/🔴 đầu trang Duyệt. `_watchdog()` (pg_cron `thidua-watchdog` 10 phút, chạy trong CSDL, gửi Telegram thẳng qua pg_net): quá 30 phút không có nhịp → báo "TOOL NGỪNG CHẠY" (nhắc lại mỗi 2 giờ, ban đêm không rung), chạy lại → báo "đã chạy lại" | 📥 Duyệt | `pages/duyet.js`, `app.js` (badge), `store.js` (loadPending), `notify/index.ts` (heartbeat), `notify/agent.ts` | `system_health`, `_watchdog`, cron `thidua-watchdog` |
 | D15 | **🧠 Cố vấn AI cho Giám đốc** (23/11/2026): Edge Function `advisor` + `_shared/advisor.ts`, 3 Agent dùng AI chữ (Gemini, không ảnh): **📊 Thi đua** (số BI doanh thu kênh, `store_contest`, thẻ BI từng NV → tổng quan, rủi ro + cần bù bao nhiêu/ngày, điểm sáng, NV kéo / cần hỗ trợ, 3 việc làm ngay; tự viết `ADV_BIZ_TIMES` 10:00 · 21:00, thông báo đẩy Giám đốc / QL + Telegram như Trợ lý); **💚 Sức khoẻ nhân sự** (14 ngày: việc đúng hạn / trễ / bỏ lỡ, đã xem việc, thông báo nhận / mở / gạt, ca làm: ngày, giờ, ngày liền, ca tối, 7 ngày tới, đăng ký bận; BI tháng này vs tháng trước; sao → phong độ tốt / cần quan tâm / rủi ro + gợi ý 1-1; `ADV_PEOPLE_DOW` thứ 2 `ADV_PEOPLE_TIME` 09:00; Telegram chỉ `ADV_PRIVATE_CHAT_IDS`); **💬 Hỏi đáp** (câu hỏi bằng lời, dữ liệu: thi đua + nhân sự + việc hôm nay + hộp duyệt + 2 báo cáo gần nhất). Số tính sẵn bằng code, AI chỉ viết nhận định. pg_cron `thidua-advisor` 10 phút (chạy nền `EdgeRuntime.waitUntil`). Trang **🧠 Cố vấn** (QL, thanh dưới điện thoại thay "Báo cáo" cho QL): đọc bản mới nhất, "🔄 Phân tích ngay", các bản trước, cài đặt (chủ quản) | 🧠 Cố vấn | `advisor/index.ts`, `_shared/advisor.ts`, `pages/advisor.js` | `advisor_reports`, cài đặt `ADV_*`, cron `thidua-advisor` |
 | D16 | **📖 Hướng dẫn sống** (24/11/2026): nguồn duy nhất `v2/guide.json` (thẻ chức năng theo vai trò nv / ql / gd, `news` Có gì mới, `onboard` bài nhập môn, `qlday` lịch làm việc mẫu QL) — **mỗi lần đổi chức năng phải sửa file này** (CLAUDE.md bước 6). Trang **📖 Hướng dẫn** (☰ Thêm, mọi vai trò): 📖 thẻ + tìm · 🆕 Có gì mới · ✅ Nhập môn (tự tick: bật thông báo `pushState`, mở trang, nộp việc `jobs.done_by`, duyệt `agent_items.decided_by` / `hot_bonuses.reviewed_by`, hỏi AI; còn lại "Tôi đã làm") · 💬 Hỏi (Edge Function `advisor` mode `howto`, mọi thành viên, AI trả lời theo guide.json đúng vai trò) · QL: 📋 Lịch QL, 👥 Theo dõi (`guide_overview`). Mở tool → hộp 🆕 Có gì mới (mục 21 ngày, đúng vai trò) hiện lại tới khi bấm Đã hiểu; Hôm nay có dòng "✅ Nhập môn x/6". Trợ lý (09:00+): quá 2 ngày chưa đọc / 3 ngày chưa xong nhập môn → mục Cần biết 📖 trong 📥 Duyệt. Trang công khai `v2/huongdan.html` (không cần đăng nhập, gửi link Zalo) đọc cùng guide.json | 📖 Hướng dẫn · huongdan.html | `guide.json`, `js/guide-track.js`, `pages/guide.js`, `huongdan.html`, `advisor` (howto), `notify/agent.ts` | `guide_progress`, `guide_ack`, `guide_overview` |
@@ -362,6 +363,7 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `_member_for_staff` | function | 000600_modules.sql:125 |
 | `_memberships_guard` | function | 001110_admin_roles.sql:35 |
 | `_mins_txt` | function | 000940_jobs.sql:132 |
+| `_mtk_mine` | function | 001750_mtk_field.sql:16 |
 | `_pg_cum` | function | 000910_pg_reports.sql:43 |
 | `_pg_day_ranges` | function | 001640_shift_fix.sql:40 |
 | `_pg_deadline` | function | 001640_shift_fix.sql:35 |
@@ -495,13 +497,16 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `mtk_area_save` | function | 001650_mtk.sql:69 |
 | `mtk_board` | function | 001650_mtk.sql:45 |
 | `mtk_eval_save` | function | 001650_mtk.sql:144 |
+| `mtk_extra_save` | function | 001750_mtk_field.sql:136 |
+| `mtk_field_save` | function | 001750_mtk_field.sql:102 |
 | `mtk_log_delete` | function | 001650_mtk.sql:117 |
 | `mtk_log_save` | function | 001650_mtk.sql:90 |
-| `mtk_map` | function | 001700_mtk_map.sql:18 |
+| `mtk_map` | function | 001750_mtk_field.sql:24 |
 | `mtk_result_save` | function | 001650_mtk.sql:131 |
-| `mtk_survey_delete` | function | 001700_mtk_map.sql:81 |
-| `mtk_survey_save` | function | 001700_mtk_map.sql:59 |
-| `mtk_zones_save` | function | 001700_mtk_map.sql:32 |
+| `mtk_survey_delete` | function | 001750_mtk_field.sql:89 |
+| `mtk_survey_save` | function | 001750_mtk_field.sql:67 |
+| `mtk_zone_info_save` | function | 001750_mtk_field.sql:116 |
+| `mtk_zones_save` | function | 001750_mtk_field.sql:40 |
 | `notif_read` | function | 001430_notif_inbox.sql:10 |
 | `pg_report_form` | function | 000910_pg_reports.sql:59 |
 | `pg_report_save` | function | 000910_pg_reports.sql:79 |
@@ -620,6 +625,7 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `mplan_sent` | table | 001710_mplan.sql:47 |
 | `mplan_vtb` | table | 001710_mplan.sql:39 |
 | `mtk_area` | table | 001650_mtk.sql:3 |
+| `mtk_area_extra` | table | 001750_mtk_field.sql:5 |
 | `mtk_log` | table | 001650_mtk.sql:9 |
 | `mtk_survey` | table | 001700_mtk_map.sql:7 |
 | `mtk_week` | table | 001650_mtk.sql:23 |

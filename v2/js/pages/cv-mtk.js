@@ -2,7 +2,7 @@
 // QL copy bảng đúng mẫu "Kế hoạch hành động MTK theo từng cụm dân cư".
 import { $, esc, toast, modal, confirmBox, vnToday, addDays, weekStart, monthStart, dm, dow, shortName, copyText } from "../ui.js";
 import { S, rpc, isManager, errMsg } from "../store.js";
-import { buildReport, toHtml, toTsv, headTsv, surveyCopy, SURVEY, GROUPS, TITLE } from "../lib-mtk.js";
+import { buildReport, toHtml, toTsv, headTsv, surveyCopy, parseCounts, countData, zoneInfo, zoneTotals, INFO, SURVEY, GROUPS, TITLE } from "../lib-mtk.js";
 
 let B = null, host = null, week = "", month = "", span = "week", sel = "", openZone = "";
 const err = (e) => toast(errMsg(e), 4500);
@@ -23,7 +23,7 @@ export async function mtk(body) {
   week ||= weekStart(vnToday());
   month ||= monthStart(vnToday());
   const [from, to] = range();
-  try { const [b, m] = await Promise.all([rpc("mtk_board", { p_from: from, p_to: to }), rpc("mtk_map")]); B = { ...b, zones: m.zones || [], surveys: m.surveys || [] }; } catch (e) { body.innerHTML = `<div class="banner bad"><div>${esc(errMsg(e))}</div></div>`; return; }
+  try { const [b, m] = await Promise.all([rpc("mtk_board", { p_from: from, p_to: to }), rpc("mtk_map")]); B = { ...b, zones: m.zones || [], surveys: m.surveys || [], extra: m.extra || [] }; } catch (e) { body.innerHTML = `<div class="banner bad"><div>${esc(errMsg(e))}</div></div>`; return; }
   if (!host.isConnected) return;
   const mgr = isManager(), me = S.me.staff_id;
   if (!mgr) sel = me; else if (!staffOf(sel)) sel = "";
@@ -31,7 +31,7 @@ export async function mtk(body) {
     <button class="btn small" data-nav="-1" type="button">‹</button><b>${span === "week" ? `Tuần ${dm(from)} – ${dm(to)}` : `Tháng ${from.slice(5, 7)}/${from.slice(0, 4)}`}</b>
     <button class="btn small" data-nav="1" type="button">›</button><button class="btn small ghost" data-nav="0" type="button">Hiện tại</button>
     <span class="chips"><button type="button" class="chip ${span === "week" ? "on" : ""}" data-span="week">Tuần</button><button type="button" class="chip ${span === "month" ? "on" : ""}" data-span="month">Tháng</button></span></div>`;
-  body.innerHTML = nav + (mgr ? reportCard() + (sel ? mineCard(sel) : "") + surveyCard() + areaCard() : me ? mineCard(me) + myZone(me) : `<div class="empty">Tài khoản chưa gắn mã nhân viên.</div>`);
+  body.innerHTML = nav + (mgr ? reportCard() + (sel ? mineCard(sel) : "") + surveyCard() + areaCard() : me ? myZone(me) + mineCard(me) : `<div class="empty">Tài khoản chưa gắn mã nhân viên.</div>`);
   body.onclick = click;
 }
 
@@ -48,7 +48,7 @@ function mineCard(id) {
       `<button class="btn small ghost" type="button" data-edit="${l.id}">✏️ Sửa</button><button class="btn small ghost danger" type="button" data-del="${l.id}">🗑</button>`) })),
   ].sort((a, b) => a.d.localeCompare(b.d));
   return `<div class="card" style="margin-bottom:14px" id="mtkMine"><div class="card-h" style="flex-wrap:wrap;gap:6px"><h2 style="flex:1 1 200px">📣 ${mgr ? esc(s.name) : "Truyền thông của tôi"}</h2>
-      <span class="small" style="flex:1 1 100%;order:3">📍 Khu vực phụ trách: <b>${esc(s.area || "chưa được giao")}</b></span>${mgr ? `<button class="btn small ghost" type="button" data-close>✕ Đóng</button>` : ""}</div>
+      <span class="small" style="flex:1 1 100%;order:3">📍 Khu vực phụ trách: <b>${esc(areasOf(id).join(" + ") || "chưa được giao")}</b></span>${mgr ? `<button class="btn small ghost" type="button" data-close>✕ Đóng</button>` : ""}</div>
     <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px">${Object.entries(KINDS).map(([k, v]) => `<button class="btn small" type="button" data-add="${k}|${esc(id)}">➕ ${v.icon} ${v.label}</button>`).join("")}</div>
     ${list.length ? list.map((x) => x.h).join("") : `<p class="muted small">Chưa có hoạt động nào trong kỳ này. Làm gì thì bấm nút ➕ tương ứng để ghi lại.</p>`}
     ${span === "week" ? `<form id="mtkRes" class="stack" style="border-top:1px solid var(--line);padding-top:10px;margin-top:6px" data-staff="${esc(id)}">
@@ -79,47 +79,98 @@ function reportCard() {
 
 function areaCard() {
   const none = B.staff.filter((s) => !s.area).length, Z = B.zones;
+  const extraOf = (s) => B.extra.find((e) => e.staff_id === s.id)?.area || "";
+  const pick2 = (s) => `<select data-extra="${esc(s.id)}" data-old="${esc(extraOf(s))}" style="min-width:180px;width:100%"><option value="">—</option>${Z.map((z) => `<option ${z === extraOf(s) ? "selected" : ""}>${esc(z)}</option>`).join("")}</select>`;
   const pick = (s) => Z.length ? `<select data-area="${esc(s.id)}" data-old="${esc(s.area)}" style="min-width:220px;width:100%"><option value="">— không giao —</option>${[...Z, ...(s.area && !Z.includes(s.area) ? [s.area] : [])].map((z) => `<option ${z === s.area ? "selected" : ""}>${esc(z)}</option>`).join("")}</select>`
     : `<input data-area="${esc(s.id)}" data-old="${esc(s.area)}" value="${esc(s.area)}" maxlength="120" placeholder="Tên cụm dân cư" style="min-width:200px;width:100%">`;
   return `<details class="card" ${none === B.staff.length ? "open" : ""}><summary><b>📍 Cụm dân cư và nhân sự phụ trách</b> <span class="small muted">— ${Z.length} cụm · ${B.staff.length - none}/${B.staff.length} người đã được giao</span></summary>
     <form id="mtkZones" class="stack" style="margin-top:10px"><label>Danh sách cụm dân cư (mỗi dòng 1 cụm, đúng thứ tự trong mẫu báo cáo)<textarea name="zones" rows="${Math.max(4, Z.length + 1)}" maxlength="4000">${esc(Z.join("\n"))}</textarea></label>
       <div><button class="btn small" type="submit">💾 Lưu danh sách cụm</button></div></form>
-    <form id="mtkArea" class="stack" style="margin-top:12px"><div class="tbl-wrap"><table class="nosort"><thead><tr><th>Nhân sự</th><th>Cụm dân cư phụ trách</th></tr></thead><tbody>
-    ${B.staff.map((s) => `<tr><td style="white-space:nowrap">${esc(s.name)} <span class="tiny muted">${esc(s.dept || "")}</span></td><td>${pick(s)}</td></tr>`).join("")}
+    <form id="mtkArea" class="stack" style="margin-top:12px"><div class="tbl-wrap"><table class="nosort"><thead><tr><th>Nhân sự</th><th>Cụm dân cư phụ trách</th>${Z.length ? "<th>Kiêm thêm</th>" : ""}</tr></thead><tbody>
+    ${B.staff.map((s) => `<tr><td style="white-space:nowrap">${esc(s.name)} <span class="tiny muted">${esc(s.dept || "")}</span></td><td>${pick(s)}</td>${Z.length ? `<td>${pick2(s)}</td>` : ""}</tr>`).join("")}
     </tbody></table></div><div><button class="btn primary" type="submit">💾 Lưu phân công</button></div>
     <p class="tiny muted">Hai người cùng 1 cụm thì gộp chung 1 dòng trong báo cáo.</p></form></details>`;
 }
 
 // ---------- khảo sát khu vực (đúng 11 cột của sheet khảo sát) ----------
 const rowsOf = (area) => B.surveys.filter((x) => x.area.toLowerCase() === String(area).toLowerCase());
-const emptyCount = (r) => SURVEY.filter((_, i) => !String(r.data?.[i] ?? "").trim()).length;
+const areasOf = (id) => [...new Set([staffOf(id)?.area, ...B.extra.filter((e) => e.staff_id === id).map((e) => e.area)].filter(Boolean))];
+const countLine = (r) => { const c = parseCounts(r.data); return c.v === null && c.d === null ? "chưa có số" : `cột vuông ${c.v ?? "?"} · cột đèn ${c.d ?? "?"} · 🚩 ${c.pt ?? "?"} phướn`; };
+const when = (ts) => new Date(ts).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", timeZone: "Asia/Ho_Chi_Minh" });
 function surveyRows(area) {
-  return rowsOf(area).map((r) => { const n = emptyCount(r); return `<div class="row" style="border-top:1px solid var(--line);padding:8px 0;gap:8px;flex-wrap:wrap">
-    <span class="grow" style="min-width:180px"><b>${esc(r.data[0])}</b><div class="small muted">${r.data[2] ? `🚩 ${esc(r.data[2])} · ` : ""}${n ? `còn trống ${n} mục` : "✅ đủ thông tin"}</div></span>
-    <button class="btn small ${n ? "primary" : "ghost"}" type="button" data-sv="${r.id}">✏️ ${n ? "Bổ sung" : "Xem / sửa"}</button><button class="btn small ghost danger" type="button" data-svdel="${r.id}">🗑</button></div>`; }).join("");
+  const mgr = isManager();
+  return rowsOf(area).map((r) => `<div class="row" style="border-top:1px solid var(--line);padding:8px 0;gap:8px;flex-wrap:wrap">
+    <span class="grow" style="min-width:180px"><b>${esc(r.data[0])}</b> <span class="pill ${r.checked_at ? "ok" : "mute"}">${r.checked_at ? `✅ đã đếm · ${esc(shortName(r.checked_by || ""))} ${when(r.checked_at)}` : "số ước lượng"}</span>
+      <div class="small muted">${countLine(r)}</div></span>
+    <button class="btn small ${r.checked_at ? "ghost" : "primary"}" type="button" data-cnt="${r.id}">📝 ${r.checked_at ? "Đếm lại" : "Nhập số đếm"}</button>
+    <button class="btn small ghost" type="button" data-sv="${r.id}" title="Sửa đủ 11 cột">✏️</button>${mgr ? `<button class="btn small ghost danger" type="button" data-svdel="${r.id}">🗑</button>` : ""}</div>`).join("");
 }
-const svButtons = (area) => `<button class="btn small" type="button" data-svadd="${esc(area)}">➕ Thêm tuyến đường</button>${rowsOf(area).length ? `<button class="btn small ghost" type="button" data-svcopy="${esc(area)}">📋 Copy khảo sát</button>` : ""}`;
+const progress = (area) => { const t = zoneTotals(rowsOf(area)); return t.roads ? `<div class="small" style="margin:6px 0">Đã đếm <b>${t.checked}/${t.roads}</b> tuyến · tổng: ${t.v} cột vuông, ${t.d} cột đèn, ${t.p} phướn<progress max="${t.roads}" value="${t.checked}" style="width:100%;display:block"></progress></div>` : ""; };
+const svButtons = (area) => `<button class="btn small" type="button" data-svadd="${esc(area)}">➕ Thêm tuyến đường</button>${rowsOf(area).length ? `<button class="btn small" type="button" data-info="${esc(area)}">🏢 Công ty · Trường · Quán</button>` : ""}${rowsOf(area).length && isManager() ? `<button class="btn small ghost" type="button" data-svcopy="${esc(area)}">📋 Copy khảo sát</button>` : ""}`;
 
 function myZone(id) {
-  const s = staffOf(id); if (!s?.area) return "";
-  return `<div class="card" style="margin-bottom:14px" id="mtkZone"><div class="card-h"><h2>🗺️ Khảo sát khu vực của tôi</h2></div>
-    ${surveyRows(s.area) || `<p class="muted small">Chưa có tuyến đường nào. Đi khảo sát tuyến nào thì thêm tuyến đó.</p>`}
-    <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn small primary" type="button" data-svadd="${esc(s.area)}">➕ Thêm tuyến đường</button></div></div>`;
+  return areasOf(id).map((a) => `<div class="card" style="margin-bottom:14px"><div class="card-h"><h2>🗺️ Khảo sát: ${esc(a)}</h2></div>
+    <p class="small muted">Tới tuyến nào bấm <b>📝 Nhập số đếm</b> tuyến đó, lưu xong tự chuyển tuyến kế. Công ty, trường, quán chỉ cần ghi đại diện 1 lần cho cả khu.</p>
+    ${progress(a)}${surveyRows(a) || `<p class="muted small">Chưa có tuyến đường nào. Đi khảo sát tuyến nào thì thêm tuyến đó.</p>`}
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">${svButtons(a)}</div></div>`).join("");
 }
 
+function countModal(r) {
+  openZone = r.area;
+  const c = parseCounts(r.data), done = !!r.checked_at;
+  const nIn = (name, label, v) => `<label style="flex:1 1 120px">${label}<input name="${name}" type="number" min="0" max="9999" step="1" inputmode="numeric" required value="${done && v !== null ? v : ""}" placeholder="${v !== null ? "ước " + v : ""}"></label>`;
+  const tIn = (name, label, i) => `<label>${label}<input name="${name}" maxlength="300" value="${esc(r.data?.[i] || "")}"></label>`;
+  let saved = false;
+  return modal(`<h3>📝 ${esc(r.data[0])}</h3><p class="small muted">📍 ${esc(r.area)} · đếm đúng số thực tế, không có thì ghi 0</p>
+    <form class="stack" id="mtkC"><b class="small">Cột đèn</b><div class="row" style="gap:8px;flex-wrap:wrap">${nIn("v", "Cột vuông (bê tông)", c.v)}${nIn("d", "Cột sắt có bóng đèn", c.d)}</div>
+    <b class="small">Phướn treo được</b><div class="row" style="gap:8px;flex-wrap:wrap">${nIn("pd", "Trên cột có đèn", c.pd)}${nIn("pv", "Trên cột vuông", c.pv)}</div>
+    ${tIn("job", "Dân cư sống bằng nghề gì", 3)}${tIn("pay", "Ngày có lương", 4)}${tIn("income", "Thu nhập khoảng", 8)}</form>
+    <div class="modal-actions"><button class="btn" data-v="cancel">Đóng</button><button class="btn primary" type="button" id="mtkCOk">💾 Lưu &amp; tuyến tiếp ›</button></div>`,
+  { onOpen: (b) => { const f = b.querySelector("#mtkC"); f.onsubmit = (ev) => ev.preventDefault(); b.querySelector("#mtkCOk").onclick = async (ev) => {
+    if (!f.reportValidity()) return;
+    ev.target.disabled = true;
+    const v = Object.fromEntries(new FormData(f));
+    try {
+      const res = await rpc("mtk_field_save", { p_id: r.id, p_data: countData(r.data, { v: Number(v.v), d: Number(v.d), pd: Number(v.pd), pv: Number(v.pv), job: v.job, pay: v.pay, income: v.income }) });
+      toast("✅ " + res.message); saved = true; b.querySelector("[data-v=cancel]").click();
+    } catch (x) { err(x); ev.target.disabled = false; }
+  }; } }).then(async () => {
+    if (!saved) return;
+    await mtk(host);
+    const list = rowsOf(r.area), at = list.findIndex((x) => x.id === r.id);
+    const next = [...list.slice(at + 1), ...list.slice(0, at)].find((x) => !x.checked_at);
+    if (next) return countModal(next);
+    toast("🎉 Đã đếm hết các tuyến của khu này. Nhớ cập nhật mục 🏢 Công ty · Trường · Quán.", 6000);
+  });
+}
+
+const INFO_LABEL = ["Công ty đại diện trong khu (tên + địa chỉ, mỗi dòng 1 công ty)", "Số nhân viên (cùng thứ tự công ty)", "Ngày nhận lương (cùng thứ tự công ty)", "Trường học (ghi đầy đủ tên + địa chỉ)", "Quán trà sữa, ăn vặt đại diện (tên, địa chỉ, nhận diện)"];
+function infoModal(area) {
+  openZone = area;
+  const rows = rowsOf(area);
+  return form("🏢 Công ty · Trường · Quán", `📍 ${esc(area)} · chỉ cần đại diện có trong khu`,
+    INFO.map((i, k) => `<label>${INFO_LABEL[k]}<textarea name="i${k}" rows="${k === 1 || k === 2 ? 3 : 5}" maxlength="800">${esc(zoneInfo(rows, i))}</textarea></label>`).join(""),
+    "💾 Lưu", (v) => rpc("mtk_zone_info_save", { p_area: area, p_info: INFO.map((_, k) => v["i" + k] || "") }));
+}
+
+const whoOf = (a) => B.staff.filter((s) => areasOf(s.id).some((x) => x.toLowerCase() === a.toLowerCase()));
+const allAreas = () => [...B.zones, ...[...new Set([...B.staff.map((s) => s.area), ...B.surveys.map((x) => x.area)])].filter((a) => a && !B.zones.some((z) => z.toLowerCase() === a.toLowerCase()))];
+
 function surveyCard() {
-  const areas = [...B.zones, ...[...new Set([...B.staff.map((s) => s.area), ...B.surveys.map((x) => x.area)])].filter((a) => a && !B.zones.some((z) => z.toLowerCase() === a.toLowerCase()))];
+  const areas = allAreas();
   if (!areas.length) return "";
-  return `<div class="card" style="margin-bottom:14px" id="mtkSurvey"><div class="card-h"><h2>🗺️ Khảo sát theo cụm dân cư</h2></div>
-    ${areas.map((a) => { const n = rowsOf(a).length, who = B.staff.filter((s) => s.area.toLowerCase() === a.toLowerCase()).map((s) => shortName(s.name)).join(", ");
-      return `<details data-zone="${esc(a)}" style="border-top:1px solid var(--line);padding:8px 0" ${openZone === a ? "open" : ""}><summary><b>${esc(a)}</b> <span class="small muted">· ${who ? esc(who) : "chưa giao"}</span> <span class="pill ${n ? "ok" : "mute"}">${n} tuyến</span></summary>
-        ${surveyRows(a)}<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">${svButtons(a)}</div></details>`; }).join("")}</div>`;
+  const all = zoneTotals(B.surveys);
+  return `<div class="card" style="margin-bottom:14px" id="mtkSurvey"><div class="card-h" style="flex-wrap:wrap;gap:6px"><h2 style="flex:1 1 220px">🗺️ Khảo sát theo cụm dân cư</h2><button class="btn primary small" type="button" data-xlsx ${all.roads ? "" : "disabled"}>📥 Tải file Excel</button></div>
+    <p class="small muted">Nhân viên nhập trên điện thoại, file Excel lấy số mới nhất. Đã đếm <b>${all.checked}/${all.roads}</b> tuyến; tuyến chưa đếm tô vàng trong file.</p>
+    ${areas.map((a) => { const t = zoneTotals(rowsOf(a)), who = whoOf(a).map((s) => shortName(s.name)).join(", ");
+      return `<details data-zone="${esc(a)}" style="border-top:1px solid var(--line);padding:8px 0" ${openZone === a ? "open" : ""}><summary><b>${esc(a)}</b> <span class="small muted">· ${who ? esc(who) : "chưa giao"}</span> <span class="pill ${t.roads && t.checked === t.roads ? "ok" : "mute"}">đếm ${t.checked}/${t.roads} tuyến</span></summary>
+        ${progress(a)}${surveyRows(a)}<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">${svButtons(a)}</div></details>`; }).join("")}</div>`;
 }
 
 function editSurvey(r) {
   openZone = r.area;
   return form("🗺️ Khảo sát tuyến đường", `📍 ${esc(r.area)} · biết tới đâu ghi tới đó, bổ sung sau được`,
-    SURVEY.map((l, i) => `<label>${i + 1}. ${esc(l)}${i ? "" : " *"}<textarea name="c${i}" rows="${i === 10 ? 3 : 1}" maxlength="600" ${i ? "" : "required"}>${esc(r.data?.[i] || "")}</textarea></label>`).join(""),
+    SURVEY.map((l, i) => `<label>${i + 1}. ${esc(l)}${i ? "" : " *"}<textarea name="c${i}" rows="${i === 10 ? 3 : 1}" maxlength="800" ${i ? "" : "required"}>${esc(r.data?.[i] || "")}</textarea></label>`).join(""),
     "💾 Lưu khảo sát", (v) => rpc("mtk_survey_save", { p_id: r.id || null, p_area: r.area, p_data: SURVEY.map((_, i) => v["c" + i] || "") }));
 }
 
@@ -153,6 +204,17 @@ async function click(e) {
     }
     if (ds.fl) { const [tid, sid] = ds.fl.split("|"); return editFlyer(B.flyers.find((f) => f.task_id == tid && f.staff_id === sid)); }
     if (ds.eval) return evaluate(ds.eval);
+    if (ds.cnt) return countModal(B.surveys.find((x) => x.id == ds.cnt));
+    if (ds.info) return infoModal(ds.info);
+    if (ds.xlsx !== undefined) {
+      t.disabled = true; toast("⏳ Đang tạo file Excel…");
+      try {
+        const { downloadSurvey } = await import("../lib-mtk-xlsx.js");
+        await downloadSurvey(allAreas().filter((a) => rowsOf(a).length).map((a) => ({ area: a, who: whoOf(a).map((s) => s.name).join(", "), rows: rowsOf(a) })), vnToday());
+        toast("✅ Đã tải file Excel");
+      } finally { t.disabled = false; }
+      return;
+    }
     if (ds.svadd) return editSurvey({ area: ds.svadd });
     if (ds.sv) return editSurvey(B.surveys.find((x) => x.id == ds.sv));
     if (ds.svdel) {
@@ -176,8 +238,10 @@ async function submit(f, btn) {
       toast("✅ " + (await rpc("mtk_zones_save", { p_names: f.zones.value.split("\n").map((x) => x.trim()).filter(Boolean) })).message);
     } else {
       const items = [...f.querySelectorAll("[data-area]")].filter((i) => i.value.trim() !== i.dataset.old).map((i) => ({ staff_id: i.dataset.area, area: i.value.trim() }));
-      if (!items.length) { btn.disabled = false; return toast("Chưa thay đổi gì"); }
-      toast("✅ " + (await rpc("mtk_area_save", { p_items: items })).message);
+      const extra = [...f.querySelectorAll("[data-extra]")].filter((i) => i.value !== i.dataset.old).map((i) => ({ staff_id: i.dataset.extra, area: i.value }));
+      if (!items.length && !extra.length) { btn.disabled = false; return toast("Chưa thay đổi gì"); }
+      if (items.length) toast("✅ " + (await rpc("mtk_area_save", { p_items: items })).message);
+      if (extra.length) toast("✅ " + (await rpc("mtk_extra_save", { p_items: extra })).message);
     }
     mtk(host);
   } catch (x) { err(x); btn.disabled = false; }
