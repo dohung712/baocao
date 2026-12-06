@@ -54,10 +54,32 @@ function mineView() {
     + areas.map((a) => `<div class="card" style="margin-bottom:14px"><div class="card-h"><h2>🗺️ ${esc(a)}</h2></div>${zoneBody(a, filter === "todo")}</div>`).join("");
 }
 
+// Địa điểm đã điền của khu: tên, địa chỉ, nhân sự, ngày lương, thu nhập (thiếu gì thì báo ⚠️)
+const IT = {
+  co: ["🏢 Công ty / cơ quan", [["n", "Tên công ty *"], ["a", "Địa chỉ *"], ["s", "Nhân sự (VD: 100-200 người) *"], ["p", "Ngày nhận lương *"], ["i", "Thu nhập (VD: 10-12tr) *"]]],
+  sc: ["🏫 Trường học", [["n", "Tên trường *"], ["a", "Địa chỉ *"]]],
+  sh: ["🧋 Quán trà sữa · ăn vặt · cà phê", [["k", "Loại"], ["n", "Tên quán / cụm quán *"], ["a", "Địa chỉ / điểm nhận diện *"]]],
+};
+const KINDS = ["Trà sữa", "Ăn vặt", "Cà phê", "Khác"];
+const lack = (sec, it) => IT[sec][1].filter(([f, l]) => l.endsWith("*") && !String(it[f] ?? "").trim()).map(([, l]) => l.replace(/ \(.*\)| \*/g, "").replace(/^Tên.*/, "tên").toLowerCase());
+function itemsView(c) {
+  const it = c?.items || {}, out = [];
+  for (const sec of ["co", "sc", "sh"]) {
+    const list = it[sec] || [];
+    if (!list.length) continue;
+    out.push(`<div style="margin-top:6px"><b class="small">${IT[sec][0]} (${list.length})</b>${list.map((x) => {
+      const miss = lack(sec, x);
+      return `<div class="small" style="padding:3px 0 3px 8px;border-left:3px solid var(--line)">${sec === "sh" ? `<span class="pill mute">${esc(x.k || "Khác")}</span> ` : ""}<b>${esc(x.n)}</b>${x.a ? ` — ${esc(x.a)}` : ""}
+        ${sec === "co" ? `<div class="tiny muted">Nhân sự: ${esc(x.s || "?")} · Ngày lương: ${esc(x.p || "?")} · Thu nhập: ${esc(x.i || "?")}</div>` : ""}${miss.length ? `<div class="tiny c-bad">⚠️ Thiếu: ${esc(miss.join(", "))}</div>` : ""}</div>`;
+    }).join("")}</div>`);
+  }
+  return out.join("");
+}
+
 function infoLine(area) {
   const rows = rowsOf(area), f = firstRow(rows), c = checkOf(area), st = infoState(rows, c);
   if (!f) return "";
-  const places = PLACE_NAME.map((l, k) => (c?.places?.[k] ? `<div class="tiny muted"><b>${l}:</b> ${esc(c.places[k].replace(/\n/g, " · "))}</div>` : "")).join("");
+  const places = itemsView(c) + PLACE_NAME.map((l, k) => (c?.places?.[k] ? `<div class="small" style="margin-top:4px"><b>${["🛒", "🏭", "👥"][k]} ${l}:</b> ${esc(c.places[k].replace(/\n/g, " · "))}</div>` : "")).join("");
   const pill = st === "done" ? `<span class="pill ok">🟢 ${esc(shortName(f.info_by || ""))} xác nhận ${stamp(f.info_at)}</span>` : st === "back" ? `<span class="pill warn">🟠 Cần bổ sung</span>` : `<span class="pill mute">⚪ Số cũ, chưa xác nhận</span>`;
   return `<div class="row" style="border-top:1px solid var(--line);padding:8px 0;gap:8px;flex-wrap:wrap"><span class="grow" style="min-width:180px"><b>🏢 Công ty · KCN · Chợ · Trường · Quán</b> ${pill}${f.info_flag ? `<div class="small">${esc(f.info_flag)}</div>` : ""}${places}${places && !c.places_at ? `<div class="tiny muted">Gợi ý từ bản đồ, cần kiểm tra lại.</div>` : ""}</span>
     <button class="btn small ${st === "done" ? "ghost" : "primary"}" type="button" data-info="${esc(area)}">${st === "done" ? "Xem / sửa" : "Kiểm tra & xác nhận"}</button>
@@ -166,13 +188,42 @@ function form(title, sub, fields, okLabel, save) {
 }
 const PLACE_LABEL = ["Chợ trong khu", "Khu công nghiệp, cụm công ty, tòa nhà văn phòng", "Điểm đông người khác (bệnh viện, cơ quan, chung cư, siêu thị…)"];
 const INFO_LABEL = ["Công ty đại diện trong khu (tên + địa chỉ, mỗi dòng 1 công ty)", "Số nhân viên (cùng thứ tự công ty)", "Ngày nhận lương (cùng thứ tự công ty)", "Trường học (ghi đầy đủ tên + địa chỉ)", "Quán trà sữa, ăn vặt đại diện (tên, địa chỉ, nhận diện)"];
+function itemRow(sec, x = {}) {
+  const fields = IT[sec][1].map(([f, l]) => (f === "k" ? `<label>${l}<select data-f="k">${KINDS.map((k) => `<option ${k === (x.k || "Khác") ? "selected" : ""}>${k}</option>`).join("")}</select></label>`
+    : `<label>${l}<input data-f="${f}" maxlength="200" value="${esc(x[f] || "")}"></label>`)).join("");
+  return `<div class="ksit" data-sec="${sec}" style="border:1px solid var(--line);border-radius:10px;padding:8px;margin-bottom:8px"><div class="row" style="justify-content:flex-end"><button type="button" class="btn small ghost danger" data-rm>🗑 Xoá</button></div><div class="stack">${fields}</div></div>`;
+}
 function infoModal(area) {
   openZone = area;
-  const rows = rowsOf(area), note = firstRow(rows)?.info_flag, places = checkOf(area)?.places || [];
-  return form("🏢 Công ty · KCN · Chợ · Trường · Quán", `📍 ${esc(area)} · chỉ cần đại diện có trong khu. Đọc lại, sửa chỗ sai, bổ sung chỗ thiếu rồi xác nhận.${note ? `<br>🟠 ${esc(note)}` : ""}`,
-    PLACE_LABEL.map((l, k) => `<label>${l} *<textarea name="p${k}" rows="3" maxlength="800" required placeholder="Mỗi dòng 1 nơi (tên, địa chỉ). Không có thì ghi: Không có">${esc(places[k] || "")}</textarea></label>`).join("")
-    + INFO.map((i, k) => `<label>${INFO_LABEL[k]}<textarea name="i${k}" rows="${k === 1 || k === 2 ? 3 : 5}" maxlength="800">${esc(zoneInfo(rows, i))}</textarea></label>`).join(""),
-    "✔ Lưu & xác nhận đã kiểm tra", (v) => rpc("mtk_zone_info_save", { p_area: area, p_info: [...INFO.map((_, k) => v["i" + k] || ""), ...PLACE_LABEL.map((_, k) => v["p" + k] || "")] }));
+  const c = checkOf(area), note = firstRow(rowsOf(area))?.info_flag, it = c?.items || {}, places = c?.places || [];
+  let ok = false;
+  return modal(`<h3>🏢 Rà địa điểm trong khu</h3><p class="small muted">📍 ${esc(area)} · đọc từng địa điểm, sửa chỗ sai, bổ sung chỗ thiếu (có dấu *), xoá nơi không còn. Chỉ cần đại diện trong khu.${note ? `<br>🟠 ${esc(note)}` : ""}</p>
+    <form class="stack" id="ksP">${["co", "sc", "sh"].map((sec) => `<div><b>${IT[sec][0]}</b><div id="ksL_${sec}" style="margin-top:6px">${(it[sec] || []).map((x) => itemRow(sec, x)).join("")}</div><button type="button" class="btn small" data-add="${sec}">➕ Thêm</button></div>`).join("")}
+    ${PLACE_LABEL.map((l, k) => `<label><b>${["🛒", "🏭", "👥"][k]}</b> ${l} *<textarea name="p${k}" rows="3" maxlength="800" required placeholder="Mỗi dòng 1 nơi (tên, địa chỉ). Không có thì ghi: Không có">${esc(places[k] || "")}</textarea></label>`).join("")}</form>
+    <div class="modal-actions"><button class="btn" data-v="cancel">Huỷ</button><button class="btn primary" type="button" id="ksPOk">✔ Lưu & xác nhận đã kiểm tra</button></div>`,
+  { onOpen: (b) => {
+    const f = b.querySelector("#ksP"); f.onsubmit = (ev) => ev.preventDefault();
+    b.addEventListener("click", (ev) => {
+      const add = ev.target.closest("[data-add]"), rm = ev.target.closest("[data-rm]");
+      if (add) b.querySelector("#ksL_" + add.dataset.add).insertAdjacentHTML("beforeend", itemRow(add.dataset.add));
+      if (rm) rm.closest(".ksit").remove();
+    });
+    b.querySelector("#ksPOk").onclick = async (ev) => {
+      if (!f.reportValidity()) return;
+      const items = { co: [], sc: [], sh: [] };
+      for (const row of b.querySelectorAll(".ksit")) {
+        const sec = row.dataset.sec, x = {};
+        row.querySelectorAll("[data-f]").forEach((e) => { x[e.dataset.f] = e.value.trim(); });
+        if (!IT[sec][1].some(([k]) => k !== "k" && x[k])) continue;
+        const miss = lack(sec, x);
+        if (miss.length) { toast(`⚠️ ${IT[sec][0].replace(/^\S+ /, "")} "${x.n || "(chưa có tên)"}": còn thiếu ${miss.join(", ")}`, 6000); row.scrollIntoView({ block: "center" }); return; }
+        items[sec].push(x);
+      }
+      ev.target.disabled = true;
+      try { toast("✅ " + (await rpc("mtk_zone_items_save", { p_area: area, p_items: items, p_places: PLACE_LABEL.map((_, k) => f["p" + k].value) })).message); ok = true; b.querySelector("[data-v=cancel]").click(); }
+      catch (x) { err(x); ev.target.disabled = false; }
+    };
+  } }).then(() => { if (ok) ks(host); });
 }
 function moreModal(area) {
   openZone = area;
