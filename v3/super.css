@@ -88,3 +88,17 @@
   .v3-filters > :last-child { grid-column: 1 / -1; }
   .v3-employee-action .btn { width: 100%; }
 }
+
+/* 06/12/2026 Tổng quan QL (điện thoại) */
+.qlk{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.qlkpi{background:var(--card,#fff);border:1px solid var(--line,#e3e8f0);border-radius:12px;padding:9px 11px}
+.qlkpi small{display:block;color:var(--muted,#6b778c);font-size:11.5px}.qlkpi b{font-size:19px;font-variant-numeric:tabular-nums}.qlkpi i{display:block;font-style:normal}
+.qlkpi .bad{color:var(--bad,#d93a3a)}.qlshort{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.qlshort .btn{padding:8px 2px;font-size:11.5px;line-height:1.25;text-align:center}.qlshort .ok{color:var(--ok,#1a9d5a);font-size:9px}
+.qlrow{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line,#e3e8f0)}.qlrow:first-child{border-top:0}
+.qlrow .t{flex:1}.qlrow .t small{display:block;color:var(--muted,#6b778c)}
+@media (min-width:700px){.qlk{grid-template-columns:repeat(4,1fr)}.qlshort{grid-template-columns:repeat(8,1fr)}}
+.qlseg{display:flex;gap:6px;margin-bottom:10px}.qlseg .btn{flex:1}.qlseg .btn.on{background:var(--pri,#1d56a6);color:#fff}
+.qlring{width:120px;height:120px;border-radius:50%;background:conic-gradient(var(--pri,#1d56a6) calc(var(--p)*1%),#e8edf5 0);display:grid;place-items:center;margin:4px auto 10px}
+.qlring div{width:88px;height:88px;border-radius:50%;background:var(--card,#fff);display:grid;place-items:center;text-align:center;font-size:11px;color:var(--muted,#6b778c);align-content:center}.qlring b{display:block;font-size:22px;color:var(--ink,#17202e)}
+.qlprog{height:8px;background:#e8edf5;border-radius:9px;overflow:hidden}.qlprog>i{display:block;height:100%;background:var(--pri,#1d56a6)}
