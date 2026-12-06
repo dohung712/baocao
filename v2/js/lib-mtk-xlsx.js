@@ -1,7 +1,7 @@
 // D83: xuất file Excel khảo sát đúng mẫu (mỗi cụm 1 sheet 12 cột A → L; công ty / trường / quán gộp 1 ô đại diện cả cụm).
 // buildWorkbook thuần (nhận thư viện ExcelJS) để kiểm thử bằng node; downloadSurvey dùng trên trình duyệt.
 import { zoneInfo, zoneTotals } from "./lib-mtk.js";
-import { roadState, infoState, STATE } from "./lib-ks.js";
+import { roadState, infoState, roadsState, STATE } from "./lib-ks.js";
 
 const HEAD = ["Tên Tuyến đường theo Khu Vực mà bạn Phụ Trách", "Số lượng Cột đèn (Bê Tông) Vuông và Cột đèn (SẮT) Có bóng đèn", "Số lượng Phướng có thể treo được trên tuyến đường này",
   "Khu vực này Dân cư sinh sống bằng nghề gì?", "Ngày bao nhiêu có lương?", "Khu vực này có Bao nhiêu Công Ty", "Mỗi Công Ty có bao nhiêu Nhân Viên", "Thời gian Nhận Lương khoảng ngày bao nhiêu",
@@ -30,9 +30,9 @@ function sheetName(area, used) {
   return name;
 }
 
-// zones = [{ area, who, rows: [{ data: [11 ô], checked_at }] }]
+// zones = [{ area, who, check, rows: [{ data: [11 ô], checked_at }] }]
 export function buildWorkbook(ExcelJS, zones) {
-  const wb = new ExcelJS.Workbook(), used = new Set(["tổng hợp"]);
+  const wb = new ExcelJS.Workbook(), used = new Set(["tổng hợp", "xác nhận khu vực"]);
   const page = { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.2, right: 0.2, top: 0.3, bottom: 0.3, header: 0.1, footer: 0.1 } };
   const sum = wb.addWorksheet("Tổng hợp", { pageSetup: page });
   [6, 40, 30, 10, 10, 13, 13, 11].forEach((w, i) => (sum.getColumn(i + 1).width = w));
@@ -47,6 +47,15 @@ export function buildWorkbook(ExcelJS, zones) {
   sum.addRow(["", "TỔNG", "", ...total]).eachCell((c) => style(c, { bold: true, h: "center", bg: "DDEBF7" }));
   sum.addRow([]);
   sum.addRow(["", "Ô tô vàng ở các sheet khu vực = số liệu cũ (ước lượng), chưa đếm / chưa xác nhận thực tế."]);
+
+  const cf = wb.addWorksheet("Xác nhận khu vực", { pageSetup: page });
+  [6, 34, 24, 22, 34, 34, 46, 22].forEach((w, i) => (cf.getColumn(i + 1).width = w));
+  cf.addRow(["STT", "Khu vực", "Phụ trách", "Đủ tuyến đường?", "Chợ", "Khu công nghiệp / cụm công ty", "Điểm đông người khác", "Rà chợ, KCN bởi"]).eachCell((c) => style(c, { bg: "1F4E78", bold: true, color: "FFFFFF", h: "center", v: "middle" }));
+  zones.forEach((z, i) => {
+    const c = z.check || {}, full = roadsState(c) === "done", p = [0, 1, 2].map((k) => safe(c.places?.[k]));
+    cf.addRow([i + 1, z.area, z.who || "chưa giao", full ? `Đã đủ\n${safe(c.roads_by)} ${day(c.roads_at)}` : c.roads_flag ? `Còn thiếu: ${safe(c.roads_flag)}` : "Chưa xác nhận", ...p, c.places_at ? `${safe(c.places_by)} ${day(c.places_at)}` : "Chưa xác nhận"])
+      .eachCell({ includeEmpty: true }, (cell, k) => style(cell, { bg: (k === 4 && !full) || (k >= 5 && !c.places_at) ? "FFF2CC" : undefined, h: k === 1 ? "center" : "left" }));
+  });
 
   for (const z of zones) {
     const ws = wb.addWorksheet(sheetName(z.area, used), { pageSetup: page, views: [{ state: "frozen", xSplit: 2, ySplit: 2 }] });
@@ -73,7 +82,7 @@ export function buildWorkbook(ExcelJS, zones) {
     const extra = Math.max(0, need - heights.reduce((a, b) => a + b, 0)) / heights.length;
     heights.forEach((h, n) => (ws.getRow(n + 3).height = Math.round(h + extra)));
     for (const [col, v] of Object.entries(rep)) {
-      for (let row = 3; row <= last; row++) style(ws.getCell(row, Number(col)), { bg: infoState(z.rows) === "done" ? undefined : "FFF2CC" });
+      for (let row = 3; row <= last; row++) style(ws.getCell(row, Number(col)), { bg: infoState(z.rows, z.check) === "done" ? undefined : "FFF2CC" });
       ws.getCell(3, Number(col)).value = v;
       if (last > 3) ws.mergeCells(3, Number(col), last, Number(col));
     }

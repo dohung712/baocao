@@ -2,7 +2,7 @@
 import { $, esc, toast, modal, confirmBox, vnToday, addDays, shortName, copyText } from "../ui.js";
 import { S, rpc, isManager, errMsg } from "../store.js";
 import { parseCounts, countData, zoneInfo, zoneTotals, surveyCopy, INFO, SURVEY } from "../lib-mtk.js";
-import { roadState, STATE, pending, firstRow, infoState, missing, warns, compare, remindText } from "../lib-ks.js";
+import { roadState, STATE, pending, firstRow, infoState, roadsState, missing, warns, compare, remindText } from "../lib-ks.js";
 
 let B = null, host = null, tab = "", filter = "todo", openZone = "";
 const err = (e) => toast(errMsg(e), 5000);
@@ -11,7 +11,11 @@ const low = (s) => String(s).toLowerCase();
 const rowsOf = (area) => B.surveys.filter((x) => low(x.area) === low(area));
 const allAreas = () => [...B.zones, ...[...new Set(B.surveys.map((x) => x.area))].filter((a) => !B.zones.some((z) => low(z) === low(a)))];
 const myAreas = () => B.staff.find((s) => s.id === B.me)?.areas || [];
-const areasOf = (s) => s.areas.map((area) => ({ area, rows: rowsOf(area) }));
+const checkOf = (area) => (B.checks || []).find((c) => low(c.area) === low(area));
+const zoneOf = (area) => ({ area, rows: rowsOf(area), check: checkOf(area) });
+const areasOf = (s) => s.areas.map(zoneOf);
+const isInfoDone = (area) => infoState(rowsOf(area), checkOf(area)) === "done";
+const PLACE_NAME = ["Chợ", "Khu công nghiệp / cụm công ty", "Điểm đông người"];
 const whoOf = (area) => B.staff.filter((s) => s.areas.some((a) => low(a) === low(area)));
 const dueText = () => { const j = B.jobs.filter((x) => x.status === "todo").sort((a, b) => a.due_at.localeCompare(b.due_at))[0]; return j ? stamp(j.due_at) : ""; };
 
@@ -36,13 +40,14 @@ function paint() {
 function mineView() {
   const areas = myAreas();
   if (!areas.length) return `<div class="empty">Bạn chưa được giao khu vực khảo sát.</div>`;
-  const M = missing(areas.map((area) => ({ area, rows: rowsOf(area) })));
+  const M = missing(areas.map(zoneOf));
   const left = M.reduce((n, x) => n + x.count, 0), first = M.flatMap((x) => x.roads).sort((a, b) => !!b.flag - !!a.flag)[0], due = dueText();
   const todo = `<div class="card" style="margin-bottom:14px"><div class="card-h"><h2>${left ? `📌 Bạn còn thiếu ${left} mục` : "🎉 Bạn đã nhập đủ"}</h2></div>
     ${due && left ? `<div class="banner warn"><div>Hạn nhập: <b>${due}</b></div></div>` : ""}
     ${M.map((x) => `<div style="border-top:1px solid var(--line);padding:8px 0"><b>📍 ${esc(x.area)}</b>
+      <div class="small">${x.full ? `• Đủ tuyến đường chưa: <b>chưa xác nhận</b>${x.fullNote ? ` — 🟠 ${esc(x.fullNote)}` : ""}` : "• ✅ đã xác nhận đủ tuyến"}</div>
       <div class="small">${x.roads.length ? `• ${x.roads.length}/${x.total} tuyến chưa nhập số đếm${x.back.length ? ` (🟠 ${x.back.length} tuyến bị trả lại)` : ""}` : `• ✅ đủ số đếm ${x.total} tuyến`}</div>
-      <div class="small">${x.info ? `• Công ty / trường / quán: <b>chưa xác nhận</b>${x.note ? ` — 🟠 ${esc(x.note)}` : ""}` : "• ✅ đã xác nhận công ty / trường / quán"}${x.empty.length ? ` · đang trống: ${esc(x.empty.join(", "))}` : ""}</div>
+      <div class="small">${x.info ? `• Công ty / KCN / chợ / trường / quán: <b>chưa xác nhận</b>${x.note ? ` — 🟠 ${esc(x.note)}` : ""}` : "• ✅ đã xác nhận công ty / KCN / chợ / trường / quán"}${x.empty.length ? ` · đang trống: ${esc(x.empty.join(", "))}` : ""}</div>
       ${x.blank.length ? `<div class="small">• Thiếu nghề / ngày lương / thu nhập: ${esc(x.blank.join(", "))}</div>` : ""}</div>`).join("")}
     ${first ? `<button class="btn primary" type="button" data-cnt="${first.id}" style="margin-top:8px">▶ Nhập tuyến tiếp theo</button>` : ""}</div>`;
   return todo + `<div class="chips" style="margin-bottom:10px"><button type="button" class="chip ${filter === "todo" ? "on" : ""}" data-filter="todo">Còn thiếu</button><button type="button" class="chip ${filter === "all" ? "on" : ""}" data-filter="all">Tất cả tuyến</button></div>`
@@ -50,12 +55,21 @@ function mineView() {
 }
 
 function infoLine(area) {
-  const rows = rowsOf(area), f = firstRow(rows), st = infoState(rows);
+  const rows = rowsOf(area), f = firstRow(rows), c = checkOf(area), st = infoState(rows, c);
   if (!f) return "";
+  const places = PLACE_NAME.map((l, k) => (c?.places?.[k] ? `<div class="tiny muted"><b>${l}:</b> ${esc(c.places[k].replace(/\n/g, " · "))}</div>` : "")).join("");
   const pill = st === "done" ? `<span class="pill ok">🟢 ${esc(shortName(f.info_by || ""))} xác nhận ${stamp(f.info_at)}</span>` : st === "back" ? `<span class="pill warn">🟠 Cần bổ sung</span>` : `<span class="pill mute">⚪ Số cũ, chưa xác nhận</span>`;
-  return `<div class="row" style="border-top:1px solid var(--line);padding:8px 0;gap:8px;flex-wrap:wrap"><span class="grow" style="min-width:180px"><b>🏢 Công ty · Trường · Quán của khu</b> ${pill}${f.info_flag ? `<div class="small">${esc(f.info_flag)}</div>` : ""}</span>
+  return `<div class="row" style="border-top:1px solid var(--line);padding:8px 0;gap:8px;flex-wrap:wrap"><span class="grow" style="min-width:180px"><b>🏢 Công ty · KCN · Chợ · Trường · Quán</b> ${pill}${f.info_flag ? `<div class="small">${esc(f.info_flag)}</div>` : ""}${places}${places && !c.places_at ? `<div class="tiny muted">Gợi ý từ bản đồ, cần kiểm tra lại.</div>` : ""}</span>
     <button class="btn small ${st === "done" ? "ghost" : "primary"}" type="button" data-info="${esc(area)}">${st === "done" ? "Xem / sửa" : "Kiểm tra & xác nhận"}</button>
     ${B.mgr && st !== "back" ? `<button class="btn small ghost" type="button" data-back="${f.id}|info">↩ Trả lại</button>` : ""}</div>`;
+}
+
+function fullLine(area) {
+  const rows = rowsOf(area), f = firstRow(rows), c = checkOf(area), st = roadsState(c);
+  const pill = st === "done" ? `<span class="pill ok">✅ ${esc(shortName(c.roads_by || ""))} xác nhận đủ ${stamp(c.roads_at)}</span>` : st === "back" ? `<span class="pill warn">🟠 Còn thiếu tuyến</span>` : `<span class="pill mute">⚪ Chưa xác nhận</span>`;
+  return `<div class="row" style="border-top:1px solid var(--line);padding:8px 0;gap:8px;flex-wrap:wrap"><span class="grow" style="min-width:180px"><b>🧭 Đã đủ tuyến đường trong khu chưa?</b> ${pill}<div class="small muted">Danh sách đang có ${rows.length} tuyến.${c?.roads_flag ? ` 🟠 ${esc(c.roads_flag)}` : ""}</div></span>
+    ${st !== "done" && f ? `<button class="btn small primary" type="button" data-full="${esc(area)}">✅ Đã đủ</button>` : ""}<button class="btn small" type="button" data-more="${esc(area)}">➕ Chưa đủ, bổ sung</button>
+    ${B.mgr && f && st !== "back" ? `<button class="btn small ghost" type="button" data-back="${f.id}|roads">↩ Trả lại</button>` : ""}</div>`;
 }
 
 function roadRow(r) {
@@ -74,30 +88,30 @@ function roadRow(r) {
 function zoneBody(area, onlyTodo) {
   const rows = rowsOf(area), t = zoneTotals(rows), list = onlyTodo ? rows.filter(pending) : rows;
   return `${t.roads ? `<div class="small" style="margin-bottom:4px">Đã đếm <b>${t.checked}/${t.roads}</b> tuyến<progress max="${t.roads}" value="${t.checked}" style="width:100%;display:block"></progress></div>` : ""}
-    ${infoLine(area)}${list.map(roadRow).join("") || `<p class="muted small">${rows.length ? "Đã đếm hết các tuyến." : "Chưa có tuyến đường nào."}</p>`}
-    <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn small" type="button" data-svadd="${esc(area)}">➕ Thêm tuyến đường</button>${B.mgr && rows.length ? `<button class="btn small ghost" type="button" data-svcopy="${esc(area)}">📋 Copy khảo sát</button>` : ""}</div>`;
+    ${fullLine(area)}${infoLine(area)}${list.map(roadRow).join("") || `<p class="muted small">${rows.length ? "Đã đếm hết các tuyến." : "Chưa có tuyến đường nào."}</p>`}
+    ${B.mgr && rows.length ? `<div class="row" style="margin-top:8px"><button class="btn small ghost" type="button" data-svcopy="${esc(area)}">📋 Copy khảo sát</button></div>` : ""}`;
 }
 
 // ---------- Quản lý ----------
 function checkView() {
-  const all = zoneTotals(B.surveys), infos = B.zones.filter((a) => infoState(rowsOf(a)) === "done").length;
+  const all = zoneTotals(B.surveys), infos = B.zones.filter(isInfoDone).length, fulls = B.zones.filter((a) => roadsState(checkOf(a)) === "done").length;
   const wait = B.surveys.filter((r) => r.checked_at && !r.ok_at).map((r) => ({ r, w: warns(r, B.surveys) })).sort((a, b) => b.w.length - a.w.length || b.r.checked_at.localeCompare(a.r.checked_at));
   const clean = wait.filter((x) => !x.w.length);
   const people = B.staff.filter((s) => s.areas.length).map((s) => {
     const M = missing(areasOf(s)), rows = M.flatMap((x) => rowsOf(x.area)), last = rows.flatMap((r) => [r.checked_by === s.name ? r.checked_at : "", r.info_by === s.name ? r.info_at : ""]).filter(Boolean).sort().pop();
-    return { s, M, rows, last, done: rows.filter((r) => r.checked_at).length, info: M.filter((x) => !x.info).length, left: M.reduce((n, x) => n + x.count, 0), job: B.jobs.find((j) => j.staff_id === s.id), w: wait.filter((x) => rows.includes(x.r) && x.w.length).length };
+    return { s, M, rows, last, done: rows.filter((r) => r.checked_at).length, info: M.filter((x) => !x.info).length, full: M.filter((x) => !x.full).length, left: M.reduce((n, x) => n + x.count, 0), job: B.jobs.find((j) => j.staff_id === s.id), w: wait.filter((x) => rows.includes(x.r) && x.w.length).length };
   }).sort((a, b) => b.left - a.left);
   const none = B.zones.filter((a) => !whoOf(a).length);
   const jobTxt = (j, left) => !left ? `<span class="pill ok">đủ</span>` : !j ? `<span class="pill mute">chưa nhắc</span>` : j.status === "todo" ? `<span class="pill ${Date.parse(j.due_at) < Date.now() ? "warn" : "info"}">hạn ${stamp(j.due_at)}</span>` : `<span class="pill warn">${j.status === "missed" ? "bỏ lỡ" : "nhắc lại"}</span>`;
   return `<div class="card" style="margin-bottom:14px"><div class="card-h" style="flex-wrap:wrap;gap:6px"><h2 style="flex:1 1 200px">📊 Tiến độ</h2><button class="btn small primary" type="button" data-xlsx ${all.roads ? "" : "disabled"}>📥 Tải file Excel</button></div>
-      <p>Đã đếm <b>${all.checked}/${all.roads}</b> tuyến · xác nhận công ty / trường / quán <b>${infos}/${B.zones.length}</b> khu · chờ duyệt <b>${wait.length}</b> tuyến${wait.length - clean.length ? ` (⚠️ ${wait.length - clean.length} nên kiểm lại)` : ""}</p>
+      <p>Xác nhận đủ tuyến <b>${fulls}/${B.zones.length}</b> khu · đã đếm <b>${all.checked}/${all.roads}</b> tuyến · công ty / chợ / trường / quán <b>${infos}/${B.zones.length}</b> khu · chờ duyệt <b>${wait.length}</b> tuyến${wait.length - clean.length ? ` (⚠️ ${wait.length - clean.length} nên kiểm lại)` : ""}</p>
       ${none.length ? `<div class="banner warn"><div>Khu chưa giao người: ${esc(none.join(", "))}</div></div>` : ""}</div>
     <div class="card" style="margin-bottom:14px"><div class="card-h"><h2>🔔 Giao việc và nhắc</h2></div>
       <p class="small muted">Người còn thiếu nhận thẻ việc ở 🏠 Hôm nay và thông báo trên điện thoại (nhắc lại trước hạn và khi quá hạn). Nhập đủ thì việc tự xong. Bấm lại để nhắc lần nữa.</p>
       <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label>Hạn ngày<input type="date" id="ksD" value="${addDays(vnToday(), 2)}" min="${vnToday()}"></label><label>Giờ<input type="time" id="ksT" value="20:00"></label>
         <button class="btn primary" type="button" data-remind="">🔔 Nhắc tất cả người còn thiếu</button><button class="btn" type="button" data-copyremind>📋 Copy tin nhắc Zalo</button></div>
-      <div class="tbl-wrap" style="margin-top:10px"><table class="nosort" style="font-size:13px"><thead><tr><th>Nhân sự · khu</th><th>Tuyến đã đếm</th><th>Công ty / trường / quán</th><th>Nhập gần nhất</th><th>Việc nhắc</th><th></th></tr></thead><tbody>
-      ${people.map((p) => `<tr><td><b>${esc(p.s.name)}</b><div class="tiny muted">${esc(p.s.areas.join(" + "))}</div></td><td>${p.done}/${p.rows.length}${p.w ? ` <span class="pill warn">⚠️ ${p.w}</span>` : ""}</td><td>${p.info}/${p.M.length} khu</td><td>${p.last ? stamp(p.last) : "chưa nhập"}</td><td>${jobTxt(p.job, p.left)}</td><td>${p.left ? `<button class="btn small" type="button" data-remind="${esc(p.s.id)}">🔔</button>` : ""}</td></tr>`).join("")}
+      <div class="tbl-wrap" style="margin-top:10px"><table class="nosort" style="font-size:13px"><thead><tr><th>Nhân sự · khu</th><th>Đủ tuyến</th><th>Tuyến đã đếm</th><th>Công ty / chợ / trường</th><th>Nhập gần nhất</th><th>Việc nhắc</th><th></th></tr></thead><tbody>
+      ${people.map((p) => `<tr><td><b>${esc(p.s.name)}</b><div class="tiny muted">${esc(p.s.areas.join(" + "))}</div></td><td>${p.full}/${p.M.length} khu</td><td>${p.done}/${p.rows.length}${p.w ? ` <span class="pill warn">⚠️ ${p.w}</span>` : ""}</td><td>${p.info}/${p.M.length} khu</td><td>${p.last ? stamp(p.last) : "chưa nhập"}</td><td>${jobTxt(p.job, p.left)}</td><td>${p.left ? `<button class="btn small" type="button" data-remind="${esc(p.s.id)}">🔔</button>` : ""}</td></tr>`).join("")}
       </tbody></table></div></div>
     <div class="card" style="margin-bottom:14px"><div class="card-h" style="flex-wrap:wrap;gap:6px"><h2 style="flex:1 1 200px">🔎 Chờ duyệt (${wait.length})</h2>${clean.length ? `<button class="btn small" type="button" data-okall>✅ Duyệt ${clean.length} tuyến không có cảnh báo</button>` : ""}</div>
       <p class="small muted">Nên đi kiểm thực tế các tuyến có ⚠️ và thêm 1–2 tuyến bất kỳ mỗi người. Sai thì ↩ Trả lại kèm lý do.</p>
@@ -135,7 +149,7 @@ function countModal(r) {
     await ks(host);
     const list = rowsOf(r.area), at = list.findIndex((x) => x.id === r.id), next = [...list.slice(at + 1), ...list.slice(0, at)].find(pending);
     if (next) return countModal(next);
-    toast(infoState(list) === "done" ? "🎉 Đã nhập đủ khu này." : "🎉 Đếm hết tuyến. Còn mục 🏢 Công ty · Trường · Quán: bấm Kiểm tra & xác nhận.", 6000);
+    toast(isInfoDone(r.area) && roadsState(checkOf(r.area)) === "done" ? "🎉 Đã nhập đủ khu này." : "🎉 Đếm hết tuyến. Nhớ xác nhận 🧭 đủ tuyến và 🏢 công ty · chợ · trường · quán.", 6000);
   });
 }
 
@@ -150,13 +164,22 @@ function form(title, sub, fields, okLabel, save) {
     catch (x) { err(x); ev.target.disabled = false; }
   }; } });
 }
+const PLACE_LABEL = ["Chợ trong khu", "Khu công nghiệp, cụm công ty, tòa nhà văn phòng", "Điểm đông người khác (bệnh viện, cơ quan, chung cư, siêu thị…)"];
 const INFO_LABEL = ["Công ty đại diện trong khu (tên + địa chỉ, mỗi dòng 1 công ty)", "Số nhân viên (cùng thứ tự công ty)", "Ngày nhận lương (cùng thứ tự công ty)", "Trường học (ghi đầy đủ tên + địa chỉ)", "Quán trà sữa, ăn vặt đại diện (tên, địa chỉ, nhận diện)"];
 function infoModal(area) {
   openZone = area;
-  const rows = rowsOf(area), note = firstRow(rows)?.info_flag;
-  return form("🏢 Công ty · Trường · Quán", `📍 ${esc(area)} · chỉ cần đại diện có trong khu. Đọc lại, sửa chỗ sai, bổ sung chỗ thiếu rồi xác nhận.${note ? `<br>🟠 ${esc(note)}` : ""}`,
-    INFO.map((i, k) => `<label>${INFO_LABEL[k]}<textarea name="i${k}" rows="${k === 1 || k === 2 ? 3 : 5}" maxlength="800">${esc(zoneInfo(rows, i))}</textarea></label>`).join(""),
-    "✔ Lưu & xác nhận đã kiểm tra", (v) => rpc("mtk_zone_info_save", { p_area: area, p_info: INFO.map((_, k) => v["i" + k] || "") }));
+  const rows = rowsOf(area), note = firstRow(rows)?.info_flag, places = checkOf(area)?.places || [];
+  return form("🏢 Công ty · KCN · Chợ · Trường · Quán", `📍 ${esc(area)} · chỉ cần đại diện có trong khu. Đọc lại, sửa chỗ sai, bổ sung chỗ thiếu rồi xác nhận.${note ? `<br>🟠 ${esc(note)}` : ""}`,
+    PLACE_LABEL.map((l, k) => `<label>${l} *<textarea name="p${k}" rows="3" maxlength="800" required placeholder="Mỗi dòng 1 nơi (tên, địa chỉ). Không có thì ghi: Không có">${esc(places[k] || "")}</textarea></label>`).join("")
+    + INFO.map((i, k) => `<label>${INFO_LABEL[k]}<textarea name="i${k}" rows="${k === 1 || k === 2 ? 3 : 5}" maxlength="800">${esc(zoneInfo(rows, i))}</textarea></label>`).join(""),
+    "✔ Lưu & xác nhận đã kiểm tra", (v) => rpc("mtk_zone_info_save", { p_area: area, p_info: [...INFO.map((_, k) => v["i" + k] || ""), ...PLACE_LABEL.map((_, k) => v["p" + k] || "")] }));
+}
+function moreModal(area) {
+  openZone = area;
+  return form("➕ Bổ sung tuyến còn thiếu", `📍 ${esc(area)} · đang có: ${esc(rowsOf(area).map((r) => r.data[0]).join(", ") || "chưa có tuyến nào")}`,
+    `<label>Tên tuyến còn thiếu (mỗi dòng 1 tuyến, gồm cả kiệt / hẻm) *<textarea name="names" rows="5" maxlength="3000" required placeholder="VD: Kiệt 12 Tiểu La"></textarea></label>
+     <label class="row" style="gap:8px"><input type="checkbox" name="full" style="width:auto"> Thêm xong thì khu này đã đủ tuyến</label>`,
+    "💾 Thêm tuyến", (v) => rpc("mtk_roads_confirm", { p_area: area, p_full: !!v.full, p_new: v.names.split("\n").map((x) => x.trim()).filter(Boolean) }));
 }
 function editSurvey(r) {
   openZone = r.area;
@@ -174,7 +197,11 @@ async function click(e) {
     if (ds.cnt) return countModal(row(ds.cnt));
     if (ds.info) return infoModal(ds.info);
     if (ds.sv) return editSurvey(row(ds.sv));
-    if (ds.svadd) return editSurvey({ area: ds.svadd });
+    if (ds.more) return moreModal(ds.more);
+    if (ds.full) {
+      if (!(await confirmBox("Khu đã đủ tuyến đường?", `${esc(ds.full)} · ${rowsOf(ds.full).length} tuyến. Chỉ xác nhận khi đã đi rà hết khu, kể cả kiệt / hẻm treo được.`, "✅ Đã đủ"))) return;
+      openZone = ds.full; toast("✅ " + (await rpc("mtk_roads_confirm", { p_area: ds.full, p_full: true })).message); return ks(host);
+    }
     if (ds.svdel) {
       const r = row(ds.svdel);
       if (!(await confirmBox("Xoá tuyến khảo sát?", `${esc(r.area)} · ${esc(r.data[0])}`, "Xoá", true))) return;
@@ -189,8 +216,8 @@ async function click(e) {
     }
     if (ds.back) {
       const [id, kind] = ds.back.split("|"), r = row(id);
-      return form("↩ Trả lại cho nhân viên", esc(kind === "info" ? `${r.area} · công ty / trường / quán` : `${r.area} · ${r.data[0]}`),
-        `<label>Cần sửa / bổ sung gì? *<textarea name="note" rows="3" maxlength="300" required placeholder="${kind === "info" ? "VD: ghi thêm 2–3 tên quán trà sữa" : "VD: đếm lại đoạn gần ngã tư"}"></textarea></label>`,
+      return form("↩ Trả lại cho nhân viên", esc(kind === "info" ? `${r.area} · công ty / chợ / trường / quán` : kind === "roads" ? `${r.area} · thiếu tuyến đường` : `${r.area} · ${r.data[0]}`),
+        `<label>Cần sửa / bổ sung gì? *<textarea name="note" rows="3" maxlength="300" required placeholder="${kind === "info" ? "VD: ghi thêm 2–3 tên quán trà sữa" : kind === "roads" ? "VD: còn thiếu các kiệt phía sau chợ" : "VD: đếm lại đoạn gần ngã tư"}"></textarea></label>`,
         "↩ Trả lại", (v) => rpc("mtk_return", { p_id: Number(id), p_kind: kind, p_note: v.note }));
     }
     if (ds.remind !== undefined) {
@@ -206,7 +233,7 @@ async function click(e) {
       t.disabled = true; toast("⏳ Đang tạo file Excel…");
       try {
         const { downloadSurvey } = await import("../lib-mtk-xlsx.js");
-        await downloadSurvey(allAreas().filter((a) => rowsOf(a).length).map((a) => ({ area: a, who: whoOf(a).map((s) => s.name).join(", "), rows: rowsOf(a) })), vnToday());
+        await downloadSurvey(allAreas().filter((a) => rowsOf(a).length).map((a) => ({ ...zoneOf(a), who: whoOf(a).map((s) => s.name).join(", ") })), vnToday());
         toast("✅ Đã tải file Excel");
       } finally { t.disabled = false; }
     }

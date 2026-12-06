@@ -15,21 +15,24 @@ export const STATE = {
 export const pending = (r) => !r.checked_at;
 
 export const firstRow = (rows) => rows.reduce((a, r) => (!a || r.id < a.id ? r : a), null);
-export function infoState(rows) {
+// check = dòng mtk_zone_check của khu (đủ tuyến, chợ / KCN / điểm đông người)
+export function infoState(rows, check) {
   const f = firstRow(rows);
   if (!f) return "none";
-  return f.info_flag ? "back" : f.info_at ? "done" : "old";
+  return f.info_flag ? "back" : f.info_at && check?.places_at ? "done" : "old";
 }
+export const roadsState = (check) => (check?.roads_flag ? "back" : check?.roads_at ? "done" : "old");
 const INFO_NAME = ["công ty", "số nhân viên", "ngày lương công ty", "trường học", "quán trà sữa / ăn vặt"];
 export const infoEmpty = (rows) => INFO.map((i, k) => (zoneInfo(rows, i) ? "" : INFO_NAME[k])).filter(Boolean);
 
-// areas = [{ area, rows }] → những gì còn thiếu
+// areas = [{ area, rows, check }] → những gì còn thiếu
 export function missing(areas) {
-  return areas.map(({ area, rows }) => {
-    const roads = rows.filter(pending), info = infoState(rows), f = firstRow(rows);
+  return areas.map(({ area, rows, check }) => {
+    const roads = rows.filter(pending), info = infoState(rows, check), f = firstRow(rows);
+    const full = !f || roadsState(check) === "done" ? "" : roadsState(check);
     const blank = rows.filter((r) => [3, 4, 8].some((i) => !String(r.data[i] ?? "").trim())).map((r) => r.data[0]);
-    return { area, total: rows.length, roads, back: roads.filter((r) => r.flag), info: info === "done" ? "" : info, note: f?.info_flag || "", empty: infoEmpty(rows), blank,
-      count: roads.length + (info === "done" || info === "none" ? 0 : 1) };
+    return { area, total: rows.length, full, fullNote: check?.roads_flag || "", roads, back: roads.filter((r) => r.flag), info: info === "done" ? "" : info, note: f?.info_flag || "", empty: infoEmpty(rows), blank,
+      count: roads.length + (info === "done" || info === "none" ? 0 : 1) + (full ? 1 : 0) };
   });
 }
 
@@ -57,7 +60,7 @@ export function compare(r) {
 export function remindText(staff, areasOf, due) {
   const L = staff.map((s) => {
     const m = missing(areasOf(s)).filter((x) => x.count);
-    return m.length ? `• ${s.name}: ${m.map((x) => `${x.area} (${[x.roads.length ? `${x.roads.length} tuyến chưa đếm` : "", x.info ? "công ty/trường/quán" : ""].filter(Boolean).join(", ")})`).join("; ")}` : "";
+    return m.length ? `• ${s.name}: ${m.map((x) => `${x.area} (${[x.full ? "chưa xác nhận đủ tuyến" : "", x.roads.length ? `${x.roads.length} tuyến chưa đếm` : "", x.info ? "công ty/KCN/chợ/trường/quán" : ""].filter(Boolean).join(", ")})`).join("; ")}` : "";
   }).filter(Boolean);
   return L.length ? [`📣 Khảo sát khu vực còn thiếu${due ? ` — hạn ${due}` : ""}:`, ...L, "Nhập tại: https://dohung712.github.io/baocao/v2/khaosat.html"].join("\n") : "";
 }
