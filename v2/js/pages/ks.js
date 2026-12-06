@@ -29,12 +29,12 @@ export async function ks(el) {
 }
 
 const GUIDE_NV = [
-  "Mở trang này, xem mục <b>📌 Bạn còn thiếu</b> để biết còn việc gì.",
-  "<b>🧭 Đã đủ tuyến đường chưa?</b> Đi rà khu của bạn. Thiếu tuyến (kể cả kiệt, hẻm treo được) thì bấm <b>➕ Chưa đủ, bổ sung</b>, ghi mỗi dòng 1 tuyến. Đủ rồi thì bấm <b>✅ Đã đủ</b>.",
-  "Bấm <b>▶ Nhập tuyến tiếp theo</b>: đếm cột vuông (bê tông), cột sắt có bóng đèn, phướn treo được. Chữ mờ là số ước lượng cũ, hãy đếm số thực tế (không có thì ghi 0), rồi <b>💾 Lưu &amp; tuyến tiếp</b>.",
-  "<b>🏢 Công ty · KCN · Chợ · Trường · Quán</b>: bấm <b>Kiểm tra &amp; xác nhận</b>, đọc từng nơi, sửa tên, địa chỉ, nhân sự, ngày lương, thu nhập. Có dấu * là bắt buộc. Thiếu nơi nào thì ➕ Thêm, nơi không còn thì 🗑 Xoá. Chợ, khu công nghiệp, điểm đông người: không có thì ghi <i>Không có</i>. Xong bấm <b>✔ Lưu &amp; xác nhận</b>.",
-  "Tuyến có nhãn <b>🟠 Cần làm lại</b> là quản lý trả lại: đọc lý do rồi đếm lại.",
-  "Làm đủ các mục trên thì thẻ việc ở 🏠 Hôm nay tự hoàn thành.",
+  "Bạn làm <b>3 việc</b> cho khu của mình, theo thứ tự 1 → 2 → 3. Làm xong cả 3 là xong.",
+  "<b>Việc 1 – Rà tuyến đường.</b> Đi quanh khu, xem trong danh sách có thiếu đường, kiệt, hẻm nào không. Thiếu thì bấm <b>➕ Chưa đủ, bổ sung</b> và gõ mỗi dòng 1 tên đường. Đủ rồi thì bấm <b>✅ Đã đủ</b>.",
+  "<b>Việc 2 – Đếm từng tuyến.</b> Bấm <b>▶ Nhập tuyến tiếp theo</b>, đi đúng đường đó, đếm và điền 3 số: <b>cột bê tông vuông</b>, <b>cột sắt có bóng đèn</b>, <b>phướn treo được</b>. Số mờ là số đoán, bạn đếm thật rồi điền đè lên. Không có thì điền 0. Xong bấm <b>💾 Lưu &amp; tuyến tiếp</b>.",
+  "<b>Việc 3 – Xem lại công ty, chợ, trường, quán.</b> Bấm <b>Kiểm tra &amp; xác nhận</b>. Sai thì sửa, thiếu thì <b>➕ Thêm</b>, không còn thì <b>🗑 Xoá</b>. Ô có dấu * phải điền. Chợ hoặc khu công nghiệp không có thì ghi <i>Không có</i>. Xong bấm <b>✔ Lưu &amp; xác nhận</b>.",
+  "Dòng <b>📌 Bạn còn thiếu</b> ở đầu trang cho biết còn việc gì chưa làm. Tuyến có nhãn <b>🟠 Cần làm lại</b> là quản lý trả về: đọc lý do rồi đếm lại.",
+  "Làm đủ 3 việc thì thẻ việc ở 🏠 Hôm nay tự hoàn thành, bạn không cần bấm gì thêm.",
 ];
 const GUIDE_QL = [
   "Tab <b>📊 Kiểm tra</b> → khung <b>🔔 Giao việc và nhắc</b>: chọn hạn (ngày, giờ) rồi bấm <b>🔔 Nhắc tất cả người còn thiếu</b>, hoặc 🔔 từng người ở bảng bên dưới. Nhân viên nhận thẻ việc ở 🏠 Hôm nay và thông báo điện thoại. Có thêm <b>📋 Copy tin nhắc Zalo</b>.",
