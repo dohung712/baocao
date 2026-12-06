@@ -35,8 +35,10 @@ export async function render(view, _p, ctx={}) {
   view.innerHTML=`<div class="v3-masthead"><div><h1>Điều hành siêu thị</h1><p>Doanh thu, công việc và báo cáo trong ngày</p></div><div class="v3-actions">
     <button class="btn" type="button" data-page="performance">Hiệu quả công việc</button><button class="btn" type="button" id="superFanpage">Quản lý Fanpage</button>
     <button class="btn" type="button" id="superAiLine">AI &amp; LINE</button></div></div>
+    <div id="superPlan"></div>
     <div id="super351"><div class="card row v3-toolbar"><label>Ngày báo cáo<input type="date" id="superDate" max="${esc(day)}" value="${esc(day)}"></label>
     <button type="button" class="btn" id="superReload">↻ Làm mới</button></div><div id="superBody" class="empty">Đang tải…</div></div>`;
+  import("../../../v2/js/pages/plan.js").then((m) => m.banner(view.querySelector("#superPlan"), (id) => ctx.go?.(id))).catch((e) => console.warn(e));   // nhắc việc kế hoạch QL
   view.querySelector("#superFanpage").onclick = () => ctx.go?.("fanpage", { day });
   view.querySelector("#superAiLine").onclick = () => ctx.go?.("fanpage", { day, panel: "integrations" });
   const host=view.querySelector("#super351"), body=host.querySelector("#superBody");

@@ -276,6 +276,10 @@ function renderViewAs() {
   if (!va) { el?.remove(); return; }
   if (!el) { el = document.createElement("div"); el.id = "viewas"; el.className = "viewas"; $("#remind").before(el); }
   const name = (S.allStaff || []).find((s) => s.id === S.me.staff_id)?.name || S.me.staff_id;
+  if (va.auto) {   // 06/12/2026: link v2 hiện như NV cho QL; chức năng quản lý ở trang riêng
+    el.innerHTML = `<span class="grow">🙋 Giao diện nhân viên · việc quản lý ở trang riêng</span><a class="btn small primary" href="../v3/#plan">🧭 Mở trang Quản lý</a>`;
+    el.onclick = null; return;
+  }
   el.innerHTML = `<span class="grow">👁️ Đang xem như <b>${va.role === "employee" ? "NHÂN VIÊN " + esc(name) : "QUẢN LÝ " + esc((S.me.stores || []).join(", ") || "(chưa chọn bộ phận)")}</b> · quyền đúng như vai này · nộp ảnh, báo cáo vẫn ghi thật</span>
     <button class="btn small" type="button" data-va="${va.role === "employee" ? "emp" : "mgr"}">Đổi</button><button class="btn small" type="button" data-va="${va.role === "employee" ? "mgr" : "emp"}">${va.role === "employee" ? "Xem như QL" : "Xem như NV"}</button><button class="btn small primary" type="button" data-va="off">Thoát</button>`;
   el.onclick = (e) => { const b = e.target.closest("[data-va]"); if (b) viewAsAction(b.dataset.va); };

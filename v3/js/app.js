@@ -43,6 +43,7 @@ const hubOk = rankhub.anyOpen;
 const superApp = lazy(() => import("./pages/super.js"));
 const fanpage = lazy(() => import("./pages/fanpage.js"));
 const performance = lazy(() => import("./pages/performance.js"));
+const plan = lazy(() => import("../../v2/js/pages/plan.js"));   // 06/12/2026: 🎯 Kế hoạch + nhắc việc QL (dùng chung với v2)
 const toolCatalog = lazy(() => import("./pages/tools.js"));
 const TOOL_GROUP = {
   store: "Kinh doanh", qlwork: "Công việc",
@@ -51,6 +52,7 @@ const TOOL_GROUP = {
 };
 const PAGES = [
   { id: "super", icon: "⚡", label: "Điều hành", mod: superApp, manager: true, tab: true },
+  { id: "plan", icon: "🎯", label: "Kế hoạch", mod: plan, manager: true, tab: true, ok: () => true },
   { id: "today", icon: "🏠", label: "Hôm nay", mod: today, tab: () => !isManager() },
   { id: "report", icon: "📝", label: "Báo cáo", mod: report, tab: () => !isManager() },
   { id: "jobs", icon: "📋", label: "Giao việc", mod: jobs, manager: true, tab: true },
