@@ -17,7 +17,7 @@ addEventListener("error", function (e) {
   var k = "ks-reload", last = 0; try { last = Number(sessionStorage.getItem(k)) || 0; } catch (x) {}
   if (Date.now() - last < 60000) return;
   try { sessionStorage.setItem(k, String(Date.now())); } catch (x) { return; }
-  Promise.all(["js/khaosat.js", "js/pages/ks.js", "js/lib-ks.js", "js/lib-mtk.js", "js/ui.js", "js/store.js"].map(function (u) { return fetch(u, { cache: "reload" }).catch(function () {}); })).then(function () { location.reload(); });
+  Promise.all(["js/khaosat.js", "js/pages/ks.js", "js/lib-ks.js", "js/viewas.js", "js/lib-mtk.js", "js/ui.js", "js/store.js"].map(function (u) { return fetch(u, { cache: "reload" }).catch(function () {}); })).then(function () { location.reload(); });
 });
 </script>
 </head>
@@ -35,6 +35,7 @@ addEventListener("error", function (e) {
     <button class="btn primary" type="submit">Đăng nhập</button>
     <p class="msg err" id="ksMsg"></p>
   </form>
+  <div id="ksAs"></div>
   <div id="ksBody"></div>
 </main>
 <div id="modal" class="modal" hidden><div class="modal-box" role="dialog" aria-modal="true"><div id="modalBody"></div></div></div>

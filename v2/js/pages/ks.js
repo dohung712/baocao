@@ -28,12 +28,35 @@ export async function ks(el) {
   paint();
 }
 
+const GUIDE_NV = [
+  "Mở trang này, xem mục <b>📌 Bạn còn thiếu</b> để biết còn việc gì.",
+  "<b>🧭 Đã đủ tuyến đường chưa?</b> Đi rà khu của bạn. Thiếu tuyến (kể cả kiệt, hẻm treo được) thì bấm <b>➕ Chưa đủ, bổ sung</b>, ghi mỗi dòng 1 tuyến. Đủ rồi thì bấm <b>✅ Đã đủ</b>.",
+  "Bấm <b>▶ Nhập tuyến tiếp theo</b>: đếm cột vuông (bê tông), cột sắt có bóng đèn, phướn treo được. Chữ mờ là số ước lượng cũ, hãy đếm số thực tế (không có thì ghi 0), rồi <b>💾 Lưu &amp; tuyến tiếp</b>.",
+  "<b>🏢 Công ty · KCN · Chợ · Trường · Quán</b>: bấm <b>Kiểm tra &amp; xác nhận</b>, đọc từng nơi, sửa tên, địa chỉ, nhân sự, ngày lương, thu nhập. Có dấu * là bắt buộc. Thiếu nơi nào thì ➕ Thêm, nơi không còn thì 🗑 Xoá. Chợ, khu công nghiệp, điểm đông người: không có thì ghi <i>Không có</i>. Xong bấm <b>✔ Lưu &amp; xác nhận</b>.",
+  "Tuyến có nhãn <b>🟠 Cần làm lại</b> là quản lý trả lại: đọc lý do rồi đếm lại.",
+  "Làm đủ các mục trên thì thẻ việc ở 🏠 Hôm nay tự hoàn thành.",
+];
+const GUIDE_QL = [
+  "Tab <b>📊 Kiểm tra</b> → khung <b>🔔 Giao việc và nhắc</b>: chọn hạn (ngày, giờ) rồi bấm <b>🔔 Nhắc tất cả người còn thiếu</b>, hoặc 🔔 từng người ở bảng bên dưới. Nhân viên nhận thẻ việc ở 🏠 Hôm nay và thông báo điện thoại. Có thêm <b>📋 Copy tin nhắc Zalo</b>.",
+  "Bảng nhân sự cho biết ai đã đủ tuyến, đã đếm bao nhiêu, đã rà công ty / chợ chưa, nhập lần cuối khi nào.",
+  "<b>🔎 Chờ duyệt</b>: đi kiểm các tuyến có ⚠️ và 1–2 tuyến bất kỳ mỗi người. Đúng thì <b>✅ Duyệt</b>, sai thì <b>↩ Trả lại</b> kèm lý do.",
+  "Tab <b>🗺️ Các khu</b>: xem từng khu, <b>↩ Trả lại</b> nếu khu còn thiếu tuyến hoặc công ty / quán chưa đúng.",
+  "<b>📥 Tải file Excel</b> khi cần nộp báo cáo. Ô tô vàng là số ước lượng, chưa xác nhận.",
+];
+function guideCard() {
+  const seen = (() => { try { return localStorage.getItem("ks-guide") === "1"; } catch { return false; } })();
+  const list = (a) => `<ol class="small" style="margin:6px 0 0;padding-left:20px">${a.map((x) => `<li style="margin-bottom:6px">${x}</li>`).join("")}</ol>`;
+  return `<details class="card ksg" style="margin-bottom:14px" ${seen ? "" : "open"}><summary><b>📖 Cách làm${B.mgr ? " (nhân viên và quản lý)" : ""}</b> <span class="small muted">bấm để xem / ẩn</span></summary>
+    <div style="margin-top:8px"><b class="small">👷 Nhân viên</b>${list(GUIDE_NV)}</div>${B.mgr ? `<div style="margin-top:10px"><b class="small">🧑‍💼 Quản lý</b>${list(GUIDE_QL)}</div>` : ""}</details>`;
+}
+
 function paint() {
   const tabs = B.mgr ? [["check", "📊 Kiểm tra"], ["all", "🗺️ Các khu"], ...(myAreas().length ? [["mine", "✍️ Khu của tôi"]] : [])] : [];
   const legend = `<p class="small muted" style="margin:0 0 10px">⚪ số cũ, chưa ai đi đếm · 🟢 nhân viên đã cập nhật · 🟠 quản lý trả lại, làm lại · ✅ quản lý đã duyệt</p>`;
   host.innerHTML = (tabs.length ? `<div class="chips" style="margin-bottom:10px">${tabs.map(([k, l]) => `<button type="button" class="chip ${tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`).join("")}</div>` : "")
-    + legend + (tab === "check" ? checkView() : tab === "all" ? allView() : mineView());
+    + guideCard() + legend + (tab === "check" ? checkView() : tab === "all" ? allView() : mineView());
   host.onclick = click;
+  const g = host.querySelector("details.ksg"); if (g) g.ontoggle = () => { try { localStorage.setItem("ks-guide", g.open ? "0" : "1"); } catch { /* bỏ qua */ } };
 }
 
 // ---------- Nhân viên ----------
