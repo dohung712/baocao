@@ -17,6 +17,7 @@ import { registerSW } from "../../v2/js/push.js";
 import { setViewAs } from "../../v2/js/viewas.js";
 import { initSearch } from "../../v2/js/search.js";   // D45 🔎 tìm kiếm
 import { initQuick } from "../../v2/js/quick.js";
+import { recordUse, byUsage, useCounts } from "./usage.js";
 import { initNotif } from "../../v2/js/notif.js";   // D50 🔔 hộp thông báo   // D46 📥 dán nhanh · 💵 quỹ nhập nhanh
 
 // D55: trang nào mở mới tải file của trang đó (mở tool nhanh hơn)
@@ -43,6 +44,7 @@ const hubOk = rankhub.anyOpen;
 const superApp = lazy(() => import("./pages/super.js"));
 const fanpage = lazy(() => import("./pages/fanpage.js"));
 const performance = lazy(() => import("./pages/performance.js"));
+const qlHome = lazy(() => import("./pages/qlhome.js"));
 const plan = lazy(() => import("../../v2/js/pages/plan.js"));   // 06/12/2026: 🎯 Kế hoạch + nhắc việc QL (dùng chung với v2)
 const toolCatalog = lazy(() => import("./pages/tools.js"));
 const TOOL_GROUP = {
@@ -51,14 +53,15 @@ const TOOL_GROUP = {
   guide: "Tài liệu", rules: "Tài liệu",
 };
 const PAGES = [
-  { id: "super", icon: "⚡", label: "Điều hành", mod: superApp, manager: true, tab: true },
-  { id: "plan", icon: "🎯", label: "Kế hoạch", mod: plan, manager: true, tab: true, ok: () => true },
+  { id: "home", icon: "🏠", label: "Tổng quan", mod: qlHome, manager: true, tab: true, ok: () => true },
+  { id: "super", icon: "💰", label: "Điều hành", mod: superApp, manager: true, tab: true },
+  { id: "plan", icon: "🔔", label: "Kế hoạch", mod: plan, manager: true, tab: true, ok: () => true },
   { id: "today", icon: "🏠", label: "Hôm nay", mod: today, tab: () => !isManager() },
   { id: "report", icon: "📝", label: "Báo cáo", mod: report, tab: () => !isManager() },
   { id: "jobs", icon: "📋", label: "Giao việc", mod: jobs, manager: true, tab: true },
   { id: "performance", icon: "📈", label: "Hiệu quả công việc", mod: performance, manager: true, ok: () => true },
   { id: "fanpage", icon: "📣", label: "Fanpage", mod: fanpage, manager: true, ok: () => true },
-  { id: "duyet", icon: "📥", label: "Duyệt", mod: duyet, manager: true, tab: true },
+  { id: "duyet", icon: "📥", label: "Duyệt", mod: duyet, manager: true },
   { id: "advisor", icon: "🧠", label: "Cố vấn", mod: advisor, manager: true, tab: false },
   { id: "score", icon: "🏅", label: "Xếp hạng", mod: { render: rankhub.make("score") }, tab: true, ok: hubOk, group: ["ranking", "me", "commit", "race"] },
   { id: "store", icon: "🏢", label: "Siêu thị", mod: store, tab: () => !isManager() },
@@ -73,7 +76,7 @@ const PAGES = [
   { id: "top1", icon: "🏆", label: "Bản tin Top 1", mod: top1, more: true, ok: () => true },
   { id: "guide", icon: "📖", label: "Hướng dẫn", mod: guide, more: true, ok: () => true },
   { id: "rules", icon: "📜", label: "Quy định", mod: rules, more: true },
-  { id: "tools", icon: "🧰", label: "Công cụ", mod: toolCatalog, ok: () => true, tab: () => isManager() },
+  { id: "tools", icon: "🧰", label: "Công cụ", mod: toolCatalog, ok: () => true },
   { id: "ranking", icon: "⭐", label: "BXH sao", mod: { render: rankhub.make("ranking") }, ok: hubOk, alias: true },
   { id: "me", icon: "👤", label: "Của tôi", mod: { render: rankhub.make("me") }, ok: hubOk, alias: true },
 ];
@@ -94,6 +97,9 @@ async function refreshTools() {
 }
 
 function pendingCount() { return (S.pending.proposals || 0) + (S.pending.changes || 0) + (S.pending.hot || 0) + (S.pending.agent || 0); }
+const MGR_LABEL = { plan: "Nhắc việc", super: "Doanh thu", score: "Thi đua" };   // QL: thanh dưới = Tổng quan · Nhắc việc · Giao việc · Doanh thu · Thi đua
+const lbl = (p) => (isManager() && MGR_LABEL[p.id]) || p.label;
+const who = () => S.me?.email || "";
 const isTab = (p) => (typeof p.tab === "function" ? p.tab() : !!p.tab);
 function renderNav() {
   const pages = allowed().filter(listed);
@@ -104,18 +110,18 @@ function renderNav() {
     return count ? `<b class="badge">${count}</b>` : "";
   };
   const main = pages.filter((p) => !p.more), extra = pages.filter((p) => p.more);
-  const tabs = main.filter(isTab), sheet = [...main.filter((p) => !isTab(p)), ...extra];
+  const tabs = main.filter(isTab), sheet = byUsage([...main.filter((p) => !isTab(p)), ...extra], who());
   // Máy tính: chức năng chính + ☰ Thêm · Điện thoại: thanh dưới + ☰ Thêm (phần còn lại)
-  $("#nav").innerHTML = main.map((p) => `<button type="button" data-page="${p.id}" class="${on(p) ? "on" : ""}"${on(p) ? ' aria-current="page"' : ""}><span aria-hidden="true">${p.icon}</span> ${p.label}${badgeOf(p)}</button>`).join("")
+  $("#nav").innerHTML = main.map((p) => `<button type="button" data-page="${p.id}" class="${on(p) ? "on" : ""}"${on(p) ? ' aria-current="page"' : ""}><span aria-hidden="true">${p.icon}</span> ${lbl(p)}${badgeOf(p)}</button>`).join("")
     + (extra.length ? `<button type="button" class="nav-more ${extra.some(on) ? "on" : ""}" data-more="1"><span>☰</span> Thêm</button>` : "");
   const moreBadge = pendingCount() && sheet.some((p) => p.id === "duyet") ? `<b class="badge">${pendingCount()}</b>` : "";
-  $("#tabbar").innerHTML = tabs.map((p) => `<button type="button" data-page="${p.id}" class="${on(p) ? "on" : ""}"><span>${p.icon}</span>${p.label}${badgeOf(p)}</button>`).join("")
+  $("#tabbar").innerHTML = tabs.map((p) => `<button type="button" data-page="${p.id}" class="${on(p) ? "on" : ""}"><span>${p.icon}</span>${lbl(p)}${badgeOf(p)}</button>`).join("")
     + (sheet.length ? `<button type="button" id="btnMore" data-more="2" class="${sheet.some(on) ? "on" : ""}"><span>☰</span>Thêm${moreBadge}</button>` : "");
   const openSheet = async (list) => {
-    const v = await modal(`<h3>Chức năng khác</h3><div class="sheet">${list.map((p) => `<button type="button" data-v="${p.id}"><span>${p.icon}</span>${p.label}${badgeOf(p) ? " " + badgeOf(p) : ""}</button>`).join("")}</div>`);
+    const v = await modal(`<h3>Chức năng khác</h3><div class="sheet">${list.map((p) => `<button type="button" data-v="${p.id}"><span>${p.icon}</span>${lbl(p)}${badgeOf(p) ? " " + badgeOf(p) : ""}</button>`).join("")}</div>`);
     if (v) go(v);
   };
-  $("#nav").querySelector("[data-more]")?.addEventListener("click", () => openSheet(extra));
+  $("#nav").querySelector("[data-more]")?.addEventListener("click", () => openSheet(byUsage(extra, who())));
   $("#btnMore")?.addEventListener("click", () => openSheet(sheet));
 }
 
@@ -136,6 +142,7 @@ async function go(id, params = {}) {
   const page = allowed().find((p) => p.id === id) || allowed()[0] || PAGES[0];
   if (cleanup) { try { cleanup(); } catch { /* bỏ qua */ } cleanup = null; }
   current = page.id;
+  if (isManager() && page.id !== "home") recordUse(who(), page.id);
   if (location.hash.slice(1).split("?")[0] !== page.id) history_replace(page.id);
   renderNav();
   renderEmployeeActions(page.id);
@@ -145,7 +152,7 @@ async function go(id, params = {}) {
   view.innerHTML = `<div class="empty"><div class="spinner" style="margin:0 auto 8px"></div>Đang tải…</div>`;
   const token = ++navToken;
   try {
-    const ctx = { go, refreshTools, toolEntries: () => eligible().filter(p => TOOL_GROUP[p.id])
+    const ctx = { go, refreshTools, shortcuts: (n = 8) => { const c = useCounts(who()); return byUsage(allowed().filter((p) => !p.alias && p.id !== "home" && !TOOL_GROUP[p.id] && p.id !== "tools"), who()).slice(0, n).map((p) => ({ id: p.id, icon: p.icon, label: lbl(p), used: c[p.id] || 0 })); }, toolEntries: () => eligible().filter(p => TOOL_GROUP[p.id])
       .map(p => ({ id: p.id, icon: p.icon, label: p.label, group: TOOL_GROUP[p.id], ...toolRows.get(p.id) })) };
     const c = (await page.mod.render(view, params, ctx)) || null;
     if (token !== navToken) { try { c?.(); } catch { /* bỏ qua */ } return; } // đã chuyển trang khác trong lúc tải
@@ -205,7 +212,7 @@ async function enterApp() {
   startRealtime();
   registerSW();   // nhận thông báo đẩy (sw.js) — không lưu đệm trang
   if (S.user?.user_metadata?.must_change) setTimeout(() => setPassword(false, true), 300);
-  const id = location.hash.slice(1).split("?")[0] || (isManager() ? "super" : "today");
+  const id = location.hash.slice(1).split("?")[0] || (isManager() ? "home" : "today");
   go(id);
   remind();
   setTimeout(() => guideTrack.start(go), 1500);   // D16: 🆕 Có gì mới (hiện lại tới khi bấm Đã hiểu)

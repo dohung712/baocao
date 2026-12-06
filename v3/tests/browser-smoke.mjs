@@ -47,7 +47,7 @@ try{
   await p.fill("#lEmail",role==="owner"?"admin@example.invalid":"demo01");await p.fill("#lPass","wrong");await p.click("#fPass button[type=submit]");await p.locator("#loginMsg").filter({hasText:/Sai/}).waitFor();
   await p.fill("#lPass","demo-only");await p.click("#fPass button[type=submit]");await p.locator("#app:not([hidden])").waitFor({timeout:15000});
   if(role==="owner"){
-    await p.locator("#super351").waitFor();
+    await p.locator("#qlK").waitFor();await p.locator("#nav [data-page=super]").click();await p.locator("#super351").waitFor();
     await p.locator("#superFanpage").click();
     await p.getByRole("button",{name:"Bài thử",exact:true}).click();
     const evidence = p.getByRole("region",{name:"Minh chứng theo bài"});
