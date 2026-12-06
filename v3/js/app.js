@@ -45,6 +45,7 @@ const superApp = lazy(() => import("./pages/super.js"));
 const fanpage = lazy(() => import("./pages/fanpage.js"));
 const performance = lazy(() => import("./pages/performance.js"));
 const qlHome = lazy(() => import("./pages/qlhome.js"));
+const qlCv = lazy(() => import("./pages/qlcv.js"));
 const qlDay = lazy(() => import("./pages/qlday.js"));
 const qlRev = lazy(() => import("./pages/qlrevenue.js"));
 const plan = lazy(() => import("../../v2/js/pages/plan.js"));   // 06/12/2026: 🎯 Kế hoạch + nhắc việc QL (dùng chung với v2)
@@ -57,6 +58,7 @@ const TOOL_GROUP = {
 const PAGES = [
   { id: "home", icon: "🏠", label: "Tổng quan", mod: qlHome, manager: true, tab: true, ok: () => true },
   { id: "qlday", icon: "🔔", label: "Nhắc việc", mod: qlDay, manager: true, tab: true, ok: () => true },
+  { id: "qlcv", icon: "🗂️", label: "CV Quản Lý", mod: qlCv, manager: true, tab: true, ok: () => true },
   { id: "qlrev", icon: "💰", label: "Doanh thu", mod: qlRev, manager: true, tab: true, ok: () => true },
   { id: "super", icon: "⚡", label: "Điều hành chi tiết", mod: superApp, manager: true, more: true, ok: () => true },
   { id: "plan", icon: "🎯", label: "Kế hoạch", mod: plan, manager: true, more: true, ok: () => true },
@@ -67,7 +69,7 @@ const PAGES = [
   { id: "fanpage", icon: "📣", label: "Fanpage", mod: fanpage, manager: true, ok: () => true },
   { id: "duyet", icon: "📥", label: "Duyệt", mod: duyet, manager: true },
   { id: "advisor", icon: "🧠", label: "Cố vấn", mod: advisor, manager: true, tab: false },
-  { id: "score", icon: "🏅", label: "Xếp hạng", mod: { render: rankhub.make("score") }, tab: true, ok: hubOk, group: ["ranking", "me", "commit", "race"] },
+  { id: "score", icon: "🏅", label: "Xếp hạng", mod: { render: rankhub.make("score") }, tab: () => !isManager(), ok: hubOk, group: ["ranking", "me", "commit", "race"] },
   { id: "store", icon: "🏢", label: "Siêu thị", mod: store, tab: () => !isManager() },
   { id: "admin", icon: "⚙️", label: "Quản lý", mod: admin, manager: true },
   { id: "cv", icon: "🗂️", label: "CV", mod: cv, more: true, nav: () => false },   // D46: bỏ khỏi menu (trùng) — QL dùng 📋 Giao việc → 🗂️ CV, NV dùng ô ở 🏠 Hôm nay
@@ -101,7 +103,7 @@ async function refreshTools() {
 }
 
 function pendingCount() { return (S.pending.proposals || 0) + (S.pending.changes || 0) + (S.pending.hot || 0) + (S.pending.agent || 0); }
-const MGR_LABEL = { score: "Thi đua" };   // QL: thanh dưới = Tổng quan · Nhắc việc · Giao việc · Doanh thu · Thi đua
+const MGR_LABEL = {};   // QL: thanh dưới = Tổng quan · Nhắc việc · Giao việc · Doanh thu · Thi đua
 const lbl = (p) => (isManager() && MGR_LABEL[p.id]) || p.label;
 const who = () => S.me?.email || "";
 const isTab = (p) => (typeof p.tab === "function" ? p.tab() : !!p.tab);
