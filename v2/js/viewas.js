@@ -2,13 +2,24 @@
 // mà không cần tài khoản khác. Đổi cả giao diện lẫn QUYỀN trên máy chủ (D72, header x-view-as): NV chỉ đọc / làm được đúng như NV.
 // Thao tác (nộp ảnh, báo cáo…) vẫn ghi thật cho NV đang xem.
 // File riêng (không thêm export vào store.js) để trình duyệt còn giữ store.js cũ trong bộ nhớ đệm không bị lỗi import.
-const KEY = "thidua-v2-viewas";
+const KEY = globalThis.__VIEWAS_KEY || "thidua-v2-viewas";
+// 06/12/2026: link v2 mặc định hiện giao diện NHÂN VIÊN cho cả quản lý / chủ quản (có mã NV); chức năng quản lý ở trang riêng ../v3/.
+// v3 đặt __VIEWAS_KEY riêng + __VIEWAS_DEFAULT_EMP=false nên không bị ảnh hưởng. Mở v2 với ?full=1 để tạm thấy đủ chức năng (lưu lại), ?full=0 để quay về giao diện NV.
+const FULL_KEY = "thidua-v2-full";
+function wantsFull() {
+  try {
+    const q = new URLSearchParams(location.search).get("full");
+    if (q === "1") localStorage.setItem(FULL_KEY, "1"); else if (q === "0") localStorage.removeItem(FULL_KEY);
+    return localStorage.getItem(FULL_KEY) === "1";
+  } catch { return false; }
+}
+let defaultEmp = null;
 
 export function getViewAs() {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) || "null");
-    return v && (v.role === "employee" ? !!v.staff_id : v.role === "manager") ? v : null;
-  } catch { return null; }
+    return (v && (v.role === "employee" ? !!v.staff_id : v.role === "manager") ? v : null) || defaultEmp;
+  } catch { return defaultEmp; }
 }
 export function setViewAs(v) {
   try { v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY); } catch { /* bỏ qua */ }
@@ -21,6 +32,8 @@ export function viewAsHeader() {
 }
 // Dòng memberships dùng cho giao diện (S.me) từ dòng thật (S.realMe)
 export function applyMe(real) {
+  defaultEmp = null;
+  if (real?.role === "owner" && real.staff_id && globalThis.__VIEWAS_DEFAULT_EMP !== false && !wantsFull()) defaultEmp = { role: "employee", staff_id: real.staff_id, auto: true };
   const va = real?.role === "owner" ? getViewAs() : null;
   if (!va) return real;
   return { ...real, role: va.role, staff_id: va.role === "employee" ? va.staff_id : real.staff_id, stores: va.role === "manager" ? (va.stores || []) : [], viewAs: va };
