@@ -47,7 +47,7 @@ try{
   await p.fill("#lEmail",role==="owner"?"admin@example.invalid":"demo01");await p.fill("#lPass","wrong");await p.click("#fPass button[type=submit]");await p.locator("#loginMsg").filter({hasText:/Sai/}).waitFor();
   await p.fill("#lPass","demo-only");await p.click("#fPass button[type=submit]");await p.locator("#app:not([hidden])").waitFor({timeout:15000});
   if(role==="owner"){
-    await p.locator("#qlK").waitFor();await p.locator("#nav [data-page=super]").click();await p.locator("#super351").waitFor();
+    await p.locator("#qlK").waitFor();await p.locator("#nav [data-page=qlrev]").click();await p.locator("#qrBody .qlring, #qrBody .empty").first().waitFor();await p.locator("#nav [data-page=qlday]").click();await p.locator("#qdBody .card").first().waitFor();await p.locator("#nav [data-page=qlrev]").click();await p.locator("#view [data-page=super]").click();await p.locator("#super351").waitFor();
     await p.locator("#superFanpage").click();
     await p.getByRole("button",{name:"Bài thử",exact:true}).click();
     const evidence = p.getByRole("region",{name:"Minh chứng theo bài"});
@@ -85,7 +85,7 @@ try{
     await p.getByRole("button",{name:"Soạn giao việc",exact:true}).click();
     await p.waitForFunction(() => document.querySelector('#asForm [name="title"]')?.value === "[Fanpage] Giao Fanpage mẫu");
     assert.equal(await p.locator('#asForm [name="due_date"]').inputValue(),tomorrow);
-    await p.locator("#nav [data-page=super]").click();
+    await p.locator("#nav [data-page=qlrev]").click();await p.locator("#view [data-page=super]").click();
     await p.locator(".v3-masthead [data-page=performance]").click();
     await p.locator("#v3Performance [data-groups]").getByRole("button",{name:"[Fanpage] Bài thử"}).click();
     await p.locator("#v3Performance [data-details]").getByText("Đã nộp",{exact:true}).waitFor();

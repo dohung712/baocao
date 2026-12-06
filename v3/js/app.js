@@ -45,6 +45,8 @@ const superApp = lazy(() => import("./pages/super.js"));
 const fanpage = lazy(() => import("./pages/fanpage.js"));
 const performance = lazy(() => import("./pages/performance.js"));
 const qlHome = lazy(() => import("./pages/qlhome.js"));
+const qlDay = lazy(() => import("./pages/qlday.js"));
+const qlRev = lazy(() => import("./pages/qlrevenue.js"));
 const plan = lazy(() => import("../../v2/js/pages/plan.js"));   // 06/12/2026: 🎯 Kế hoạch + nhắc việc QL (dùng chung với v2)
 const toolCatalog = lazy(() => import("./pages/tools.js"));
 const TOOL_GROUP = {
@@ -54,8 +56,10 @@ const TOOL_GROUP = {
 };
 const PAGES = [
   { id: "home", icon: "🏠", label: "Tổng quan", mod: qlHome, manager: true, tab: true, ok: () => true },
-  { id: "super", icon: "💰", label: "Điều hành", mod: superApp, manager: true, tab: true },
-  { id: "plan", icon: "🔔", label: "Kế hoạch", mod: plan, manager: true, tab: true, ok: () => true },
+  { id: "qlday", icon: "🔔", label: "Nhắc việc", mod: qlDay, manager: true, tab: true, ok: () => true },
+  { id: "qlrev", icon: "💰", label: "Doanh thu", mod: qlRev, manager: true, tab: true, ok: () => true },
+  { id: "super", icon: "⚡", label: "Điều hành chi tiết", mod: superApp, manager: true, more: true, ok: () => true },
+  { id: "plan", icon: "🎯", label: "Kế hoạch", mod: plan, manager: true, more: true, ok: () => true },
   { id: "today", icon: "🏠", label: "Hôm nay", mod: today, tab: () => !isManager() },
   { id: "report", icon: "📝", label: "Báo cáo", mod: report, tab: () => !isManager() },
   { id: "jobs", icon: "📋", label: "Giao việc", mod: jobs, manager: true, tab: true },
@@ -97,7 +101,7 @@ async function refreshTools() {
 }
 
 function pendingCount() { return (S.pending.proposals || 0) + (S.pending.changes || 0) + (S.pending.hot || 0) + (S.pending.agent || 0); }
-const MGR_LABEL = { plan: "Nhắc việc", super: "Doanh thu", score: "Thi đua" };   // QL: thanh dưới = Tổng quan · Nhắc việc · Giao việc · Doanh thu · Thi đua
+const MGR_LABEL = { score: "Thi đua" };   // QL: thanh dưới = Tổng quan · Nhắc việc · Giao việc · Doanh thu · Thi đua
 const lbl = (p) => (isManager() && MGR_LABEL[p.id]) || p.label;
 const who = () => S.me?.email || "";
 const isTab = (p) => (typeof p.tab === "function" ? p.tab() : !!p.tab);
