@@ -1,11 +1,13 @@
 // D83: xuất file Excel khảo sát đúng mẫu (mỗi cụm 1 sheet 12 cột A → L; công ty / trường / quán gộp 1 ô đại diện cả cụm).
 // buildWorkbook thuần (nhận thư viện ExcelJS) để kiểm thử bằng node; downloadSurvey dùng trên trình duyệt.
 import { zoneInfo, zoneTotals } from "./lib-mtk.js";
+import { roadState, infoState, STATE } from "./lib-ks.js";
 
 const HEAD = ["Tên Tuyến đường theo Khu Vực mà bạn Phụ Trách", "Số lượng Cột đèn (Bê Tông) Vuông và Cột đèn (SẮT) Có bóng đèn", "Số lượng Phướng có thể treo được trên tuyến đường này",
   "Khu vực này Dân cư sinh sống bằng nghề gì?", "Ngày bao nhiêu có lương?", "Khu vực này có Bao nhiêu Công Ty", "Mỗi Công Ty có bao nhiêu Nhân Viên", "Thời gian Nhận Lương khoảng ngày bao nhiêu",
   "Thu Nhập Nhân viên giao động từ bao nhiêu", "Khu vực này có Trường học tên gì\n(Ghi rõ đầy đủ tên trường)", "Khu vực này có bao nhiêu quán ăn vặt và bao nhiêu quán trà sữa\n(Tên quán, địa chỉ, nhận diện)"];
-const WIDTH = [18, 26, 17, 16, 24, 13, 48, 15, 15, 13, 50, 54];
+const WIDTH = [18, 26, 17, 16, 24, 13, 48, 15, 15, 13, 50, 54, 26];
+const day = (ts) => (ts ? new Date(ts).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", timeZone: "Asia/Ho_Chi_Minh" }) : "");
 const line = { style: "thin", color: { argb: "FFA6A6A6" } };
 const BORDER = { top: line, bottom: line, left: line, right: line };
 const fill = (c) => ({ type: "pattern", pattern: "solid", fgColor: { argb: "FF" + c } });
@@ -44,14 +46,14 @@ export function buildWorkbook(ExcelJS, zones) {
   });
   sum.addRow(["", "TỔNG", "", ...total]).eachCell((c) => style(c, { bold: true, h: "center", bg: "DDEBF7" }));
   sum.addRow([]);
-  sum.addRow(["", "Ô tô vàng ở các sheet khu vực = số ước lượng, chưa đếm thực tế."]);
+  sum.addRow(["", "Ô tô vàng ở các sheet khu vực = số liệu cũ (ước lượng), chưa đếm / chưa xác nhận thực tế."]);
 
   for (const z of zones) {
     const ws = wb.addWorksheet(sheetName(z.area, used), { pageSetup: page, views: [{ state: "frozen", xSplit: 2, ySplit: 2 }] });
     WIDTH.forEach((w, i) => (ws.getColumn(i + 1).width = w));
-    [z.area, ...HEAD].forEach((v, i) => { const c = ws.getCell(1, i + 1); c.value = v; style(c, { bg: "1F4E78", bold: true, color: "FFFFFF", h: "center", v: "middle" }); });
+    [z.area, ...HEAD, "Nguồn số liệu"].forEach((v, i) => { const c = ws.getCell(1, i + 1); c.value = v; style(c, { bg: "1F4E78", bold: true, color: "FFFFFF", h: "center", v: "middle" }); });
     ws.getRow(1).height = 96;
-    ["", "(Ví dụ: Đường Đặng Tất...)", "Tô vàng = số ước lượng", "Tô vàng = số ước lượng", "Ví dụ: công nhân viên chức", "Ví dụ: ngày 5 hàng tháng", "", "", "", "", "", ""]
+    ["", "(Ví dụ: Đường Đặng Tất...)", "Tô vàng = số ước lượng", "Tô vàng = số ước lượng", "Ví dụ: công nhân viên chức", "Ví dụ: ngày 5 hàng tháng", "Tô vàng = chưa xác nhận", "", "", "", "", "", ""]
       .forEach((v, i) => { const c = ws.getCell(2, i + 1); c.value = v; style(c, { bg: "F2F2F2", italic: true, size: 8, h: "center" }); });
     const last = 2 + z.rows.length;
     const rep = { 7: zoneInfo(z.rows, 5), 8: zoneInfo(z.rows, 6), 9: zoneInfo(z.rows, 7), 11: zoneInfo(z.rows, 9), 12: zoneInfo(z.rows, 10) };
@@ -62,13 +64,16 @@ export function buildWorkbook(ExcelJS, zones) {
         const c = ws.getCell(row, Number(col)); c.value = safe(v);
         style(c, { bg: !r.checked_at && (col === "3" || col === "4") ? "FFF2CC" : zebra, bold: col === "2", h: ["3", "4", "6", "10"].includes(col) ? "center" : "left" });
       }
+      const src = ws.getCell(row, 13);
+      src.value = STATE[roadState(r)][1].replace(/^\S+ /, "") + (r.checked_at ? `\n${safe(r.checked_by)} ${day(r.checked_at)}` : "") + (r.flag ? `\n${safe(r.flag)}` : "");
+      style(src, { bg: r.checked_at ? zebra : "FFF2CC", size: 9 });
       return Math.max(1, ...Object.entries(cells).map(([col, v]) => lines(v, WIDTH[col - 1]))) * 13 + 7;
     });
     const need = Math.max(...Object.entries(rep).map(([col, v]) => lines(v, WIDTH[col - 1]))) * 13.5 + 20;
     const extra = Math.max(0, need - heights.reduce((a, b) => a + b, 0)) / heights.length;
     heights.forEach((h, n) => (ws.getRow(n + 3).height = Math.round(h + extra)));
     for (const [col, v] of Object.entries(rep)) {
-      for (let row = 3; row <= last; row++) style(ws.getCell(row, Number(col)));
+      for (let row = 3; row <= last; row++) style(ws.getCell(row, Number(col)), { bg: infoState(z.rows) === "done" ? undefined : "FFF2CC" });
       ws.getCell(3, Number(col)).value = v;
       if (last > 3) ws.mergeCells(3, Number(col), last, Number(col));
     }

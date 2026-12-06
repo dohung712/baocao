@@ -176,6 +176,7 @@ export async function openSubmit(j) {
     return (await import("./bi-quick.js")).openBiQuick();   // 📊 tải ảnh BI ngay
   }
   if (kind === "focus" || kind === "commit") { toast(kind === "focus" ? "⭐ Mở Cam kết → chọn môn trọng tâm" : "🎯 Mở trang Cam kết — báo cáo kết quả từng môn", 3500); location.hash = "#commit"; return false; }
+  if (kind === "mtk") { location.href = "khaosat.html"; return false; }   // D84 khảo sát khu vực
   if (["clreg", "clmake", "rs", "fl"].includes(kind)) {
     const sub = kind === "rs" ? "rs" : kind === "fl" ? "flyer" : "clean";
     toast({ rs: "🏃 Mở Roadshow — bấm vào ngày để nộp báo cáo", flyer: "📄 Mở Tờ rơi — bấm 📸 Báo cáo hoàn tất", clean: "🧹 Mở lịch vệ sinh — chọn 1 ngày trống để đăng ký" }[sub], 4000);

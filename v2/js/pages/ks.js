@@ -1,0 +1,214 @@
+// D84 trang Khảo sát riêng (khaosat.html): NV thấy việc còn thiếu và nhập; QL giao việc + nhắc, kiểm tra, duyệt / trả lại, tải Excel.
+import { $, esc, toast, modal, confirmBox, vnToday, addDays, shortName, copyText } from "../ui.js";
+import { S, rpc, isManager, errMsg } from "../store.js";
+import { parseCounts, countData, zoneInfo, zoneTotals, surveyCopy, INFO, SURVEY } from "../lib-mtk.js";
+import { roadState, STATE, pending, firstRow, infoState, missing, warns, compare, remindText } from "../lib-ks.js";
+
+let B = null, host = null, tab = "", filter = "todo", openZone = "";
+const err = (e) => toast(errMsg(e), 5000);
+const stamp = (ts) => (ts ? new Date(ts).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", timeZone: "Asia/Ho_Chi_Minh" }) : "");
+const low = (s) => String(s).toLowerCase();
+const rowsOf = (area) => B.surveys.filter((x) => low(x.area) === low(area));
+const allAreas = () => [...B.zones, ...[...new Set(B.surveys.map((x) => x.area))].filter((a) => !B.zones.some((z) => low(z) === low(a)))];
+const myAreas = () => B.staff.find((s) => s.id === B.me)?.areas || [];
+const areasOf = (s) => s.areas.map((area) => ({ area, rows: rowsOf(area) }));
+const whoOf = (area) => B.staff.filter((s) => s.areas.some((a) => low(a) === low(area)));
+const dueText = () => { const j = B.jobs.filter((x) => x.status === "todo").sort((a, b) => a.due_at.localeCompare(b.due_at))[0]; return j ? stamp(j.due_at) : ""; };
+
+export async function ks(el) {
+  host = el;
+  try { B = await rpc("mtk_map"); } catch (e) { el.innerHTML = `<div class="banner bad"><div>${esc(errMsg(e))}</div></div>`; return; }
+  B.mgr = B.mgr && isManager();
+  if (!B.mgr) B.me = S.me.staff_id;
+  tab ||= B.mgr ? "check" : "mine";
+  paint();
+}
+
+function paint() {
+  const tabs = B.mgr ? [["check", "📊 Kiểm tra"], ["all", "🗺️ Các khu"], ...(myAreas().length ? [["mine", "✍️ Khu của tôi"]] : [])] : [];
+  const legend = `<p class="small muted" style="margin:0 0 10px">⚪ số cũ, chưa ai đi đếm · 🟢 nhân viên đã cập nhật · 🟠 quản lý trả lại, làm lại · ✅ quản lý đã duyệt</p>`;
+  host.innerHTML = (tabs.length ? `<div class="chips" style="margin-bottom:10px">${tabs.map(([k, l]) => `<button type="button" class="chip ${tab === k ? "on" : ""}" data-tab="${k}">${l}</button>`).join("")}</div>` : "")
+    + legend + (tab === "check" ? checkView() : tab === "all" ? allView() : mineView());
+  host.onclick = click;
+}
+
+// ---------- Nhân viên ----------
+function mineView() {
+  const areas = myAreas();
+  if (!areas.length) return `<div class="empty">Bạn chưa được giao khu vực khảo sát.</div>`;
+  const M = missing(areas.map((area) => ({ area, rows: rowsOf(area) })));
+  const left = M.reduce((n, x) => n + x.count, 0), first = M.flatMap((x) => x.roads).sort((a, b) => !!b.flag - !!a.flag)[0], due = dueText();
+  const todo = `<div class="card" style="margin-bottom:14px"><div class="card-h"><h2>${left ? `📌 Bạn còn thiếu ${left} mục` : "🎉 Bạn đã nhập đủ"}</h2></div>
+    ${due && left ? `<div class="banner warn"><div>Hạn nhập: <b>${due}</b></div></div>` : ""}
+    ${M.map((x) => `<div style="border-top:1px solid var(--line);padding:8px 0"><b>📍 ${esc(x.area)}</b>
+      <div class="small">${x.roads.length ? `• ${x.roads.length}/${x.total} tuyến chưa nhập số đếm${x.back.length ? ` (🟠 ${x.back.length} tuyến bị trả lại)` : ""}` : `• ✅ đủ số đếm ${x.total} tuyến`}</div>
+      <div class="small">${x.info ? `• Công ty / trường / quán: <b>chưa xác nhận</b>${x.note ? ` — 🟠 ${esc(x.note)}` : ""}` : "• ✅ đã xác nhận công ty / trường / quán"}${x.empty.length ? ` · đang trống: ${esc(x.empty.join(", "))}` : ""}</div>
+      ${x.blank.length ? `<div class="small">• Thiếu nghề / ngày lương / thu nhập: ${esc(x.blank.join(", "))}</div>` : ""}</div>`).join("")}
+    ${first ? `<button class="btn primary" type="button" data-cnt="${first.id}" style="margin-top:8px">▶ Nhập tuyến tiếp theo</button>` : ""}</div>`;
+  return todo + `<div class="chips" style="margin-bottom:10px"><button type="button" class="chip ${filter === "todo" ? "on" : ""}" data-filter="todo">Còn thiếu</button><button type="button" class="chip ${filter === "all" ? "on" : ""}" data-filter="all">Tất cả tuyến</button></div>`
+    + areas.map((a) => `<div class="card" style="margin-bottom:14px"><div class="card-h"><h2>🗺️ ${esc(a)}</h2></div>${zoneBody(a, filter === "todo")}</div>`).join("");
+}
+
+function infoLine(area) {
+  const rows = rowsOf(area), f = firstRow(rows), st = infoState(rows);
+  if (!f) return "";
+  const pill = st === "done" ? `<span class="pill ok">🟢 ${esc(shortName(f.info_by || ""))} xác nhận ${stamp(f.info_at)}</span>` : st === "back" ? `<span class="pill warn">🟠 Cần bổ sung</span>` : `<span class="pill mute">⚪ Số cũ, chưa xác nhận</span>`;
+  return `<div class="row" style="border-top:1px solid var(--line);padding:8px 0;gap:8px;flex-wrap:wrap"><span class="grow" style="min-width:180px"><b>🏢 Công ty · Trường · Quán của khu</b> ${pill}${f.info_flag ? `<div class="small">${esc(f.info_flag)}</div>` : ""}</span>
+    <button class="btn small ${st === "done" ? "ghost" : "primary"}" type="button" data-info="${esc(area)}">${st === "done" ? "Xem / sửa" : "Kiểm tra & xác nhận"}</button>
+    ${B.mgr && st !== "back" ? `<button class="btn small ghost" type="button" data-back="${f.id}|info">↩ Trả lại</button>` : ""}</div>`;
+}
+
+function roadRow(r) {
+  const s = roadState(r), [cls, label] = STATE[s], c = parseCounts(r.data);
+  return `<div class="row" style="border-top:1px solid var(--line);padding:8px 0;gap:8px;flex-wrap:wrap">
+    <span class="grow" style="min-width:180px"><b>${esc(r.data[0])}</b> <span class="pill ${cls}">${label}</span>
+      <div class="small muted">${r.checked_at ? esc(compare(r)) : c.v === null && c.d === null ? "chưa có số" : `ước lượng: cột vuông ${c.v ?? "?"} · cột đèn ${c.d ?? "?"} · phướn ${c.pt ?? "?"}`}</div>
+      ${r.checked_at ? `<div class="tiny muted">${esc(r.checked_by || "")} nhập ${stamp(r.checked_at)}${r.ok_at ? ` · duyệt: ${esc(r.ok_by || "")}` : ""}</div>` : ""}
+      ${r.flag ? `<div class="small">🟠 ${esc(r.flag)}</div>` : ""}</span>
+    <button class="btn small ${pending(r) ? "primary" : "ghost"}" type="button" data-cnt="${r.id}">📝 ${pending(r) ? "Nhập số đếm" : "Đếm lại"}</button>
+    <button class="btn small ghost" type="button" data-sv="${r.id}" title="Sửa đủ 11 cột">✏️</button>
+    ${B.mgr && r.checked_at ? `<button class="btn small ghost" type="button" data-back="${r.id}|count">↩ Trả lại</button>` : ""}
+    ${B.mgr ? `<button class="btn small ghost danger" type="button" data-svdel="${r.id}">🗑</button>` : ""}</div>`;
+}
+
+function zoneBody(area, onlyTodo) {
+  const rows = rowsOf(area), t = zoneTotals(rows), list = onlyTodo ? rows.filter(pending) : rows;
+  return `${t.roads ? `<div class="small" style="margin-bottom:4px">Đã đếm <b>${t.checked}/${t.roads}</b> tuyến<progress max="${t.roads}" value="${t.checked}" style="width:100%;display:block"></progress></div>` : ""}
+    ${infoLine(area)}${list.map(roadRow).join("") || `<p class="muted small">${rows.length ? "Đã đếm hết các tuyến." : "Chưa có tuyến đường nào."}</p>`}
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn small" type="button" data-svadd="${esc(area)}">➕ Thêm tuyến đường</button>${B.mgr && rows.length ? `<button class="btn small ghost" type="button" data-svcopy="${esc(area)}">📋 Copy khảo sát</button>` : ""}</div>`;
+}
+
+// ---------- Quản lý ----------
+function checkView() {
+  const all = zoneTotals(B.surveys), infos = B.zones.filter((a) => infoState(rowsOf(a)) === "done").length;
+  const wait = B.surveys.filter((r) => r.checked_at && !r.ok_at).map((r) => ({ r, w: warns(r, B.surveys) })).sort((a, b) => b.w.length - a.w.length || b.r.checked_at.localeCompare(a.r.checked_at));
+  const clean = wait.filter((x) => !x.w.length);
+  const people = B.staff.filter((s) => s.areas.length).map((s) => {
+    const M = missing(areasOf(s)), rows = M.flatMap((x) => rowsOf(x.area)), last = rows.flatMap((r) => [r.checked_by === s.name ? r.checked_at : "", r.info_by === s.name ? r.info_at : ""]).filter(Boolean).sort().pop();
+    return { s, M, rows, last, done: rows.filter((r) => r.checked_at).length, info: M.filter((x) => !x.info).length, left: M.reduce((n, x) => n + x.count, 0), job: B.jobs.find((j) => j.staff_id === s.id), w: wait.filter((x) => rows.includes(x.r) && x.w.length).length };
+  }).sort((a, b) => b.left - a.left);
+  const none = B.zones.filter((a) => !whoOf(a).length);
+  const jobTxt = (j, left) => !left ? `<span class="pill ok">đủ</span>` : !j ? `<span class="pill mute">chưa nhắc</span>` : j.status === "todo" ? `<span class="pill ${Date.parse(j.due_at) < Date.now() ? "warn" : "info"}">hạn ${stamp(j.due_at)}</span>` : `<span class="pill warn">${j.status === "missed" ? "bỏ lỡ" : "nhắc lại"}</span>`;
+  return `<div class="card" style="margin-bottom:14px"><div class="card-h" style="flex-wrap:wrap;gap:6px"><h2 style="flex:1 1 200px">📊 Tiến độ</h2><button class="btn small primary" type="button" data-xlsx ${all.roads ? "" : "disabled"}>📥 Tải file Excel</button></div>
+      <p>Đã đếm <b>${all.checked}/${all.roads}</b> tuyến · xác nhận công ty / trường / quán <b>${infos}/${B.zones.length}</b> khu · chờ duyệt <b>${wait.length}</b> tuyến${wait.length - clean.length ? ` (⚠️ ${wait.length - clean.length} nên kiểm lại)` : ""}</p>
+      ${none.length ? `<div class="banner warn"><div>Khu chưa giao người: ${esc(none.join(", "))}</div></div>` : ""}</div>
+    <div class="card" style="margin-bottom:14px"><div class="card-h"><h2>🔔 Giao việc và nhắc</h2></div>
+      <p class="small muted">Người còn thiếu nhận thẻ việc ở 🏠 Hôm nay và thông báo trên điện thoại (nhắc lại trước hạn và khi quá hạn). Nhập đủ thì việc tự xong. Bấm lại để nhắc lần nữa.</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label>Hạn ngày<input type="date" id="ksD" value="${addDays(vnToday(), 2)}" min="${vnToday()}"></label><label>Giờ<input type="time" id="ksT" value="20:00"></label>
+        <button class="btn primary" type="button" data-remind="">🔔 Nhắc tất cả người còn thiếu</button><button class="btn" type="button" data-copyremind>📋 Copy tin nhắc Zalo</button></div>
+      <div class="tbl-wrap" style="margin-top:10px"><table class="nosort" style="font-size:13px"><thead><tr><th>Nhân sự · khu</th><th>Tuyến đã đếm</th><th>Công ty / trường / quán</th><th>Nhập gần nhất</th><th>Việc nhắc</th><th></th></tr></thead><tbody>
+      ${people.map((p) => `<tr><td><b>${esc(p.s.name)}</b><div class="tiny muted">${esc(p.s.areas.join(" + "))}</div></td><td>${p.done}/${p.rows.length}${p.w ? ` <span class="pill warn">⚠️ ${p.w}</span>` : ""}</td><td>${p.info}/${p.M.length} khu</td><td>${p.last ? stamp(p.last) : "chưa nhập"}</td><td>${jobTxt(p.job, p.left)}</td><td>${p.left ? `<button class="btn small" type="button" data-remind="${esc(p.s.id)}">🔔</button>` : ""}</td></tr>`).join("")}
+      </tbody></table></div></div>
+    <div class="card" style="margin-bottom:14px"><div class="card-h" style="flex-wrap:wrap;gap:6px"><h2 style="flex:1 1 200px">🔎 Chờ duyệt (${wait.length})</h2>${clean.length ? `<button class="btn small" type="button" data-okall>✅ Duyệt ${clean.length} tuyến không có cảnh báo</button>` : ""}</div>
+      <p class="small muted">Nên đi kiểm thực tế các tuyến có ⚠️ và thêm 1–2 tuyến bất kỳ mỗi người. Sai thì ↩ Trả lại kèm lý do.</p>
+      ${wait.map(({ r, w }) => `<div class="row" style="border-top:1px solid var(--line);padding:8px 0;gap:8px;flex-wrap:wrap"><span class="grow" style="min-width:180px"><b>${esc(r.data[0])}</b> <span class="small muted">· ${esc(r.area)}</span><div class="small">${esc(compare(r))}</div><div class="tiny muted">${esc(r.checked_by || "")} · ${stamp(r.checked_at)}</div>${w.length ? `<div class="small">⚠️ ${esc(w.join("; "))}</div>` : ""}</span>
+        <button class="btn small primary" type="button" data-ok="${r.id}">✅ Duyệt</button><button class="btn small ghost" type="button" data-back="${r.id}|count">↩ Trả lại</button></div>`).join("") || `<p class="muted">Chưa có tuyến nào chờ duyệt.</p>`}</div>`;
+}
+
+function allView() {
+  return allAreas().map((a) => { const t = zoneTotals(rowsOf(a)), who = whoOf(a).map((s) => shortName(s.name)).join(", ");
+    return `<details class="card" data-zone="${esc(a)}" style="margin-bottom:10px" ${openZone === a ? "open" : ""}><summary><b>${esc(a)}</b> <span class="small muted">· ${who ? esc(who) : "chưa giao"}</span> <span class="pill ${t.roads && t.checked === t.roads ? "ok" : "mute"}">đếm ${t.checked}/${t.roads}</span></summary>${zoneBody(a, false)}</details>`; }).join("");
+}
+
+// ---------- Hộp nhập ----------
+function countModal(r) {
+  openZone = r.area;
+  const c = parseCounts(r.data), done = !!r.checked_at;
+  const nIn = (name, label, v) => `<label style="flex:1 1 120px">${label}<input name="${name}" type="number" min="0" max="9999" step="1" inputmode="numeric" required value="${done && v !== null ? v : ""}" placeholder="${v !== null ? "cũ " + v : ""}"></label>`;
+  const tIn = (name, label, i) => `<label>${label}<input name="${name}" maxlength="300" value="${esc(r.data?.[i] || "")}"></label>`;
+  let saved = false;
+  return modal(`<h3>📝 ${esc(r.data[0])}</h3><p class="small muted">📍 ${esc(r.area)} · đếm đúng số thực tế, không có thì ghi 0. Chữ mờ là số cũ.</p>${r.flag ? `<div class="banner warn"><div>🟠 ${esc(r.flag)}</div></div>` : ""}
+    <form class="stack" id="ksC"><b class="small">Cột đèn</b><div class="row" style="gap:8px;flex-wrap:wrap">${nIn("v", "Cột vuông (bê tông)", c.v)}${nIn("d", "Cột sắt có bóng đèn", c.d)}</div>
+    <b class="small">Phướn treo được</b><div class="row" style="gap:8px;flex-wrap:wrap">${nIn("pd", "Trên cột có đèn", c.pd)}${nIn("pv", "Trên cột vuông", c.pv)}</div>
+    ${tIn("job", "Dân cư sống bằng nghề gì", 3)}${tIn("pay", "Ngày có lương", 4)}${tIn("income", "Thu nhập khoảng", 8)}</form>
+    <div class="modal-actions"><button class="btn" data-v="cancel">Đóng</button><button class="btn primary" type="button" id="ksCOk">💾 Lưu &amp; tuyến tiếp ›</button></div>`,
+  { onOpen: (b) => { const f = b.querySelector("#ksC"); f.onsubmit = (ev) => ev.preventDefault(); b.querySelector("#ksCOk").onclick = async (ev) => {
+    if (!f.reportValidity()) return;
+    ev.target.disabled = true;
+    const v = Object.fromEntries(new FormData(f));
+    try {
+      const res = await rpc("mtk_field_save", { p_id: r.id, p_data: countData(r.data, { v: Number(v.v), d: Number(v.d), pd: Number(v.pd), pv: Number(v.pv), job: v.job, pay: v.pay, income: v.income }) });
+      toast("✅ " + res.message); saved = true; b.querySelector("[data-v=cancel]").click();
+    } catch (x) { err(x); ev.target.disabled = false; }
+  }; } }).then(async () => {
+    if (!saved) return;
+    await ks(host);
+    const list = rowsOf(r.area), at = list.findIndex((x) => x.id === r.id), next = [...list.slice(at + 1), ...list.slice(0, at)].find(pending);
+    if (next) return countModal(next);
+    toast(infoState(list) === "done" ? "🎉 Đã nhập đủ khu này." : "🎉 Đếm hết tuyến. Còn mục 🏢 Công ty · Trường · Quán: bấm Kiểm tra & xác nhận.", 6000);
+  });
+}
+
+// Hộp thoại nhập: giữ lại giá trị khi máy chủ báo lỗi
+function form(title, sub, fields, okLabel, save) {
+  return modal(`<h3>${title}</h3>${sub ? `<p class="small muted">${sub}</p>` : ""}<form class="stack" id="ksF">${fields}</form>
+    <div class="modal-actions"><button class="btn" data-v="cancel">Huỷ</button><button class="btn primary" type="button" id="ksOk">${okLabel}</button></div>`,
+  { onOpen: (b) => { const f = b.querySelector("#ksF"); f.onsubmit = (ev) => ev.preventDefault(); b.querySelector("#ksOk").onclick = async (ev) => {
+    if (!f.reportValidity()) return;
+    ev.target.disabled = true;
+    try { const r = await save(Object.fromEntries(new FormData(f))); toast("✅ " + r.message); b.querySelector("[data-v=cancel]").click(); ks(host); }
+    catch (x) { err(x); ev.target.disabled = false; }
+  }; } });
+}
+const INFO_LABEL = ["Công ty đại diện trong khu (tên + địa chỉ, mỗi dòng 1 công ty)", "Số nhân viên (cùng thứ tự công ty)", "Ngày nhận lương (cùng thứ tự công ty)", "Trường học (ghi đầy đủ tên + địa chỉ)", "Quán trà sữa, ăn vặt đại diện (tên, địa chỉ, nhận diện)"];
+function infoModal(area) {
+  openZone = area;
+  const rows = rowsOf(area), note = firstRow(rows)?.info_flag;
+  return form("🏢 Công ty · Trường · Quán", `📍 ${esc(area)} · chỉ cần đại diện có trong khu. Đọc lại, sửa chỗ sai, bổ sung chỗ thiếu rồi xác nhận.${note ? `<br>🟠 ${esc(note)}` : ""}`,
+    INFO.map((i, k) => `<label>${INFO_LABEL[k]}<textarea name="i${k}" rows="${k === 1 || k === 2 ? 3 : 5}" maxlength="800">${esc(zoneInfo(rows, i))}</textarea></label>`).join(""),
+    "✔ Lưu & xác nhận đã kiểm tra", (v) => rpc("mtk_zone_info_save", { p_area: area, p_info: INFO.map((_, k) => v["i" + k] || "") }));
+}
+function editSurvey(r) {
+  openZone = r.area;
+  return form("✏️ Tuyến đường", `📍 ${esc(r.area)} · sửa chữ ở đây không tính là đã đếm`,
+    SURVEY.map((l, i) => (INFO.includes(i) ? `<input type="hidden" name="c${i}" value="${esc(r.data?.[i] || "")}">` : `<label>${esc(l)}${i ? "" : " *"}<textarea name="c${i}" rows="${i === 1 || i === 2 ? 3 : 1}" maxlength="800" ${i ? "" : "required"}>${esc(r.data?.[i] || "")}</textarea></label>`)).join(""),
+    "💾 Lưu", (v) => rpc("mtk_survey_save", { p_id: r.id || null, p_area: r.area, p_data: SURVEY.map((_, i) => v["c" + i] || "") }));
+}
+
+async function click(e) {
+  const t = e.target.closest("button"); if (!t) return;
+  const ds = t.dataset, row = (id) => B.surveys.find((x) => x.id == id);
+  try {
+    if (ds.tab) { tab = ds.tab; return paint(); }
+    if (ds.filter) { filter = ds.filter; return paint(); }
+    if (ds.cnt) return countModal(row(ds.cnt));
+    if (ds.info) return infoModal(ds.info);
+    if (ds.sv) return editSurvey(row(ds.sv));
+    if (ds.svadd) return editSurvey({ area: ds.svadd });
+    if (ds.svdel) {
+      const r = row(ds.svdel);
+      if (!(await confirmBox("Xoá tuyến khảo sát?", `${esc(r.area)} · ${esc(r.data[0])}`, "Xoá", true))) return;
+      openZone = r.area; toast((await rpc("mtk_survey_delete", { p_id: r.id })).message); return ks(host);
+    }
+    if (ds.svcopy) { const c = surveyCopy(rowsOf(ds.svcopy)); return toast((await copyText(c.text)) ? "Đã copy — dán vào sheet khảo sát của khu" : "Không copy được", 5000); }
+    if (ds.ok) { toast("✅ " + (await rpc("mtk_ok", { p_ids: [Number(ds.ok)] })).message); return ks(host); }
+    if (ds.okall !== undefined) {
+      const ids = B.surveys.filter((r) => r.checked_at && !r.ok_at && !warns(r, B.surveys).length).map((r) => r.id);
+      if (!(await confirmBox(`Duyệt ${ids.length} tuyến?`, "Các tuyến không có cảnh báo.", "Duyệt"))) return;
+      toast("✅ " + (await rpc("mtk_ok", { p_ids: ids })).message); return ks(host);
+    }
+    if (ds.back) {
+      const [id, kind] = ds.back.split("|"), r = row(id);
+      return form("↩ Trả lại cho nhân viên", esc(kind === "info" ? `${r.area} · công ty / trường / quán` : `${r.area} · ${r.data[0]}`),
+        `<label>Cần sửa / bổ sung gì? *<textarea name="note" rows="3" maxlength="300" required placeholder="${kind === "info" ? "VD: ghi thêm 2–3 tên quán trà sữa" : "VD: đếm lại đoạn gần ngã tư"}"></textarea></label>`,
+        "↩ Trả lại", (v) => rpc("mtk_return", { p_id: Number(id), p_kind: kind, p_note: v.note }));
+    }
+    if (ds.remind !== undefined) {
+      const d = $("#ksD", host).value, h = $("#ksT", host).value, one = ds.remind, who = one ? B.staff.find((s) => s.id === one)?.name : "tất cả người còn thiếu";
+      if (!(await confirmBox("Giao việc và gửi nhắc?", `${esc(who)} · hạn ${esc(h)} ngày ${esc(d.split("-").reverse().join("/"))}`, "Gửi"))) return;
+      toast("✅ " + (await rpc("mtk_remind", { p_date: d, p_hm: h, p_staff: one ? [one] : null })).message, 5000); return ks(host);
+    }
+    if (ds.copyremind !== undefined) {
+      const [y, m, d] = $("#ksD", host).value.split("-"), txt = remindText(B.staff.filter((s) => s.areas.length), areasOf, `${$("#ksT", host).value} ngày ${d}/${m}`);
+      return toast(!txt ? "Mọi người đã nhập đủ" : (await copyText(txt)) ? "Đã copy tin nhắc, dán vào nhóm" : "Không copy được", 5000);
+    }
+    if (ds.xlsx !== undefined) {
+      t.disabled = true; toast("⏳ Đang tạo file Excel…");
+      try {
+        const { downloadSurvey } = await import("../lib-mtk-xlsx.js");
+        await downloadSurvey(allAreas().filter((a) => rowsOf(a).length).map((a) => ({ area: a, who: whoOf(a).map((s) => s.name).join(", "), rows: rowsOf(a) })), vnToday());
+        toast("✅ Đã tải file Excel");
+      } finally { t.disabled = false; }
+    }
+  } catch (x) { err(x); }
+}
