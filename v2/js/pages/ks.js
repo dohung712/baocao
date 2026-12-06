@@ -9,9 +9,8 @@ const err = (e) => toast(errMsg(e), 5000);
 const stamp = (ts) => (ts ? new Date(ts).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", timeZone: "Asia/Ho_Chi_Minh" }) : "");
 const low = (s) => String(s).toLowerCase();
 const rowsOf = (area) => B.surveys.filter((x) => low(x.area) === low(area)).sort((a, b) => (a.seq ?? 1e9) - (b.seq ?? 1e9) || a.id - b.id);
-const gmap = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=two-wheeler`;
+const gmap = (r) => r.geo.u || `https://www.google.com/maps/dir/?api=1&destination=${r.geo.c[0]},${r.geo.c[1]}&travelmode=walking`;
 const gpts = (list) => list.filter((r) => r.geo?.c);
-const gmulti = (list) => { const p = gpts(list).slice(0, 10).map((r) => r.geo.c.join(",")); return p.length ? `https://www.google.com/maps/dir/?api=1&destination=${p[p.length - 1]}${p.length > 1 ? "&waypoints=" + p.slice(0, -1).join("%7C") : ""}&travelmode=two-wheeler` : ""; };
 const allAreas = () => [...B.zones, ...[...new Set(B.surveys.map((x) => x.area))].filter((a) => !B.zones.some((z) => low(z) === low(a)))];
 const myAreas = () => B.staff.find((s) => s.id === B.me)?.areas || [];
 const checkOf = (area) => (B.checks || []).find((c) => low(c.area) === low(area));
@@ -127,7 +126,7 @@ function roadRow(r) {
       <div class="small muted">${r.checked_at ? esc(compare(r)) : c.v === null && c.d === null ? "chưa có số" : `ước lượng: cột vuông ${c.v ?? "?"} · cột đèn ${c.d ?? "?"} · phướn ${c.pt ?? "?"}`}</div>
       ${r.checked_at ? `<div class="tiny muted">${esc(r.checked_by || "")} nhập ${stamp(r.checked_at)}${r.ok_at ? ` · duyệt: ${esc(r.ok_by || "")}` : ""}</div>` : ""}
       ${r.flag ? `<div class="small">🟠 ${esc(r.flag)}</div>` : ""}</span>
-    ${r.geo?.c ? `<a class="btn small ghost" href="${gmap(r.geo.c[0], r.geo.c[1])}" target="_blank" rel="noopener">📍 Chỉ đường</a>` : ""}
+    ${r.geo?.c ? `<a class="btn small ghost" href="${gmap(r)}" target="_blank" rel="noopener">📍 Mở map tuyến</a>` : ""}
     <button class="btn small ${pending(r) ? "primary" : "ghost"}" type="button" data-cnt="${r.id}">📝 ${pending(r) ? "Nhập số đếm" : "Đếm lại"}</button>
     <button class="btn small ghost" type="button" data-sv="${r.id}" title="Sửa đủ 11 cột">✏️</button>
     ${B.mgr && r.checked_at ? `<button class="btn small ghost" type="button" data-back="${r.id}|count">↩ Trả lại</button>` : ""}
@@ -137,7 +136,7 @@ function roadRow(r) {
 function zoneBody(area, onlyTodo) {
   const rows = rowsOf(area), t = zoneTotals(rows), list = onlyTodo ? rows.filter(pending) : rows;
   return `${t.roads ? `<div class="small" style="margin-bottom:4px">Đã đếm <b>${t.checked}/${t.roads}</b> tuyến<progress max="${t.roads}" value="${t.checked}" style="width:100%;display:block"></progress></div>` : ""}
-    ${gpts(rows).length ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin:6px 0"><button class="btn small primary" type="button" data-zmap="${esc(area)}">🗺️ Bản đồ khu · thứ tự đi</button>${gmulti(rows.filter(pending)) ? `<a class="btn small" href="${gmulti(rows.filter(pending))}" target="_blank" rel="noopener">🧭 Đi 10 tuyến kế tiếp</a>` : ""}</div><div class="tiny muted">Các tuyến đã xếp theo thứ tự đi gần nhất, đi từ trên xuống để khỏi vòng lại.</div>` : ""}
+    ${gpts(rows).length ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin:6px 0"><button class="btn small primary" type="button" data-zmap="${esc(area)}">🗺️ Bản đồ khu · thứ tự đi</button></div><div class="tiny muted">Tuyến xếp theo thứ tự đi gần nhất, đi từ trên xuống để khỏi vòng lại. Bấm 📍 Mở map tuyến để xem đúng đoạn cần khảo sát (đi bộ, theo chiều tăng số nhà).</div>` : ""}
     ${fullLine(area)}${infoLine(area)}${list.map(roadRow).join("") || `<p class="muted small">${rows.length ? "Đã đếm hết các tuyến." : "Chưa có tuyến đường nào."}</p>`}
     ${B.mgr && rows.length ? `<div class="row" style="margin-top:8px"><button class="btn small ghost" type="button" data-svcopy="${esc(area)}">📋 Copy khảo sát</button></div>` : ""}`;
 }
@@ -288,7 +287,7 @@ async function mapModal(area) {
         const col = r.flag ? "#e8710a" : r.checked_at ? "#1e8e3e" : "#1a73e8";
         (r.geo.p || []).forEach((seg) => L.polyline(seg, { color: col, weight: 4, opacity: 0.8 }).addTo(map));
         const m = L.marker(r.geo.c, { icon: L.divIcon({ className: "", iconSize: [26, 26], iconAnchor: [13, 13], html: `<div style="width:26px;height:26px;border-radius:50%;background:${col};color:#fff;font:700 12px/26px system-ui;text-align:center;border:2px solid #fff;box-shadow:0 1px 4px #0006">${r.seq || ""}</div>` }) }).addTo(map);
-        m.bindPopup(`<b>${r.seq ? r.seq + ". " : ""}${esc(r.data[0])}</b><br><a href="${gmap(r.geo.c[0], r.geo.c[1])}" target="_blank" rel="noopener">📍 Chỉ đường (Google Maps)</a><br><a href="#" data-pcnt="${r.id}">📝 ${pending(r) ? "Nhập số đếm" : "Đếm lại"}</a>`);
+        m.bindPopup(`<b>${r.seq ? r.seq + ". " : ""}${esc(r.data[0])}</b><br><a href="${gmap(r)}" target="_blank" rel="noopener">📍 Mở map tuyến (Google Maps)</a><br><a href="#" data-pcnt="${r.id}">📝 ${pending(r) ? "Nhập số đếm" : "Đếm lại"}</a>`);
         grp.push(r.geo.c);
       });
       map.fitBounds(grp, { padding: [20, 20] });
