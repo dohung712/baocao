@@ -18,6 +18,7 @@ import { setViewAs } from "../../v2/js/viewas.js";
 import { initSearch } from "../../v2/js/search.js";   // D45 🔎 tìm kiếm
 import { initQuick } from "../../v2/js/quick.js";
 import { recordUse, byUsage, useCounts } from "./usage.js";
+import { applyTheme, openThemes } from "../../v2/js/theme.js";   // 07/12/2026 dùng chung giao diện v2
 import { initNotif } from "../../v2/js/notif.js";   // D50 🔔 hộp thông báo   // D46 📥 dán nhanh · 💵 quỹ nhập nhanh
 
 // D55: trang nào mở mới tải file của trang đó (mở tool nhanh hơn)
@@ -115,7 +116,9 @@ function renderNav() {
     const count = p.id === "duyet" ? pendingCount() : p.id === "tools" ? reviewCount : 0;
     return count ? `<b class="badge">${count}</b>` : "";
   };
-  const main = pages.filter((p) => !p.more), extra = pages.filter((p) => p.more);
+  // 07/12/2026: QL máy tính chỉ hiện việc chính (thanh dưới + Duyệt), còn lại vào ☰ Thêm (tự sắp theo mức dùng)
+  const mgrMain = (p) => !p.more && (isTab(p) || p.id === "duyet");
+  const main = pages.filter((p) => (isManager() ? mgrMain(p) : !p.more)), extra = pages.filter((p) => !main.includes(p));
   const tabs = main.filter(isTab), sheet = byUsage([...main.filter((p) => !isTab(p)), ...extra], who());
   // Máy tính: chức năng chính + ☰ Thêm · Điện thoại: thanh dưới + ☰ Thêm (phần còn lại)
   $("#nav").innerHTML = main.map((p) => `<button type="button" data-page="${p.id}" class="${on(p) ? "on" : ""}"${on(p) ? ' aria-current="page"' : ""}><span aria-hidden="true">${p.icon}</span> ${lbl(p)}${badgeOf(p)}</button>`).join("")
@@ -227,6 +230,7 @@ async function enterApp() {
     await refreshTools().catch(() => {});
   } catch (e) { show("login"); $("#loginMsg").className = "msg err"; $("#loginMsg").textContent = errMsg(e); return; }
   $("#storeName").textContent = setting("STORE_NAME", "");
+  applyTheme();
   $("#btnMe").textContent = S.me.viewAs ? `👁️ ${roleLabel(S.me.role)} · ${S.me.role === "employee" ? (S.allStaff || []).find((s) => s.id === S.me.staff_id)?.name || S.me.staff_id : (S.me.stores || []).join(", ")}` : `👤 ${S.me.email.split("@")[0]} · ${roleName(S.me)}`;
   show("app");
   initSearch(() => allowed().filter(p => listed(p) || (TOOL_GROUP[p.id] && toolRows.get(p.id)?.state !== "hidden")), go);
@@ -344,11 +348,12 @@ $("#btnMe").onclick = async () => {
   const real = S.realMe || S.me, ownerTools = real?.role === "owner";
   const v = await modal(`<h3>${esc(S.me.email)}</h3><p class="muted">${roleLabel(real.role)}${S.me.viewAs ? ` · đang xem như <b>${roleLabel(S.me.role)}</b>` : ""}${real.staff_id ? " · Mã NV " + esc(real.staff_id) : ""}${S.me.stores?.length ? " · " + esc(S.me.stores.join(", ")) : ""}</p>
     <div class="stack">${ownerTools ? `<div class="row" style="gap:6px"><button class="btn grow" data-v="va-emp">👁️ Xem như nhân viên</button><button class="btn grow" data-v="va-mgr">👁️ Xem như quản lý</button></div>${S.me.viewAs ? `<button class="btn primary" data-v="va-off">↩️ Về giao diện chủ quản</button>` : ""}` : ""}
-    <button class="btn" data-v="pass">🔑 Đổi mật khẩu</button><button class="btn" data-v="help">💡 Gợi ý tự hiện: ${helpOn() ? "Đang bật — bấm để tắt" : "Đang tắt — bấm để bật"}</button><button class="btn" data-v="old">↩️ Mở bản cũ</button><button class="btn danger" data-v="out">Đăng xuất</button></div>`);
+    <button class="btn" data-v="theme">🎨 Đổi giao diện</button><button class="btn" data-v="pass">🔑 Đổi mật khẩu</button><button class="btn" data-v="help">💡 Gợi ý tự hiện: ${helpOn() ? "Đang bật — bấm để tắt" : "Đang tắt — bấm để bật"}</button><button class="btn" data-v="old">📱 Mở trang nhân viên</button><button class="btn danger" data-v="out">Đăng xuất</button></div>`);
   if (v && v.startsWith?.("va-")) return viewAsAction(v.slice(3));
+  if (v === "theme") openThemes();
   if (v === "pass") setPassword();
   if (v === "help") { setHelp(!helpOn()); toast(helpOn() ? `Đã bật: rê chuột lên một mục ${setting("HELP_DELAY_S", 15)} giây (điện thoại: nhấn giữ) để xem gợi ý` : "Đã tắt gợi ý tự hiện"); }
-  if (v === "old") location.href = "../";
+  if (v === "old") location.href = "../v2/";
   if (v === "out") { stopRealtime(); await sb.auth.signOut(); location.reload(); }
 };
 
@@ -356,7 +361,7 @@ $("#btnMe").onclick = async () => {
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-page]"); if (b) go(b.dataset.page); });
 window.addEventListener("hashchange", () => { const id = location.hash.slice(1).split("?")[0]; if (id && id !== current) go(id); });
 onLive((ok) => { $("#live").classList.toggle("off", !ok); $("#live em").textContent = ok ? "Trực tuyến" : "Mất kết nối"; });
-onChange((what) => { if (what === "pending") renderNav(); if (what === "settings") { $("#storeName").textContent = setting("STORE_NAME", ""); renderNav(); } });
+onChange((what) => { if (what === "pending") renderNav(); if (what === "settings") { applyTheme(); $("#storeName").textContent = setting("STORE_NAME", ""); renderNav(); } });
 sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") { stopRealtime(); show("login"); } });
 // D55: quay lại màn hình sau khi rời ≥ 30 giây mới tải lại (chuyển app qua lại nhanh thì thôi)
 let hidAt = 0;

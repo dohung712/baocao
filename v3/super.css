@@ -12,7 +12,7 @@
 #super351 .tbl-wrap{margin-bottom:12px}
 @media(max-width:500px){#super351 .super-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#super351 .super-kpi{padding:10px}#super351 .super-kpi .bi-big{font-size:20px}#super351 .card-h h2{font-size:15px}}
 
-:root { --v3-navy: #102e4c; --v3-blue: #1b4e78; --v3-light: #e9f5ff; }
+:root { --v3-navy: var(--brand, #102e4c); --v3-blue: var(--brand2, #1b4e78); --v3-light: #f3f7ff; --pri: var(--brand, #1d56a6); }
 .v3-masthead, .v3-employee-action {
   display: flex;
   align-items: center;
@@ -21,7 +21,7 @@
   gap: 16px 24px;
   padding: clamp(19px, 4vw, 36px);
   border-radius: 20px;
-  background: linear-gradient(120deg, var(--v3-navy), var(--v3-blue));
+  background: var(--grad, linear-gradient(120deg, var(--v3-navy), var(--v3-blue)));
   color: #fff;
   box-shadow: 0 8px 26px #143b5d22;
 }
@@ -58,7 +58,7 @@
 #v3Performance [data-details] h2 { scroll-margin-top: 125px; }
 [data-v3-page="report"] .page-h {
   padding: clamp(16px, 3vw, 28px); border-radius: 17px;
-  background: linear-gradient(120deg, var(--v3-navy), var(--v3-blue)); color: #fff;
+  background: var(--grad, linear-gradient(120deg, var(--v3-navy), var(--v3-blue))); color: #fff;
 }
 [data-v3-page="report"] .page-h p { color: var(--v3-light); }
 [data-v3-page="report"] :is(#rDate, #xRev, #btnSend) { min-height: 44px; }
@@ -123,3 +123,6 @@
 .qlday small{display:block;font-size:11px;color:var(--muted,#6b778c)}.qlday b{display:block;font-size:13px}.qlday span{display:inline-block;min-width:22px;margin-top:3px;border-radius:99px;background:var(--qinfo);color:#fff;font-size:12px;font-weight:700}
 .qlday.zero span{background:#dfe5ee;color:#7a8497}.qlday.on{border-color:var(--qinfo);box-shadow:0 0 0 2px #cfe0f7}
 .qlbox{background:#f4f7fb;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:13.5px;line-height:1.45;max-height:220px;overflow:auto}
+
+/* 07/12/2026 máy tính: Tổng quan 2 cột, Nhắc việc / CV rộng hơn */
+@media (min-width:1000px){[data-v3-page="home"]{display:grid;grid-template-columns:1.3fr 1fr;gap:12px;align-items:start}[data-v3-page="home"]>.v3-masthead,[data-v3-page="home"]>.qlk{grid-column:1/-1}[data-v3-page="home"]>section{margin:0!important}[data-v3-page="home"] .qlshort{grid-template-columns:repeat(2,1fr)}}
