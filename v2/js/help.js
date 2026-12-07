@@ -5,7 +5,9 @@ import { setting, isManager } from "./store.js";
 
 // [selector, tiêu đề, nội dung, chỉ quản lý?] — selector khớp phần tử gần nhất (closest)
 const H = [
-["#cdDate", "📅 Cam kết theo ngày", "Chọn ngày để xem NV nào đã xong, gần xong, chưa xong, chưa cam kết. Bấm ô trong bảng tuần để nhảy sang ngày đó, bấm nhãn trạng thái để lọc.", true],
+["#cmDl", "⏰ Hạn cam kết", "Chọn giờ NV phải cam kết (trong ngày cam kết) và giờ báo cáo kết quả (ngày báo cáo) trước khi bấm Mở vòng. Mỗi môn NV bắt buộc chọn ít nhất 1 hành động; hành động chưa làm vẫn hiện cho tới khi NV báo cáo, bạn miễn, hoặc BI đạt cam kết.", true],
+  ["#stTabs", "👥 Chi tiết NV", "3 mẫu: ma trận NV × môn thi đua (ai bán môn nào), phiếu 1 NV theo ngày, cam kết + hành động. Cả siêu thị cùng xem.", true],
+  ["#cdDate", "📅 Cam kết theo ngày", "Chọn ngày để xem NV nào đã xong, gần xong, chưa xong, chưa cam kết. Bấm ô trong bảng tuần để nhảy sang ngày đó, bấm nhãn trạng thái để lọc.", true],
 ["#rcGo", "🏁 Agent Thi Đua", "Chọn kỳ (từ ngày → đến ngày) rồi bấm Phân tích: so số đầu kỳ / cuối kỳ từng môn, cam kết và các hành động phải báo cáo trên LINE + nộp ảnh chụp màn hình vào thẻ việc."],
 [".td-hero", "🏠 Hôm nay", "Vòng tròn = số việc đã nộp / việc hôm nay. Ca làm lấy từ lịch ca của tool sắp ca. Chạm vào từng thẻ việc để chụp / chọn ảnh rồi nộp — ảnh lưu vào thư mục của bạn trên Google Drive."],
 [".td-push", "🔔 Thông báo trên điện thoại", "Bật để nhận việc mới, nhắc trước hạn và báo quá hạn ngay trên màn hình khoá. iPhone: thêm tool ra màn hình chính trước (Chia sẻ → Thêm vào MH chính)."],

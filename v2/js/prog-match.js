@@ -1,0 +1,3 @@
+// D90: khớp tên môn thi đua giữa bảng siêu thị và thẻ NV (bỏ tiền tố "T11 -", dấu, ký tự lạ)
+export const progKey = (s) => String(s || "").replace(/^\s*T\d{1,2}\s*[-–]\s*/i, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+export const sameProg = (a, b) => { const x = progKey(a), y = progKey(b); return !!x && !!y && (x === y || (Math.min(x.length, y.length) >= 6 && (x.includes(y) || y.includes(x)))); };

@@ -179,6 +179,8 @@ tErrAlert báo cả dòng tự sửa. |
 | D76 | **Sửa ca / đổi ca** (04/12): PG tự sửa lịch tuần sau tới 22:00 Chủ nhật; sau hạn (kể cả tuần đang chạy) ngày đổi gửi QL duyệt. NV đổi ca / thấy ca sai: nhập ca đúng → 📥 Duyệt (agent_items kind shift_fix); QL duyệt mới đổi, ngày đã sửa ghi ↔, đang chờ ghi ⏳. QL tự sửa ca mình thì đổi ngay. File ca đọc lại còn ghi ca cũ thì giữ ca đã duyệt (shift_overrides), file đổi ca khác thì theo file. Nhắc PG chưa điền chuyển sang T7, CN. | Ca của tôi → ✏️ Ca chưa đúng · ➕ Sửa ca · 📥 Duyệt | `js/shift-fix.js` · `js/pg-week.js` · RPC `shift_fix` · migration `20261115001640` |
 | D77 | **📅 Cam kết theo ngày** (05/12): tab mặc định cho QL — chọn ngày, đếm / lọc NV ✅ Xong (xong hết việc đến hạn) · 🟡 Gần xong (xong ≥ 50%, hoặc còn môn chưa cam kết) · 🔴 Chưa xong · ⚪ Chưa cam kết; bảng cả tuần NV × ngày; chi tiết từng việc + mục tiêu % (🟡 đạt ≥ 80% mức cam kết). Chỉ đọc dữ liệu, không đổi SQL | 🎯 Cam kết → 📅 Theo ngày | — | `commit-day.js`, `commit-status.js`, `pages/commit.js` |
 | D78 | **📆 Vòng cam kết vắt tháng chấm theo tháng mới** (05/12, chủ quản chọn): môn trọng tâm, mục tiêu mặc định (tiến độ chuẩn tới ngày báo cáo) và kết quả đều theo tháng của ngày báo cáo; trước đây mục tiêu 100% tháng cũ nhưng chấm bằng số tháng mới. Nhắc chọn môn tháng sau từ 4 ngày cuối tháng. Dòng cam kết vắt tháng lưu `pct_now` = 0 (tháng mới tính từ 0); % đang có / tự hoàn tất lấy BI tháng mới; mục tiêu vẫn nhân mục tiêu siêu thị (D75) | 🎯 Cam kết | — | `pages/commit.js`, `commit-status.js`, `_shared/commit.ts` |
+| D89 | **⏰ Chọn giờ khi mở vòng + hành động cam kết ở lại tới khi báo cáo / miễn** (07/12, chủ quản): 🚀 Mở vòng có ô ⏰ Hạn cam kết (giờ, ngày cam kết) và 📨 Giờ báo cáo kết quả (ngày báo cáo), mặc định `COMMIT_DEADLINE_HM`; mỗi môn bắt buộc ≥ 1 hành động (đã chặn ở máy chủ `_commit_check`, form NV ghi rõ). Thẻ việc hành động của cam kết còn mở (chưa báo cáo, chưa đạt) KHÔNG còn tự thành “bỏ lỡ” / trừ sao sau `JOB_MISS_HOURS` (`job_tick`): hiện quá hạn ở Hôm nay + khối “⏳ Hành động cam kết chưa xong” (kể cả vòng cũ) cho tới khi NV nộp, NV báo cáo kết quả môn (`commit_report` đóng hành động còn dở, ghi trễ, không trừ sao), QL 🆓 Miễn, hoặc BI đạt cam kết (`_commit_achieve`). Cam kết đã báo cáo / hoàn tất trước đây không đổi | 🎯 Cam kết → 🚀 Mở vòng | — | `commit_round_open` (thêm `p_deadline`, `p_report`), `job_tick`, `commit_report`, `pages/commit.js`, `commit-card.js`, mig 1830 Thẻ **🎯 Báo cáo kết quả cam kết** (kind bao) cũng bắt nộp ≥ 1 ảnh: NV báo kết quả trên LINE nhóm doanh thu → chụp màn hình nộp mới hoàn tất (commit_report không còn tự đóng thẻ này; BI đạt hết thì _commit_achieve tự đóng). 🎯 Cam kết → 📋 Theo dõi: ô **Sắp theo** (Từng NV / Tự động hoàn tất → Chưa làm → Đã làm), môn đã báo cáo có nút **📨 Xem báo cáo** (commit.js trackTab). |
+| D90 | **Thi đua siêu thị: bấm 1 môn → xem NV nào bán** (07/12): map từ thẻ BI từng NV (programs name+pct; nodata_programs = chưa bán), khớp tên môn bỏ tiền tố "T11 -" / dấu; hiện hạng NV, % môn của NV, ✅ đạt / 🟢 sát nút / 🟠 đang bán / ⚪ chưa bán | Siêu thị | `pages/store.js` (progWho) | Hàm mới `staff_board` (thẻ BI rút gọn từng NV, mọi thành viên gọi được) · **👥 Chi tiết NV** (🏅 Xếp hạng, mọi người xem): 🧮 ma trận NV × môn, 📅 phiếu 1 NV theo ngày (`staff_sheet`: daily_results + việc), 🎯 cam kết + hành động (`commit_board`) — `pages/staff-track.js`, khớp tên môn `prog-match.js`; mig 1840 |
 | D79 | **📣 Truyền thông / kế hoạch MTK theo cụm dân cư** (05/12): mỗi nhân sự 1 khu vực (QL giao); ghi phát tờ rơi / chạy loa / truyền thông MXH / treo phướn; nộp tờ rơi bắt buộc khung giờ + số tờ thực phát (kết quả tuỳ chọn); NV ghi kết quả tuần, QL đánh giá điểm tốt / cần cải thiện; QL copy bảng đúng mẫu 18 cột (chỉ dữ liệu hoặc cả tiêu đề), xem thiếu thông tin + copy tin nhắc; xem theo tuần / tháng. NV chỉ thấy phần của mình | 📋 Giao việc → 🗂️ CV → 📣 Truyền thông · NV: 🏠 → ▦ Tất cả chức năng · `v2/js/pages/cv-mtk.js`, `v2/js/lib-mtk.js`, migration `20261115001650_v2_mtk.sql` |
 | D80 | **🗺️ Truyền thông khớp file kế hoạch** (05/12): QL lưu danh sách cụm dân cư theo thứ tự mẫu; bảng MTK mỗi cụm đúng 1 dòng (nhiều hoạt động xuống dòng trong ô, loại không làm ghi "-", việc ngày sau ghi "(kế hoạch)") → dán thẳng ô A5; NV khảo sát từng tuyến đường của cụm mình (11 cột như file), QL xem / sửa / copy vào sheet khảo sát. Tên cụm là dữ liệu, không ghi trong mã | 📋 Giao việc → 🗂️ CV → 📣 Truyền thông · migration `20261115001700_v2_mtk_map.sql` |
 | D81 | **🎯 Kế hoạch triển khai** (05/12, chỉ quản lý): bảng việc có hạn (1 lần / hằng ngày / theo thứ), ⚡ Cần làm · theo nhóm · lịch · 📌 thông tin quan trọng · 📤 báo cáo (8 ô 4 yếu tố dán vào sheet vùng, tin Zalo, bảng Excel); nhắc quản lý bằng thông báo đẩy + Telegram chủ quản (MPLAN_REMIND_TIMES 07:45/14:00/20:00, trước hạn 2 giờ, khi quá hạn). Nội dung kế hoạch là dữ liệu, không ghi trong mã | 🎯 Kế hoạch · `v2/js/pages/plan.js`, `v2/js/lib-plan.js`, `_shared/mplan.ts` · migration `20261115001710_v2_mplan.sql` |
@@ -330,7 +332,7 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `_commit_achieve` | function | 001610_commit_track.sql:81 |
 | `_commit_check` | function | 001620_commit_lock.sql:11 |
 | `_commit_edit_min` | function | 001620_commit_lock.sql:8 |
-| `_commit_job` | function | 001310_race_agent.sql:14 |
+| `_commit_job` | function | 001830_commit_open_time.sql:67 |
 | `_commit_next` | function | 001280_commit.sql:50 |
 | `_compute_report` | function | 000730_x3_scoreboard.sql:71 |
 | `_contest_split` | function | 001570_contest_split.sql:7 |
@@ -435,12 +437,13 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `clean_reassign` | function | 000810_zone_staff_map.sql:26 |
 | `clean_register` | function | 000600_modules.sql:206 |
 | `clean_report` | function | 000600_modules.sql:218 |
+| `commit_board` | function | 001840_staff_board.sql:55 |
 | `commit_delete` | function | 001600_commit_edit.sql:3 |
-| `commit_report` | function | 001610_commit_track.sql:57 |
+| `commit_report` | function | 001830_commit_open_time.sql:87 |
 | `commit_request` | function | 001620_commit_lock.sql:72 |
 | `commit_request_decide` | function | 001620_commit_lock.sql:90 |
 | `commit_round_edit` | function | 001600_commit_edit.sql:35 |
-| `commit_round_open` | function | 001280_commit.sql:54 |
+| `commit_round_open` | function | 001830_commit_open_time.sql:8 |
 | `commit_save` | function | 001620_commit_lock.sql:31 |
 | `commit_target` | function | 001610_commit_track.sql:101 |
 | `cum_form` | function | 000820_cumulative.sql:70 |
@@ -491,7 +494,7 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `job_seen` | function | 001020_push_track.sql:35 |
 | `job_shot_flag` | function | 001100_shot_check.sql:5 |
 | `job_submit` | function | 001230_rs_gap_jobs.sql:314 |
-| `job_tick` | function | 001160_rt_v2.sql:126 |
+| `job_tick` | function | 001830_commit_open_time.sql:49 |
 | `job_type_delete` | function | 000940_jobs.sql:170 |
 | `job_type_save` | function | 000940_jobs.sql:150 |
 | `job_update` | function | 000940_jobs.sql:226 |
@@ -567,7 +570,9 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `shift_fix` | function | 001640_shift_fix.sql:150 |
 | `shift_import` | function | 000940_jobs.sql:382 |
 | `shift_team` | function | 001210_shift_team.sql:4 |
+| `staff_board` | function | 001840_staff_board.sql:5 |
 | `staff_overview` | function | 000900_report_month_staff_overview.sql:33 |
+| `staff_sheet` | function | 001840_staff_board.sql:36 |
 | `staff_total` | function | 000700_scoring.sql:120 |
 | `submit_daily_report` | function | 000200_logic.sql:225 |
 | `super_fanpage_claim` | function | 001500_super351.sql:16 |

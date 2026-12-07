@@ -1,11 +1,12 @@
 // Trang Thi đua siêu thị: dán số liệu realtime, xếp hạng môn, gợi ý sao
-import { $, $$, esc, fmt, toast, copyText, sortTh, sorter, applySort, dmy } from "../ui.js";
+import { $, $$, esc, fmt, toast, copyText, sortTh, sorter, applySort, dmy, modal } from "../ui.js";
 import { sb, S, rpc, onChange, isManager, setting, errMsg, staffById } from "../store.js";
 import * as BI from "../bi.js";
 const { loadBi, biRevenueHtml, biStaffHtml, biToolsHtml, bindBiTools } = BI;
 import { loadProposals, proposalsHtml, bindProposals } from "../bi-approve.js";
 import { openStaffInsight } from "../staff-insight.js";
 import { goalOf, gapTo, aim, goalNote } from "../goal.js";   // D75
+import { sameProg } from "../prog-match.js";   // D90
 
 // Bóc tách văn bản báo cáo nội bộ (giữ đúng cách làm của bản cũ)
 export function parseStoreText(text) {
@@ -69,7 +70,7 @@ export async function render(view) {
       <div class="row" style="margin-top:8px"><button class="btn" id="sParse" type="button">⚡ Bóc tách</button><button class="btn primary" id="sSave" type="button" disabled>💾 Lưu cho mọi người</button><span class="muted small" id="sParseMsg"></span></div></details>` : ""}`;
   $("#sBranch").onclick = (e) => { const b = e.target.closest("[data-b]"); if (!b) return; $$("#sBranch button").forEach((x) => x.classList.toggle("on", x === b)); st.branch = b.dataset.b; draw(); };
   $("#sFilter").onclick = (e) => { const b = e.target.closest("[data-f]"); if (!b) return; $$("#sFilter button").forEach((x) => x.classList.toggle("on", x === b)); st.filter = b.dataset.f; draw(); };
-  $("#sTable").addEventListener("click", (e) => { const th = e.target.closest("th[data-sort]"); if (th) { sorter(st.sort, th.dataset.sort); draw(); } });
+  $("#sTable").addEventListener("click", (e) => { const pr = e.target.closest("tr[data-prog]"); if (pr && !e.target.closest("th")) return progWho(pr.dataset.prog); const th = e.target.closest("th[data-sort]"); if (th) { sorter(st.sort, th.dataset.sort); draw(); } });
   $("#sCopy").onclick = () => copyReport(false);
   $("#sCopy70").onclick = () => copyReport(true);
   if (isManager()) {
@@ -152,7 +153,7 @@ function draw() {
   const list = applySort(current(), st.sort);
   if (!list.length) { $("#sTable").innerHTML = `<div class="tbl-wrap"><div class="empty">Chưa có số liệu${isManager() ? " — dán báo cáo ở khung phía trên" : ""}.</div></div>`; return; }
   $("#sTable").innerHTML = `<div class="tbl-wrap"><table><thead><tr><th>#</th>${sortTh(st.sort, "name", "Môn thi đua")}${sortTh(st.sort, "actual", "Đạt", "num")}${sortTh(st.sort, "target", "Target", "num")}${sortTh(st.sort, "gap", "Thiếu tới đích", "num")}${sortTh(st.sort, "perDay", `Cần/ngày (${daysLeft()}n)`, "num")}${sortTh(st.sort, "rate_month", "% HT tháng", "num")}${sortTh(st.sort, "forecast", "% Dự báo")}${sortTh(st.sort, "rankNum", "Hạng vùng", "num")}<th>Gợi ý sao</th></tr></thead><tbody>
-    ${list.map((r, i) => { const f = Number(r.forecast) || 0; return `<tr><td class="muted">${i + 1}</td><td><b>${esc(r.name)}</b><div class="tiny muted">${esc(r.type)}</div></td>
+    ${list.map((r, i) => { const f = Number(r.forecast) || 0; return `<tr class="click" data-prog="${esc(r.name)}" title="Bấm xem ai bán môn này"><td class="muted">${i + 1}</td><td><b>${esc(r.name)}</b> <span class="tiny">👥</span><div class="tiny muted">${esc(r.type)}</div></td>
       <td class="num">${fmt(r.actual, 2)}</td><td class="num">${fmt(r.target, 2)}${Number(r.target) && goalOf(r.name) > 100 ? `<div class="tiny muted">đích ${fmt(aim(r.target, goalOf(r.name)), 2)}</div>` : ""}</td>
       <td class="num">${!Number(r.target) ? '<span class="muted">—</span>' : r.gap ? fmt(r.gap, 2) : '<span class="pos">✅</span>'}</td><td class="num">${r.gap ? `<b>${fmt(r.perDay, r.type === "SỐ LƯỢNG" ? 1 : 2)}</b>` : '<span class="muted">—</span>'}</td><td class="num">${fmt(r.rate_month, 1)}%</td>
       <td><div class="row" style="gap:6px;flex-wrap:nowrap"><div class="bar ${f >= 100 ? "" : f >= 70 ? "mid" : "low"}" style="width:80px"><i style="width:${Math.min(100, f)}%"></i></div><b class="small">${fmt(f, 1)}%</b></div></td>
@@ -167,4 +168,23 @@ async function copyReport(onlyNear) {
   const text = [`📊 TIẾN ĐỘ THI ĐUA ${label}${onlyNear ? " – MÔN 70–100%" : ""}`, `${setting("STORE_NAME", "")} · ${dmy(new Date().toISOString().slice(0, 10))}`, `🚩 Mục tiêu chung siêu thị: ${goalOf("")}%`, "",
     ...list.map((r, i) => `${i + 1}. ${r.name} (${r.type})\n   • Đạt ${fmt(r.actual, 2)} / ${fmt(r.target, 2)} · Tháng ${fmt(r.rate_month, 1)}% · Dự báo ${fmt(r.forecast, 1)}%${r.rank !== "-" ? " · Hạng " + r.rank : ""}${r.gap ? `\n   • Còn thiếu tới đích ${fmt(r.gap, 2)} → cần ${fmt(r.perDay, 2)}/ngày (${daysLeft()} ngày)` : ""}`)].join("\n");
   toast((await copyText(text)) ? "Đã copy" : "Không copy được");
+}
+
+// D90: bấm 1 môn thi đua → xem NV nào bán (map từ thẻ BI từng NV: % của NV ở môn đó; môn "chưa có số" = chưa bán)
+async function progWho(name) {
+  let cards; try { cards = (await rpc("staff_board", {})) || []; } catch (e) { return toast(errMsg(e), 4000); }   // mọi thành viên xem được (NV không đọc trực tiếp thẻ người khác)
+  if (!cards.length) return toast("Chưa có thẻ BI nhân viên để biết ai bán — úp ảnh thẻ NV ở 📥 Số liệu BI", 4500);
+  const list = [];
+  for (const c of cards) {
+    const nm = staffById(c.staff_id)?.name || c.name || "?", p = (c.programs || []).find((x) => sameProg(x.name, name));
+    if (p) list.push({ nm, id: c.staff_id, pct: Number(p.pct) || 0, has: true });
+    else if ((c.nodata || []).some((x) => sameProg(x, name))) list.push({ nm, id: c.staff_id, pct: 0, has: false });
+  }
+  list.sort((a, b) => b.pct - a.pct);
+  const sold = list.filter((x) => x.pct > 0).length, st1 = (p) => (p >= 100 ? ["✅ đạt", "pos"] : p >= 70 ? ["🟢 sát nút", "star"] : p > 0 ? ["🟠 đang bán", ""] : ["⚪ chưa bán", "neg"]);
+  await modal(`<h3>👥 ${esc(name)} — ai bán?</h3>
+    <p class="small"><b>${sold}</b>/${cards.length} NV đã có số · <b>${list.filter((x) => x.pct >= 100).length}</b> NV đạt 100% · <b>${cards.length - sold}</b> NV chưa bán${list.length < cards.length ? ` <span class="muted">(${cards.length - list.length} thẻ không có môn này)</span>` : ""}</p>
+    ${list.length ? `<div class="tbl-wrap"><table><thead><tr><th>#</th><th>Nhân viên</th><th>% môn của NV</th><th>Trạng thái</th></tr></thead><tbody>${list.map((x, i) => { const [lb, cl] = st1(x.pct); return `<tr><td class="muted">${i + 1}</td><td><b>${esc(x.nm)}</b><div class="tiny muted">${esc(x.id)}</div></td><td><div class="row" style="gap:6px;flex-wrap:nowrap"><div class="bar ${x.pct >= 100 ? "" : x.pct >= 70 ? "mid" : "low"}" style="width:80px"><i style="width:${Math.min(100, x.pct)}%"></i></div><b class="small">${fmt(x.pct, 1)}%</b></div></td><td class="${cl}">${lb}</td></tr>`; }).join("")}</tbody></table></div>` : `<p class="muted">Chưa thẻ NV nào có môn này.</p>`}
+    <p class="tiny muted">Số từ thẻ BI từng NV (% theo target riêng của NV), tới hết ${(() => { const th = cards.map((c) => c.through).filter(Boolean).sort().pop(); return th ? dmy(th) : "?"; })()}.</p>
+    <div class="modal-actions"><button class="btn primary" data-v="ok">Đóng</button></div>`);
 }

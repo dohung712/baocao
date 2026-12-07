@@ -60,14 +60,15 @@ const PAGES = [
   { id: "plan", icon: "🎯", label: "Kế hoạch", mod: plan, manager: true, tab: true, ok: () => true },   // D81 ke hoach trien khai cua QL
   { id: "duyet", icon: "📥", label: "Duyệt", mod: duyet, manager: true, tab: true },
   { id: "advisor", icon: "🧠", label: "Cố vấn", mod: advisor, manager: true, tab: true },
-  { id: "score", icon: "🏅", label: "Xếp hạng", mod: { render: rankhub.make("score") }, tab: true, ok: hubOk, group: ["ranking", "me", "commit", "race"] },
+  { id: "score", icon: "🏅", label: "Xếp hạng", mod: { render: rankhub.make("score") }, tab: true, ok: hubOk, group: ["ranking", "me", "commit", "race", "nvtrack"] },
   { id: "store", icon: "🏢", label: "Siêu thị", mod: store },
   { id: "admin", icon: "⚙️", label: "Quản lý", mod: admin, manager: true },
   { id: "cv", icon: "🗂️", label: "CV", mod: cv, more: true, nav: () => false },   // D46: bỏ khỏi menu (trùng) — QL dùng 📋 Giao việc → 🗂️ CV, NV dùng ô ở 🏠 Hôm nay
   { id: "history", icon: "🕒", label: "Báo cáo đã nộp", mod: historyPage, more: true, nav: () => isManager() },
   { id: "assistant", icon: "🤖", label: "Trợ lý", mod: assistant, more: true },
   { id: "commit", icon: "🎯", label: "Cam kết", mod: { render: rankhub.make("commit") }, ok: hubOk, alias: true },   // 30/11/2026: nằm trong 🏅 Xếp hạng
-  { id: "race", icon: "🏁", label: "Agent Thi Đua", mod: { render: rankhub.make("race") }, ok: hubOk, alias: true },   // D43: nằm trong 🏅 Xếp hạng
+  { id: "race", icon: "🏁", label: "Agent Thi Đua", mod: { render: rankhub.make("race") }, ok: hubOk, alias: true },
+  { id: "nvtrack", icon: "👥", label: "Chi tiết NV", mod: { render: rankhub.make("nvtrack") }, ok: hubOk, alias: true },   // D90   // D43: nằm trong 🏅 Xếp hạng
   { id: "qlwork", icon: "🗂️", label: "Công việc", mod: qlwork, manager: true, more: true, ok: () => true },   // D44: link + file của QL → Drive "Tool Báo Cáo / Công việc"
   { id: "ai", icon: "🤖", label: "Trợ lý AI", mod: aiHub, more: true, ok: () => true },
   { id: "top1", icon: "🏆", label: "Trợ Lý top 1", mod: top1, more: true, ok: () => true },

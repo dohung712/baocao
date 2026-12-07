@@ -24,6 +24,7 @@ const LIST = [
   ["store", "💰", "Doanh thu & BI", 1, "doanh thu bi anh up sieu thi so lieu", P("store")],
   ["commit", "🎯", "Cam kết", 1, "cam ket vong mon yeu mo vong yeu cau sua", P("commit")],
   ["race", "🏁", "Agent thi đua", 1, "agent thi dua nhac so sanh ky", P("race")],
+  ["nvtrack", "👥", "Chi tiết NV", 1, "chi tiet nhan vien bang theo doi phieu ma tran mon thi dua", P("nvtrack")],
   ["score", "🏅", "Xếp hạng điểm", 1, "xep hang diem bxh", P("score")],
   ["ranking", "⭐", "BXH sao", 1, "bang xep hang sao", P("ranking")],
   ["targets", "📌", "Target tháng NV", 1, "target thang chi tieu giao mon so ngay lam", A("score", "targets"), true],

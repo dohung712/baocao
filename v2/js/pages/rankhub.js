@@ -3,7 +3,7 @@
 import { $, esc } from "../ui.js";
 import { isHidden } from "../store.js";
 
-const TABS = [["score", "🏅 Điểm", () => import("./score.js")], ["ranking", "⭐ Sao", () => import("./ranking.js")], ["me", "👤 Của tôi", () => import("./me.js")], ["commit", "🎯 Cam kết", () => import("./commit.js")], ["race", "🏁 Agent", () => import("./race.js")]];   // D55: tải khi mở
+const TABS = [["score", "🏅 Điểm", () => import("./score.js")], ["ranking", "⭐ Sao", () => import("./ranking.js")], ["me", "👤 Của tôi", () => import("./me.js")], ["commit", "🎯 Cam kết", () => import("./commit.js")], ["race", "🏁 Agent", () => import("./race.js")], ["nvtrack", "👥 Chi tiết NV", () => import("./staff-track.js")]];   // D55: tải khi mở
 export const anyOpen = () => TABS.some(([id]) => !isHidden(id));
 let sub = null;
 

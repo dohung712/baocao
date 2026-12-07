@@ -30,14 +30,32 @@ export function trackHtml(r, rd) {
       ${x.done ? `<span class="wide"><small>Đạt theo BI</small><b>✅</b><small>${r.cur_through ? "số tới hết " + dm(r.cur_through) : ""}</small></span>` : `<span><small>Còn thiếu</small><b class="neg">${x.gapTxt}</b></span><span><small>Mỗi ngày</small><b class="star">${x.perTxt}</b><small>còn ${x.days} ngày</small></span>`}</span>${r.req && !x.done ? `<span class="small star">↔ Đang chờ quản lý duyệt yêu cầu sửa</span>` : ""}</span>`;
 }
 
+// D89: hành động đã chọn mà chưa làm / chưa báo cáo ở các vòng trước — hiện tới khi NV báo cáo kết quả môn, QL miễn, hoặc BI đạt cam kết (tự hoàn tất)
+async function leftover(curId) {
+  let q = sb.from("commitments").select("item,job_ids").eq("staff_id", S.me.staff_id).eq("status", "committed").is("achieved_at", null);
+  if (curId) q = q.neq("round_id", curId);
+  const { data: rows } = await q.order("round_id", { ascending: false }).limit(20);
+  const ids = (rows || []).flatMap((r) => r.job_ids || []);
+  if (!ids.length) return "";
+  const { data: jobs } = await sb.from("jobs").select("id,title,due_at").in("id", ids).eq("status", "todo");
+  const L = [];
+  for (const r of rows) for (const j of (jobs || []).filter((x) => (r.job_ids || []).includes(x.id) && !/^🎯 Báo cáo/.test(x.title))) L.push(j);
+  if (!L.length) return "";
+  L.sort((a, b) => Date.parse(a.due_at) - Date.parse(b.due_at));
+  return `<a href="#commit" class="card cmt-card bad"><span class="cmt-h"><b>⏳ Hành động cam kết chưa xong</b><span class="small neg">${L.length} việc</span></span>
+    ${L.slice(0, 6).map((j) => `<span class="small cmt-a">• ${esc(j.title.replace(/ · .*?(: |$)/, "$1"))} — hạn ${hm(j.due_at)} ${dm(vnISO(j.due_at).slice(0, 10))}${Date.parse(j.due_at) < Date.now() ? ' · <b class="neg">quá hạn</b>' : ""}</span>`).join("")}${L.length > 6 ? `<span class="tiny muted">… và ${L.length - 6} việc nữa</span>` : ""}
+    <span class="tiny muted">Làm xong, hoặc báo cáo kết quả môn ở 🎯 Cam kết (quản lý có thể miễn) thì hết hiện ›</span></a>`;
+}
+
 export async function commitCard(el) {
   if (!el || !S.me?.staff_id) return;
   try {
     const { data: rounds } = await sb.from("commit_rounds").select("id,round_date,next_date,deadline,report_at").gte("round_date", addDays(vnToday(), -5)).order("round_date", { ascending: false }).limit(2);
     const rd = (rounds || []).find((r) => Date.now() < Date.parse(r.report_at) + 6 * 3600e3);
-    if (!rd) { el.innerHTML = ""; return; }
+    const lo = await leftover(rd?.id).catch(() => "");
+    if (!rd) { el.innerHTML = lo; return; }
     const { data: rows } = await sb.from("commitments").select("*").eq("round_id", rd.id).eq("staff_id", S.me.staff_id).order("item");
-    if (!rows?.length) { el.innerHTML = ""; return; }
+    if (!rows?.length) { el.innerHTML = lo; return; }
     const ids = rows.flatMap((r) => r.job_ids || []);
     const { data: jobs } = ids.length ? await sb.from("jobs").select("id,status,title,due_at").in("id", ids) : { data: [] };
     const pend = rows.filter(waiting), live = rows.filter((r) => !waiting(r) && !r.achieved_at), won = rows.filter((r) => r.achieved_at);
@@ -51,6 +69,6 @@ export async function commitCard(el) {
       ${live.map((r) => { const a = acts(r); return `${trackHtml(r, rd)}${a.length ? `<span class="small cmt-a">⏳ ${esc(a[0].title.replace(/ · .*?(: |$)/, "$1"))} — ${Date.parse(a[0].due_at) < Date.now() ? '<b class="neg">quá hạn</b>' : "trước " + when(a[0].due_at)}${a.length > 1 ? ` · còn ${a.length - 1} hành động` : ""}</span>` : ""}`; }).join("")}
       ${pend.map((r) => `<span class="small cmt-a">• <b>${esc(r.item)}</b>: đang ${r.cur_pct ?? r.pct_now ?? "?"}% → <b class="neg">bấm để cam kết</b></span>`).join("")}
       ${won.map((r) => trackHtml(r, rd)).join("")}
-      <span class="tiny muted">Số theo BI${through ? " tới hết " + dm(through) : ""} · BI đạt mức cam kết là tự hoàn tất ›</span></a>`;
+      <span class="tiny muted">Số theo BI${through ? " tới hết " + dm(through) : ""} · BI đạt mức cam kết là tự hoàn tất ›</span></a>${lo}`;
   } catch { el.innerHTML = ""; }
 }
