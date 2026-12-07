@@ -74,17 +74,19 @@ export async function commitTick(cfg: Record<string, any>) {
     // nhắc 30 phút và 10 phút trước hạn
     const left = (dl - now) / 60000;
     if (left > 0 && left <= 32 && (!rd.remind_at || Date.parse(rd.remind_at) < dl - 25 * 60000 && left <= 12)) {
-      const p: any[] = await rest(`commitments?select=staff_id&round_id=eq.${rd.id}&status=eq.pending`);
-      const ids = [...new Set(p.map((x) => x.staff_id))];
-      if (ids.length) await pushMany(ids.map((sid) => ({ staff_id: sid, data: { title: `⏰ Còn ${Math.round(left)} phút: cam kết môn yếu`, body: `Hạn ${hmOf(rd.deadline)} — bấm để cam kết mục tiêu + hành động`, url: APP + "#commit", tag: "commit-rm-" + rd.id, kind: "nag" } as PushData }))).catch(() => {});
+      const p: any[] = await rest(`commitments?select=staff_id,item&round_id=eq.${rd.id}&status=eq.pending`);   // D91: chỉ môn CÒN CHƯA cam kết — NV đã cam kết / cập nhật rồi thì không nhắc
+      const miss = new Map<string, string[]>(); for (const x of p) miss.set(x.staff_id, [...(miss.get(x.staff_id) || []), x.item]);
+      const did = new Set(((await rest(`commitments?select=staff_id&round_id=eq.${rd.id}&committed_at=not.is.null`)) as any[]).map((x) => x.staff_id));   // D91: NV đã cam kết / cập nhật môn nào trong vòng này thì thôi nhắc trễ\n      const ids = [...miss.keys()].filter((sid) => !did.has(sid));
+      if (ids.length) await pushMany(ids.map((sid) => ({ staff_id: sid, data: { title: `⏰ Còn ${Math.round(left)} phút: cam kết môn yếu`, body: `Chưa cam kết: ${miss.get(sid)!.slice(0, 3).join(", ")}${miss.get(sid)!.length > 3 ? "…" : ""} · hạn ${hmOf(rd.deadline)} — bấm để cam kết`, url: APP + "#commit", tag: "commit-rm-" + rd.id, kind: "nag" } as PushData }))).catch(() => {});
       await rest(`commit_rounds?id=eq.${rd.id}`, { method: "PATCH", body: JSON.stringify({ remind_at: new Date().toISOString() }) });
       out.remind = ids.length;
     }
     // quá hạn: chưa cam kết → "không cam kết"
     if (now >= dl && !rd.auto_at) {
       const p: any[] = await rest(`commitments?round_id=eq.${rd.id}&status=eq.pending`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ status: "none" }) });
-      const ids = [...new Set(p.map((x) => x.staff_id))];
-      if (ids.length) await pushMany(ids.map((sid) => ({ staff_id: sid, data: { title: "⚠️ Bạn chưa cam kết môn yếu", body: "Quá hạn — vẫn cam kết bù được (ghi trễ), quản lý đã được báo", url: APP + "#commit", tag: "commit-none-" + rd.id, kind: "over" } as PushData }))).catch(() => {});
+      const miss = new Map<string, string[]>(); for (const x of p) miss.set(x.staff_id, [...(miss.get(x.staff_id) || []), x.item]);
+      const did = new Set(((await rest(`commitments?select=staff_id&round_id=eq.${rd.id}&committed_at=not.is.null`)) as any[]).map((x) => x.staff_id));   // D91: NV đã cam kết / cập nhật môn nào trong vòng này thì thôi nhắc trễ\n      const ids = [...miss.keys()].filter((sid) => !did.has(sid));
+      if (ids.length) await pushMany(ids.map((sid) => ({ staff_id: sid, data: { title: "⚠️ Bạn chưa cam kết môn yếu", body: `Chưa cam kết: ${miss.get(sid)!.slice(0, 3).join(", ")}${miss.get(sid)!.length > 3 ? "…" : ""} — vẫn cam kết bù được (ghi trễ), quản lý đã được báo`, url: APP + "#commit", tag: "commit-none-" + rd.id, kind: "over" } as PushData }))).catch(() => {});
       await rest(`commit_rounds?id=eq.${rd.id}`, { method: "PATCH", body: JSON.stringify({ auto_at: new Date().toISOString() }) });
       out.none = ids.length;
     }
