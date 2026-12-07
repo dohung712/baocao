@@ -13,7 +13,7 @@ import { initHide } from "../../v2/js/hidemode.js";
 import { initAvatars } from "../../v2/js/avatar.js";
 import { initTicker } from "../../v2/js/ticker.js";
 applyLayout();   // D18: giao diện laptop trên điện thoại (nếu đã chọn)
-import { registerSW } from "../../v2/js/push.js";
+import { registerSW, pushState, enablePush } from "../../v2/js/push.js";
 import { setViewAs } from "../../v2/js/viewas.js";
 import { initSearch } from "../../v2/js/search.js";   // D45 🔎 tìm kiếm
 import { initQuick } from "../../v2/js/quick.js";
@@ -189,6 +189,29 @@ function remind() {
   onChange((w) => { if (w === "cv") rem(); }); document.addEventListener("remind:refresh", rem);
 }
 
+// 07/12/2026: 🔔 Bật thông báo trên máy này (V3 chưa có nút → máy cài Super 351 không đăng ký nhận thông báo được)
+const PUSH_HIDE = "v3-push-hide";
+async function renderPushBanner() {
+  const box = $("#v3Push"); if (!box) return;
+  let st = "unsupported";
+  try { st = await pushState(); } catch { /* bỏ qua */ }
+  let hidden = false; try { hidden = localStorage.getItem(PUSH_HIDE) === vnToday(); } catch { /* bỏ qua */ }
+  if (!["off", "denied", "ios-install"].includes(st) || S.me?.viewAs || hidden) { box.hidden = true; box.innerHTML = ""; return; }
+  const msg = st === "off" ? "Nhận việc mới, nhắc hạn, yêu cầu duyệt ngay trên màn hình khoá."
+    : st === "denied" ? "Máy đang chặn: vào Cài đặt → Ứng dụng → Super 351 (hoặc Chrome) → Thông báo → Cho phép, rồi mở lại app."
+    : "iPhone: bấm Chia sẻ → Thêm vào MH chính, mở từ biểu tượng mới rồi bật thông báo.";
+  box.innerHTML = `<div class="banner info"><div class="grow"><b>🔔 Bật thông báo trên máy này</b><br><span class="small">${msg}</span></div>
+    <div class="row">${st === "off" ? `<button type="button" class="btn primary small" data-push="on">Bật</button>` : ""}<button type="button" class="btn ghost small" data-push="hide">Để sau</button></div></div>`;
+  box.hidden = false;
+  box.onclick = async (e) => {
+    const b = e.target.closest("[data-push]"); if (!b) return;
+    if (b.dataset.push === "hide") { try { localStorage.setItem(PUSH_HIDE, vnToday()); } catch { /* bỏ qua */ } box.hidden = true; return; }
+    b.disabled = true;
+    try { await enablePush(); toast("Đã bật thông báo — có thông báo thử gửi tới máy này", 4000); box.hidden = true; }
+    catch (x) { toast(errMsg(x), 6000); b.disabled = false; }
+  };
+}
+
 async function enterApp() {
   show("boot");
   try {
@@ -217,6 +240,7 @@ async function enterApp() {
   initTicker();   // D23: 📢 chữ chạy đầu trang   // D20: 🙈 chế độ ẩn (Admin) · NV: tab / mục bị ẩn biến mất
   startRealtime();
   registerSW();   // nhận thông báo đẩy (sw.js) — không lưu đệm trang
+  renderPushBanner();   // 🔔 nút bật thông báo (cũng tự ghi lại máy đã đăng ký khi đổi tài khoản)
   if (S.user?.user_metadata?.must_change) setTimeout(() => setPassword(false, true), 300);
   const id = location.hash.slice(1).split("?")[0] || (isManager() ? "home" : "today");
   go(id);
