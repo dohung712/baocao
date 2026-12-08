@@ -77,8 +77,10 @@ function goalHtml(bi) {
     if (!p?.target) return `<div class="qlrow"><div class="t"><b>${name}</b><small>chưa có target</small></div></div>`;
     const aim = (p.target * G) / 100, need = Math.max(0, aim - p.actual), per = left ? need / left : need;
     const fcAim = p.fc !== null ? (p.fc * 100) / p.target : null;
-    return `<div class="qlrow"><div class="t"><b>${name}</b><small>đã ${tr(p.actual)} / đích ${G}% ${tr(aim)} · dự kiến ${num(fcAim, 0)}% · đang bán TB ${tr(p.pace)}/ngày${dayNow !== null && dayNow !== undefined ? ` · hôm nay đã ${tr(dayNow)}` : ""}</small></div>
-      ${need > 0 ? `<div style="text-align:right"><b class="${p.pace !== null && per > p.pace * 1.15 ? "bad" : ""}">${tr(per)}</b><small class="muted" style="display:block;font-size:11px">cần mỗi ngày</small></div>` : `<span class="pill ok">Đã đủ ${G}%</span>`}</div>`;
+    // D103: quy ra % chỉ tiêu ngày (target tháng / số ngày trong tháng) — mỗi ngày cần đạt bao nhiêu % để về đích G%
+    const plan = days.tot ? p.target / days.tot : null, pctOf = (v) => (plan && v !== null && v !== undefined ? (v * 100) / plan : null);
+    return `<div class="qlrow"><div class="t"><b>${name}</b><small>đã ${tr(p.actual)} / đích ${G}% ${tr(aim)} · dự kiến ${num(fcAim, 0)}% · đang bán TB ${tr(p.pace)}/ngày${pctOf(p.pace) !== null ? ` (${num(pctOf(p.pace), 0)}% chỉ tiêu ngày)` : ""}${dayNow !== null && dayNow !== undefined ? ` · hôm nay đã ${tr(dayNow)}${pctOf(dayNow) !== null ? ` (${num(pctOf(dayNow), 0)}%)` : ""}` : ""}</small></div>
+      ${need > 0 ? `<div style="text-align:right"><b class="${p.pace !== null && per > p.pace * 1.15 ? "bad" : ""}">${pctOf(per) !== null ? `${num(pctOf(per), 0)}%` : tr(per)}</b><small class="muted" style="display:block;font-size:11px">${pctOf(per) !== null ? `chỉ tiêu ngày mỗi ngày · ${tr(per)}` : "cần mỗi ngày"}</small></div>` : `<span class="pill ok">Đã đủ ${G}%</span>`}</div>`;
   };
   const revBox = `<div class="card"><div class="card-h"><h2>💰 Doanh thu cần mỗi ngày để về ${G}%</h2><span class="small muted">còn ${left ?? "?"} ngày · số BI${bi.through ? " tới " + dmy(bi.through) : ""}</span></div>
     ${chs.map((c) => revLine(CHN[c], bi.rev[c], bi.day?.stores?.[c]?.dt_qd ?? null)).join("")}${chs.length > 1 && bi.total ? revLine("Tổng 2 siêu thị", bi.total, null) : ""}
