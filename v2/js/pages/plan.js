@@ -1,13 +1,17 @@
 // D81 🎯 Kế hoạch triển khai (chỉ quản lý): gộp các file triển khai thành 1 bảng việc có hạn, thông tin quan trọng, báo cáo copy gửi cấp trên.
+// D99 (08/12): gộp với "CV Quản Lý" (v3/qlcv.js dùng chung bảng mplan_item) → 1 tab 🗂️ CV Quản lý: ô ⚡ thêm nhanh ở Cần làm, 📌 Ghi chú = Thông tin, 📎 Tài liệu = link / file Drive của QL.
 // Nhắc việc (thông báo đẩy + Telegram) chạy ở máy chủ: supabase/functions/_shared/mplan.ts
 import { $, esc, toast, modal, confirmBox, copyText, vnToday, vnHM, addDays, weekStart, dm, dmy, dow } from "../ui.js";
 import { sb, S, isManager, errMsg } from "../store.js";
 import { GROUPS, FACTORS, STORES, STATUS, grpName, storeText, occurrences, buckets, leftText, repeatText, vtbMap, vtbCells, reportText, reportTable, toTsv } from "../lib-plan.js";
 import { gcalUrl } from "../lib-planin.js";
+import { parseDeadline } from "../quick.js";
 import { mount, preload, calEmails } from "./plan-in.js";
 
-let root, P = { items: [], done: [], vtb: [] }, tab = "todo", store = "", period = "week";
-const TABS = [["todo", "⚡ Cần làm"], ["in", "📥 Nhập việc"], ["all", "🗂️ Theo nhóm"], ["cal", "📅 Lịch"], ["info", "📌 Thông tin"], ["report", "📤 Báo cáo sếp"], ["gcal", "🔔 Calendar"]];
+let root, P = { items: [], done: [], vtb: [] }, tab = "todo", store = "", period = "week", L = null, prefill = null;
+const TABS = [["todo", "⚡ Cần làm"], ["all", "🗂️ Theo nhóm"], ["cal", "📅 Lịch"], ["info", "📌 Ghi chú"], ["docs", "📎 Tài liệu"], ["in", "📥 Nhập từ file"], ["report", "📤 Báo cáo sếp"], ["gcal", "🔔 Calendar"]];
+const QSRC = "CV Quản Lý";
+const defDue = () => { const n = new Date(Date.now() + 7 * 36e5), d = n.toISOString().slice(0, 10), h = n.getUTCHours(); return h < 16 ? `${d}T17:00` : `${addDays(d, 1)}T08:00`; };
 const isUrl = (s) => /^https?:\/\/\S+$/i.test(String(s || "").trim());
 const links = (s) => esc(s).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">🔗 ${u.replace(/^https?:\/\/(www\.)?/, "").slice(0, 46)}…</a>`);
 const mine = () => P.items.filter((x) => !store || !x.store || x.store === store);
@@ -39,8 +43,8 @@ export async function banner(el, go) {
 export async function render(view) {
   root = view;
   if (!isManager()) { view.innerHTML = `<div class="empty">Trang này chỉ dành cho quản lý.</div>`; return; }
-  view.innerHTML = `<div class="page-h"><div><h1>🎯 Kế hoạch triển khai</h1><p>Việc, hạn và báo cáo của quản lý · chỉ quản lý xem và nhận nhắc việc</p></div>
-    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" type="button" data-tab="in">📥 Dán / úp file</button><button class="btn" type="button" data-new>＋ Thêm</button></div></div><div id="plBody"><div class="empty">Đang tải…</div></div>`;
+  view.innerHTML = `<div class="page-h"><div><h1>🗂️ CV Quản lý</h1><p>Mọi việc, hạn, ghi chú, tài liệu và báo cáo của quản lý ở 1 chỗ (kế hoạch triển khai) · chỉ quản lý xem và nhận nhắc việc</p></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-tab="in">📥 Nhập từ file</button><button class="btn primary" type="button" data-new>＋ Thêm chi tiết</button></div></div><div id="plBody"><div class="empty">Đang tải…</div></div>`;
   view.onclick = onClick;
   await preload();
   await load();
@@ -75,9 +79,16 @@ function row(o, showDate = true) {
 const section = (title, list, empty, showDate = true) => `<div style="margin-bottom:16px"><h3 style="margin:0 0 8px">${title} <span class="muted small">(${list.length})</span></h3>
   ${list.length ? `<div class="stack" style="gap:8px">${list.map((o) => row(o, showDate)).join("")}</div>` : `<p class="small muted">${empty}</p>`}</div>`;
 
+function quickHtml() {
+  const v = prefill || {};
+  return `<form class="card" id="plQ" style="margin-bottom:12px;padding:10px 12px;box-shadow:none"><div class="fields" style="align-items:end">
+    <label style="grid-column:1/-1">⚡ Thêm nhanh việc cần làm<input id="plQt" maxlength="200" required placeholder="VD: Gọi nhà cung cấp phướn 17h mai" value="${esc(v.title || "")}"></label>
+    <label>Hạn<input id="plQd" type="datetime-local" required value="${esc(v.due || defDue())}"></label><label>Link (nếu có)<input id="plQl" maxlength="500" placeholder="https://…" value="${esc(v.link || "")}"></label></div>
+    <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center"><button class="btn primary" type="submit">＋ Tạo việc (có nhắc)</button><span class="tiny muted" id="plQh">Gõ “17h mai”, “thứ 6”, “10/12”… tool tự điền hạn. Cần lặp lại / người phụ trách → ＋ Thêm chi tiết.</span></div></form>`;
+}
 function todoHtml() {
   const b = buckets(tasks(), P.done, vnToday());
-  return section("⛔ Quá hạn", b.over, "Không có việc quá hạn 🎉") + section("🔥 Hôm nay", b.today, "Không còn việc nào trong hôm nay.", false)
+  return quickHtml() + section("⛔ Quá hạn", b.over, "Không có việc quá hạn 🎉") + section("🔥 Hôm nay", b.today, "Không còn việc nào trong hôm nay.", false)
     + section("📆 3 ngày tới", b.soon, "Chưa có việc.") + (b.doneToday.length ? `<details><summary class="small">✅ Đã xong hôm nay (${b.doneToday.length})</summary><div class="stack" style="gap:8px;margin-top:8px">${b.doneToday.map((o) => row(o, false)).join("")}</div></details>` : "");
 }
 function allHtml() {
@@ -114,6 +125,20 @@ function infoHtml() {
     <div style="white-space:pre-line;margin-top:8px;overflow-wrap:anywhere">${links(x.detail)}</div>
     <div class="row" style="gap:6px;margin-top:8px">${isUrl(x.link) ? `<a class="btn small" href="${esc(x.link)}" target="_blank" rel="noopener">🔗 Mở link</a>` : ""}<button class="btn small ghost" type="button" data-cpinfo="${x.id}">📋 Copy</button><button class="btn small ghost" type="button" data-edit="${x.id}">✏️</button><button class="btn small ghost danger" type="button" data-del="${x.id}">🗑️</button></div></details>`).join("");
 }
+function docsHtml() {
+  if (!L) return `<div class="empty">Đang tải…</div>`;
+  const groups = new Map(); for (const x of L.links || []) { const g = x.grp || "Khác"; groups.set(g, [...(groups.get(g) || []), x]); }
+  const r = (t, u, n) => `<div class="row" style="gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)"><div style="flex:1;min-width:0"><a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>${n ? `<div class="tiny muted">${esc(n)}</div>` : ""}</div><button class="btn small ghost" type="button" data-mk="${esc(t)}|${esc(u)}">＋ Việc</button></div>`;
+  return `<p class="small muted">Link và file của QL (thư mục Drive “Tool Báo Cáo / Công việc”). Bấm <b>＋ Việc</b> để biến thành việc có hạn.</p>
+    ${[...groups].map(([g, a]) => `<div class="card" style="margin-bottom:10px"><div class="card-h"><h3>${esc(g)}</h3></div>${a.map((x) => r(x.title, x.url, x.note)).join("")}</div>`).join("") || (L.links ? `<div class="empty">Chưa có link nào.</div>` : `<p class="small muted">Không đọc được link.</p>`)}
+    <div class="card"><div class="card-h"><h3>📎 File gần đây</h3></div>${(L.files || []).slice(0, 30).map((f) => r(f.name, f.url, f.note)).join("") || `<div class="empty">Chưa có file.</div>`}</div>
+    <button class="btn block" type="button" data-page="qlwork" style="margin-top:10px">Thêm / sửa link, úp file ›</button>`;
+}
+async function loadDocs() {
+  const [l, f] = await Promise.all([sb.from("ql_links").select("*").order("grp").order("sort").order("id").limit(500), sb.from("ql_files").select("*").order("created_at", { ascending: false }).limit(100)]);
+  L = { links: l.error ? null : l.data || [], files: f.error ? null : f.data || [] };
+  if (tab === "docs") draw();
+}
 function range() {
   const t = vnToday();
   if (period === "day") return [t, t];
@@ -146,7 +171,17 @@ function draw() {
     <div class="mh-kpi">${k(b.over.length, "quá hạn", b.over.length ? "bad" : "", "todo")}${k(b.today.length, "còn lại hôm nay", b.today.length ? "warn" : "", "todo")}${k(`${ok}/${once.length}`, "việc có hạn đã xong", "", "all")}</div>
     ${tabBar}
     <div class="chips" style="margin:8px 0">${["", ...STORES].map((s) => `<button type="button" class="chip ${store === s ? "on" : ""}" data-store="${s}">${s || "Cả 2 siêu thị"}</button>`).join("")}</div>
-    ${({ todo: todoHtml, all: allHtml, cal: calHtml, info: infoHtml, report: reportHtml })[tab]()}`;
+    ${({ todo: todoHtml, all: allHtml, cal: calHtml, info: infoHtml, docs: docsHtml, report: reportHtml })[tab]()}`;
+  if (tab === "docs" && !L) loadDocs().catch(() => {});
+  const f = $("#plQ"); if (!f) return;
+  const qt = $("#plQt"), qd = $("#plQd"); let touched = !!prefill?.due;
+  qd.oninput = () => { touched = true; };
+  qt.oninput = () => { if (touched) return; const p = parseDeadline(qt.value); if (p) { qd.value = p; $("#plQh").textContent = `Đã đọc hạn ${p.slice(8, 10)}/${p.slice(5, 7)} ${p.slice(11)} — sửa ở ô Hạn nếu sai.`; } };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const title = qt.value.trim(), due = qd.value; if (!title || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(due)) return toast("Nhập việc và hạn.");
+    if (await write(sb.from("mplan_item").insert({ kind: "task", grp: "vh", title, detail: "", pic: "", store: store || "", repeat: "once", due_date: due.slice(0, 10), due_hm: due.slice(11, 16), prio: 2, remind: true, src: QSRC, link: $("#plQl").value.trim(), created_by: S.me.email, ...stamp() }), "Đã tạo việc, sẽ được nhắc")) prefill = null;
+  };
 }
 
 const byId = (id) => P.items.find((x) => String(x.id) === String(id));
@@ -206,6 +241,7 @@ async function onClick(e) {
   const q = (a) => e.target.closest(`[${a}]`);
   let b;
   if ((b = q("data-tab"))) { tab = b.dataset.tab; return draw(); }
+  if ((b = q("data-mk"))) { const k = b.dataset.mk.lastIndexOf("|"); prefill = { title: "Xử lý: " + b.dataset.mk.slice(0, k), link: b.dataset.mk.slice(k + 1) }; tab = "todo"; draw(); $("#plQt")?.focus(); return; }
   if ((b = q("data-store"))) { store = b.dataset.store; return draw(); }
   if ((b = q("data-period"))) { period = b.dataset.period; return draw(); }
   if (q("data-new")) return edit();

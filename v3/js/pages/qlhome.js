@@ -16,7 +16,7 @@ export async function render(view, _p, ctx = {}) {
   if (!isManager()) { view.textContent = "Chỉ quản lý được truy cập."; return; }
   const today = vnToday();
   let disposed = false, stopDay = null;
-  view.innerHTML = `<div class="v3-masthead"><div><h1>Hôm nay</h1><p>${esc(setting("STORE_NAME", "Siêu thị"))} · ${dow(today)} ${esc(dmy(today))}</p></div><div class="v3-actions"><button class="btn" type="button" data-page="jobs">📋 Giao việc</button><button class="btn" type="button" data-page="plan">🎯 Kế hoạch</button></div></div>
+  view.innerHTML = `<div class="v3-masthead"><div><h1>Hôm nay</h1><p>${esc(setting("STORE_NAME", "Siêu thị"))} · ${dow(today)} ${esc(dmy(today))}</p></div><div class="v3-actions"><button class="btn" type="button" data-page="jobs">📋 Giao việc</button><button class="btn" type="button" data-page="plan">🗂️ CV Quản lý</button></div></div>
     <div class="qlk" id="qlK"><div class="empty">Đang tải…</div></div>
     <section class="qlgoal" id="qlGoal"><div class="empty">Đang tính mục tiêu hôm nay…</div></section>
     <aside class="qlside">

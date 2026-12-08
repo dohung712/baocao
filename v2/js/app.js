@@ -60,7 +60,7 @@ const PAGES = [
   { id: "td", icon: "🏁", label: "Thi đua", mod: empTd, emp: true, tab: true },
   { id: "report", icon: "📝", label: "Báo cáo", mod: report },
   { id: "jobs", icon: "📋", label: "Giao việc", mod: jobs, manager: true, tab: true },
-  { id: "plan", icon: "🎯", label: "Kế hoạch", mod: plan, manager: true, tab: true, ok: () => true },   // D81 ke hoach trien khai cua QL
+  { id: "plan", icon: "🗂️", label: "CV Quản lý", mod: plan, manager: true, tab: true, ok: () => true },   // D81 ke hoach trien khai cua QL
   { id: "duyet", icon: "📥", label: "Duyệt", mod: duyet, manager: true, tab: true },
   { id: "advisor", icon: "🧠", label: "Cố vấn", mod: advisor, manager: true, tab: true },
   { id: "score", icon: "🏅", label: "Xếp hạng", mod: { render: rankhub.make("score") }, tab: true, ok: hubOk, group: ["ranking", "me", "commit", "race", "nvtrack"] },
@@ -83,7 +83,7 @@ const PAGES = [
   { id: "me", icon: "👤", label: "Của tôi", mod: { render: rankhub.make("me") }, ok: hubOk, alias: true },
   // 08/12/2026 trang quản lý chuyển từ v3 sang (mở từ ▦ Tất cả / 🔎 / lối tắt)
   { id: "qlday", icon: "🔔", label: "Nhắc việc", mod: qlDay, manager: true, ok: () => true, alias: true },
-  { id: "qlcv", icon: "🗂️", label: "CV Quản Lý", mod: qlCv, manager: true, ok: () => true, alias: true },
+  { id: "qlcv", icon: "🗂️", label: "CV Quản lý", mod: plan, manager: true, ok: () => true, alias: true },   // D99 gộp vào plan
   { id: "qlrev", icon: "💰", label: "Doanh thu (QL)", mod: qlRev, manager: true, ok: () => true, alias: true },
   { id: "super", icon: "⚡", label: "Điều hành chi tiết", mod: superApp, manager: true, ok: () => true, alias: true },
   { id: "performance", icon: "📈", label: "Hiệu quả công việc", mod: perf, manager: true, ok: () => true, alias: true },
@@ -120,13 +120,13 @@ function renderNav() {
 }
 
 // D74: menu gọn cho Quản lý / Chủ quản — máy tính 6 mục · điện thoại Điều hành · Công việc · ➕ Tạo · Số liệu · Tất cả
-const MGR = { today: ["🏠", "Hôm nay"], qlcv: ["🗂️", "CV Quản lý"], jobs: ["📋", "Công việc"], plan: ["🎯", "Kế hoạch"], duyet: ["📥", "Duyệt"], store: ["📊", "Số liệu"], score: ["🏅", "Xếp hạng"], all: ["▦", "Tất cả"] };
+const MGR = { today: ["🏠", "Hôm nay"], plan: ["🗂️", "CV Quản lý"], jobs: ["📋", "Công việc"], duyet: ["📥", "Duyệt"], store: ["📊", "Số liệu"], score: ["🏅", "Xếp hạng"], all: ["▦", "Tất cả"] };
 function mgrNav() {
   const ok = new Set(allowed().map((p) => p.id)), main = Object.keys(MGR).filter((id) => ok.has(id));
   const cur = PAGES.find((p) => p.id === current), at = main.includes(current) ? current : main.find((id) => PAGES.find((p) => p.id === id)?.group?.includes(current)) || (current === "mine" ? "today" : "all");
   const btn = (id, wrap) => { const n = id === (wrap ? "today" : "duyet") ? pendingCount() : 0; return `<button type="button" data-page="${id}" class="${at === id ? "on" : ""}"><span>${MGR[id][0]}</span>${wrap ? "" : " "}${MGR[id][1]}${n ? `<b class="badge">${n}</b>` : ""}</button>`; };
   $("#nav").innerHTML = main.map((id) => btn(id)).join("");
-  const phone = ["today", "qlcv", null, "jobs", "store", "all"];   // 08/12/2026: CV Quản lý có tab riêng
+  const phone = ["today", "plan", null, "jobs", "store", "all"];   // D99: CV Quản lý = Kế hoạch triển khai (1 tab)
   $("#tabbar").innerHTML = phone.map((id) => (id === null ? `<button type="button" class="e-fab" id="btnNew" aria-label="Tạo mới">＋</button>` : ok.has(id) ? btn(id, true) : "")).join("");
   $("#btnNew").onclick = createSheet;
   document.body.dataset.title = MGR[current]?.[1] || cur?.label || "";
