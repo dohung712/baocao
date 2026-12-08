@@ -29,6 +29,9 @@ export async function sbBack(cfg: Record<string, any>) {
   // 2) chuyển ảnh về Drive
   if (cfg.SB_BACK_ON === false) return Object.keys(out).length ? out : null;
   if (cfg.SB_BACK_PAUSE && Date.parse(String(cfg.SB_BACK_PAUSE)) > Date.now()) return Object.keys(out).length ? out : null;
+  // Chỉ chuyển ban đêm (SB_BACK_FROM 22:30 → SB_BACK_TO 06:30): Apps Script có hạn mức ghi Drive mỗi ngày ("Limit Exceeded: Drive") → ban ngày để dành cho NV nộp ảnh
+  const hm = vnParts().hm, from = String(cfg.SB_BACK_FROM || "22:30"), to = String(cfg.SB_BACK_TO || "06:30");
+  if (!(hm >= from || hm < to)) return Object.keys(out).length ? out : null;
   const ids: any[] = await rpc("sb_photo_jobs", { p_limit: 10 });
   if (!ids?.length) return Object.keys(out).length ? out : null;
   const jobs: any[] = await rest(`jobs?select=id,staff_id,title,type_id,photos,done_at,created_at&id=in.(${ids.map((x) => x.id).join(",")})`);
@@ -36,7 +39,7 @@ export async function sbBack(cfg: Record<string, any>) {
   const staff = new Map<string, string>((await rest(`staff?select=id,name&id=in.(${[...new Set(jobs.map((j) => j.staff_id))].map((s) => `"${s}"`).join(",")})`)).map((s: any) => [s.id, s.name]));
   const tids = [...new Set(jobs.map((j) => j.type_id).filter(Boolean))];
   const types = new Map<number, string>(tids.length ? (await rest(`job_types?select=id,name&id=in.(${tids.join(",")})`)).map((t: any) => [t.id, t.name]) : []);
-  let moved = 0, budget = Number(cfg.SB_BACK_BATCH) || 6;
+  let moved = 0, budget = Number(cfg.SB_BACK_BATCH) || 8;
   for (const j of jobs) {
     if (budget <= 0) break;
     const path = [...base, clean(`${j.staff_id} - ${staff.get(j.staff_id) || ""}`), clean(types.get(j.type_id) || "Việc khác")];
