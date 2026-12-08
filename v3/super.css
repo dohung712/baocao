@@ -138,3 +138,4 @@
   [data-v3-page="home"] #qlApprove{margin:0}
   [data-v3-page="home"] .qlshort{grid-template-columns:repeat(2,1fr)}
 }
+.qldone{margin:4px 0 12px}.qldone summary{cursor:pointer;color:var(--muted,#6b778c);font-size:13px;padding:6px 2px}
