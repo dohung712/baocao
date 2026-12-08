@@ -19,7 +19,7 @@ export async function shotAiCheck(photos: { id?: string; url?: string }[]): Prom
   for (const p of (photos || []).slice(0, 6)) {
     const id = p.id || (String(p.url || "").match(/[-\w]{25,}/) || [])[0];
     if (!id) continue;
-    const r = await fetch(`https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w1000`, { redirect: "follow" });
+    const r = await fetch(String(p.id || "").startsWith("sb:") ? String(p.url) : `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w1000`, { redirect: "follow" });   // D102
     if (!r.ok || !/^image\//.test(r.headers.get("content-type") || "")) continue;
     parts.push({ inline_data: { mime_type: r.headers.get("content-type")!.split(";")[0], data: toB64(await r.arrayBuffer()) } });
   }

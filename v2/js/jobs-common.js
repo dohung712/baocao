@@ -9,7 +9,7 @@ export function vnAt(iso) { const p = Object.fromEntries(fmtVN.formatToParts(new
 export const whenTxt = (iso, today = vnToday()) => { const p = vnAt(iso); return p.date === today ? p.hm : `${p.hm} ${dow(p.date)} ${dm(p.date)}`; };
 export const minsTxt = (n) => n >= 1440 ? `${Math.floor(n / 1440)} ngày${Math.floor((n % 1440) / 60) ? " " + Math.floor((n % 1440) / 60) + " giờ" : ""}` : n >= 60 ? `${Math.floor(n / 60)} giờ${n % 60 ? " " + (n % 60) + " phút" : ""}` : `${n} phút`;
 export const nPhotos = (j) => (Array.isArray(j.photos) ? j.photos.length : 0);
-export const thumb = (f, w = 400) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(f.id)}&sz=w${w}`;
+export const thumb = (f, w = 400) => String(f.id || "").startsWith("sb:") ? f.url : `https://drive.google.com/thumbnail?id=${encodeURIComponent(f.id)}&sz=w${w}`;   // D102 ảnh dự phòng Supabase
 
 // Trạng thái hiển thị: done · late (nộp trễ) · missed · over (quá hạn chưa nộp) · soon (≤ 2 giờ) · todo
 export function stateOf(j, now = Date.now()) {

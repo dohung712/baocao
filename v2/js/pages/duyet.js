@@ -84,7 +84,7 @@ function healthBar(h) {
 
 function card(x) {
   const who = x.kind.startsWith("req_") || x.kind === "clean_late" || x.kind === "shot_check" || x.kind === "photo_flag" || x.kind === "rs_move" || x.kind === "shift_fix" ? nm(x.staff_id, x.data?.name) : "";
-  const pics = (x.kind === "shot_check" || x.kind === "photo_flag") && Array.isArray(x.data?.photos) ? `<div class="jb-photos" style="margin-top:6px">${x.data.photos.map((f, i) => `<span class="jb-th"><a href="${esc(f.url)}" target="_blank" rel="noopener"><img src="https://drive.google.com/thumbnail?id=${encodeURIComponent(f.id)}&sz=w400" alt="Ảnh ${i + 1}" loading="lazy"></a></span>`).join("")}</div>` : "";
+  const pics = (x.kind === "shot_check" || x.kind === "photo_flag") && Array.isArray(x.data?.photos) ? `<div class="jb-photos" style="margin-top:6px">${x.data.photos.map((f, i) => `<span class="jb-th"><a href="${esc(f.url)}" target="_blank" rel="noopener"><img src="${String(f.id || "").startsWith("sb:") ? esc(f.url) : `https://drive.google.com/thumbnail?id=${encodeURIComponent(f.id)}&sz=w400`}" alt="Ảnh ${i + 1}" loading="lazy"></a></span>`).join("")}</div>` : "";
   const due = x.kind === "req_delay" && x.data?.due_new ? ` · xin dời đến <b>${esc(at(x.data.due_new))}</b> (hạn cũ ${esc(at(x.data.due_old))})` : "";
   const st = x.status === "open" ? "" : `<span class="pill ${x.status === "rejected" ? "bad" : "ok"}">${{ approved: "✅ Đã duyệt", rejected: "❌ Từ chối", done: "✔️ Xong" }[x.status]}</span> <span class="tiny muted">${esc(x.note || "")}${x.decided_by ? " · " + esc(x.decided_by === "tro-ly" ? "Trợ lý tự đóng" : x.decided_by) : ""}${x.decided_at ? " · " + esc(at(x.decided_at)) : ""}</span>`;
   let btn = "";

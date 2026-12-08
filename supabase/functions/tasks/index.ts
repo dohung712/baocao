@@ -7,7 +7,7 @@
 //  • shift_put:    D17 lưu file lịch ca .xlsx đã duyệt (🤖 Xếp ca) vào thư mục lịch ca                 (quản lý)
 //  • ql_upload / ql_delete / ql_links_sync: D44 🗂️ Công việc — file + danh sách link của QL vào Drive "Tool Báo Cáo / Công việc"  (quản lý)
 //  • xepca_rules:  D17c rule xếp ca bằng chữ → AI → bản xem trước cấu hình (chưa lưu)                  (quản lý)
-import { json, CORS, rest, member, gemini, vnParts } from "../_shared/common.ts";
+import { json, CORS, rest, member, gemini, vnParts, URL_BASE, KEY } from "../_shared/common.ts";
 import { SCHEMA, systemPrompt, toFields } from "./prompt.ts";
 import { driveVersion } from "../_shared/drive.ts";
 import { qlPostsSync } from "../_shared/qlpost.ts";
@@ -83,7 +83,9 @@ async function jobUpload(m: { role: string; staff_id: string | null; stores: str
   const path = [...(Array.isArray(base) ? base.map(String) : ["Tool Báo Cáo", "01 - Ảnh minh chứng công việc"]), cleanName(`${st.id} - ${st.name}`), cleanName(type || "Việc khác")];
   const now = vnParts();
   const name = `${now.date}_${now.hm.replace(":", "h")}_${cleanName(job.title).slice(0, 60)}_${idx}.jpg`;
-  const f = await drive({ action: "upload", path, name, mime: "image/jpeg", data });
+  let f: any;
+  try { f = await drive({ action: "upload", path, name, mime: "image/jpeg", data }); }
+  catch (e) { if (e instanceof Error && e.message === OLD_SCRIPT) throw e; return await sbUpload(st.id, name, data, String((e as Error)?.message || e)); }   // D102: Drive lỗi / hết hạn mức → lưu tạm Supabase, NV vẫn nộp được
   if (!f.version || !Array.isArray(f.folders)) {   // Apps Script bản cũ bỏ qua path → file rơi vào thư mục gốc: dọn đi rồi báo
     if (f.id) await drive({ action: "delete", ids: [f.id] }).catch(() => {});
     throw new Error(OLD_SCRIPT);
@@ -92,6 +94,21 @@ async function jobUpload(m: { role: string; staff_id: string | null; stores: str
   if (folder?.id) await rest("job_folders?on_conflict=staff_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
     body: JSON.stringify({ staff_id: st.id, folder_id: folder.id, folder_url: folder.url || "", updated_at: new Date().toISOString() }) }).catch(() => {});
   return { id: f.id, url: f.url, name: f.name, size: f.size };
+}
+
+// D102 dự phòng: Google Drive (Apps Script) lỗi / "Limit Exceeded" → ảnh lưu bucket thidua-v2/jobs/… + link ký 1 năm; id "sb:<path>"
+async function sbUpload(staffId: string, name: string, data: string, why: string) {
+  const bin = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+  const p = `jobs/${String(staffId).replace(/[^\w-]/g, "_")}/${vnParts().date}/${crypto.randomUUID().slice(0, 8)}_${name.replace(/[^\w.\-À-ỹ ]/g, "_")}`;
+  const key = p.split("/").map(encodeURIComponent).join("/");
+  const h = { apikey: KEY, Authorization: "Bearer " + KEY };
+  const up = await fetch(`${URL_BASE}/storage/v1/object/thidua-v2/${key}`, { method: "POST", headers: { ...h, "Content-Type": "image/jpeg", "x-upsert": "true" }, body: bin });
+  if (!up.ok) throw new Error("Drive lỗi (" + why + ") và lưu dự phòng cũng lỗi: " + (await up.text()).slice(0, 120));
+  const sg = await fetch(`${URL_BASE}/storage/v1/object/sign/thidua-v2/${key}`, { method: "POST", headers: { ...h, "Content-Type": "application/json" }, body: JSON.stringify({ expiresIn: 60 * 60 * 24 * 365 }) });
+  const sj: any = await sg.json().catch(() => ({}));
+  const url = sj.signedURL ? `${URL_BASE}/storage/v1${sj.signedURL}` : "";
+  console.log("job_upload fallback", staffId, why);
+  return { id: "sb:" + p, url, name, size: bin.length, sb: 1 };
 }
 
 Deno.serve(async (req) => {

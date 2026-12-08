@@ -96,7 +96,7 @@ async function aiSample(cfg: Record<string, any>) {
   for (const j of pick) {
     const parts: any[] = [];
     for (const p of (j.photos || []).slice(0, 2)) {
-      const r = await fetch(`https://drive.google.com/thumbnail?id=${encodeURIComponent(p.id)}&sz=w640`, { redirect: "follow" }).catch(() => null);
+      const r = await fetch(String(p.id || "").startsWith("sb:") ? String(p.url) : `https://drive.google.com/thumbnail?id=${encodeURIComponent(p.id)}&sz=w640`, { redirect: "follow" }).catch(() => null);
       if (r?.ok && /^image\//.test(r.headers.get("content-type") || "")) parts.push({ inline_data: { mime_type: r.headers.get("content-type")!.split(";")[0], data: toB64(await r.arrayBuffer()) } });
     }
     let note = "không tải được ảnh", bad = false;
