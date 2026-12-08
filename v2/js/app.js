@@ -48,7 +48,9 @@ const qlwork = lazy(() => import("./pages/qlwork.js"));
 const plan = lazy(() => import("./pages/plan.js"));
 // 08/12/2026 gộp v3 vào v2 (1 link duy nhất): các trang quản lý làm ở v3 nạp từ thư mục v3/js/pages
 const V3 = (f) => lazy(() => import("../../v3/js/pages/" + f));
-const qlHome = V3("qlhome.js"), qlDay = V3("qlday.js"), qlCv = V3("qlcv.js"), qlRev = V3("qlrevenue.js"), superApp = V3("super.js"), perf = V3("performance.js"), fanpage = V3("fanpage.js");
+const qlHome = V3("qlhome.js"), qlDay = V3("qlday.js"), qlRev = V3("qlrevenue.js"), superApp = V3("super.js"), perf = V3("performance.js"), fanpage = V3("fanpage.js");
+// D100 📋 Việc & Kế hoạch: 1 tab gom Việc của QL (plan) · Việc nhân viên (jobs) · Hiệu quả (performance)
+const work = (seg) => ({ render: (v, p, c) => import("./pages/work.js").then((m) => m.render(v, p, c, seg, { plan, jobs, performance: perf })) });
 
 // Menu gọn (23/11/2026): chức năng chính trên menu, phần còn lại trong "☰ Thêm".
 // tab: hiện ở thanh dưới (điện thoại) · more: chỉ nằm trong ☰ Thêm · nav: có liệt kê không (vẫn mở được bằng địa chỉ / nút)
@@ -59,8 +61,9 @@ const PAGES = [
   { id: "dt", icon: "💰", label: "Doanh thu", mod: empDt, emp: true, tab: true },
   { id: "td", icon: "🏁", label: "Thi đua", mod: empTd, emp: true, tab: true },
   { id: "report", icon: "📝", label: "Báo cáo", mod: report },
-  { id: "jobs", icon: "📋", label: "Giao việc", mod: jobs, manager: true, tab: true },
-  { id: "plan", icon: "🗂️", label: "CV Quản lý", mod: plan, manager: true, tab: true, ok: () => true },   // D81 ke hoach trien khai cua QL
+  { id: "work", icon: "📋", label: "Việc & Kế hoạch", mod: work(null), manager: true, tab: true, ok: () => true, group: ["plan", "qlcv", "jobs", "performance"] },   // D100
+  { id: "jobs", icon: "👥", label: "Việc nhân viên", mod: work("jobs"), manager: true, alias: true },
+  { id: "plan", icon: "🗂️", label: "Việc của QL", mod: work("plan"), manager: true, alias: true, ok: () => true },   // D81 ke hoach trien khai cua QL
   { id: "duyet", icon: "📥", label: "Duyệt", mod: duyet, manager: true, tab: true },
   { id: "advisor", icon: "🧠", label: "Cố vấn", mod: advisor, manager: true, tab: true },
   { id: "score", icon: "🏅", label: "Xếp hạng", mod: { render: rankhub.make("score") }, tab: true, ok: hubOk, group: ["ranking", "me", "commit", "race", "nvtrack"] },
@@ -83,10 +86,10 @@ const PAGES = [
   { id: "me", icon: "👤", label: "Của tôi", mod: { render: rankhub.make("me") }, ok: hubOk, alias: true },
   // 08/12/2026 trang quản lý chuyển từ v3 sang (mở từ ▦ Tất cả / 🔎 / lối tắt)
   { id: "qlday", icon: "🔔", label: "Nhắc việc", mod: qlDay, manager: true, ok: () => true, alias: true },
-  { id: "qlcv", icon: "🗂️", label: "CV Quản lý", mod: plan, manager: true, ok: () => true, alias: true },   // D99 gộp vào plan
+  { id: "qlcv", icon: "🗂️", label: "Việc của QL", mod: work("plan"), manager: true, ok: () => true, alias: true },   // D99 gộp vào plan
   { id: "qlrev", icon: "💰", label: "Doanh thu (QL)", mod: qlRev, manager: true, ok: () => true, alias: true },
   { id: "super", icon: "⚡", label: "Điều hành chi tiết", mod: superApp, manager: true, ok: () => true, alias: true },
-  { id: "performance", icon: "📈", label: "Hiệu quả công việc", mod: perf, manager: true, ok: () => true, alias: true },
+  { id: "performance", icon: "📈", label: "Hiệu quả công việc", mod: work("performance"), manager: true, ok: () => true, alias: true },
   { id: "fanpage", icon: "📣", label: "Fanpage", mod: fanpage, manager: true, ok: () => true, alias: true },
   { id: "board0", icon: "🏠", label: "Bảng điều hành (cũ)", mod: home, manager: true, ok: () => true, alias: true },
 ];
@@ -120,16 +123,16 @@ function renderNav() {
 }
 
 // D74: menu gọn cho Quản lý / Chủ quản — máy tính 6 mục · điện thoại Điều hành · Công việc · ➕ Tạo · Số liệu · Tất cả
-const MGR = { today: ["🏠", "Hôm nay"], plan: ["🗂️", "CV Quản lý"], jobs: ["📋", "Công việc"], duyet: ["📥", "Duyệt"], store: ["📊", "Số liệu"], score: ["🏅", "Xếp hạng"], all: ["▦", "Tất cả"] };
+const MGR = { today: ["🏠", "Hôm nay"], work: ["📋", "Việc & Kế hoạch"], duyet: ["📥", "Duyệt"], store: ["📊", "Số liệu"], score: ["🏅", "Xếp hạng"], all: ["▦", "Tất cả"] };
 function mgrNav() {
   const ok = new Set(allowed().map((p) => p.id)), main = Object.keys(MGR).filter((id) => ok.has(id));
   const cur = PAGES.find((p) => p.id === current), at = main.includes(current) ? current : main.find((id) => PAGES.find((p) => p.id === id)?.group?.includes(current)) || (current === "mine" ? "today" : "all");
   const btn = (id, wrap) => { const n = id === (wrap ? "today" : "duyet") ? pendingCount() : 0; return `<button type="button" data-page="${id}" class="${at === id ? "on" : ""}"><span>${MGR[id][0]}</span>${wrap ? "" : " "}${MGR[id][1]}${n ? `<b class="badge">${n}</b>` : ""}</button>`; };
   $("#nav").innerHTML = main.map((id) => btn(id)).join("");
-  const phone = ["today", "plan", null, "jobs", "store", "all"];   // D99: CV Quản lý = Kế hoạch triển khai (1 tab)
+  const phone = ["today", "work", null, "duyet", "store", "all"];   // D100: Việc & Kế hoạch gom việc QL + việc NV + hiệu quả
   $("#tabbar").innerHTML = phone.map((id) => (id === null ? `<button type="button" class="e-fab" id="btnNew" aria-label="Tạo mới">＋</button>` : ok.has(id) ? btn(id, true) : "")).join("");
   $("#btnNew").onclick = createSheet;
-  document.body.dataset.title = MGR[current]?.[1] || cur?.label || "";
+  document.body.dataset.title = MGR[at]?.[1] || MGR[current]?.[1] || cur?.label || "";
 }
 async function createSheet() {
   const list = [["assign", "➕", "Giao việc"], ["paste", "📋", "Dán nhanh tin nhắn / triển khai"], ["fundq", "💸", "Nhập quỹ nhanh"], ["commit", "🎯", "Mở vòng cam kết"], ["ticker", "📢", "Đăng chữ chạy thông báo"], ["report", "📝", "Báo cáo ngày"]];

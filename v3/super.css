@@ -142,3 +142,14 @@
 /* 08/12/2026 🎯 Mục tiêu hôm nay: doanh thu cần / ngày + thi đua cần tập trung */
 .qlgoal{display:grid;grid-template-columns:1fr;gap:12px;margin-bottom:12px}.qlgoal .card{margin:0}.qlgoal .qlrow b.bad{color:var(--qbad)}
 @media (min-width:1000px){.qlgoal{grid-template-columns:repeat(3,minmax(0,1fr));grid-column:1/-1;grid-row:3;margin:0}}
+
+/* D100 📋 Việc & Kế hoạch */
+.wk-head{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end;justify-content:space-between;margin:4px 0 12px}
+.wk-title h1{margin:0;font-size:1.35rem}
+.wk-title p{margin:2px 0 0}
+.wk-seg{display:flex;gap:4px;padding:4px;border-radius:14px;background:var(--brand-soft,rgba(0,0,0,.05));overflow-x:auto;max-width:100%}
+.wk-seg button{flex:0 0 auto;min-height:44px;padding:8px 14px;border:0;border-radius:10px;background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
+.wk-seg button.on{background:var(--card,#fff);color:var(--brand);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.wk-seg button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.wk-body>.page-h h1,.wk-body>.v3-masthead h1,.wk-body #v3Performance h1{font-size:1.1rem}
+@media (max-width:600px){.wk-seg{width:100%}.wk-seg button{flex:1 1 0;padding:8px 6px;font-size:.9rem}}
