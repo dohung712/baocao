@@ -57,8 +57,8 @@ const TOOL_GROUP = {
   guide: "Tài liệu", rules: "Tài liệu",
 };
 const PAGES = [
-  { id: "home", icon: "🏠", label: "Tổng quan", mod: qlHome, manager: true, tab: true, ok: () => true },
-  { id: "qlday", icon: "🔔", label: "Nhắc việc", mod: qlDay, manager: true, tab: true, ok: () => true },
+  { id: "home", icon: "🏠", label: "Hôm nay", mod: qlHome, manager: true, tab: true, ok: () => true },   // 08/12/2026: gộp Tổng quan + Nhắc việc + Chờ duyệt
+  { id: "qlday", icon: "🔔", label: "Nhắc việc", mod: qlDay, manager: true, ok: () => true, alias: true },   // nằm trong 🏠 Hôm nay; giữ đường dẫn cũ #qlday
   { id: "qlcv", icon: "🗂️", label: "CV Quản Lý", mod: qlCv, manager: true, tab: true, ok: () => true },
   { id: "qlrev", icon: "💰", label: "Doanh thu", mod: qlRev, manager: true, tab: true, ok: () => true },
   { id: "super", icon: "⚡", label: "Điều hành chi tiết", mod: superApp, manager: true, more: true, ok: () => true },

@@ -1,24 +1,41 @@
-// 06/12/2026 Mẫu A: Tổng quan cho quản lý trên điện thoại — 4 số chính, việc cần xử lý ngay, lối tắt hay dùng (tự sắp theo mức dùng).
-import { esc, fmt, vnToday } from "../../../v2/js/ui.js";
-import { sb, S, isManager, setting } from "../../../v2/js/store.js";
+// 08/12/2026 Bước 1 gom trang QL: 🏠 Hôm nay = 1 chỗ duy nhất cho việc trong ngày.
+// Gồm: 4 số chính · 📥 chờ duyệt (tách theo loại) · danh sách việc gộp Kế hoạch QL + Giao việc NV (quá hạn / hôm nay / sắp tới, bấm để cập nhật) · lối tắt.
+import { esc, fmt, vnToday, dow, dmy } from "../../../v2/js/ui.js";
+import { sb, S, isManager, setting, onChange } from "../../../v2/js/store.js";
 import { loadBi } from "../../../v2/js/bi.js";
-import { buckets, leftText } from "../../../v2/js/lib-plan.js";
+import { buckets } from "../../../v2/js/lib-plan.js";
+import { render as dayList } from "./qlday.js";
 
 const pctTxt = (v) => (v === null || v === undefined || !isFinite(v) ? "—" : Math.round(v) + "%");
 const money = (v) => (v === null || v === undefined || !isFinite(v) ? "—" : v >= 1e9 ? (v / 1e9).toFixed(2).replace(".", ",") + " tỷ" : v >= 1e6 ? Math.round(v / 1e6) + " tr" : fmt(v));
+const APPROVE = [["proposals", "⭐", "Đề xuất cộng điểm / sao"], ["changes", "✏️", "Yêu cầu sửa (ca, cam kết, báo cáo)"], ["hot", "🔥", "Thưởng nóng"], ["agent", "🤖", "Agent cần bạn quyết"]];
 
 export async function render(view, _p, ctx = {}) {
   if (!isManager()) { view.textContent = "Chỉ quản lý được truy cập."; return; }
   const today = vnToday();
-  let disposed = false;
-  view.innerHTML = `<div class="v3-masthead"><div><h1>Tổng quan</h1><p>${esc(setting("STORE_NAME", "Siêu thị"))} · ${esc(today.split("-").reverse().join("/"))}</p></div></div>
+  let disposed = false, stopDay = null;
+  view.innerHTML = `<div class="v3-masthead"><div><h1>Hôm nay</h1><p>${esc(setting("STORE_NAME", "Siêu thị"))} · ${dow(today)} ${esc(dmy(today))}</p></div><div class="v3-actions"><button class="btn" type="button" data-page="jobs">📋 Giao việc</button><button class="btn" type="button" data-page="plan">🎯 Kế hoạch</button></div></div>
     <div class="qlk" id="qlK"><div class="empty">Đang tải…</div></div>
-    <section class="card" style="margin-bottom:12px"><div class="card-h"><h2>🔥 Cần xử lý ngay</h2></div><div id="qlTodo"><div class="empty">Đang tải…</div></div></section>
-    <section class="card"><div class="card-h"><h2>⚡ Lối tắt hay dùng</h2><span class="small muted">tự sắp theo mức dùng</span></div><div id="qlShort" class="qlshort"></div></section>`;
-  const sc = (ctx.shortcuts?.(8) || []);
-  view.querySelector("#qlShort").innerHTML = sc.map((p, i) => `<button type="button" class="btn" data-page="${esc(p.id)}"><span aria-hidden="true">${p.icon}</span><br>${esc(p.label)}${p.used && i < 3 ? ' <b class="ok">▲</b>' : ""}</button>`).join("") || '<div class="empty">Chưa có lối tắt.</div>';
-  view.querySelector("#qlShort").onclick = (e) => { const b = e.target.closest("[data-page]"); if (b) ctx.go?.(b.dataset.page); };
+    <aside class="qlside">
+      <section class="card" id="qlApprove"></section>
+      <section class="card qlshortcard"><div class="card-h"><h2>⚡ Lối tắt</h2><span class="small muted">mục hay dùng lên trước</span></div><div id="qlShort" class="qlshort"></div></section>
+    </aside>
+    <div class="qlmain"><div class="card-h" style="margin:2px 2px 8px"><h2>📋 Việc cần làm</h2><span class="small muted">Kế hoạch QL + việc giao NV · bấm để cập nhật</span></div><div id="qlDay"></div></div>`;
   const alive = () => !disposed && view.isConnected;
+  const sc = (ctx.shortcuts?.(8) || []).filter((p) => p.id !== "qlday");
+  view.querySelector("#qlShort").innerHTML = sc.map((p) => `<button type="button" class="btn" data-page="${esc(p.id)}"><span aria-hidden="true">${p.icon}</span><br>${esc(p.label)}</button>`).join("") || '<div class="empty">Chưa có lối tắt.</div>';
+
+  const approve = () => {
+    const box = view.querySelector("#qlApprove"); if (!box) return;
+    const P = S.pending || {}, n = APPROVE.reduce((a, [k]) => a + (P[k] || 0), 0);
+    box.innerHTML = `<div class="card-h"><h2>📥 Chờ bạn duyệt</h2>${n ? `<span class="pill warn">${n}</span>` : `<span class="pill ok">Không có</span>`}</div>
+      ${n ? APPROVE.filter(([k]) => P[k]).map(([k, ic, t]) => `<div class="qlrow" data-page="duyet" style="cursor:pointer"><span>${ic}</span><div class="t">${t}</div><b>${P[k]}</b><span aria-hidden="true">›</span></div>`).join("") : '<div class="small muted">Đã duyệt hết.</div>'}`;
+  };
+  approve();
+  const off = onChange((w) => { if (w === "pending" && alive()) approve(); });
+
+  stopDay = await dayList(view.querySelector("#qlDay"), null, ctx, { embed: true }).catch(() => null);
+
   const tile = (t, v, s, cls = "") => `<div class="qlkpi"><small>${t}</small><b class="${cls}">${v}</b><i class="small muted">${s}</i></div>`;
   const [biR, revR, planR] = await Promise.allSettled([
     loadBi(today),
@@ -33,20 +50,11 @@ export async function render(view, _p, ctx = {}) {
   const ct = (bi?.contestRows || []).filter((r) => r.branch === "TỔNG" && Number(r.target) > 0);
   const okCt = ct.filter((r) => Number(r.rate_month) >= 100).length;
   const b = planR.status === "fulfilled" ? buckets(planR.value.items, planR.value.done, today) : null;
-  const pend = (S.pending?.proposals || 0) + (S.pending?.changes || 0) + (S.pending?.hot || 0) + (S.pending?.agent || 0);
   const over = b ? b.over.length : null;
-    view.querySelector("#qlK").innerHTML =
-    tile("DT hôm nay (NV báo cáo)", dayTotal === null ? "—" : fmt(dayTotal, 2) + (unit ? " " + esc(unit) : ""), rev ? rev.length + " dòng báo cáo" : "Không đọc được") +
-    tile("DT tháng (BI)", bi?.total ? money(bi.total.actual) : "—", bi?.total?.pct != null ? `đạt ${pctTxt(bi.total.pct)} · dự kiến ${pctTxt(bi.total.fcPct)}` : "Chưa có số BI") +
-    tile("Môn thi đua đạt", ct.length ? `${okCt}/${ct.length}` : "—", "lũy kế tháng") +
-    tile("Việc quá hạn", over === null ? "—" : String(over), pend ? `${pend} mục chờ duyệt` : "kế hoạch QL", over ? "bad" : "");
-  const rows = [];
-  if (b) {
-    for (const o of b.over.slice(0, 4)) rows.push(`<div class="qlrow"><span class="pill bad">Quá hạn</span><div class="t">${esc(o.it.title)}<small>${esc(o.it.pic || "")} · ${esc(leftText(o.at))}</small></div></div>`);
-    for (const o of b.today.slice(0, 4)) rows.push(`<div class="qlrow"><span class="pill warn">Hôm nay</span><div class="t">${esc(o.it.title)}<small>${esc(o.it.pic || "")} · ${esc(leftText(o.at))}</small></div></div>`);
-  }
-  if (pend) rows.push(`<div class="qlrow" data-page="duyet" style="cursor:pointer"><span class="pill warn">Chờ duyệt</span><div class="t">${pend} mục cần duyệt<small>Mở Duyệt</small></div>›</div>`);
-  view.querySelector("#qlTodo").innerHTML = rows.join("") || '<div class="empty">Không có việc quá hạn hay đến hạn hôm nay.</div>';
-  view.querySelector("#qlTodo").onclick = (e) => { const r = e.target.closest("[data-page]"); if (r) ctx.go?.(r.dataset.page); else if (e.target.closest(".qlrow")) ctx.go?.("plan"); };
-  return () => { disposed = true; };
+  view.querySelector("#qlK").innerHTML =
+    tile("Doanh thu tháng · BI", bi?.total ? money(bi.total.actual) : "—", bi?.total?.pct != null ? `đạt ${pctTxt(bi.total.pct)} · dự kiến ${pctTxt(bi.total.fcPct)}` : "Chưa có số BI") +
+    tile("Môn thi đua đạt · BI", ct.length ? `${okCt}/${ct.length}` : "—", "lũy kế tháng") +
+    tile("Hôm nay · NV tự báo cáo", rev && rev.length ? fmt(dayTotal, 2) + (unit ? " " + esc(unit) : "") : "—", rev ? (rev.length ? `số tạm · ${rev.length} người đã báo` : "chưa ai báo cáo") : "Không đọc được") +
+    tile("Việc QL quá hạn", over === null ? "—" : String(over), "trong Kế hoạch", over ? "bad" : "");
+  return () => { disposed = true; try { off?.(); } catch { /* bỏ qua */ } try { stopDay?.(); } catch { /* bỏ qua */ } };
 }

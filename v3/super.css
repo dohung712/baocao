@@ -124,5 +124,17 @@
 .qlday.zero span{background:#dfe5ee;color:#7a8497}.qlday.on{border-color:var(--qinfo);box-shadow:0 0 0 2px #cfe0f7}
 .qlbox{background:#f4f7fb;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:13.5px;line-height:1.45;max-height:220px;overflow:auto}
 
-/* 07/12/2026 máy tính: Tổng quan 2 cột, Nhắc việc / CV rộng hơn */
-@media (min-width:1000px){[data-v3-page="home"]{display:grid;grid-template-columns:1.3fr 1fr;gap:12px;align-items:start}[data-v3-page="home"]>.v3-masthead,[data-v3-page="home"]>.qlk{grid-column:1/-1}[data-v3-page="home"]>section{margin:0!important}[data-v3-page="home"] .qlshort{grid-template-columns:repeat(2,1fr)}}
+/* 08/12/2026 🏠 Hôm nay QL: điện thoại xếp dọc (duyệt → việc → lối tắt); máy tính: việc bên trái, duyệt + lối tắt bên phải */
+[data-v3-page="home"] .qlside{display:contents}
+[data-v3-page="home"] #qlApprove{margin-bottom:12px}
+[data-v3-page="home"] .qlmain{margin-bottom:12px}
+[data-v3-page="home"] .qlshortcard{order:9}
+[data-v3-page="home"]{display:flex;flex-direction:column}
+@media (min-width:1000px){
+  [data-v3-page="home"]{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:14px;align-items:start}
+  [data-v3-page="home"]>.v3-masthead,[data-v3-page="home"]>.qlk{grid-column:1/-1}
+  [data-v3-page="home"] .qlside{display:flex;flex-direction:column;gap:12px;grid-column:2;grid-row:3}
+  [data-v3-page="home"] .qlmain{grid-column:1;grid-row:3;margin:0}
+  [data-v3-page="home"] #qlApprove{margin:0}
+  [data-v3-page="home"] .qlshort{grid-template-columns:repeat(2,1fr)}
+}

@@ -13,10 +13,11 @@ const diffDays = (a, b) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse
 // Tình trạng → màu: bad đỏ (quá hạn) · warn cam (hôm nay / sắp hạn) · info xanh dương (sắp tới) · ok xanh lá (xong) · mute xám
 const ST = { over: ["bad", "Quá hạn"], soon: ["warn", "Sắp hạn"], today: ["warn", "Hôm nay"], later: ["info", "Sắp tới"], done: ["ok", "Xong"], blocked: ["bad", "Vướng"], late: ["warn", "Nộp trễ"] };
 
-export async function render(view, _p, ctx = {}) {
+// 08/12/2026: opt.embed = nhúng vào 🏠 Hôm nay (không có tiêu đề riêng)
+export async function render(view, _p, ctx = {}, opt = {}) {
   if (!isManager()) { view.textContent = "Chỉ quản lý được truy cập."; return; }
   const today = vnToday(); let disposed = false, tab = "today", pick = addDays(today, 1), P = null, J = null, jobErr = false;
-  view.innerHTML = `<div class="v3-masthead"><div><h1>Nhắc việc</h1><p>Việc trong ngày, nguồn và giờ hạn</p></div><div class="v3-actions"><button class="btn" type="button" data-page="plan">Kế hoạch đầy đủ</button><button class="btn" type="button" data-page="jobs">Giao việc</button></div></div>
+  view.innerHTML = `${opt.embed ? "" : `<div class="v3-masthead"><div><h1>Nhắc việc</h1><p>Việc trong ngày, nguồn và giờ hạn</p></div><div class="v3-actions"><button class="btn" type="button" data-page="plan">Kế hoạch đầy đủ</button><button class="btn" type="button" data-page="jobs">Giao việc</button></div></div>`}
     <div id="qdSum" class="qlsum"></div>
     <div class="qlseg" id="qdSeg"><button type="button" class="btn on" data-m="today">Hôm nay</button><button type="button" class="btn" data-m="over">Quá hạn</button><button type="button" class="btn" data-m="next">Sắp tới</button></div>
     <div id="qdBody"><div class="empty">Đang tải…</div></div>`;
