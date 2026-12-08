@@ -69,18 +69,19 @@ async function jobUpload(m: { role: string; staff_id: string | null; stores: str
   if (m.role === "employee" && m.staff_id !== job.staff_id) throw new Error("Đây không phải việc của bạn.");
   if (m.role === "manager" && !(m.stores || []).includes(st.dept)) throw new Error("Ngoài phạm vi của bạn.");
   if (job.status === "missed") throw new Error("Việc đã bỏ lỡ, nhờ quản lý mở lại.");
-  if ((await driveVersion()) < 2) throw new Error(OLD_SCRIPT);
   const type = job.type_id ? (await rest(`job_types?select=name&id=eq.${job.type_id}`))[0]?.name : "";
   const base = await setting("JOB_DRIVE_PATH");
   const path = [...(Array.isArray(base) ? base.map(String) : ["Tool Báo Cáo", "01 - Ảnh minh chứng công việc"]), cleanName(`${st.id} - ${st.name}`), cleanName(type || "Việc khác")];
   const now = vnParts();
   const name = `${now.date}_${now.hm.replace(":", "h")}_${cleanName(job.title).slice(0, 60)}_${idx}.jpg`;
+  // D107: NV không bao giờ bị chặn nộp ảnh vì Drive — mọi lỗi Drive (kể cả nghi script bản cũ) → lưu tạm Supabase, đêm tự chuyển về Drive (D106)
+  if ((await driveVersion()) < 2) return await sbUpload(st.id, name, data, OLD_SCRIPT);
   let f: any;
   try { f = await drive({ action: "upload", path, name, mime: "image/jpeg", data }, "photo"); }   // D105: kho ảnh riêng nếu đã nối
-  catch (e) { if (e instanceof Error && e.message === OLD_SCRIPT) throw e; return await sbUpload(st.id, name, data, String((e as Error)?.message || e)); }   // D102: Drive lỗi / hết hạn mức → lưu tạm Supabase, NV vẫn nộp được
-  if (!f.version || !Array.isArray(f.folders)) {   // Apps Script bản cũ bỏ qua path → file rơi vào thư mục gốc: dọn đi rồi báo
+  catch (e) { return await sbUpload(st.id, name, data, String((e as Error)?.message || e)); }   // D102: Drive lỗi / hết hạn mức → lưu tạm Supabase, NV vẫn nộp được
+  if (!f.version || !Array.isArray(f.folders)) {   // Apps Script bản cũ bỏ qua path → file rơi vào thư mục gốc: dọn đi rồi lưu tạm
     if (f.id) await drive({ action: "delete", ids: [f.id] }, "photo").catch(() => {});
-    throw new Error(OLD_SCRIPT);
+    return await sbUpload(st.id, name, data, OLD_SCRIPT);
   }
   const folder = f.folders[f.folders.length - 2];   // thư mục "<Mã - Tên NV>"
   if (folder?.id) await rest("job_folders?on_conflict=staff_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },

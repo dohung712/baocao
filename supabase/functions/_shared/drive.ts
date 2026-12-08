@@ -9,10 +9,13 @@ export async function driveVersion() {
   if (ver && Date.now() - ver.at < 300_000) return ver.v;
   const url = await secret("DRIVE_UPLOAD_URL");
   if (!url) return 0;
-  let v = 1;
-  try { const r = await fetch(url, { redirect: "follow" }); const j = JSON.parse(await r.text()); v = Number(j.version) || 1; } catch { v = 1; }
-  ver = { v, at: Date.now() };
-  return v;
+  // D107: Google trả trang lỗi (hết hạn mức "Limit Exceeded", mạng chập) ≠ script bản cũ → dùng bản đã biết gần nhất,
+  //   chưa biết thì coi như bản mới (lệnh thật sau đó tự báo lỗi / lưu dự phòng). Không nhớ kết quả lỗi.
+  try {
+    const r = await fetch(url, { redirect: "follow" }); const j = JSON.parse(await r.text());
+    if (j && j.ok !== false) { const v = Number(j.version) || 1; ver = { v, at: Date.now() }; return v; }
+  } catch { /* trang lỗi của Google */ }
+  return ver?.v ?? 99;
 }
 // D105: kho ảnh riêng (Gmail khác) — DRIVE_PHOTO_URL / DRIVE_PHOTO_SECRET. Chỉ ảnh NV nộp đi đường này; BI / lịch ca / Sheet vẫn ở Drive chính.
 //   Chưa đặt 2 khoá này → dùng Drive chính như cũ.
