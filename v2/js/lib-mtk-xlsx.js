@@ -95,7 +95,7 @@ export function buildWorkbook(ExcelJS, zones) {
 }
 
 let loading = null;
-function loadExcelJS() {
+export function loadExcelJS() {
   if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
   return (loading ||= new Promise((ok, fail) => {
     const s = document.createElement("script");

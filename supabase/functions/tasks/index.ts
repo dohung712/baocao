@@ -111,6 +111,37 @@ async function sbUpload(staffId: string, name: string, data: string, why: string
   return { id: "sb:" + p, url, name, size: bin.length, sb: 1 };
 }
 
+// D104 📥 dọn ảnh: chủ quản xoá ảnh minh chứng của việc ĐÃ NỘP trong [from, to] (ngày VN). Drive → thùng rác; ảnh "sb:" → xoá khỏi bucket.
+// Xoá ảnh trước, xoá được mới làm rỗng jobs.photos (lỗi giữa chừng thì việc chưa dọn vẫn giữ nguyên ảnh).
+async function jobPurge(m: { role: string; email: string }, body: any) {
+  if (m.role !== "owner") throw new Error("Chỉ chủ quản xoá được ảnh.");
+  const d = (x: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(String(x)) ? String(x) : "");
+  const from = d(body.from), to = d(body.to);
+  if (!from || !to || from > to) throw new Error("Khoảng ngày không hợp lệ.");
+  const toNext = new Date(Date.parse(to + "T00:00:00Z") + 864e5).toISOString().slice(0, 10);
+  const rows: any[] = await rest(`jobs?select=id,photos&status=eq.done&done_at=gte.${from}T00:00:00%2B07:00&done_at=lt.${toNext}T00:00:00%2B07:00&photos_purged_at=is.null&order=id&limit=400`);
+  const list = rows.filter((r) => Array.isArray(r.photos) && r.photos.length);
+  let nJobs = 0, nPh = 0, fail = "";
+  for (let i = 0; i < list.length; i += 20) {
+    const part = list.slice(i, i + 20);
+    const ids = part.flatMap((r) => r.photos.map((p: any) => String(p?.id || "")));
+    const dIds = ids.filter((x) => /^[\w-]{10,}$/.test(x)), sIds = ids.filter((x) => x.startsWith("sb:")).map((x) => x.slice(3));
+    try {
+      for (let k = 0; k < dIds.length; k += 100) await drive({ action: "delete", ids: dIds.slice(k, k + 100) });
+      if (sIds.length) {
+        const r = await fetch(`${URL_BASE}/storage/v1/object/thidua-v2`, { method: "DELETE", headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" }, body: JSON.stringify({ prefixes: sIds }) });
+        if (!r.ok) throw new Error("Kho dự phòng: " + (await r.text()).slice(0, 120));
+      }
+    } catch (e) { fail = String((e as Error)?.message || e); break; }
+    for (const r of part) {
+      await rest(`jobs?id=eq.${r.id}`, { method: "PATCH", body: JSON.stringify({ photos: [], photos_purged_at: new Date().toISOString(), photos_purged_n: r.photos.length }) });
+      nJobs++; nPh += r.photos.length;
+    }
+  }
+  await rest("audit_log", { method: "POST", body: JSON.stringify({ actor: m.email, action: "JOB_PHOTO_PURGE", target: `${from}..${to}`, details: { jobs: nJobs, photos: nPh, fail } }) }).catch(() => {});
+  return { jobs: nJobs, photos: nPh, more: rows.length >= 400 || (!!fail && nJobs < list.length), fail };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
@@ -145,6 +176,7 @@ Deno.serve(async (req) => {
     }
     if (body.mode === "ql_links_sync") return json({ status: "success", ...(await qlLinksSync(m.email)) });
     if (body.mode === "ql_posts_sync") return json({ status: "success", ...(await qlPostsSync(m.email)) });
+    if (body.mode === "job_purge") return json({ status: "success", ...(await jobPurge(m, body)) });   // D104 dọn ảnh việc đã nộp
     if (body.mode === "delete") {
       const ids = (Array.isArray(body.ids) ? body.ids : []).map(String).filter((x: string) => /^[\w-]{10,}$/.test(x)).slice(0, 20);
       if (ids.length) await drive({ action: "delete", ids });
