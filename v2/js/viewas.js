@@ -33,7 +33,8 @@ export function viewAsHeader() {
 // Dòng memberships dùng cho giao diện (S.me) từ dòng thật (S.realMe)
 export function applyMe(real) {
   defaultEmp = null;
-  if (real?.role === "owner" && real.staff_id && globalThis.__VIEWAS_DEFAULT_EMP !== false && !wantsFull()) defaultEmp = { role: "employee", staff_id: real.staff_id, auto: true };
+  // 08/12/2026: gộp v3 vào v2 → quản lý / chủ quản mở v2 thấy đủ chức năng quản lý (bỏ mặc định giao diện NV)
+  if (false && real?.role === "owner" && real.staff_id && !wantsFull()) defaultEmp = { role: "employee", staff_id: real.staff_id, auto: true };
   const va = real?.role === "owner" ? getViewAs() : null;
   if (!va) return real;
   return { ...real, role: va.role, staff_id: va.role === "employee" ? va.staff_id : real.staff_id, stores: va.role === "manager" ? (va.stores || []) : [], viewAs: va };

@@ -37,7 +37,7 @@ const empHome = empPage("home"), empDt = empPage("revenue"), empTd = empPage("co
 // D74: Quản lý / Chủ quản mở đầu bằng 🏠 Điều hành; trang "Hôm nay" cũ của họ thành 🙋 Việc của tôi
 const home = lazy(() => import("./pages/home.js"));
 const allTools = lazy(() => import("./pages/all.js"));
-const today = { render: (...a) => (isManager() ? home : empHome).render(...a) };
+const today = { render: (...a) => (isManager() ? qlHome : empHome).render(...a) };   // 08/12/2026: QL mở đầu bằng 🏠 Hôm nay (gộp Tổng quan + Nhắc việc + Chờ duyệt)
 const jobs = lazy(() => import("./pages/jobs.js"));
 const duyet = lazy(() => import("./pages/duyet.js"));
 const advisor = lazy(() => import("./pages/advisor.js"));
@@ -46,6 +46,9 @@ const top1 = lazy(() => import("./pages/top1.js"));
 const aiHub = lazy(() => import("./pages/ai.js"));
 const qlwork = lazy(() => import("./pages/qlwork.js"));
 const plan = lazy(() => import("./pages/plan.js"));
+// 08/12/2026 gộp v3 vào v2 (1 link duy nhất): các trang quản lý làm ở v3 nạp từ thư mục v3/js/pages
+const V3 = (f) => lazy(() => import("../../v3/js/pages/" + f));
+const qlHome = V3("qlhome.js"), qlDay = V3("qlday.js"), qlCv = V3("qlcv.js"), qlRev = V3("qlrevenue.js"), superApp = V3("super.js"), perf = V3("performance.js"), fanpage = V3("fanpage.js");
 
 // Menu gọn (23/11/2026): chức năng chính trên menu, phần còn lại trong "☰ Thêm".
 // tab: hiện ở thanh dưới (điện thoại) · more: chỉ nằm trong ☰ Thêm · nav: có liệt kê không (vẫn mở được bằng địa chỉ / nút)
@@ -78,6 +81,14 @@ const PAGES = [
   { id: "all", icon: "▦", label: "Tất cả", mod: allTools, manager: true, ok: () => true, alias: true },
   { id: "ranking", icon: "⭐", label: "BXH sao", mod: { render: rankhub.make("ranking") }, ok: hubOk, alias: true },
   { id: "me", icon: "👤", label: "Của tôi", mod: { render: rankhub.make("me") }, ok: hubOk, alias: true },
+  // 08/12/2026 trang quản lý chuyển từ v3 sang (mở từ ▦ Tất cả / 🔎 / lối tắt)
+  { id: "qlday", icon: "🔔", label: "Nhắc việc", mod: qlDay, manager: true, ok: () => true, alias: true },
+  { id: "qlcv", icon: "🗂️", label: "CV Quản Lý", mod: qlCv, manager: true, ok: () => true, alias: true },
+  { id: "qlrev", icon: "💰", label: "Doanh thu (QL)", mod: qlRev, manager: true, ok: () => true, alias: true },
+  { id: "super", icon: "⚡", label: "Điều hành chi tiết", mod: superApp, manager: true, ok: () => true, alias: true },
+  { id: "performance", icon: "📈", label: "Hiệu quả công việc", mod: perf, manager: true, ok: () => true, alias: true },
+  { id: "fanpage", icon: "📣", label: "Fanpage", mod: fanpage, manager: true, ok: () => true, alias: true },
+  { id: "board0", icon: "🏠", label: "Bảng điều hành (cũ)", mod: home, manager: true, ok: () => true, alias: true },
 ];
 const allowed = () => PAGES.filter((p) => (!p.manager || isManager()) && (!p.emp || !isManager()) && (p.ok ? p.ok() : !isHidden(p.id)));
 let current = null, cleanup = null, navToken = 0;
@@ -109,7 +120,7 @@ function renderNav() {
 }
 
 // D74: menu gọn cho Quản lý / Chủ quản — máy tính 6 mục · điện thoại Điều hành · Công việc · ➕ Tạo · Số liệu · Tất cả
-const MGR = { today: ["🏠", "Điều hành"], jobs: ["📋", "Công việc"], plan: ["🎯", "Kế hoạch"], duyet: ["📥", "Duyệt"], store: ["📊", "Số liệu"], score: ["🏅", "Xếp hạng"], all: ["▦", "Tất cả"] };
+const MGR = { today: ["🏠", "Hôm nay"], jobs: ["📋", "Công việc"], plan: ["🎯", "Kế hoạch"], duyet: ["📥", "Duyệt"], store: ["📊", "Số liệu"], score: ["🏅", "Xếp hạng"], all: ["▦", "Tất cả"] };
 function mgrNav() {
   const ok = new Set(allowed().map((p) => p.id)), main = Object.keys(MGR).filter((id) => ok.has(id));
   const cur = PAGES.find((p) => p.id === current), at = main.includes(current) ? current : main.find((id) => PAGES.find((p) => p.id === id)?.group?.includes(current)) || (current === "mine" ? "today" : "all");
@@ -141,6 +152,7 @@ async function go(id, params = {}) {
   if (location.hash.slice(1).split("?")[0] !== page.id) history_replace(page.id);
   renderNav();
   const view = $("#view");
+  view.dataset.v3Page = page.id === "today" && isManager() ? "home" : page.id;   // CSS của trang QL (v3/super.css)
   view.innerHTML = `<div class="empty"><div class="spinner" style="margin:0 auto 8px"></div>Đang tải…</div>`;
   const token = ++navToken;
   try {

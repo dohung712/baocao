@@ -20,7 +20,13 @@ const LIST = [
   ["ticker", "📢", "Chữ chạy", 0, "chu chay thong bao dau trang", J("ticker")],
   ["paste", "📋", "Dán nhanh", 0, "dan nhanh copy trien khai tin nhan", { act: "paste" }],
   ["plan", "🎯", "Kế hoạch triển khai", 0, "ke hoach trien khai deadline han cong viec quan ly bao cao sep vung 4 yeu to nhac viec", P("plan")],
+  ["qlday", "🔔", "Nhắc việc (Kế hoạch + việc NV)", 0, "nhac viec hom nay qua han sap toi", P("qlday")],
+  ["qlcv", "🗂️", "CV Quản Lý", 0, "cv quan ly viec nhanh ghi chu link file", P("qlcv")],
+  ["performance", "📈", "Hiệu quả công việc", 0, "hieu qua cong viec ty le dung han nhan vien", P("performance")],
+  ["super", "⚡", "Điều hành chi tiết", 0, "dieu hanh chi tiet ai line fanpage bao cao", P("super")],
+  ["board0", "🏠", "Bảng điều hành (cũ)", 0, "bang dieu hanh cu ghim", P("board0")],
   ["mine", "🙋", "Việc của tôi", 0, "viec cua toi ca nhan nop anh lich ca", P("mine")],
+  ["qlrev", "💰", "Doanh thu (QL)", 1, "doanh thu quan ly kenh top nhan vien hom nay", P("qlrev")],
   ["store", "💰", "Doanh thu & BI", 1, "doanh thu bi anh up sieu thi so lieu", P("store")],
   ["commit", "🎯", "Cam kết", 1, "cam ket vong mon yeu mo vong yeu cau sua", P("commit")],
   ["race", "🏁", "Agent thi đua", 1, "agent thi dua nhac so sanh ky", P("race")],
@@ -47,6 +53,8 @@ const LIST = [
   ["rs", "🏃", "Roadshow", 2, "roadshow chay xe", J("cv:rs")],
   ["flyer", "📰", "Phát tờ rơi", 2, "to roi phat tuyen duong cho", J("cv:flyer")],
   ["mtk", "📣", "Truyền thông", 2, "truyen thong mtk marketing loa phuon mang xa hoi bao cao cum dan cu khu vuc", J("cv:mtk")],
+  ["ks", "🗺️", "Khảo sát thực tế", 2, "khao sat tuyen duong cot den phuon khu vuc map", { act: "url", url: "khaosat.html" }],
+  ["fanpage", "📣", "Fanpage", 2, "fanpage dang bai chia se nhom", P("fanpage")],
   ["clean", "🧹", "Vệ sinh", 2, "ve sinh khu vuc truc", J("cv:clean")],
   ["fund", "💵", "Quỹ thu chi", 3, "quy thu chi tien so du", J("cv:fund")],
   ["fundq", "💸", "Nhập quỹ nhanh", 3, "nhap quy nhanh khoan chi thu", { act: "fund" }],
@@ -105,6 +113,7 @@ export async function runTool(id, go = goNow) {
   if (g.act === "paste") { const m = await import("./quick.js"); let s = ""; try { s = await navigator.clipboard.readText(); } catch { /* không cho đọc clipboard */ } return m.openPaste(s || ""); }
   if (g.act === "fund") return (await import("./quick.js")).openFundQuick();
   if (g.act === "goal") { if (await (await import("./goal.js")).editGoal()) go(location.hash.slice(1).split("?")[0] || "today"); return; }
+  if (g.act === "url") { location.href = g.url; return; }
   if (g.act === "theme") return (await import("./theme.js")).openThemes();
   if (g.act === "viewas") return document.dispatchEvent(new CustomEvent("viewas", { detail: g.who }));
   if (g.jobs) { try { localStorage.setItem("thidua-v2-jobs", g.jobs); } catch { /* bỏ qua */ } }

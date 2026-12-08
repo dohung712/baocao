@@ -5,6 +5,7 @@ import { sb, S, isManager, setting, onChange } from "../../../v2/js/store.js";
 import { loadBi } from "../../../v2/js/bi.js";
 import { buckets } from "../../../v2/js/lib-plan.js";
 import { render as dayList } from "./qlday.js";
+import { pins, recent, tile, runTool, editPins } from "../../../v2/js/tools.js";
 
 const pctTxt = (v) => (v === null || v === undefined || !isFinite(v) ? "—" : Math.round(v) + "%");
 const money = (v) => (v === null || v === undefined || !isFinite(v) ? "—" : v >= 1e9 ? (v / 1e9).toFixed(2).replace(".", ",") + " tỷ" : v >= 1e6 ? Math.round(v / 1e6) + " tr" : fmt(v));
@@ -18,12 +19,13 @@ export async function render(view, _p, ctx = {}) {
     <div class="qlk" id="qlK"><div class="empty">Đang tải…</div></div>
     <aside class="qlside">
       <section class="card" id="qlApprove"></section>
-      <section class="card qlshortcard"><div class="card-h"><h2>⚡ Lối tắt</h2><span class="small muted">mục hay dùng lên trước</span></div><div id="qlShort" class="qlshort"></div></section>
+      <section class="card qlshortcard"><div class="card-h"><h2>📌 Công cụ ghim</h2><button type="button" class="btn small ghost" data-pin>Sửa</button></div><div id="qlShort" class="mg-grid"></div><button type="button" class="btn small ghost block" data-page="all" style="margin-top:8px">▦ Tất cả công cụ</button></section>
     </aside>
     <div class="qlmain"><div class="card-h" style="margin:2px 2px 8px"><h2>📋 Việc cần làm</h2><span class="small muted">Kế hoạch QL + việc giao NV · bấm để cập nhật</span></div><div id="qlDay"></div></div>`;
   const alive = () => !disposed && view.isConnected;
-  const sc = (ctx.shortcuts?.(8) || []).filter((p) => p.id !== "qlday");
-  view.querySelector("#qlShort").innerHTML = sc.map((p) => `<button type="button" class="btn" data-page="${esc(p.id)}"><span aria-hidden="true">${p.icon}</span><br>${esc(p.label)}</button>`).join("") || '<div class="empty">Chưa có lối tắt.</div>';
+  const drawPins = () => { const l = [...pins(), ...recent()].filter((t, i, a) => a.findIndex((x) => x.id === t.id) === i).slice(0, 9); view.querySelector("#qlShort").innerHTML = l.map(tile).join("") || '<div class="empty small">Bấm Sửa để ghim công cụ hay dùng.</div>'; };
+  drawPins();
+  view.querySelector(".qlshortcard").onclick = (e) => { const t = e.target.closest("[data-tool]"); if (t) return runTool(t.dataset.tool, ctx.go); if (e.target.closest("[data-pin]")) editPins(drawPins); };
 
   const approve = () => {
     const box = view.querySelector("#qlApprove"); if (!box) return;
