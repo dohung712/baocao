@@ -48,9 +48,13 @@ const qlwork = lazy(() => import("./pages/qlwork.js"));
 const plan = lazy(() => import("./pages/plan.js"));
 // 08/12/2026 gộp v3 vào v2 (1 link duy nhất): các trang quản lý làm ở v3 nạp từ thư mục v3/js/pages
 const V3 = (f) => lazy(() => import("../../v3/js/pages/" + f));
-const qlHome = V3("qlhome.js"), qlDay = V3("qlday.js"), qlRev = V3("qlrevenue.js"), superApp = V3("super.js"), perf = V3("performance.js"), fanpage = V3("fanpage.js");
+const qlHome = V3("qlhome.js"), qlDay = V3("qlday.js"), superApp = V3("super.js"), perf = V3("performance.js"), fanpage = V3("fanpage.js");
 // D100 📋 Việc & Kế hoạch: 1 tab gom Việc của QL (plan) · Việc nhân viên (jobs) · Hiệu quả (performance)
 const work = (seg) => ({ render: (v, p, c) => import("./pages/work.js").then((m) => m.render(v, p, c, seg, { plan, jobs, performance: perf })) });
+// D101 📊 Số liệu: BI là số chính thức (trang Siêu thị) · NV tự báo = số tạm theo ngày, so với BI ngày
+const selfrev = lazy(() => import("./pages/selfrev.js"));
+const NUM_SEGS = [["store", "📊 BI chính thức", "Doanh thu và thi đua tháng theo ảnh BI — số chính thức · úp ảnh BI, xem lịch sử, môn cần đẩy"], ["selfrev", "👥 NV tự báo", "Doanh thu NV tự nhập từng ngày (số tạm): ai chưa báo, lệch BI ngày bao nhiêu"]];
+const numbers = (seg) => ({ render: (v, p, c) => import("./pages/hub.js").then((m) => m.render(v, p, c, { title: "📊 Số liệu", key: "thidua-v2-num", segs: NUM_SEGS, mods: { store, selfrev }, seg })) });
 
 // Menu gọn (23/11/2026): chức năng chính trên menu, phần còn lại trong "☰ Thêm".
 // tab: hiện ở thanh dưới (điện thoại) · more: chỉ nằm trong ☰ Thêm · nav: có liệt kê không (vẫn mở được bằng địa chỉ / nút)
@@ -67,7 +71,9 @@ const PAGES = [
   { id: "duyet", icon: "📥", label: "Duyệt", mod: duyet, manager: true, tab: true },
   { id: "advisor", icon: "🧠", label: "Cố vấn", mod: advisor, manager: true, tab: true },
   { id: "score", icon: "🏅", label: "Xếp hạng", mod: { render: rankhub.make("score") }, tab: true, ok: hubOk, group: ["ranking", "me", "commit", "race", "nvtrack"] },
-  { id: "store", icon: "🏢", label: "Siêu thị", mod: store },
+  { id: "num", icon: "📊", label: "Số liệu", mod: numbers(null), manager: true, ok: () => true, group: ["store", "selfrev", "qlrev"] },   // D101
+  { id: "store", icon: "🏢", label: "Siêu thị", mod: { render: (...a) => (isManager() ? numbers("store") : store).render(...a) } },
+  { id: "selfrev", icon: "👥", label: "NV tự báo doanh thu", mod: numbers("selfrev"), manager: true, ok: () => true, alias: true },
   { id: "admin", icon: "⚙️", label: "Quản lý", mod: admin, manager: true },
   { id: "cv", icon: "🗂️", label: "CV", mod: cv, more: true, nav: () => false },   // D46: bỏ khỏi menu (trùng) — QL dùng 📋 Giao việc → 🗂️ CV, NV dùng ô ở 🏠 Hôm nay
   { id: "history", icon: "🕒", label: "Báo cáo đã nộp", mod: historyPage, more: true, nav: () => isManager() },
@@ -87,7 +93,7 @@ const PAGES = [
   // 08/12/2026 trang quản lý chuyển từ v3 sang (mở từ ▦ Tất cả / 🔎 / lối tắt)
   { id: "qlday", icon: "🔔", label: "Nhắc việc", mod: qlDay, manager: true, ok: () => true, alias: true },
   { id: "qlcv", icon: "🗂️", label: "Việc của QL", mod: work("plan"), manager: true, ok: () => true, alias: true },   // D99 gộp vào plan
-  { id: "qlrev", icon: "💰", label: "Doanh thu (QL)", mod: qlRev, manager: true, ok: () => true, alias: true },
+  { id: "qlrev", icon: "💰", label: "Doanh thu (QL)", mod: numbers("store"), manager: true, ok: () => true, alias: true },
   { id: "super", icon: "⚡", label: "Điều hành chi tiết", mod: superApp, manager: true, ok: () => true, alias: true },
   { id: "performance", icon: "📈", label: "Hiệu quả công việc", mod: work("performance"), manager: true, ok: () => true, alias: true },
   { id: "fanpage", icon: "📣", label: "Fanpage", mod: fanpage, manager: true, ok: () => true, alias: true },
@@ -123,13 +129,13 @@ function renderNav() {
 }
 
 // D74: menu gọn cho Quản lý / Chủ quản — máy tính 6 mục · điện thoại Điều hành · Công việc · ➕ Tạo · Số liệu · Tất cả
-const MGR = { today: ["🏠", "Hôm nay"], work: ["📋", "Việc & Kế hoạch"], duyet: ["📥", "Duyệt"], store: ["📊", "Số liệu"], score: ["🏅", "Xếp hạng"], all: ["▦", "Tất cả"] };
+const MGR = { today: ["🏠", "Hôm nay"], work: ["📋", "Việc & Kế hoạch"], duyet: ["📥", "Duyệt"], num: ["📊", "Số liệu"], score: ["🏅", "Xếp hạng"], all: ["▦", "Tất cả"] };
 function mgrNav() {
   const ok = new Set(allowed().map((p) => p.id)), main = Object.keys(MGR).filter((id) => ok.has(id));
   const cur = PAGES.find((p) => p.id === current), at = main.includes(current) ? current : main.find((id) => PAGES.find((p) => p.id === id)?.group?.includes(current)) || (current === "mine" ? "today" : "all");
   const btn = (id, wrap) => { const n = id === (wrap ? "today" : "duyet") ? pendingCount() : 0; return `<button type="button" data-page="${id}" class="${at === id ? "on" : ""}"><span>${MGR[id][0]}</span>${wrap ? "" : " "}${MGR[id][1]}${n ? `<b class="badge">${n}</b>` : ""}</button>`; };
   $("#nav").innerHTML = main.map((id) => btn(id)).join("");
-  const phone = ["today", "work", null, "duyet", "store", "all"];   // D100: Việc & Kế hoạch gom việc QL + việc NV + hiệu quả
+  const phone = ["today", "work", null, "duyet", "num", "all"];   // D100: Việc & Kế hoạch gom việc QL + việc NV + hiệu quả
   $("#tabbar").innerHTML = phone.map((id) => (id === null ? `<button type="button" class="e-fab" id="btnNew" aria-label="Tạo mới">＋</button>` : ok.has(id) ? btn(id, true) : "")).join("");
   $("#btnNew").onclick = createSheet;
   document.body.dataset.title = MGR[at]?.[1] || MGR[current]?.[1] || cur?.label || "";
