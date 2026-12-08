@@ -1,6 +1,6 @@
 // Ghi khoá bí mật từ GitHub Secrets vào public.private_settings (chỉ khi secret có giá trị). Không in giá trị.
 import { sql } from "./apply-migrations.mjs";
-const keys = ["GEMINI_API_KEY", "DRIVE_UPLOAD_URL", "DRIVE_UPLOAD_SECRET"];
+const keys = ["GEMINI_API_KEY", "DRIVE_UPLOAD_URL", "DRIVE_UPLOAD_SECRET", "DRIVE_PHOTO_URL", "DRIVE_PHOTO_SECRET"];
 const done = [];
 for (const k of keys) {
   const v = (process.env[k] || "").trim(); if (!v) continue;

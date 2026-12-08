@@ -14,8 +14,12 @@ export async function driveVersion() {
   ver = { v, at: Date.now() };
   return v;
 }
-export async function drive(payload: Record<string, unknown>) {
-  const [url, sec] = await Promise.all([secret("DRIVE_UPLOAD_URL"), secret("DRIVE_UPLOAD_SECRET")]);
+// D105: kho ảnh riêng (Gmail khác) — DRIVE_PHOTO_URL / DRIVE_PHOTO_SECRET. Chỉ ảnh NV nộp đi đường này; BI / lịch ca / Sheet vẫn ở Drive chính.
+//   Chưa đặt 2 khoá này → dùng Drive chính như cũ.
+export async function photoDriveReady() { return !!(await secret("DRIVE_PHOTO_URL")) && !!(await secret("DRIVE_PHOTO_SECRET")); }
+export async function drive(payload: Record<string, unknown>, store: "main" | "photo" = "main") {
+  const alt = store === "photo" && (await photoDriveReady());
+  const [url, sec] = await Promise.all([secret(alt ? "DRIVE_PHOTO_URL" : "DRIVE_UPLOAD_URL"), secret(alt ? "DRIVE_PHOTO_SECRET" : "DRIVE_UPLOAD_SECRET")]);
   if (!url || !sec) throw new Error("Chưa nối Google Drive (thiếu địa chỉ Apps Script).");
   const r = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ ...payload, secret: sec }), redirect: "follow" });
   const t = await r.text(); let j: any; try { j = JSON.parse(t); } catch { throw new Error("Drive trả lời không hợp lệ (HTTP " + r.status + ")"); }

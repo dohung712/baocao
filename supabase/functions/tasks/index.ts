@@ -9,7 +9,7 @@
 //  • xepca_rules:  D17c rule xếp ca bằng chữ → AI → bản xem trước cấu hình (chưa lưu)                  (quản lý)
 import { json, CORS, rest, member, gemini, vnParts, URL_BASE, KEY } from "../_shared/common.ts";
 import { SCHEMA, systemPrompt, toFields } from "./prompt.ts";
-import { driveVersion } from "../_shared/drive.ts";
+import { driveVersion, drive, photoDriveReady } from "../_shared/drive.ts";
 import { qlPostsSync } from "../_shared/qlpost.ts";
 import { rtSync } from "../_shared/rtask.ts";
 import { xepcaRules } from "./xepca-rules.ts";
@@ -17,14 +17,6 @@ import { xepcaRules } from "./xepca-rules.ts";
 const secret = async (k: string) => (await rest("private_settings?select=value&key=eq." + k))[0]?.value as string | undefined;
 const setting = async (k: string) => (await rest("settings?select=value&key=eq." + k))[0]?.value;
 
-async function drive(payload: Record<string, unknown>) {
-  const [url, sec] = await Promise.all([secret("DRIVE_UPLOAD_URL"), secret("DRIVE_UPLOAD_SECRET")]);
-  if (!url || !sec) throw new Error("Chưa nối Google Drive (thiếu địa chỉ Apps Script).");
-  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ ...payload, secret: sec }), redirect: "follow" });
-  const t = await r.text(); let j: any; try { j = JSON.parse(t); } catch { throw new Error("Drive trả lời không hợp lệ (HTTP " + r.status + ")"); }
-  if (!j.ok) throw new Error("Drive lỗi: " + (j.error || "không rõ"));
-  return j;
-}
 const OLD_SCRIPT = "Apps Script trên Google Drive còn bản cũ: chủ quản cập nhật bản 2 (supabase/apps-script/drive-upload.gs) rồi thử lại.";
 // ---------- D44 🗂️ Công việc (QL) ----------
 const qlPath = async () => { const p = await setting("QL_WORK_PATH"); return Array.isArray(p) && p.length ? p.map(String) : ["Tool Báo Cáo", "Công việc"]; };
@@ -84,10 +76,10 @@ async function jobUpload(m: { role: string; staff_id: string | null; stores: str
   const now = vnParts();
   const name = `${now.date}_${now.hm.replace(":", "h")}_${cleanName(job.title).slice(0, 60)}_${idx}.jpg`;
   let f: any;
-  try { f = await drive({ action: "upload", path, name, mime: "image/jpeg", data }); }
+  try { f = await drive({ action: "upload", path, name, mime: "image/jpeg", data }, "photo"); }   // D105: kho ảnh riêng nếu đã nối
   catch (e) { if (e instanceof Error && e.message === OLD_SCRIPT) throw e; return await sbUpload(st.id, name, data, String((e as Error)?.message || e)); }   // D102: Drive lỗi / hết hạn mức → lưu tạm Supabase, NV vẫn nộp được
   if (!f.version || !Array.isArray(f.folders)) {   // Apps Script bản cũ bỏ qua path → file rơi vào thư mục gốc: dọn đi rồi báo
-    if (f.id) await drive({ action: "delete", ids: [f.id] }).catch(() => {});
+    if (f.id) await drive({ action: "delete", ids: [f.id] }, "photo").catch(() => {});
     throw new Error(OLD_SCRIPT);
   }
   const folder = f.folders[f.folders.length - 2];   // thư mục "<Mã - Tên NV>"
@@ -127,7 +119,11 @@ async function jobPurge(m: { role: string; email: string }, body: any) {
     const ids = part.flatMap((r) => r.photos.map((p: any) => String(p?.id || "")));
     const dIds = ids.filter((x) => /^[\w-]{10,}$/.test(x)), sIds = ids.filter((x) => x.startsWith("sb:")).map((x) => x.slice(3));
     try {
-      for (let k = 0; k < dIds.length; k += 100) await drive({ action: "delete", ids: dIds.slice(k, k + 100) });
+      const alt = await photoDriveReady();   // D105: ảnh cũ ở Drive chính, ảnh mới ở kho ảnh riêng → xoá ở cả 2 (file không thuộc kho nào thì kho đó bỏ qua)
+      for (let k = 0; k < dIds.length; k += 100) {
+        await drive({ action: "delete", ids: dIds.slice(k, k + 100) });
+        if (alt) await drive({ action: "delete", ids: dIds.slice(k, k + 100) }, "photo");
+      }
       if (sIds.length) {
         const r = await fetch(`${URL_BASE}/storage/v1/object/thidua-v2`, { method: "DELETE", headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" }, body: JSON.stringify({ prefixes: sIds }) });
         if (!r.ok) throw new Error("Kho dự phòng: " + (await r.text()).slice(0, 120));
