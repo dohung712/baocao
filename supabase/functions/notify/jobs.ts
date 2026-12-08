@@ -13,6 +13,7 @@ import { top1Run, top1Digest } from "../_shared/top1.ts";
 import { tgPlain } from "../_shared/advisor.ts";
 import { agentTick } from "./agent.ts";
 import { receiptAuto, rtErrAlert, rtZeroAlert } from "../_shared/receipt.ts";
+import { sbBack } from "../_shared/sbback.ts";
 
 const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const dm = (d: string) => d.slice(8, 10) + "/" + d.slice(5, 7);
@@ -255,6 +256,8 @@ export async function jobMaintenance(cfg: Record<string, any>) {
   // D39 📬 báo nhận việc cho người giao · việc lặp lại tới giờ mà không ai nhận
   try { const r = await receiptAuto(); if (r) out.receipt = r; } catch (e) { out.receiptError = String((e as Error).message).slice(0, 160); }
   try { const z = await rtZeroAlert(); if (z) out.rtZero = z; } catch (e) { out.rtZeroError = String((e as Error).message).slice(0, 160); }
+  // D106 ảnh dự phòng Supabase → Drive + báo khi kho dự phòng ≥ 500 MB
+  try { const s = await sbBack(cfg); if (s) out.sbBack = s; } catch (e) { out.sbBackError = String((e as Error).message).slice(0, 160); }
   return out;
 }
 
