@@ -120,13 +120,13 @@ function renderNav() {
 }
 
 // D74: menu gọn cho Quản lý / Chủ quản — máy tính 6 mục · điện thoại Điều hành · Công việc · ➕ Tạo · Số liệu · Tất cả
-const MGR = { today: ["🏠", "Hôm nay"], jobs: ["📋", "Công việc"], plan: ["🎯", "Kế hoạch"], duyet: ["📥", "Duyệt"], store: ["📊", "Số liệu"], score: ["🏅", "Xếp hạng"], all: ["▦", "Tất cả"] };
+const MGR = { today: ["🏠", "Hôm nay"], qlcv: ["🗂️", "CV Quản lý"], jobs: ["📋", "Công việc"], plan: ["🎯", "Kế hoạch"], duyet: ["📥", "Duyệt"], store: ["📊", "Số liệu"], score: ["🏅", "Xếp hạng"], all: ["▦", "Tất cả"] };
 function mgrNav() {
   const ok = new Set(allowed().map((p) => p.id)), main = Object.keys(MGR).filter((id) => ok.has(id));
   const cur = PAGES.find((p) => p.id === current), at = main.includes(current) ? current : main.find((id) => PAGES.find((p) => p.id === id)?.group?.includes(current)) || (current === "mine" ? "today" : "all");
   const btn = (id, wrap) => { const n = id === (wrap ? "today" : "duyet") ? pendingCount() : 0; return `<button type="button" data-page="${id}" class="${at === id ? "on" : ""}"><span>${MGR[id][0]}</span>${wrap ? "" : " "}${MGR[id][1]}${n ? `<b class="badge">${n}</b>` : ""}</button>`; };
   $("#nav").innerHTML = main.map((id) => btn(id)).join("");
-  const phone = ["today", "jobs", null, "plan", "store", "all"];
+  const phone = ["today", "qlcv", null, "jobs", "store", "all"];   // 08/12/2026: CV Quản lý có tab riêng
   $("#tabbar").innerHTML = phone.map((id) => (id === null ? `<button type="button" class="e-fab" id="btnNew" aria-label="Tạo mới">＋</button>` : ok.has(id) ? btn(id, true) : "")).join("");
   $("#btnNew").onclick = createSheet;
   document.body.dataset.title = MGR[current]?.[1] || cur?.label || "";

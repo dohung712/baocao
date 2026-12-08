@@ -139,3 +139,6 @@
   [data-v3-page="home"] .qlshortcard .mg-grid{grid-template-columns:repeat(3,1fr)}
 }
 .qldone{margin:4px 0 12px}.qldone summary{cursor:pointer;color:var(--muted,#6b778c);font-size:13px;padding:6px 2px}
+/* 08/12/2026 🎯 Mục tiêu hôm nay: doanh thu cần / ngày + thi đua cần tập trung */
+.qlgoal{display:grid;grid-template-columns:1fr;gap:12px;margin-bottom:12px}.qlgoal .card{margin:0}.qlgoal .qlrow b.bad{color:var(--qbad)}
+@media (min-width:1000px){.qlgoal{grid-template-columns:repeat(3,minmax(0,1fr));grid-column:1/-1}}

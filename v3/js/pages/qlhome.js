@@ -5,6 +5,7 @@ import { sb, S, isManager, setting, onChange } from "../../../v2/js/store.js";
 import { loadBi } from "../../../v2/js/bi.js";
 import { buckets } from "../../../v2/js/lib-plan.js";
 import { render as dayList } from "./qlday.js";
+import { revGoal } from "../../../v2/js/goal.js";
 import { pins, recent, tile, runTool, editPins } from "../../../v2/js/tools.js";
 
 const pctTxt = (v) => (v === null || v === undefined || !isFinite(v) ? "—" : Math.round(v) + "%");
@@ -17,6 +18,7 @@ export async function render(view, _p, ctx = {}) {
   let disposed = false, stopDay = null;
   view.innerHTML = `<div class="v3-masthead"><div><h1>Hôm nay</h1><p>${esc(setting("STORE_NAME", "Siêu thị"))} · ${dow(today)} ${esc(dmy(today))}</p></div><div class="v3-actions"><button class="btn" type="button" data-page="jobs">📋 Giao việc</button><button class="btn" type="button" data-page="plan">🎯 Kế hoạch</button></div></div>
     <div class="qlk" id="qlK"><div class="empty">Đang tải…</div></div>
+    <section class="qlgoal" id="qlGoal"><div class="empty">Đang tính mục tiêu hôm nay…</div></section>
     <aside class="qlside">
       <section class="card" id="qlApprove"></section>
       <section class="card qlshortcard"><div class="card-h"><h2>📌 Công cụ ghim</h2><button type="button" class="btn small ghost" data-pin>Sửa</button></div><div id="qlShort" class="mg-grid"></div><button type="button" class="btn small ghost block" data-page="all" style="margin-top:8px">▦ Tất cả công cụ</button></section>
@@ -58,5 +60,41 @@ export async function render(view, _p, ctx = {}) {
     kpi("Môn thi đua đạt · BI", ct.length ? `${okCt}/${ct.length}` : "—", "lũy kế tháng") +
     kpi("Hôm nay · NV tự báo cáo", rev && rev.length ? fmt(dayTotal, 2) + (unit ? " " + esc(unit) : "") : "—", rev ? (rev.length ? `số tạm · ${rev.length} người đã báo` : "chưa ai báo cáo") : "Không đọc được") +
     kpi("Việc QL quá hạn", over === null ? "—" : String(over), "trong Kế hoạch", over ? "bad" : "");
+  view.querySelector("#qlGoal").innerHTML = goalHtml(bi);
   return () => { disposed = true; try { off?.(); } catch { /* bỏ qua */ } try { stopDay?.(); } catch { /* bỏ qua */ } };
+}
+
+// 08/12/2026 🎯 Mục tiêu hôm nay (số BI): mỗi siêu thị cần bán bao nhiêu / ngày để doanh thu về mục tiêu (mặc định 120%),
+// và để hơn 50% số môn thi đua có DỰ KIẾN ≥ 100% thì phải tập trung môn nào (môn gần 100% nhất trước, dễ kéo nhất).
+const CHN = { TGD: "TGDĐ", AAR: "Topzone" };
+const num = (v, d = 1) => (v === null || v === undefined || !isFinite(v) ? "—" : fmt(Math.round(v * 10 ** d) / 10 ** d));
+const tr = (v) => (v === null || v === undefined || !isFinite(v) ? "—" : v >= 1000 ? fmt(Math.round(v / 10) / 100) + " tỷ" : num(v) + " tr");
+function goalHtml(bi) {
+  if (!bi || (!bi.total && !(bi.contestRows || []).length)) return `<div class="card"><div class="small muted">Chưa có số BI tháng này: úp ảnh BI ở 📊 Số liệu để tool tính doanh thu và thi đua cần chạy hôm nay.</div></div>`;
+  const G = revGoal(), days = bi.days || {}, left = days.left || null, el = days.el || null;
+  const chs = ["TGD", "AAR"].filter((c) => bi.rev?.[c]);
+  const revLine = (name, p, dayNow) => {
+    if (!p?.target) return `<div class="qlrow"><div class="t"><b>${name}</b><small>chưa có target</small></div></div>`;
+    const aim = (p.target * G) / 100, need = Math.max(0, aim - p.actual), per = left ? need / left : need;
+    const fcAim = p.fc !== null ? (p.fc * 100) / p.target : null;
+    return `<div class="qlrow"><div class="t"><b>${name}</b><small>đã ${tr(p.actual)} / đích ${G}% ${tr(aim)} · dự kiến ${num(fcAim, 0)}% · đang bán TB ${tr(p.pace)}/ngày${dayNow !== null && dayNow !== undefined ? ` · hôm nay đã ${tr(dayNow)}` : ""}</small></div>
+      ${need > 0 ? `<div style="text-align:right"><b class="${p.pace !== null && per > p.pace * 1.15 ? "bad" : ""}">${tr(per)}</b><small class="muted" style="display:block;font-size:11px">cần mỗi ngày</small></div>` : `<span class="pill ok">Đã đủ ${G}%</span>`}</div>`;
+  };
+  const revBox = `<div class="card"><div class="card-h"><h2>💰 Doanh thu cần mỗi ngày để về ${G}%</h2><span class="small muted">còn ${left ?? "?"} ngày · số BI${bi.through ? " tới " + dmy(bi.through) : ""}</span></div>
+    ${chs.map((c) => revLine(CHN[c], bi.rev[c], bi.day?.stores?.[c]?.dt_qd ?? null)).join("")}${chs.length > 1 && bi.total ? revLine("Tổng 2 siêu thị", bi.total, null) : ""}
+    ${chs.length ? "" : '<div class="small muted">Chưa có ảnh doanh thu tháng.</div>'}</div>`;
+  const contestBox = (c) => {
+    const rows = (bi.contestRows || []).filter((r) => r.branch === c && Number(r.target) > 0);
+    if (!rows.length) return "";
+    const K = rows.length, needOk = Math.floor(K / 2) + 1, ok = rows.filter((r) => r.forecast >= 100), miss = Math.max(0, needOk - ok.length);
+    const cand = rows.filter((r) => r.forecast < 100).sort((a, b) => b.forecast - a.forecast);
+    const unitOf = (r) => (r.type === "SỐ LƯỢNG" ? "" : " tr");
+    const line = (r, main) => { const gap = Math.max(0, r.target - r.actual), per = left ? gap / left : gap, pace = el ? r.actual / el : null;
+      return `<div class="qlrow"${main ? "" : ' style="opacity:.7"'}><div class="t"><b>${esc(r.name)}</b><small>dự kiến ${num(r.forecast, 0)}% · đã ${num(r.actual)}/${num(r.target)}${unitOf(r)} · đang ${num(pace)}${unitOf(r)}/ngày</small></div><div style="text-align:right"><b>${num(per)}${unitOf(r)}</b><small class="muted" style="display:block;font-size:11px">cần mỗi ngày</small></div></div>`; };
+    return `<div class="card"><div class="card-h"><h2>🏁 Thi đua ${CHN[c]}</h2><span class="pill ${miss ? "warn" : "ok"}">${ok.length}/${K} môn dự kiến ≥100%</span></div>
+      <div class="small" style="margin-bottom:4px">${miss ? `Cần thêm <b>${miss} môn</b> để quá nửa (${needOk}/${K}). Tập trung các môn gần 100% nhất:` : `Đã quá nửa (cần ${needOk}/${K}). Giữ các môn đang đạt, đẩy thêm môn gần 100%:`}</div>
+      ${cand.slice(0, miss).map((r) => line(r, true)).join("")}${cand.slice(miss, miss + (miss ? 2 : 3)).map((r) => line(r, !miss)).join("")}
+      ${cand.length > miss + 2 && miss ? `<div class="tiny muted" style="margin-top:4px">Mờ = môn dự phòng nếu môn chính không kịp.</div>` : ""}</div>`;
+  };
+  return revBox + ["TGD", "AAR"].map(contestBox).join("");
 }
