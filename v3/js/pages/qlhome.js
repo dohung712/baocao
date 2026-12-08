@@ -38,7 +38,7 @@ export async function render(view, _p, ctx = {}) {
 
   stopDay = await dayList(view.querySelector("#qlDay"), null, ctx, { embed: true }).catch(() => null);
 
-  const tile = (t, v, s, cls = "") => `<div class="qlkpi"><small>${t}</small><b class="${cls}">${v}</b><i class="small muted">${s}</i></div>`;
+  const kpi = (t, v, s, cls = "") => `<div class="qlkpi"><small>${t}</small><b class="${cls}">${v}</b><i class="small muted">${s}</i></div>`;
   const [biR, revR, planR] = await Promise.allSettled([
     loadBi(today),
     sb.from("revenue_entries").select("amount").eq("entry_date", today).eq("kind", "daily").limit(1000),
@@ -54,9 +54,9 @@ export async function render(view, _p, ctx = {}) {
   const b = planR.status === "fulfilled" ? buckets(planR.value.items, planR.value.done, today) : null;
   const over = b ? b.over.length : null;
   view.querySelector("#qlK").innerHTML =
-    tile("Doanh thu tháng · BI", bi?.total ? money(bi.total.actual) : "—", bi?.total?.pct != null ? `đạt ${pctTxt(bi.total.pct)} · dự kiến ${pctTxt(bi.total.fcPct)}` : "Chưa có số BI") +
-    tile("Môn thi đua đạt · BI", ct.length ? `${okCt}/${ct.length}` : "—", "lũy kế tháng") +
-    tile("Hôm nay · NV tự báo cáo", rev && rev.length ? fmt(dayTotal, 2) + (unit ? " " + esc(unit) : "") : "—", rev ? (rev.length ? `số tạm · ${rev.length} người đã báo` : "chưa ai báo cáo") : "Không đọc được") +
-    tile("Việc QL quá hạn", over === null ? "—" : String(over), "trong Kế hoạch", over ? "bad" : "");
+    kpi("Doanh thu tháng · BI", bi?.total ? money(bi.total.actual) : "—", bi?.total?.pct != null ? `đạt ${pctTxt(bi.total.pct)} · dự kiến ${pctTxt(bi.total.fcPct)}` : "Chưa có số BI") +
+    kpi("Môn thi đua đạt · BI", ct.length ? `${okCt}/${ct.length}` : "—", "lũy kế tháng") +
+    kpi("Hôm nay · NV tự báo cáo", rev && rev.length ? fmt(dayTotal, 2) + (unit ? " " + esc(unit) : "") : "—", rev ? (rev.length ? `số tạm · ${rev.length} người đã báo` : "chưa ai báo cáo") : "Không đọc được") +
+    kpi("Việc QL quá hạn", over === null ? "—" : String(over), "trong Kế hoạch", over ? "bad" : "");
   return () => { disposed = true; try { off?.(); } catch { /* bỏ qua */ } try { stopDay?.(); } catch { /* bỏ qua */ } };
 }
