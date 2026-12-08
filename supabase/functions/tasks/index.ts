@@ -99,7 +99,7 @@ async function jobUpload(m: { role: string; staff_id: string | null; stores: str
 // D102 dự phòng: Google Drive (Apps Script) lỗi / "Limit Exceeded" → ảnh lưu bucket thidua-v2/jobs/… + link ký 1 năm; id "sb:<path>"
 async function sbUpload(staffId: string, name: string, data: string, why: string) {
   const bin = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-  const p = `jobs/${String(staffId).replace(/[^\w-]/g, "_")}/${vnParts().date}/${crypto.randomUUID().slice(0, 8)}_${name.replace(/[^\w.\-À-ỹ ]/g, "_")}`;
+  const p = `jobs/${String(staffId).replace(/[^\w-]/g, "_")}/${vnParts().date}/${crypto.randomUUID().slice(0, 8)}_${name.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[đĐ]/g, "d").replace(/[^\w.-]+/g, "_")}`;   // key Storage chỉ nhận ASCII
   const key = p.split("/").map(encodeURIComponent).join("/");
   const h = { apikey: KEY, Authorization: "Bearer " + KEY };
   const up = await fetch(`${URL_BASE}/storage/v1/object/thidua-v2/${key}`, { method: "POST", headers: { ...h, "Content-Type": "image/jpeg", "x-upsert": "true" }, body: bin });
