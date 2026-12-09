@@ -1,7 +1,7 @@
 // D105 Kho ảnh riêng — Apps Script "Thi Dua 351 - Kho anh" trên Gmail thứ 2 (vtbdnaxuanhung18450), thư mục "Tool Báo Cáo - Ảnh".
 // Chỉ nhận ảnh NV nộp việc (upload) và xoá ảnh (delete) nằm trong thư mục gốc. Không có quyền Sheet / file khác.
 // Script properties: SECRET (trùng GitHub secret DRIVE_PHOTO_SECRET). Web app: Execute as Me · Who has access: Anyone.
-// URL web app = GitHub secret DRIVE_PHOTO_URL. Sửa code: dán đè → Lưu → Triển khai → Quản lý triển khai → bút chì → Phiên bản mới (giữ URL).
+// URL web app = GitHub secret DRIVE_PHOTO_URL (KHÔNG dán vào DRIVE_UPLOAD_URL — đó là Apps Script chính của Drive dohung712). Sửa code: dán đè → Lưu → Triển khai → Quản lý triển khai → bút chì → Phiên bản mới (giữ URL).
 const FOLDER_ID = '1DkqUQHM7FumuIh0CkcYm5SrsmshBBhn1';   // Tool Báo Cáo - Ảnh
 const VERSION = 7;
 
