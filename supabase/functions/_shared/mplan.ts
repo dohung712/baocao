@@ -26,6 +26,19 @@ export function openOccs(items: any[], done: any[], from: string, to: string): O
   }
   return out.sort((a, b) => a.at - b.at || a.it.prio - b.it.prio);
 }
+// Ảnh chụp Kế hoạch của quản lý cho các AI hỏi đáp (assistant, Cố vấn): việc 1 lần đã quá hạn + việc chưa xong từ 2 ngày trước tới 7 ngày tới
+export async function planSnapshot(max = 80) {
+  const today = vnParts().date;
+  const [items, done] = await Promise.all([
+    rest("mplan_item?select=*&kind=eq.task&limit=1000") as Promise<any[]>,
+    rest(`mplan_done?select=item_id,d&d=gte.${addDays(today, -3)}&limit=5000`) as Promise<any[]>,
+  ]);
+  const occ = openOccs(items.map((i) => ({ ...i, remind: true })), done, addDays(today, -2), addDays(today, 7));
+  return {
+    tong_chua_xong: occ.length,
+    danh_sach: occ.slice(0, max).map((o) => ({ viec: o.it.title, phu_trach: o.it.pic || "QL", sieu_thi: o.it.store || "cả 2", han: `${o.it.due_hm} ${dm(o.d)}`, tinh_trang: o.d < today ? "quá hạn" : o.d === today ? "hôm nay" : "sắp tới", nguon: o.it.src || "" })),
+  };
+}
 const line = (o: Occ) => `${o.it.prio === 1 ? "🔴" : "•"} ${o.it.title}${o.it.store ? ` [${o.it.store}]` : ""} — ${o.it.due_hm} ${dm(o.d)}`;
 export function digestMsg(list: Occ[], today: string, now: number, morning: boolean) {
   const missed = list.filter((o) => o.at < now), over = missed.filter((o) => !missed.some((x) => x.it.id === o.it.id && x.at > o.at)), td = list.filter((o) => o.at >= now && o.d === today), soon: Occ[] = [], seen = new Set();
