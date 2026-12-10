@@ -29,11 +29,14 @@ export async function render(view) {
     <div class="card" style="margin-bottom:14px"><div class="card-h"><h3>📊 Tổng kết & nội dung họp</h3>
       <div class="row"><button class="btn small primary" type="button" data-rv="week">✍️ Tổng kết tuần này</button><button class="btn small" type="button" data-rv="month">✍️ Tổng kết tháng này</button></div></div>
       <div id="aiRv"><p class="small muted">Đang tải…</p></div></div>
+    <div class="card" style="margin-bottom:14px"><div class="card-h"><h3>🩺 Sức khoẻ AI</h3></div>
+      <p class="tiny muted" style="margin:0 0 6px">Số lượt gọi Gemini từ 15:00 (giờ làm mới hạn mức, bản miễn phí chỉ ~20 lượt / mô hình / ngày). Mô hình hết lượt thì tool tự chuyển sang mô hình khác.</p>
+      <div id="aiHealth"><p class="small muted">Đang tải…</p></div></div>
     <div class="card"><div class="card-h"><h3>🚩 Bất thường 7 ngày</h3><button class="btn small" type="button" id="aiFraudNow">🔎 Quét hôm nay ngay</button></div>
       <p class="tiny muted" style="margin:0 0 6px">Dấu hiệu để kiểm tra, chưa phải kết luận vi phạm. Ảnh bị gắn cờ xử lý ở 📥 Duyệt (✅ Ảnh đạt / ↩️ Bắt nộp lại).</p>
       <div id="aiFd"><p class="small muted">Đang tải…</p></div></div>`;
   drawList(owner);
-  loadReviews(); loadFindings();
+  loadReviews(); loadFindings(); loadHealth();
   view.onclick = async (e) => {
     const go = e.target.closest("[data-go]"); if (go) { location.hash = "#" + go.dataset.go; return; }
     const rv = e.target.closest("[data-rv]");
@@ -68,6 +71,24 @@ function drawList(owner) {
       <p class="small" style="margin:6px 0 4px">${a.d}</p>${extra}
       <div class="row" style="justify-content:space-between"><span class="tiny muted">📨 ${esc(a.to)}</span>${a.go ? `<button class="btn small ghost" type="button" data-go="${a.go}">Mở ›</button>` : ""}</div></div>`;
   }).join("");
+}
+
+async function loadHealth() {
+  const el = $("#aiHealth"); if (!el) return;
+  const n = new Date(), since = new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate(), 8, 0, 0)); if (since > n) since.setUTCDate(since.getUTCDate() - 1);   // 15:00 giờ VN = 08:00 UTC
+  const { data, error } = await sb.from("ai_usage").select("at,use,model,ok,status,err").gte("at", since.toISOString()).order("at", { ascending: false }).limit(2000);
+  if (!$("#aiHealth")) return;
+  if (error) { el.innerHTML = `<p class="small muted">Chưa có số liệu (${esc(errMsg(error))}).</p>`; return; }
+  const empty = setting("AI_EMPTY", {}) || {}, hm = (t) => new Date(Number(t)).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" });
+  const by = new Map(); for (const r of data || []) { const x = by.get(r.model) || { ok: 0, bad: 0, err: "" }; r.ok ? x.ok++ : (x.bad++, x.err ||= `${r.status || "lỗi mạng"}: ${r.err || ""}`); by.set(r.model, x); }
+  for (const m of Object.keys(empty)) if (Number(empty[m]) > Date.now() && !by.has(m)) by.set(m, { ok: 0, bad: 0, err: "" });
+  if (!by.size) { el.innerHTML = `<p class="small muted">Chưa có lượt gọi AI nào được ghi từ 15:00.</p>`; return; }
+  const use = new Map(); for (const r of data || []) { const x = use.get(r.use) || { ok: 0, bad: 0 }; r.ok ? x.ok++ : x.bad++; use.set(r.use, x); }
+  const UL = { bi: "Đọc ảnh BI", bi2: "Đọc thẻ NV", bulk: "Việc hàng loạt", text: "Hỏi đáp / báo cáo" };
+  el.innerHTML = `<table class="small" style="width:100%"><thead><tr><th align="left">Mô hình</th><th>Đã chạy</th><th>Lỗi</th><th align="left">Tình trạng</th></tr></thead><tbody>${[...by].sort((a, b) => (b[1].ok + b[1].bad) - (a[1].ok + a[1].bad)).map(([m, x]) => {
+      const out = Number(empty[m]) > Date.now();
+      return `<tr><td>${esc(m)}</td><td align="center">${x.ok}</td><td align="center">${x.bad}</td><td>${out ? `<span class="pill bad">Hết lượt · làm mới ${hm(empty[m])}</span>` : x.bad && !x.ok ? `<span class="pill warn">${esc(x.err.slice(0, 60))}</span>` : '<span class="pill ok">Đang dùng được</span>'}</td></tr>`; }).join("")}</tbody></table>
+    <p class="tiny muted" style="margin:8px 0 0">Theo việc: ${[...use].map(([k, x]) => `${UL[k] || esc(k)} ${x.ok}${x.bad ? ` (lỗi ${x.bad})` : ""}`).join(" · ")}</p>`;
 }
 
 async function loadReviews() {
