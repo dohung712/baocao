@@ -295,11 +295,13 @@ async function tick() {
   }
   // Nhắc công việc tới hạn / quá hạn qua Telegram (cùng lúc với thông báo đẩy, mỗi việc 1 lần)
   const due = (jobs as any).due;
-  if (due && (due.soon.length || due.over.length) && items(cfg).find((i) => i.id === "jobdue")?.on) {
+  // JOBDUE_TG_MODE: "all" (mặc định, như cũ) = gửi cả việc sắp tới hạn + quá hạn · "over" = chỉ gửi việc đã quá hạn (NV vẫn nhận thông báo đẩy "sắp tới hạn")
+  const dueSoon = String(cfg.JOBDUE_TG_MODE || "all") === "over" ? [] : due?.soon || [];
+  if (due && (dueSoon.length || due.over.length) && items(cfg).find((i) => i.id === "jobdue")?.on) {
     try {
       const staff: any[] = await rest("staff?select=id,name");
-      const text = jobDueMsg(String(cfg.STORE_NAME || ""), due.soon, due.over, new Map(staff.map((x) => [x.id, x.name])), due.before);
-      if (text) { await sendAll(text, cfg); await log("jobdue", now.date + " " + now.hm, true, `auto ${due.soon.length}+${due.over.length}`); done.push("jobdue"); }
+      const text = jobDueMsg(String(cfg.STORE_NAME || ""), dueSoon, due.over, new Map(staff.map((x) => [x.id, x.name])), due.before);
+      if (text) { await sendAll(text, cfg); await log("jobdue", now.date + " " + now.hm, true, `auto ${dueSoon.length}+${due.over.length}`); done.push("jobdue"); }
     } catch (e) { await log("jobdue-error", now.date + " " + now.hm, false, String((e as Error).message)); }
   }
   // D14 Trợ lý vận hành: tin hộp duyệt theo khung giờ + cảnh báo gấp
