@@ -126,8 +126,20 @@ function renderNav() {
   const moreBadge = pendingCount() && sheet.some((p) => p.id === "duyet") ? `<b class="badge">${pendingCount()}</b>` : "";
   $("#tabbar").innerHTML = tabs.map((p) => `<button type="button" data-page="${p.id}" class="${on(p) ? "on" : ""}"><span>${p.icon}</span>${lbl(p)}${badgeOf(p)}</button>`).join("")
     + (sheet.length ? `<button type="button" id="btnMore" data-more="2" class="${sheet.some(on) ? "on" : ""}"><span>☰</span>Thêm${moreBadge}</button>` : "");
+  // 10/12/2026: ☰ Thêm của quản lý chia theo nhóm việc (trong nhóm vẫn xếp theo mức dùng); nhân viên giữ danh sách phẳng
+  const MENU_GROUPS = [
+    ["🧭 Điều hành", ["duyet", "super", "plan", "performance", "qlwork", "history"]],
+    ["🤖 Phân tích & AI", ["advisor", "ai", "assistant", "top1", "fanpage"]],
+    ["⚙️ Cấu hình & hướng dẫn", ["admin", "tools", "guide", "rules"]],
+  ];
+  const sheetBtn = (p) => `<button type="button" data-v="${p.id}"><span>${p.icon}</span>${lbl(p)}${badgeOf(p) ? " " + badgeOf(p) : ""}</button>`;
+  const sheetHtml = (list) => {
+    if (!isManager()) return `<div class="sheet">${list.map(sheetBtn).join("")}</div>`;
+    const used = new Set(), part = (title, ids) => { const l = list.filter((p) => ids ? ids.includes(p.id) : !used.has(p.id)); l.forEach((p) => used.add(p.id)); return l.length ? `<div class="small muted" style="margin:12px 2px 4px"><b>${title}</b></div><div class="sheet">${l.map(sheetBtn).join("")}</div>` : ""; };
+    return MENU_GROUPS.map(([t, ids]) => part(t, ids)).join("") + part("Khác", null);
+  };
   const openSheet = async (list) => {
-    const v = await modal(`<h3>Chức năng khác</h3><div class="sheet">${list.map((p) => `<button type="button" data-v="${p.id}"><span>${p.icon}</span>${lbl(p)}${badgeOf(p) ? " " + badgeOf(p) : ""}</button>`).join("")}</div>`);
+    const v = await modal(`<h3>Chức năng khác</h3>${sheetHtml(list)}`);
     if (v) go(v);
   };
   $("#nav").querySelector("[data-more]")?.addEventListener("click", () => openSheet(byUsage(extra, who())));

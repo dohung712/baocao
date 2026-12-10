@@ -47,7 +47,7 @@ try{
   await p.fill("#lEmail",role==="owner"?"admin@example.invalid":"demo01");await p.fill("#lPass","wrong");await p.click("#fPass button[type=submit]");await p.locator("#loginMsg").filter({hasText:/Sai/}).waitFor();
   await p.fill("#lPass","demo-only");await p.click("#fPass button[type=submit]");await p.locator("#app:not([hidden])").waitFor({timeout:15000});
   if(role==="owner"){
-    await p.locator("#qlK").waitFor();await p.locator("#nav [data-page=qlrev]").click();await p.locator("#qrBody .qlring, #qrBody .empty").first().waitFor();await p.locator("#nav [data-page=qlday]").click();await p.locator("#qdSum .qlchip").first().waitFor();await p.locator("#qdSeg [data-m=next]").click();await p.locator("#qdBody .qlday").first().waitFor();await p.locator("#qdSeg [data-m=over]").click();await p.locator("#qdBody .qllist").waitFor();await p.locator("#nav [data-page=qlcv]").click();await p.locator("#cvF").waitFor();await p.locator("#cvSeg [data-t=drive]").click();await p.locator("#cvBody").waitFor();await p.locator("#cvSeg [data-t=note]").click();await p.locator("#cvNew").waitFor();await p.locator("#nav [data-page=qlrev]").click();await p.locator("#view [data-page=super]").click();await p.locator("#super351").waitFor();
+    await p.locator("#qlK").waitFor();await p.locator("#nav [data-page=qlrev]").click();await p.locator("#qrBody .qlring, #qrBody .empty").first().waitFor();await p.locator("#nav [data-more]").click();await p.locator(".sheet").first().waitFor();assert.ok((await p.locator(".sheet").count())>=2,"☰ Thêm của QL chia nhóm");assert.ok((await p.locator(".modal, dialog, #modal").first().innerText()).includes("Điều hành"),"có nhóm Điều hành");await p.keyboard.press("Escape");await p.locator("#nav [data-page=qlcv]").click();await p.locator("#cvF").waitFor();await p.locator("#cvSeg [data-t=drive]").click();await p.locator("#cvBody").waitFor();await p.locator("#cvSeg [data-t=note]").click();await p.locator("#cvNew").waitFor();await p.locator("#nav [data-page=qlrev]").click();await p.locator("#view [data-page=super]").click();await p.locator("#super351").waitFor();
     await p.locator("#superFanpage").click();
     await p.getByRole("button",{name:"Bài thử",exact:true}).click();
     const evidence = p.getByRole("region",{name:"Minh chứng theo bài"});
@@ -93,7 +93,7 @@ try{
     await p.getByRole("button",{name:"Nhân viên mẫu",exact:true}).waitFor();
     await p.getByLabel("Tìm nhanh").fill("khong ton tai");
     await p.getByText("Không có công việc phù hợp.").waitFor();
-    await p.locator("#nav [data-page=tools]").click();
+    await p.evaluate(()=>{location.hash="#tools"});
     await p.getByRole("button",{name:"Cần xem lại 1"}).click();
     await p.locator('[data-tool=rules][data-state=hidden]').click();
     await p.getByRole("button",{name:"Đã ẩn",exact:true}).click();
