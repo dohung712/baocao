@@ -3,13 +3,15 @@
 import { esc, fmt, vnToday, dow, dmy } from "../../../v2/js/ui.js";
 import { sb, S, isManager, setting, onChange } from "../../../v2/js/store.js";
 import { loadBi } from "../../../v2/js/bi.js";
+import { liveAgentCard } from "../../../v2/js/bi-live.js";
 import { buckets } from "../../../v2/js/lib-plan.js";
 import { render as dayList } from "./qlday.js";
 import { revGoal } from "../../../v2/js/goal.js";
 import { pins, recent, tile, runTool, editPins } from "../../../v2/js/tools.js";
 
 const pctTxt = (v) => (v === null || v === undefined || !isFinite(v) ? "—" : Math.round(v) + "%");
-const money = (v) => (v === null || v === undefined || !isFinite(v) ? "—" : v >= 1e9 ? (v / 1e9).toFixed(2).replace(".", ",") + " tỷ" : v >= 1e6 ? Math.round(v / 1e6) + " tr" : fmt(v));
+// Số BI tính bằng TRIỆU đồng (3824 = 3,82 tỷ). Trước 10/12 hàm này coi là đồng nên hiện "3.824" không đơn vị.
+const money = (v) => (v === null || v === undefined || !isFinite(v) ? "—" : Math.abs(v) >= 1000 ? (v / 1000).toFixed(2).replace(".", ",") + " tỷ" : Math.round(v) + " tr");
 const APPROVE = [["proposals", "⭐", "Đề xuất cộng điểm / sao"], ["changes", "✏️", "Yêu cầu sửa (ca, cam kết, báo cáo)"], ["hot", "🔥", "Thưởng nóng"], ["agent", "🤖", "Agent cần bạn quyết"]];
 
 export async function render(view, _p, ctx = {}) {
@@ -18,6 +20,7 @@ export async function render(view, _p, ctx = {}) {
   let disposed = false, stopDay = null;
   view.innerHTML = `<div class="v3-masthead"><div><h1>Hôm nay</h1><p>${esc(setting("STORE_NAME", "Siêu thị"))} · ${dow(today)} ${esc(dmy(today))}</p></div><div class="v3-actions"><button class="btn" type="button" data-page="jobs">📋 Giao việc</button><button class="btn" type="button" data-page="plan">🗂️ CV Quản lý</button></div></div>
     <div class="qlk" id="qlK"><div class="empty">Đang tải…</div></div>
+    <section id="qlLive"></section>
     <section class="qlgoal" id="qlGoal"><div class="empty">Đang tính mục tiêu hôm nay…</div></section>
     <aside class="qlside">
       <section class="card" id="qlApprove"></section>
@@ -38,6 +41,9 @@ export async function render(view, _p, ctx = {}) {
   approve();
   const off = onChange((w) => { if (w === "pending" && alive()) approve(); });
 
+  let drawBi = () => {};
+  const agent = liveAgentCard(view.querySelector("#qlLive"), { onChange: (b) => drawBi(b) });   // 📸 Agent Số liệu trực tiếp: úp ảnh BI → số hôm nay cập nhật ngay
+
   stopDay = await dayList(view.querySelector("#qlDay"), null, ctx, { embed: true }).catch(() => null);
 
   const kpi = (t, v, s, cls = "") => `<div class="qlkpi"><small>${t}</small><b class="${cls}">${v}</b><i class="small muted">${s}</i></div>`;
@@ -46,22 +52,28 @@ export async function render(view, _p, ctx = {}) {
     sb.from("revenue_entries").select("amount").eq("entry_date", today).eq("kind", "daily").limit(1000),
     import("../../../v2/js/pages/plan.js").then((m) => m.fetchPlan()),
   ]);
-  if (!alive()) return () => {};
+  if (!alive()) { agent.stop(); return () => {}; }
   const bi = biR.status === "fulfilled" ? biR.value : null;
   const rev = revR.status === "fulfilled" && !revR.value.error ? revR.value.data || [] : null;
   const dayTotal = rev ? rev.reduce((a, r) => a + (Number(r.amount) || 0), 0) : null;
   const unit = String(setting("REVENUE_UNIT", "") || "");
-  const ct = (bi?.contestRows || []).filter((r) => r.branch === "TỔNG" && Number(r.target) > 0);
-  const okCt = ct.filter((r) => Number(r.rate_month) >= 100).length;
   const b = planR.status === "fulfilled" ? buckets(planR.value.items, planR.value.done, today) : null;
   const over = b ? b.over.length : null;
-  view.querySelector("#qlK").innerHTML =
-    kpi("Doanh thu tháng · BI", bi?.total ? money(bi.total.actual) : "—", bi?.total?.pct != null ? `đạt ${pctTxt(bi.total.pct)} · dự kiến ${pctTxt(bi.total.fcPct)}` : "Chưa có số BI") +
-    kpi("Môn thi đua đạt · BI", ct.length ? `${okCt}/${ct.length}` : "—", "lũy kế tháng") +
-    kpi("Hôm nay · NV tự báo cáo", rev && rev.length ? fmt(dayTotal, 2) + (unit ? " " + esc(unit) : "") : "—", rev ? (rev.length ? `số tạm · ${rev.length} người đã báo` : "chưa ai báo cáo") : "Không đọc được") +
-    kpi("Việc QL quá hạn", over === null ? "—" : String(over), "trong Kế hoạch", over ? "bad" : "");
-  view.querySelector("#qlGoal").innerHTML = goalHtml(bi);
-  return () => { disposed = true; try { off?.(); } catch { /* bỏ qua */ } try { stopDay?.(); } catch { /* bỏ qua */ } };
+  // vẽ lại phần dùng số BI (4 số chính + mục tiêu hôm nay) — gọi lúc tải trang và mỗi khi Agent lấy số mới
+  drawBi = (bi) => {
+    if (!alive()) return;
+    const ct = (bi?.contestRows || []).filter((r) => r.branch === "TỔNG" && Number(r.target) > 0);
+    const okCt = ct.filter((r) => Number(r.rate_month) >= 100).length;
+    view.querySelector("#qlK").innerHTML =
+      kpi("Doanh thu tháng · BI", bi?.total ? money(bi.total.actual) : "—", bi?.total?.pct != null ? `đạt ${pctTxt(bi.total.pct)} · dự kiến ${pctTxt(bi.total.fcPct)}` : "Chưa có số BI") +
+      kpi("Môn thi đua đạt · BI", ct.length ? `${okCt}/${ct.length}` : "—", "lũy kế tháng") +
+      kpi("Hôm nay · NV tự báo cáo", rev && rev.length ? fmt(dayTotal, 2) + (unit ? " " + esc(unit) : "") : "—", rev ? (rev.length ? `số tạm · ${rev.length} người đã báo` : "chưa ai báo cáo") : "Không đọc được") +
+      kpi("Việc QL quá hạn", over === null ? "—" : String(over), "trong Kế hoạch", over ? "bad" : "");
+    view.querySelector("#qlGoal").innerHTML = goalHtml(bi);
+  };
+  drawBi(bi);
+  if (bi) agent.update(bi); else agent.refresh();
+  return () => { disposed = true; try { off?.(); } catch { /* bỏ qua */ } try { stopDay?.(); } catch { /* bỏ qua */ } try { agent.stop(); } catch { /* bỏ qua */ } };
 }
 
 // 08/12/2026 🎯 Mục tiêu hôm nay (số BI): mỗi siêu thị cần bán bao nhiêu / ngày để doanh thu về mục tiêu (mặc định 120%),

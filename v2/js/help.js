@@ -6,6 +6,7 @@ import { setting, isManager } from "./store.js";
 // [selector, tiêu đề, nội dung, chỉ quản lý?] — selector khớp phần tử gần nhất (closest)
 const H = [
 ["#cmDl", "⏰ Hạn cam kết", "Chọn giờ NV phải cam kết (trong ngày cam kết) và giờ báo cáo kết quả (ngày báo cáo) trước khi bấm Mở vòng. Mỗi môn NV bắt buộc chọn ít nhất 1 hành động; hành động chưa làm vẫn hiện cho tới khi NV báo cáo, bạn miễn, hoặc BI đạt cam kết.", true],
+  ["#lvCard", "📸 Agent Số liệu trực tiếp", "Chụp màn hình BI (Doanh thu, Thi đua, Thẻ NV) rồi bấm 📤 Úp ảnh: AI đọc ngay, bản tin bên dưới tự cập nhật. 📋 Chép bản tin để gửi nhóm. Bản miễn phí chỉ ~20 lượt AI / mô hình / ngày: hết lượt thì ảnh được đọc lại sau ~20 phút.", true],
   ["#stTabs", "👥 Chi tiết NV", "3 mẫu: ma trận NV × môn thi đua (ai bán môn nào), phiếu 1 NV theo ngày, cam kết + hành động. Cả siêu thị cùng xem.", true],
   ["#cdDate", "📅 Cam kết theo ngày", "Chọn ngày để xem NV nào đã xong, gần xong, chưa xong, chưa cam kết. Bấm ô trong bảng tuần để nhảy sang ngày đó, bấm nhãn trạng thái để lọc.", true],
 ["#rcGo", "🏁 Agent Thi Đua", "Chọn kỳ (từ ngày → đến ngày) rồi bấm Phân tích: so số đầu kỳ / cuối kỳ từng môn, cam kết và các hành động phải báo cáo trên LINE + nộp ảnh chụp màn hình vào thẻ việc."],

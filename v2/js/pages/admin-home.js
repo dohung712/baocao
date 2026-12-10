@@ -5,6 +5,7 @@ import { isAdmin } from "../roles.js";
 
 // go: { tab, sub, focus } = tab trong Quản lý · { page } = trang khác
 export const FEATURES = [
+  { c: "D110", t: "📸 Agent Số liệu trực tiếp: úp ảnh BI (Doanh thu · Thi đua · Thẻ NV) bất cứ lúc nào trong ngày → AI đọc ngay → bản tin nhanh (trong ngày, lũy kế tháng, môn cần đẩy), tự cập nhật khi có ảnh mới, chép gửi nhóm, đồng hồ lượt AI miễn phí", w: "🏠 Hôm nay → 📸 Agent Số liệu trực tiếp · 📊 Số liệu → 📊 BI chính thức", k: "agent số liệu trực tiếp úp ảnh bi doanh thu thi đua realtime trong ngày bản tin nhanh chép gửi nhóm lượt ai gemini", go: { page: "today" } },
   { c: "D81", t: "🎯 Kế hoạch triển khai (chỉ quản lý): gộp các file triển khai thành 1 bảng việc có hạn, nhắc quản lý liên tục, 4 yếu tố báo cáo vùng và copy báo cáo gửi sếp", w: "🎯 Kế hoạch", k: "kế hoạch triển khai deadline hạn công việc quản lý nhắc việc báo cáo sếp vùng 4 yếu tố phần cứng tài nguyên cơ hội tuyển dụng 12/12 noel", go: { page: "plan" } },
   { c: "D82", t: "📥 Dán / úp file triển khai, tool tự đọc deadline, tạo việc và nhắc quản lý qua Google Calendar + Gmail nhận thêm", w: "🎯 Kế hoạch → 📥 Nhập việc", k: "nhập việc dán úp file excel word pdf ảnh ai đọc deadline google calendar lịch gmail nhắc thêm", go: { page: "plan" } },
   { c: "D77", t: "📅 Cam kết theo ngày: NV nào xong / gần xong / chưa xong / chưa cam kết, bảng cả tuần, từng việc đến hạn + mục tiêu %", w: "🏅 Xếp hạng → 🎯 Cam kết → 📅 Theo ngày", k: "cam kết theo ngày kiểm tra thực hiện xong chưa xong gần xong tiến độ nhân viên tuần", go: { page: "commit" } },

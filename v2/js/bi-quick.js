@@ -15,7 +15,7 @@ export async function biToday() {
   for (const [k] of KIND) { const l = (data || []).filter((r) => r.kind === k && r.status === "ok"); out[k] = { n: l.length, at: l[0]?.processed_at || null }; }
   return out;
 }
-const pills = (t) => KIND.map(([k, i, l]) => `<span class="pill ${t[k].n ? "ok" : "warn"}">${i} ${l}: ${t[k].n ? `${t[k].n} ảnh · ${hm(t[k].at)}` : "chưa có"}</span>`).join(" ") + (t.errors ? ` <span class="pill bad">${t.errors} ảnh lỗi</span>` : "");
+export const pills = (t) => KIND.map(([k, i, l]) => `<span class="pill ${t[k].n ? "ok" : "warn"}">${i} ${l}: ${t[k].n ? `${t[k].n} ảnh · ${hm(t[k].at)}` : "chưa có"}</span>`).join(" ") + (t.errors ? ` <span class="pill bad">${t.errors} ảnh lỗi</span>` : "");
 
 // D63 ✅ Bảng kiểm mỗi sáng: số đến hết HÔM QUA đã vào đủ chưa, ảnh nào lỗi / bị giữ, NV nào thiếu thẻ
 export function biCheck(rows, staff, yesterday) {
@@ -28,12 +28,12 @@ export function biCheck(rows, staff, yesterday) {
   const missing = nv.filter((s) => !has((r) => r.kind === "staff_card" && r.staff_id === s.id)).map((s) => s.name);
   return { rev, con, total: nv.length, missing, errors: rows.filter((r) => r.status === "error").length, held: rows.filter((r) => r.status === "ok" && r.data?._check?.hold).length };
 }
-async function loadCheck() {
+export async function loadCheck() {
   const { data, error } = await sb.from("bi_files").select("kind,status,channel,staff_id,data_through,data").gte("processed_at", new Date(Date.now() - 3 * 864e5).toISOString()).order("processed_at", { ascending: false }).limit(500);
   if (error) throw error;
   return biCheck(data || [], visibleStaff(), addDays(vnToday(), -1));
 }
-function checkHtml(c) {
+export function checkHtml(c) {
   const line = (label, list) => `<div><b>${label}:</b> ${list.map(([l, ok]) => `<span class="pill ${ok ? "ok" : "warn"}">${ok ? "✅" : "⚠️ thiếu"} ${l}</span>`).join(" ")}</div>`;
   return `<div class="small" style="margin-top:8px;display:grid;gap:4px"><div class="tiny muted">Bảng kiểm: số đến hết ${dm(addDays(vnToday(), -1))}</div>
     ${line("📈 Doanh thu", c.rev)}${line("🏁 Thi đua", c.con)}
@@ -57,7 +57,7 @@ const MAX = 20;
 const boxName = (k) => BOX.find((b) => b[0] === k)?.[2] || "Khác";
 
 // Trả về true nếu đã tải ít nhất 1 ảnh
-export async function openBiQuick() {
+export async function openBiQuick({ onSent } = {}) {   // onSent: gọi ngay khi 1 lượt tải ảnh xong (trang phía sau cập nhật số)
   if (!isManager()) { toast("Chỉ quản lý cập nhật số BI"); return false; }
   let busy = false, sent = 0, active = 0, today = null;
   const Q = BOX.map(() => []), R = BOX.map(() => []), thumb = new Map();   // ảnh chờ tải · kết quả · ảnh thu nhỏ
@@ -98,6 +98,7 @@ export async function openBiQuick() {
       Q.forEach((l) => { l.length = 0; });
       for (const x of r.files) { const i = where.get(x.src) ?? 3; R[i].push(x); if (x.lost || x.saved === false) Q[i].push(x.src); }   // chưa lưu được → giữ lại để bấm tải lại
       msg(`Xong: lưu Drive ${r.saved}/${flat.length} ảnh · đọc được ${r.done}${total() ? ` · còn ${total()} ảnh chưa tải được, bấm Tải lên lần nữa` : ""}`); toast(`📤 Đã tải ${r.saved} ảnh lên Drive`);
+      if (r.done || r.saved) try { onSent?.(r); } catch { /* trang phía sau tự lo */ }
     } catch (x) { msg("⚠️ " + errMsg(x)); }
     busy = false; draw(); st();
   }
