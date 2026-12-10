@@ -84,6 +84,10 @@ async function saveGood(m: string) {
   if (goodModel === m) return; goodModel = m;
   try { await rest("settings?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ key: "AI_MODEL_OK", value: m, updated_by: "tu-dong" }) }); } catch { /* bỏ qua */ }
 }
+// Ghi nhật ký mỗi lần gọi AI (bảng ai_usage) cho bảng "Sức khoẻ AI"; lỗi ghi nhật ký không được làm hỏng việc chính
+function logAi(use: string, model: string, ok: boolean, status: number | null, ms: number, err = "") {
+  rest("ai_usage", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ use, model, ok, status, ms, err: err.slice(0, 200) }) }).catch(() => {});
+}
 export async function gemini(key: string, payload: Record<string, unknown>, use: "bi" | "bi2" | "bulk" | "text" = "text") {
   const errs: string[] = [], tried = new Set<string>(), t0 = Date.now();
   const body = JSON.stringify(payload);   // ảnh base64 vài MB: đóng gói 1 lần (đóng gói lại mỗi lần thử làm hết CPU của Edge Function)
@@ -93,14 +97,16 @@ export async function gemini(key: string, payload: Record<string, unknown>, use:
     if (Number(empty[m] || 0) > Date.now()) { errs.push(`${m}: 429 hết lượt hôm nay`); return null; }
     let b = body, plain = false, retried = false;   // plain: đã bỏ thinkingConfig (model không hỗ trợ) · retried: đã chờ thử lại vì quá tải
     for (let attempt = 0; attempt < 3; attempt++) {
-      let r: Response;
+      let r: Response; const t1 = Date.now();
       try { r = await fetch(`${GEM}/${m}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: b, signal: AbortSignal.timeout(Math.max(8000, Math.min(60000, 115000 - (Date.now() - t0)))) }); }
       catch (e) {   // quá 95 giây: dừng gọn (Edge Function chỉ được chạy 150 giây / lần)
+        logAi(use, m, false, null, Date.now() - t1, String((e as Error).message));
         if ((e as Error).name === "TimeoutError" || /abort|timeout/i.test(String(e))) { errs.push(`${m}: AI chậm quá`); return Date.now() - t0 > 100000 ? { stop: true } : null; }   // chậm → thử model khác nếu còn giờ
         errs.push(`${m}: ${String((e as Error).message).slice(0, 100)}`); return null;
       }
       const j = await r.json().catch(() => ({}));
       if (r.ok) {
+        logAi(use, m, true, r.status, Date.now() - t1);
         await saveGood(m);
         const c = j.candidates?.[0], text = (c?.content?.parts || []).filter((p: any) => !p.thought).map((p: any) => p.text || "").join("").trim();
         if (c?.finishReason === "MAX_TOKENS") errs.push(`${m}: trả lời bị cắt (MAX_TOKENS)`);
@@ -111,6 +117,7 @@ export async function gemini(key: string, payload: Record<string, unknown>, use:
       if (r.status === 400 && !plain && /thinking/i.test(msg) && (payload as any).generationConfig?.thinkingConfig) {
         const p2: any = JSON.parse(b); delete p2.generationConfig.thinkingConfig; b = JSON.stringify(p2); plain = true; continue;
       }
+      logAi(use, m, false, r.status, Date.now() - t1, msg);
       const daily = /per ?day|daily|PerDay/i.test(JSON.stringify(j.error || ""));   // hết hạn mức trong ngày: chờ cũng vô ích
       if (daily && r.status === 429) await markEmpty(m);
       if ([429, 500, 503].includes(r.status) && !retried && !daily && Date.now() - t0 < 60000) { retried = true; await sleep(r.status === 429 ? 5000 : 3000); continue; }   // quá tải tạm: chờ rồi thử lại 1 lần
