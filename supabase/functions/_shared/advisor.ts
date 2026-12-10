@@ -5,6 +5,7 @@
 //  • ask    💬 Hỏi đáp: Giám đốc hỏi bằng lời trên điện thoại, AI trả lời từ dữ liệu thật (thi đua, nhân sự, việc hôm nay, hộp duyệt)
 // Số liệu tính sẵn bằng code rồi mới đưa AI viết nhận định — AI không tự tính, không bịa số.
 import { rest, rpc, vnParts, addDays, gemini } from "./common.ts";
+import { planSnapshot } from "./mplan.ts";
 
 const dayStart = (d: string) => encodeURIComponent(`${d}T00:00:00+07:00`);
 const r1 = (x: unknown) => (x === null || x === undefined || x === "" || Number.isNaN(Number(x)) ? null : Math.round(Number(x) * 10) / 10);
@@ -166,17 +167,18 @@ export async function runReport(kind: "biz" | "people" | "day", by: string) {
 export async function ask(question: string, history: { role: string; text: string }[]) {
   const key = await aiKey();
   const vn = vnParts();
-  const [biz, people, today, box, last] = await Promise.all([
+  const [biz, people, today, box, last, plan] = await Promise.all([
     bizSnapshot(), peopleSnapshot(),
     rest(`jobs?select=staff_id,title,due_at,status,late_min,excused&due_at=gte.${dayStart(vn.date)}&due_at=lt.${dayStart(addDays(vn.date, 1))}&limit=1000`) as Promise<any[]>,
     rest("agent_items?select=kind,title,detail&status=eq.open&limit=60") as Promise<any[]>,
     rest("advisor_reports?select=kind,created_at,text&order=created_at.desc&limit=2") as Promise<any[]>,
+    planSnapshot().catch(() => null),   // Kế hoạch của quản lý (🎯)
   ]);
   const staff: any[] = await rest("staff?select=id,name");
   const nm = new Map(staff.map((s) => [s.id, s.name]));
   const now = new Date().toISOString();
   const viec = today.filter((j) => !j.excused).map((j) => ({ nv: short(nm.get(j.staff_id) || j.staff_id), viec: j.title, han: vnParts(new Date(j.due_at)).hm, trang_thai: j.status === "done" ? (Number(j.late_min) > 0 ? "nộp trễ" : "đã nộp") : j.status === "missed" ? "bỏ lỡ" : j.due_at < now ? "quá hạn chưa nộp" : "chưa tới hạn" }));
-  const ctx = { gio_hien_tai: vn.date + " " + vn.hm, thi_dua: biz, nhan_su: people, viec_hom_nay: viec, hop_duyet_dang_mo: box, bao_cao_ai_gan_nhat: last };
+  const ctx = { gio_hien_tai: vn.date + " " + vn.hm, thi_dua: biz, nhan_su: people, viec_hom_nay: viec, hop_duyet_dang_mo: box, bao_cao_ai_gan_nhat: last, ke_hoach_quan_ly: plan };
   const hist = (history || []).slice(-6).map((h) => ({ role: h.role === "ai" ? "model" : "user", parts: [{ text: String(h.text || "").slice(0, 2000) }] }));
   const text = await gemini(key, {
     systemInstruction: { parts: [{ text: SYS + " Trả lời câu hỏi của Giám đốc thật ngắn (≤ 150 chữ trừ khi được yêu cầu chi tiết), số liệu cụ thể, kết thúc bằng 1 gợi ý hành động nếu hợp lý.\n\nDỮ LIỆU:\n" + JSON.stringify(ctx) }] },

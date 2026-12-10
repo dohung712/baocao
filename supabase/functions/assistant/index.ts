@@ -1,10 +1,11 @@
 // Edge Function "assistant": trả lời câu hỏi tự do bằng AI (Gemini) dựa trên số liệu thi đua hiện tại.
 // Chỉ quản lý / chủ quản dùng; câu hỏi thống kê thường được giao diện tự trả lời không cần AI.
 import { json, CORS, rest, rpc, member, vnParts, addDays, gemini } from "../_shared/common.ts";
+import { planSnapshot } from "../_shared/mplan.ts";
 
 async function context() {
   const today = vnParts().date, month = today.slice(0, 8) + "01", in7 = addDays(today, 7), from30 = addDays(today, -30);
-  const [settings, staff, results, streaks, busy, clean, rs, tiktok, props, changes, contest] = await Promise.all([
+  const [settings, staff, results, streaks, busy, clean, rs, tiktok, props, changes, contest, plan] = await Promise.all([
     rest("settings?select=key,value"),
     rest("staff_stars?select=id,name,dept,total_star&hidden=eq.false&order=sort,id"),
     rest(`daily_results?select=report_date,staff_id,item_name,actual,rate_pct,star_change,status,compensation&report_date=gte.${from30 < month ? from30 : month}&limit=20000`),
@@ -16,6 +17,7 @@ async function context() {
     rest("extra_proposals?select=staff_name,content,stars&status=eq." + encodeURIComponent("Chờ duyệt")),
     rest("change_requests?select=staff_id,report_date,reason&status=eq.pending"),
     rest("store_contest?select=name,type,actual,target,rate_month,forecast,rank,branch&branch=eq." + encodeURIComponent("TỔNG")),
+    planSnapshot().catch(() => null),   // Kế hoạch của quản lý (🎯): lỗi thì bỏ qua, các phần khác vẫn trả lời được
   ]);
   const cfg = Object.fromEntries(settings.map((r: any) => [r.key, r.value]));
   const name = new Map(staff.map((s: any) => [s.id, s.name]));
@@ -40,6 +42,7 @@ async function context() {
     tiktok_30_ngay: tiktok.map((t: any) => ({ nv: name.get(t.staff_id), han: t.due, trang_thai: t.status, ngay_nop: t.submit_date })),
     cho_duyet: { ban_them: props, sua_bao_cao: changes.map((c: any) => ({ nv: name.get(c.staff_id), ngay: c.report_date, ly_do: c.reason })) },
     thi_dua_sieu_thi: contest,
+    ke_hoach_quan_ly: plan,
   };
 }
 
@@ -58,7 +61,7 @@ Deno.serve(async (req) => {
     const history = (Array.isArray(body.history) ? body.history : []).slice(-6)
       .map((h: any) => ({ role: h.role === "ai" ? "model" : "user", parts: [{ text: String(h.text || "").slice(0, 2000) }] }));
     const system = "Bạn là trợ lý thi đua bán hàng của siêu thị (Thế Giới Di Động / Topzone). Trả lời bằng tiếng Việt, ngắn gọn, đi thẳng vào số liệu, dùng gạch đầu dòng khi liệt kê. " +
-      "CHỈ dùng dữ liệu JSON được cung cấp; nếu dữ liệu không có thì nói rõ là không có. Không bịa số. Ngày hiển thị dạng dd/mm. Sao ký hiệu ⭐.\n\nDỮ LIỆU:\n" + JSON.stringify(ctx);
+      "Mục ke_hoach_quan_ly là việc trong Kế hoạch của quản lý (quá hạn / hôm nay / 7 ngày tới). CHỈ dùng dữ liệu JSON được cung cấp; nếu dữ liệu không có thì nói rõ là không có. Không bịa số. Ngày hiển thị dạng dd/mm. Sao ký hiệu ⭐.\n\nDỮ LIỆU:\n" + JSON.stringify(ctx);
     const text = await gemini(key, { systemInstruction: { parts: [{ text: system }] }, contents: [...history, { role: "user", parts: [{ text: q }] }], generationConfig: { temperature: 0.2, maxOutputTokens: 1500 } });
     return json({ status: "success", answer: text || "AI không trả lời được câu này." });
   } catch (e) {
