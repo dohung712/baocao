@@ -5,7 +5,7 @@ import { loadBi } from "../../../v2/js/bi.js";
 
 const n = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 const pc = (v) => (n(v) === null ? "—" : Math.round(Number(v)) + "%");
-const money = (v) => (n(v) === null ? "—" : v >= 1e9 ? (v / 1e9).toFixed(2).replace(".", ",") + " tỷ" : v >= 1e6 ? Math.round(v / 1e6) + " tr" : fmt(v));
+const money = (v) => (n(v) === null ? "—" : Math.abs(v) >= 1000 ? (v / 1000).toFixed(2).replace(".", ",") + " tỷ" : Math.round(v) + " tr");   // số BI tính bằng TRIỆU đồng
 export async function render(view, _p, ctx = {}) {
   if (!isManager()) { view.textContent = "Chỉ quản lý được truy cập."; return; }
   const today = vnToday(); let disposed = false;

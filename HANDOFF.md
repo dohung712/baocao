@@ -1,6 +1,6 @@
 # HANDOFF: tiếp tục làm "Thi Đua & BXH v2" trong môi trường code
 
-Cập nhật: 23/11/2026 · việc mới nhất: D12 Bảng việc (giao việc, nộp ảnh Drive, lịch ca, thông báo đẩy, Telegram công việc)
+Cập nhật: 10/12/2026 · việc mới nhất: D110 Agent Số liệu trực tiếp (úp ảnh BI → AI đọc → bản tin trong ngày). Phần tháng 11 bên dưới là bối cảnh cũ; các điều cần biết của tháng 12 nằm ở mục 6b.
 
 Mở repo này trong Claude Code (hoặc bất kỳ trình soạn thảo nào) rồi đọc lần lượt:
 1. **HANDOFF.md** (file này): bối cảnh, cách chạy, việc đang dở.
@@ -83,6 +83,14 @@ bash supabase/tests/check.sh --ui   # thêm kiểm thử giao diện (server htt
 | D12b, D12c, E4 | Lịch ca đọc file tool sắp ca trong Drive (30 phút), thông báo đẩy Web Push (manifest + sw.js, Edge `push`), Telegram `jobday` / `jobweek`; Apps Script bản 2 (path nhiều cấp, `latest`, `sheet`) | 0940 + functions |
 
 Các commit khác trong cùng giai đoạn do phiên khác làm: B15 báo cáo PG, E3 Telegram Quỹ, UX form báo cáo, F2q, D10 Biên bản vi phạm, bảo mật 0880_security_hardening.
+
+## 6b. Tháng 12/2026: điều cần biết
+
+- **Bản đang chạy thật là `v2/`.** Từ 08/12 `v3/index.html` tự chuyển sang `v2/` (trừ khi có `?v3=1`). v2 chỉ nạp thêm vài trang của v3 (`v3/js/pages/{qlhome,qlday,super,performance,fanpage}.js`); các trang v3 khác (vd `qlcv.js`, `qlrevenue.js`, menu ☰ Thêm trong `v3/js/app.js`) chỉ thấy ở khung thử `?v3=1`. Muốn QL thấy ngay → sửa ở `v2/js/…`; Playwright chạy bằng webdriver nên **bỏ qua** việc chuyển trang này (test xanh chưa chắc là bản thật có đổi).
+- **D110 📸 Agent Số liệu trực tiếp**: `v2/js/bi-live.js` (giao diện: nút Úp ảnh, bản tin, cảnh báo số cũ, hạn mức AI, bảng kiểm) + `v2/js/bi-brief.js` (hàm thuần soạn bản tin từ `loadBi`, có test `supabase/tests/bi_brief_test.mjs`). Hiện ở 🏠 Hôm nay của QL (`v3/js/pages/qlhome.js`), 📊 Số liệu → BI chính thức (`v2/js/pages/store.js`), 🤖 Trợ lý AI, ▦ Tất cả. Đọc ảnh vẫn là Edge `bi` (B16); agent chỉ gói lại + làm tươi theo thời gian thực (`bi_files` nằm trong publication realtime). Test giao diện: `ui/run18.mjs`.
+- **Đơn vị số BI là TRIỆU ĐỒNG** (không phải đồng): 895 = 895 triệu, 2929 = 2,93 tỷ. Mọi hàm hiển thị tiền lấy từ `bi_files` phải chia theo đơn vị này (đã sửa `money()` ở qlhome.js / qlrevenue.js).
+- **Hạn mức Gemini miễn phí** (~20 lượt/ngày/mô hình, dùng chung mọi AI, đặt lại 15:00 giờ VN) là nút thắt thật của việc đọc ảnh; bảng `ai_usage` + thẻ 🩺 Sức khoẻ AI cho thấy đã dùng bao nhiêu. Muốn ổn định → nâng khoá trả phí (người dùng quyết).
+- Chạy UI test cục bộ: `server.mjs` (cổng 8790) + Playwright toàn cục (`ln -s "$(npm root -g)" node_modules` tạm, nhớ **xoá lại** vì symlink không bị `.gitignore` bắt).
 
 ## 7. Việc đang dở / chờ người dùng quyết
 

@@ -59,3 +59,14 @@
 .mg-pinlist input{width:auto;flex:none}
 .tabbar button .badge{position:absolute;top:4px;right:18%}
 .tabbar button{position:relative}
+
+/* 10/12/2026 📸 Agent Số liệu trực tiếp (v2/js/bi-live.js): úp ảnh BI → bản tin nhanh */
+.lv-card{margin-bottom:14px}
+.lv-h{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}.lv-t{flex:1 1 220px;min-width:0}
+.lv-st{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.lv-how{margin:8px 0 0}
+.lv-warn{margin:8px 0 0;padding:7px 10px;border-radius:10px;background:#fff3d6;color:#8a5a00;font-size:13px}
+.lv-brief{margin:8px 0;padding:10px 12px;border-radius:12px;background:var(--bg2,#f3f6fb);border:1px solid var(--line);font:inherit;font-size:13.5px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.lv-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.lv-bar .muted{flex:1 1 140px}
+.lv-ai{margin-top:8px}
+.lv-ck{margin-top:8px}.lv-ck summary{cursor:pointer;color:var(--muted)}

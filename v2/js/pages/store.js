@@ -45,7 +45,7 @@ export function suggest(c) {
 
 // "06:32 23/11" theo giờ Việt Nam
 const upd = (iso) => { if (!iso) return ""; const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", hourCycle: "h23" }).formatToParts(new Date(iso)).map((x) => [x.type, x.value])); return `${p.hour}:${p.minute} ${p.day}/${p.month}`; };
-let st;
+let st, agent = null;
 export async function render(view) {
   st = { rows: [], branch: "TỔNG", filter: "", sort: { key: "forecast", dir: -1 }, draft: null, updated: null, asOf: null };
   view.innerHTML = `
@@ -86,10 +86,11 @@ export async function render(view) {
       catch (e) { toast(errMsg(e), 4000); }
     };
   }
-  if (isManager()) import("../bi-quick.js").then((m) => m.biQuickCard($("#sBiQuick"), load)).catch(() => {});   // D53
+  // D53 + 10/12: 📸 Agent Số liệu trực tiếp thay thẻ "Cập nhật số hôm nay" (giữ nguyên: ảnh hôm nay, úp ảnh, bảng kiểm; thêm bản tin nhanh)
+  if (isManager()) import("../bi-live.js").then((m) => { if ($("#sBiQuick")) agent = m.liveAgentCard($("#sBiQuick"), { onChange: () => load() }); if (st.bi && !st.asOf) agent?.update(st.bi); else if (!st.bi && st.loaded) agent?.refresh(); }).catch(() => {});
   await load();
   const off = onChange((w) => { if (w === "contest") load(); });
-  return () => off();
+  return () => { off(); agent?.stop(); agent = null; };
 }
 
 async function load() {
@@ -101,7 +102,8 @@ async function load() {
   // 📅 Lịch sử: xem số của 1 ngày đã cập nhật (bảng thi đua dựng lại từ ảnh BC Thi đua của ngày đó)
   const hist = st.asOf && bi ? bi.contestRows : null;
   st.rows = hist || data; st.updated = st.rows.reduce((m, r) => (r.updated_at > m ? r.updated_at : m), "");
-  st.bi = bi;
+  st.bi = bi; st.loaded = true;
+  if (agent) { if (bi && !st.asOf) agent.update(bi); else if (!bi) agent.refresh(); }
   const hb = $("#sHist");
   if (hb && bi?.dates?.length) {
     hb.innerHTML = `<label class="small" style="display:flex;align-items:center;gap:6px">📅 Xem số ngày <select id="sAsOf" style="width:auto"><option value="">Mới nhất</option>${bi.dates.map((d) => `<option value="${d}" ${d === st.asOf ? "selected" : ""}>${dmy(d)}</option>`).join("")}</select></label>

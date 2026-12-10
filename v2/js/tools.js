@@ -26,6 +26,7 @@ const LIST = [
   ["board0", "🏠", "Bảng điều hành (cũ)", 0, "bang dieu hanh cu ghim", P("board0")],
   ["mine", "🙋", "Việc của tôi", 0, "viec cua toi ca nhan nop anh lich ca", P("mine")],
   ["selfrev", "👥", "NV tự báo doanh thu (số tạm)", 1, "doanh thu nhan vien tu bao cuoi ngay so tam chua bao lech bi", P("selfrev")],
+  ["live", "📸", "Agent Số liệu trực tiếp (úp ảnh BI)", 1, "agent so lieu truc tiep up anh bi doanh thu thi dua realtime ban tin nhanh chep gui nhom luot ai", P("today")],
   ["store", "📊", "Số liệu BI: doanh thu & thi đua", 1, "doanh thu bi anh up sieu thi so lieu", P("store")],
   ["commit", "🎯", "Cam kết", 1, "cam ket vong mon yeu mo vong yeu cau sua", P("commit")],
   ["race", "🏁", "Agent thi đua", 1, "agent thi dua nhac so sanh ky", P("race")],

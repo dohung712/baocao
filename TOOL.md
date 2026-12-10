@@ -200,6 +200,10 @@ tErrAlert báo cả dòng tự sửa. |
 | D105 | **Kho ảnh riêng (Gmail khác)** (08/12): Drive chính đầy → ảnh NV nộp việc lưu sang Drive của Gmail khác qua Apps Script thứ 2 (cùng file drive-upload.gs). Khoá DRIVE_PHOTO_URL / DRIVE_PHOTO_SECRET (GitHub Secrets → set-private). Chưa đặt → dùng Drive chính như cũ. BI / lịch ca / Sheet / kế hoạch vẫn ở Drive chính; ảnh cũ ở chỗ cũ, link vẫn mở; 🗑️ Xoá ảnh xoá ở cả 2 kho. | _shared/drive.ts drive(…, "photo") · tasks jobUpload / job_purge · supabase-deploy.yml |
 | D108 | **🚫 Tự bỏ môn khỏi danh sách trọng tâm** (10/12, chủ quản): mỗi siêu thị tự bỏ **top 2 môn dự kiến cao nhất** + **môn lũy kế hiện tại > 90%** (số BI thi đua siêu thị tháng này, `contestRows`). Chip môn bị bỏ gạch mờ, không bấm được, dòng 🚫 ghi lý do; không vào bảng % NV, không vào vòng cam kết khi Mở vòng. Môn QL đã chọn vẫn lưu trong `PUSH_FOCUS`, hết thoả điều kiện thì tự quay lại; vòng đang chạy không đụng. Chọn môn cho tháng sau (vòng vắt tháng) chưa có số → không bỏ | 🎯 Cam kết → 🚀 Mở vòng | — | `pages/commit.js` (focusSkip, skipOf, effFocus) |
 | D109 | **📏 % cam kết tối thiểu = tiến độ về 100%** (10/12, chủ quản): NV không được cam kết thấp hơn tiến độ để môn về 100% tới hết ngày trước ngày báo cáo = ngày ÷ số ngày trong tháng, làm tròn lên (VD vòng 10/12 báo cáo 14/12 → 13/31 → 42%). Form NV ghi "tối thiểu X%", gợi ý đỏ + chặn khi thấp hơn; mức điền sẵn = max(tiến độ theo mục tiêu siêu thị, sàn). Máy chủ chặn ở `_commit_check` (cả `commit_save`, `commit_request`, QL duyệt yêu cầu). Vòng vắt tháng (báo cáo ngày 1) không đặt sàn | 🎯 Cam kết (NV) | `_commit_min`, `_commit_check`, mig 1890 | `pages/commit.js` (minPct, hintOf, commitForm) |
+| D110 | **📸 Agent Số liệu trực tiếp** (10/12, chủ quản): thẻ ở 🏠 Hôm nay (QL) và 📊 Số liệu → 📊 BI chính thức (thay thẻ 📊 Cập nhật số hôm nay, giữ đủ chức năng cũ: ảnh hôm nay theo loại, 📤 Úp ảnh, ✅ bảng kiểm). QL úp ảnh BI (Doanh thu · Thi đua · Thẻ NV) bất cứ lúc nào → AI (Gemini, đường B16) đọc ngay → **bản tin nhanh** tính sẵn từ số BI (KHÔNG tốn thêm lượt AI): ⏱️ trong ngày (ảnh TARGET NGÀY) · 💰 lũy kế tháng (còn thiếu, cần / ngày, để về đích %) · 🏁 thi đua toàn siêu thị (môn gần đạt cần đẩy, môn yếu nhất). 📋 Chép bản tin gửi nhóm · 📥 Đọc ảnh trong Drive · 🔄 Làm mới. Tự cập nhật khi bảng `bi_files` đổi (realtime + vòng 90 giây, kể cả ảnh tool tự đọc từ Drive / máy khác); báo ⚠️ số cũ khi ảnh mới nhất > 3 giờ trong giờ bán; dòng 🩺 lượt AI từ 15:00 (bảng `ai_usage`) + số mô hình hết lượt (`AI_EMPTY`). Sửa luôn lỗi đơn vị: số BI tính bằng **triệu đồng** (4 số chính ở Hôm nay trước đó hiện "3824" không đơn vị, nay "3,82 tỷ"). Chỉ đọc số, không ghi dữ liệu mới; không có cột / hàm SQL mới | 🏠 Hôm nay (QL), 📊 Số liệu, 🤖 Trợ lý AI (thẻ 📸) | — | `js/bi-live.js` (thẻ), `js/bi-brief.js` (bản tin, thuần tính toán), `js/bi-quick.js` (hộp úp ảnh, `openBiQuick({onSent})`), `v3/js/pages/qlhome.js`, `pages/store.js`, `pages/ai.js` · kiểm thử `supabase/tests/bi_brief_test.mjs`, `supabase/tests/ui/run18.mjs` |
+| D111 | **🩺 Sức khoẻ AI** (10/12): mỗi lần gọi Gemini ghi 1 dòng vào `ai_usage` (việc `use`, mô hình, ok, mã lỗi, ms; giữ 30 ngày, chỉ QL đọc) → 🤖 Trợ lý AI → thẻ 🩺 Sức khoẻ AI: số lượt chạy / lỗi từng mô hình từ 15:00 (giờ Google làm mới hạn mức), mô hình hết lượt + giờ làm mới, tổng theo việc (đọc ảnh BI, thẻ NV, việc hàng loạt, hỏi đáp). Gốc rễ AI "kém": khoá Gemini bản miễn phí ~20 lượt / mô hình / ngày dùng chung cho mọi AI — số liệu này để quyết định có nâng khoá trả phí không | 🤖 Trợ lý AI | mig 1900 (`ai_usage`, cron `ai-usage-expiry`) | `pages/ai.js` (loadHealth), `functions/_shared/common.ts` (logAi) |
+| D112 | **🔕 Bớt tin Telegram nhắc việc sắp tới hạn** (10/12): cài đặt `JOBDUE_TG_MODE` = `"over"` → tin Telegram `jobdue` chỉ báo việc QUÁ HẠN (bỏ tin "sắp tới hạn"); `"all"` (mặc định) giữ như cũ. Đang đặt `"over"`. Bản tin 12:00 / 17:00 / 21:30 (`AGENT_TIMES`) không đổi | Telegram QL | — | `functions/notify/index.ts` (`dueSoon`) |
+| D113 | **🧠 AI hỏi đáp thấy Kế hoạch của QL** (10/12): 🤖 Trợ lý (`assistant`) và 🧠 Cố vấn (`advisor`) nhận thêm `ke_hoach_quan_ly` (việc chưa xong từ hôm kia → 7 ngày tới, người phụ trách, siêu thị, hạn, tình trạng, nguồn; tối đa 80 việc) nên trả lời được "hôm nay còn việc gì trong Kế hoạch" | 🤖 Trợ lý, 🧠 Cố vấn | — | `functions/_shared/mplan.ts` (`planSnapshot`), `functions/assistant/index.ts`, `functions/_shared/advisor.ts` |
 | D79 | **📣 Truyền thông / kế hoạch MTK theo cụm dân cư** (05/12): mỗi nhân sự 1 khu vực (QL giao); ghi phát tờ rơi / chạy loa / truyền thông MXH / treo phướn; nộp tờ rơi bắt buộc khung giờ + số tờ thực phát (kết quả tuỳ chọn); NV ghi kết quả tuần, QL đánh giá điểm tốt / cần cải thiện; QL copy bảng đúng mẫu 18 cột (chỉ dữ liệu hoặc cả tiêu đề), xem thiếu thông tin + copy tin nhắc; xem theo tuần / tháng. NV chỉ thấy phần của mình | 📋 Giao việc → 🗂️ CV → 📣 Truyền thông · NV: 🏠 → ▦ Tất cả chức năng · `v2/js/pages/cv-mtk.js`, `v2/js/lib-mtk.js`, migration `20261115001650_v2_mtk.sql` |
 | D80 | **🗺️ Truyền thông khớp file kế hoạch** (05/12): QL lưu danh sách cụm dân cư theo thứ tự mẫu; bảng MTK mỗi cụm đúng 1 dòng (nhiều hoạt động xuống dòng trong ô, loại không làm ghi "-", việc ngày sau ghi "(kế hoạch)") → dán thẳng ô A5; NV khảo sát từng tuyến đường của cụm mình (11 cột như file), QL xem / sửa / copy vào sheet khảo sát. Tên cụm là dữ liệu, không ghi trong mã | 📋 Giao việc → 🗂️ CV → 📣 Truyền thông · migration `20261115001700_v2_mtk_map.sql` |
 | D81 | **🎯 Kế hoạch triển khai** (05/12, chỉ quản lý): bảng việc có hạn (1 lần / hằng ngày / theo thứ), ⚡ Cần làm · theo nhóm · lịch · 📌 thông tin quan trọng · 📤 báo cáo (8 ô 4 yếu tố dán vào sheet vùng, tin Zalo, bảng Excel); nhắc quản lý bằng thông báo đẩy + Telegram chủ quản (MPLAN_REMIND_TIMES 07:45/14:00/20:00, trước hạn 2 giờ, khi quá hạn). Nội dung kế hoạch là dữ liệu, không ghi trong mã | 🎯 Kế hoạch · `v2/js/pages/plan.js`, `v2/js/lib-plan.js`, `_shared/mplan.ts` · migration `20261115001710_v2_mplan.sql` |
@@ -274,7 +278,7 @@ tErrAlert báo cả dòng tự sửa. |
 - Target báo cáo ngày = 200% × target tháng ÷ số ngày làm việc (mặc định số ngày trong tháng − `DAYS_OFF`), làm tròn lên, tối thiểu 0,5. Điểm thi đua xếp hạng vẫn so với target tháng.
 
 ## 4. Cài đặt (bảng `settings`)
-`JOB_MISS_HOURS JOB_REMIND_BEFORE_MIN JOB_DRIVE_PATH SHIFT_DRIVE_PATH SHIFT_SLOTS SHIFT_LAST PG_DEPTS PG_ADDONS TASK_HIDE_GRACE_DAYS TASK_AUTO_HIDE_DAYS FUND_CATEGORIES FUND_PARTNERS FUND_IMPORTED_AT HELP_DELAY_S DAILY_TARGET_PCT DAILY_TARGET_MIN STAR_POINTS SCORE_SEE_ALL TRIPLE_BONUS_RATE STORE_NAME CUTOFF_TIME STREAK_OVERTIME STREAK_PENALTY_STAR PEN_T2_MIN PEN_T3_MIN PEN_T4_MIN PEN_M1..M4 LATE_STEP DOUBLE_BONUS_RATE AUTO_STREAK_ENABLED EMPLOYEE_SEE_LEADERBOARD ITEM_RULES HIDE W_REVENUE W_CONTEST W_SERVICE VIOLATION_POINTS VIOLATION_TYPES RATING_DEDUCT REVENUE_UNIT DAYS_OFF TIKTOK_* RS_MIN_KM RS_MIN_MIN BUSY_MAX_WEEKDAY NOTIFY_ENABLED NOTIFY_CHAT_IDS NOTIFY_ITEMS`
+`JOB_MISS_HOURS JOB_REMIND_BEFORE_MIN JOB_DRIVE_PATH SHIFT_DRIVE_PATH SHIFT_SLOTS SHIFT_LAST PG_DEPTS PG_ADDONS TASK_HIDE_GRACE_DAYS TASK_AUTO_HIDE_DAYS FUND_CATEGORIES FUND_PARTNERS FUND_IMPORTED_AT HELP_DELAY_S DAILY_TARGET_PCT DAILY_TARGET_MIN STAR_POINTS SCORE_SEE_ALL TRIPLE_BONUS_RATE STORE_NAME CUTOFF_TIME STREAK_OVERTIME STREAK_PENALTY_STAR PEN_T2_MIN PEN_T3_MIN PEN_T4_MIN PEN_M1..M4 LATE_STEP DOUBLE_BONUS_RATE AUTO_STREAK_ENABLED EMPLOYEE_SEE_LEADERBOARD ITEM_RULES HIDE W_REVENUE W_CONTEST W_SERVICE VIOLATION_POINTS VIOLATION_TYPES RATING_DEDUCT REVENUE_UNIT DAYS_OFF TIKTOK_* RS_MIN_KM RS_MIN_MIN BUSY_MAX_WEEKDAY NOTIFY_ENABLED NOTIFY_CHAT_IDS NOTIFY_ITEMS JOBDUE_TG_MODE`
 Khoá bí mật (bảng `private_settings`, không đọc được từ web): `TELEGRAM_BOT_TOKEN GEMINI_API_KEY CRON_SECRET PUSH_VAPID_JWK DRIVE_UPLOAD_URL DRIVE_UPLOAD_SECRET`
 
 ---
@@ -349,9 +353,10 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `_busy_reset_off` | function | 001250_off_bcnb.sql:13 |
 | `_busy_thu` | function | 001590_busy_thursday.sql:12 |
 | `_commit_achieve` | function | 001610_commit_track.sql:81 |
-| `_commit_check` | function | 001620_commit_lock.sql:11 |
+| `_commit_check` | function | 001890_commit_min.sql:9 |
 | `_commit_edit_min` | function | 001620_commit_lock.sql:8 |
 | `_commit_job` | function | 001830_commit_open_time.sql:67 |
+| `_commit_min` | function | 001890_commit_min.sql:4 |
 | `_commit_next` | function | 001280_commit.sql:50 |
 | `_compute_report` | function | 000730_x3_scoreboard.sql:71 |
 | `_contest_split` | function | 001570_contest_split.sql:7 |
@@ -385,6 +390,7 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `_job_star` | function | 000940_jobs.sql:140 |
 | `_jobs_lock_shift` | function | 001160_rt_v2.sql:13 |
 | `_keep_one_owner` | function | 000830_manager_owner.sql:8 |
+| `_late_auto` | function | 001860_late_round2.sql:7 |
 | `_manager_scope` | function | 000200_logic.sql:271 |
 | `_member_for_staff` | function | 000600_modules.sql:125 |
 | `_memberships_guard` | function | 001110_admin_roles.sql:35 |
@@ -532,7 +538,7 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `mtk_field_save` | function | 001760_mtk_check.sql:92 |
 | `mtk_log_delete` | function | 001650_mtk.sql:117 |
 | `mtk_log_save` | function | 001650_mtk.sql:90 |
-| `mtk_map` | function | 001780_mtk_items.sql:43 |
+| `mtk_map` | function | 001800_mtk_route.sql:15 |
 | `mtk_ok` | function | 001760_mtk_check.sql:127 |
 | `mtk_remind` | function | 001770_mtk_full.sql:75 |
 | `mtk_result_save` | function | 001650_mtk.sql:131 |
@@ -576,6 +582,8 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `save_rating` | function | 000700_scoring.sql:273 |
 | `save_revenue` | function | 000700_scoring.sql:208 |
 | `save_store_contest` | function | 000200_logic.sql:346 |
+| `sb_bucket_bytes` | function | 001880_sb_photo_back.sql:9 |
+| `sb_photo_jobs` | function | 001880_sb_photo_back.sql:3 |
 | `score_board` | function | 000970_today_sections.sql:6 |
 | `search_all` | function | 001360_search_all.sql:28 |
 | `search_q` | function | 001350_search.sql:7 |
@@ -626,6 +634,7 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `advisor_reports` | table | 001050_advisor.sql:4 |
 | `agent_items` | table | 001030_agent.sql:11 |
 | `ai_findings` | table | 001270_ai_hub.sql:14 |
+| `ai_usage` | table | 001900_ai_usage.sql:3 |
 | `bi_files` | table | 000950_bi.sql:10 |
 | `bi_proposals` | table | 000960_bi_approve.sql:4 |
 | `busy` | table | 000600_modules.sql:47 |

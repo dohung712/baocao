@@ -7,6 +7,7 @@ import { sb, S, callFn, setting, loadSettings, isManager, errMsg, staffById } fr
 
 const on = (k, d = true) => { const v = setting(k, d); return v !== false && v !== "false"; };
 const AIS = () => [
+  { k: "live", ic: "📸", n: "Agent Số liệu trực tiếp", d: "Úp ảnh BI (Doanh thu · Thi đua · Thẻ NV) bất cứ lúc nào trong ngày → AI đọc ngay → bản tin nhanh: trong ngày, lũy kế tháng, môn thi đua cần đẩy; tự cập nhật khi có ảnh mới, cảnh báo số cũ, chép gửi nhóm. Dùng chung lượt AI miễn phí với các AI khác (xem 🩺 Sức khoẻ AI bên dưới).", to: "QL (chép bản tin gửi nhóm)", go: "today", isNew: true },
   { k: "top1", ic: "🏆", n: "Trợ Lý top 1", d: `${esc(setting("TOP1_TIME", "22:00"))} mỗi ngày gửi từng NV: việc đã làm, kết quả, đánh giá, việc quan trọng ngày mai. QL nhận bản tổng hợp đội.`, to: "NV + QL", set: "TOP1_ON", go: "top1" },
   { k: "photo", ic: "📸", n: "Kiểm tra ảnh báo cáo", d: "Bắt ảnh trùng, ảnh cũ (miễn phí, mọi ảnh) + AI xem ảnh có đúng việc (ngẫu nhiên việc quan trọng, có giới hạn mỗi ngày). Sai → 🚩 gắn cờ vào 📥 Duyệt. Tắt = ngừng gắn cờ + ẩn các cờ đang có.", to: "QL quyết ở 📥 Duyệt", set: "PHOTO_FLAG_ON", go: "duyet", isNew: true },
   { k: "fraud", ic: "🚩", n: "Canh bất thường", d: `${esc(setting("FRAUD_TIME", "22:30"))} mỗi ngày gom: ảnh trùng, ảnh cũ, AI chấm không khớp, nộp dồn ≥ 5 việc / 10 phút.`, to: "Chủ quản (Telegram) + QL", set: "FRAUD_ON", isNew: true },
