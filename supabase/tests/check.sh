@@ -20,6 +20,6 @@ echo "▶ Bản tin nhanh số BI (Agent Số liệu trực tiếp)"; node bi_br
 echo "▶ Chép quỹ cũ (dữ liệu giả)"; node import_quy_test.mjs | head -1
 if [ "$1" = "--ui" ]; then
   echo "▶ Giao diện"; cd ui; pkill -f "node server.mjs" || true; (node server.mjs > /tmp/uiserver.log 2>&1 &); sleep 1
-  for r in run3.mjs run4.mjs run5.mjs run6.mjs run7.mjs run8.mjs run9.mjs run10.mjs run11.mjs run12.mjs run13.mjs run14.mjs run15.mjs run16.mjs run17.mjs run18.mjs mobile.mjs; do timeout 240 node --experimental-strip-types --no-warnings $r 2>&1 | grep -E "error|ERROR|Timeout|toast|no browser|overflow|ảnh" | head -8; done
+  for r in run3.mjs run4.mjs run5.mjs run6.mjs run7.mjs run8.mjs run9.mjs run10.mjs run11.mjs run12.mjs run13.mjs run14.mjs run15.mjs run16.mjs run17.mjs run18.mjs run19.mjs mobile.mjs; do timeout 240 node --experimental-strip-types --no-warnings $r 2>&1 | grep -E "error|ERROR|Timeout|toast|no browser|overflow|ảnh" | head -8; done
 fi
 echo "✅ OK"
