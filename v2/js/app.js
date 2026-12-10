@@ -175,7 +175,12 @@ async function go(id, params = {}) {
     // vừa có bản mới (file cũ / mới lệch nhau) → tự tải lại trang 1 lần
     if (/dynamically imported module|Importing a module script|does not provide an export/i.test(String(e?.message))) {
       let last = 0; try { last = Number(sessionStorage.getItem("v2-reload")) || 0; } catch { /* bỏ qua */ }
-      if (navigator.onLine !== false && Date.now() - last > 60000) { try { sessionStorage.setItem("v2-reload", String(Date.now())); } catch { /* bỏ qua */ } return location.reload(); }
+      if (navigator.onLine !== false && Date.now() - last > 60000) {
+        try { sessionStorage.setItem("v2-reload", String(Date.now())); } catch { /* bỏ qua */ }
+        // file code trong lưu đệm máy (sw.js) cũ lệch file mới → xoá lưu đệm code rồi tải lại: lần này lấy đủ file mới từ mạng (không còn trắng trang cho tới khi tự khỏi)
+        try { for (const k of await caches.keys()) if (k.startsWith("v2-app-")) await caches.delete(k); } catch { /* bỏ qua */ }
+        return location.reload();
+      }
     }
     view.innerHTML = `<div class="banner bad"><div><b>Không tải được trang</b>${esc(errMsg(e))}</div></div>`;
   }

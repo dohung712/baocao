@@ -3,7 +3,6 @@
 import { esc, fmt, vnToday, dow, dmy } from "../../../v2/js/ui.js";
 import { sb, S, isManager, setting, onChange } from "../../../v2/js/store.js";
 import { loadBi } from "../../../v2/js/bi.js";
-import { liveAgentCard } from "../../../v2/js/bi-live.js";
 import { buckets } from "../../../v2/js/lib-plan.js";
 import { render as dayList } from "./qlday.js";
 import { revGoal } from "../../../v2/js/goal.js";
@@ -41,8 +40,14 @@ export async function render(view, _p, ctx = {}) {
   approve();
   const off = onChange((w) => { if (w === "pending" && alive()) approve(); });
 
-  let drawBi = () => {};
-  const agent = liveAgentCard(view.querySelector("#qlLive"), { onChange: (b) => drawBi(b) });   // 📸 Agent Số liệu trực tiếp: úp ảnh BI → số hôm nay cập nhật ngay
+  let drawBi = () => {}, agent = null, biNow;   // biNow: chưa tải xong = undefined · không có số BI = null
+  // 📸 Agent Số liệu trực tiếp: úp ảnh BI → số hôm nay cập nhật ngay. Nạp RIÊNG (không import tĩnh): file lệch bản / lỗi mạng thì chỉ thiếu thẻ này,
+  // trang Hôm nay vẫn lên đủ (10/12: file cũ trong lưu đệm lệch file mới làm trắng cả trang).
+  import("../../../v2/js/bi-live.js").then((m) => {
+    if (!alive()) return;
+    agent = m.liveAgentCard(view.querySelector("#qlLive"), { onChange: (b) => drawBi(b) });
+    if (biNow) agent.update(biNow); else if (biNow === null) agent.refresh();
+  }).catch((e) => { console.warn("Agent Số liệu trực tiếp:", e); const box = view.querySelector("#qlLive"); if (box) box.hidden = true; });
 
   stopDay = await dayList(view.querySelector("#qlDay"), null, ctx, { embed: true }).catch(() => null);
 
@@ -52,7 +57,7 @@ export async function render(view, _p, ctx = {}) {
     sb.from("revenue_entries").select("amount").eq("entry_date", today).eq("kind", "daily").limit(1000),
     import("../../../v2/js/pages/plan.js").then((m) => m.fetchPlan()),
   ]);
-  if (!alive()) { agent.stop(); return () => {}; }
+  if (!alive()) { try { agent?.stop(); } catch { /* bỏ qua */ } return () => {}; }
   const bi = biR.status === "fulfilled" ? biR.value : null;
   const rev = revR.status === "fulfilled" && !revR.value.error ? revR.value.data || [] : null;
   const dayTotal = rev ? rev.reduce((a, r) => a + (Number(r.amount) || 0), 0) : null;
@@ -71,9 +76,10 @@ export async function render(view, _p, ctx = {}) {
       kpi("Việc QL quá hạn", over === null ? "—" : String(over), "trong Kế hoạch", over ? "bad" : "");
     view.querySelector("#qlGoal").innerHTML = goalHtml(bi);
   };
+  biNow = bi;
   drawBi(bi);
-  if (bi) agent.update(bi); else agent.refresh();
-  return () => { disposed = true; try { off?.(); } catch { /* bỏ qua */ } try { stopDay?.(); } catch { /* bỏ qua */ } try { agent.stop(); } catch { /* bỏ qua */ } };
+  if (agent) { if (bi) agent.update(bi); else agent.refresh(); }   // thẻ nạp xong trước → đưa số vào; nạp sau → tự lấy số ở bước .then phía trên
+  return () => { disposed = true; try { off?.(); } catch { /* bỏ qua */ } try { stopDay?.(); } catch { /* bỏ qua */ } try { agent?.stop(); } catch { /* bỏ qua */ } };
 }
 
 // 08/12/2026 🎯 Mục tiêu hôm nay (số BI): mỗi siêu thị cần bán bao nhiêu / ngày để doanh thu về mục tiêu (mặc định 120%),

@@ -20,5 +20,6 @@ Người dùng sẽ gửi "Sửa <mã>: …". Chỉ mở đúng file/hàm của 
 - Hàm SQL `security definer set search_path = ''` nên luôn ghi `public.` trước tên bảng/hàm.
 - Vai trò: owner / manager (theo `stores`) / employee (`staff_id`). Kiểm tra quyền bằng `_require_member`, `_manager_scope`, `_member_for_staff`, `can_see_staff`.
 - Giao diện: dùng helper trong `v2/js/ui.js` (`$`, `esc`, `fmt`, `toast`, `modal`, `confirmBox`); sau `await` kiểm tra phần tử còn tồn tại (`if (!$("#x")) return`).
+- **Đổi bất kỳ file JS/CSS nào tool nạp (`v2/js`, `v2/css`, `v3/js/pages`) → tăng số `app.js?v=N` trong `v2/index.html`.** `sw.js` (D57) lưu đệm code theo số này; quên tăng thì máy đã dùng tool giữ file CŨ lẫn file MỚI → trang QL trắng / "Không tải được trang … does not provide an export" (sự cố 10/12 sau PR #10). Thẻ phụ (Agent, widget) nạp bằng `import()` + `.catch` để lỗi của nó không làm hỏng trang chính; test `ui/run19.mjs`.
 - Kiểm thử cục bộ: Postgres 16 ở `/var/lib/postgresql/pgtest` cổng 5433 (check.sh tự tạo nếu chưa có); UI test dùng `supabase/tests/ui/server.mjs` + `fake-supabase.js` (tài khoản `dohung712@gmail.com` = owner, `nv1001@x.vn` = NV).
 - Không tự đặt/gõ mật khẩu của người dùng.
