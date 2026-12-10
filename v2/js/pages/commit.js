@@ -300,6 +300,7 @@ async function mine(el) {
       const acts = [...box.querySelectorAll(".cm-act")].map((a) => ({ type: a.querySelector("select").value, text: a.querySelector("[data-t]").value.trim(), due: a.querySelector("[data-d]").value }));
       const tg = box.querySelector("[data-tg]"), end = box.querySelector(".cm-acts").dataset.max;
       if (!(Number(tg.value) > Number(tg.dataset.cur))) return toast(`Mức cam kết phải cao hơn số đang có (${tg.dataset.cur}%)`, 4000);
+      if (Number(tg.value) < Number(tg.dataset.min)) return toast(`Mức cam kết tối thiểu ${tg.dataset.min}% (tiến độ để môn về 100% tới ngày báo cáo)`, 5000);
       if (!acts.length) return toast("Chọn ít nhất 1 hành động bạn sẽ làm", 4000);
       if (acts.some((a) => !a.due)) return toast("Mỗi hành động cần có thời gian làm");
       if (acts.some((a) => Date.parse(toISO(a.due)) > Date.parse(end) || Date.parse(toISO(a.due)) < Date.now())) return toast(`Thời gian làm phải trong khoảng từ bây giờ tới ${hm(end)} ${dmIso(end)}`, 5000);
@@ -318,13 +319,15 @@ async function mine(el) {
   };
 }
 // D70: hành động NV TỰ CHỌN, thời gian làm nằm trong kỳ cam kết (bây giờ → giờ báo cáo kết quả)
+// D109 (10/12): % cam kết tối thiểu = tiến độ để môn về 100% tới hết ngày trước ngày báo cáo (VD báo cáo 14/12 → 13/31 → 42%); vòng vắt tháng → 0. Máy chủ chặn lại ở _commit_min
+const minPct = (rd) => { const d = addDays(rd.next_date, -1); return d.slice(0, 7) !== rd.next_date.slice(0, 7) ? 0 : Math.ceil((Number(d.slice(8, 10)) * 100) / daysIn(d)); };
 const nowDT = () => localDT(new Date().toISOString());
 const defDue = (end) => { const max = localDT(end), t = `${vnToday()}T21:00`; return t > nowDT() && t <= max ? t : [localDT(new Date(Date.now() + 2 * 3600e3).toISOString()), max].sort()[0]; };
 const actRow = (a, end) => { const v = a.due ? (a.due.length > 16 ? localDT(a.due) : a.due) : defDue(end), max = localDT(end), info = ACT.find(([k]) => k === a.type) || ACT[ACT.length - 1];
   return `<div class="cm-act"><div class="row" style="flex-wrap:nowrap;gap:4px"><select style="width:auto">${ACT.map(([k, l]) => `<option value="${k}" ${a.type === k ? "selected" : ""}>${l}</option>`).join("")}</select>
     <input data-t class="grow" style="width:auto;min-width:0" value="${esc(a.text || "")}" placeholder="${esc(info[2])}"><button type="button" class="btn small ghost" data-delact aria-label="Bỏ hành động">✕</button></div>
     <label class="cm-when">Làm xong lúc<input data-d type="datetime-local" min="${nowDT()}" max="${max}" value="${esc(v > max ? max : v)}"></label></div>`; };
-const hintOf = (r, rd) => { const x = needInfo(r, rd); return !(x.tg > x.cur) ? `<span class="neg">Chọn mức cao hơn số đang có (${x.cur}%)</span>` : `Cần thêm <b>${x.gapTxt}</b> trong ${x.days} ngày · mỗi ngày <b>${x.perTxt}</b>`; };
+const hintOf = (r, rd) => { const x = needInfo(r, rd), mn = minPct(rd); return !(x.tg > x.cur) ? `<span class="neg">Chọn mức cao hơn số đang có (${x.cur}%)</span>` : x.tg < mn ? `<span class="neg">Tối thiểu ${mn}% — tiến độ để môn về 100% tới hết ${dm(addDays(rd.next_date, -1))}</span>` : `Cần thêm <b>${x.gapTxt}</b> trong ${x.days} ngày · mỗi ngày <b>${x.perTxt}</b>`; };
 // D71: NV tự sửa trong 30 phút đầu; sau đó khoá, chỉ gửi yêu cầu cho quản lý duyệt (quản lý không bị khoá)
 const editMin = () => Number(setting("COMMIT_EDIT_MIN", 30)) || 30;
 const minsLeft = (r) => Math.ceil((Date.parse(r.committed_at) + editMin() * 60000 - Date.now()) / 60000);
@@ -338,9 +341,9 @@ function editBox(r, rd) {
 }
 function commitForm(r, rd, ask = false) {
   const acts = (Array.isArray(r.actions) ? r.actions : []).filter((a) => Date.parse(a.due) > Date.now()), cur = Number(r.cur_pct ?? r.pct_now ?? 0);
-  const tg = r.target_pct ?? (Number(r.pct_next_expected) > cur ? r.pct_next_expected : "");
+  const mn = minPct(rd), def = Math.max(Number(r.pct_next_expected) || 0, mn), tg = r.target_pct ?? (def > cur ? def : "");
   return `${r.status === "committed" ? `<p class="small" style="margin:4px 0">${ask ? `Cam kết đã quá ${editMin()} phút: thay đổi dưới đây chỉ có hiệu lực khi quản lý duyệt.` : `✅ Đã cam kết${r.late ? " (trễ)" : ""}`}</p>` : r.status === "none" ? `<p class="small neg" style="margin:4px 0">⚠️ Quá ${hm(rd.deadline)} chưa cam kết — cam kết bù ngay (ghi trễ).</p>` : ""}
-    <div class="fields" style="margin-top:4px"><label>Cam kết đạt (%) tới ${dm(rd.next_date)}<input data-tg data-cur="${cur}" type="number" inputmode="decimal" min="0" max="1000" step="any" value="${esc(tg)}"></label>
+    <div class="fields" style="margin-top:4px"><label>Cam kết đạt (%) tới ${dm(rd.next_date)}${mn ? ` · tối thiểu ${mn}%` : ""}<input data-tg data-cur="${cur}" data-min="${mn}" type="number" inputmode="decimal" min="${mn}" max="1000" step="any" value="${esc(tg)}"></label>
       <label>Ghi chú số bán (không bắt buộc)<input data-qty value="${esc(r.qty || "")}" placeholder="VD: 3 máy giặt · 2 hợp đồng trả chậm"></label></div>
     <p class="small" data-hint style="margin:4px 0">${hintOf({ ...r, target_pct: tg }, rd)}</p>
     <div class="small" style="margin-top:6px"><b>Bạn sẽ làm gì?</b> <b class="neg">Bắt buộc chọn ít nhất 1 hành động</b> cho môn này. Thời gian làm từ bây giờ tới <b>${hm(rd.report_at)} ${dmIso(rd.report_at)}</b>. Hành động chưa làm vẫn hiện cho tới khi bạn báo cáo kết quả hoặc quản lý miễn.</div>
