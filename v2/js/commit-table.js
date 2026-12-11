@@ -65,7 +65,8 @@ export function tableHtml(rows, rd, jobs, nameOf) {
   const list = rows || [];
   if (!list.length) return `<p class="small muted">Vòng này chưa có dòng nào.</p>`;
   const cnt = new Map(); for (const r of list) cnt.set(r.item, (cnt.get(r.item) || 0) + 1);
-  const items = [...cnt.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "vi")).map(([k]) => k);
+  const made = new Map(); for (const r of list) if (r.status === "committed" || r.status === "reported") made.set(r.item, (made.get(r.item) || 0) + 1);
+  const items = [...cnt.entries()].sort((a, b) => (made.get(b[0]) || 0) - (made.get(a[0]) || 0) || b[1] - a[1] || a[0].localeCompare(b[0], "vi")).map(([k]) => k);
   const by = new Map(); for (const r of list) by.set(r.staff_id, [...(by.get(r.staff_id) || []), r]);
   const incomplete = (l) => l.filter((r) => levelOf(r, rd) !== "done").length;
   const farN = (l) => l.filter((r) => levelOf(r, rd) === "far").length;
