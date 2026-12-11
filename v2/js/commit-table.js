@@ -18,17 +18,28 @@ const isCm = (r) => r.status === "committed" || r.status === "reported";
 const acts = (r, jobs) => (jobs || []).filter((j) => (r.job_ids || []).includes(j.id) && !/^🎯 Báo cáo/.test(j.title));
 const jobMark = (j) => (j.status === "done" ? "✅" : j.status === "missed" ? "❌" : Date.parse(j.due_at) < Date.now() ? "⚠️" : "⏳");
 
-// Ô chưa hoàn tất = chưa về số (không có achieved_at) HOẶC chưa cam kết HOẶC còn hành động chưa làm
+// 3 mức hoàn thành cam kết (nhìn màu là biết):
+//  done = 🟢 Hoàn thành (BI đã đạt mức cam kết) · near = 🟡 Gần hoàn thành (còn thiếu ≤ 10 điểm % hoặc đã được ≥ 75% mức cam kết) · far = 🔴 Còn xa (hoặc chưa cam kết)
+const LV = {
+  done: { bg: "#d9f2e0", bd: "#2e9e4f", fg: "#14672f", ic: "🟢", name: "Hoàn thành" },
+  near: { bg: "#fff4bf", bd: "#e0a800", fg: "#7a5600", ic: "🟡", name: "Gần hoàn thành" },
+  far: { bg: "#ffd9d3", bd: "#d93a2b", fg: "#a3170b", ic: "🔴", name: "Còn xa" },
+};
+export function levelOf(r) {
+  const cur = Number(r.cur_pct ?? r.pct_now), tg = Number(r.target_pct);
+  if (r.achieved_at) return "done";
+  if (!isCm(r) || !isFinite(tg) || !isFinite(cur)) return "far";
+  if (cur >= tg) return "done";
+  return tg - cur <= 10 || cur / tg >= 0.75 ? "near" : "far";
+}
 function cell(r, jobs) {
   if (!r) return `<td style="${TD};color:#bbb">·</td>`;
-  const cur = r.cur_pct ?? r.pct_now, as = acts(r, jobs);
+  const lv = levelOf(r), L = LV[lv], cur = r.cur_pct ?? r.pct_now ?? r.pct_new, tg = r.target_pct, as = acts(r, jobs);
   const aTxt = as.map((j) => `${esc([...j.title][0] || "•")}${jobMark(j)}`).join(" ");
-  const lack = as.some((j) => j.status !== "done");
-  if (r.achieved_at) return `<td style="${TD};background:#e8f7ec;color:#157a35">🏆 ${esc(String(r.cur_pct ?? r.pct_new ?? cur ?? ""))}%${aTxt ? `<br><span style="font-size:11px">${aTxt}</span>` : ""}</td>`;
-  const cm = isCm(r);
-  const main = cm ? `${esc(String(cur ?? "?"))}% → <span style="color:#c0392b">${esc(String(r.target_pct ?? "?"))}%</span>` : `${esc(String(cur ?? "?"))}% → ?`;
-  const sub = cm ? aTxt : `<span style="color:#c0392b">chưa cam kết</span>`;
-  return `<td style="${TD};background:#fff1ea;font-weight:800">${main}${sub ? `<br><span style="font-size:11px;font-weight:700">${sub}</span>` : ""}</td>`;
+  const cm = isCm(r), gap = cm && isFinite(tg - cur) ? Math.max(0, Math.round((tg - cur) * 10) / 10) : null;
+  const main = lv === "done" ? `${esc(String(cur ?? ""))}%` : `${esc(String(cur ?? "?"))}% → ${cm ? esc(String(tg ?? "?")) + "%" : "?"}`;
+  const tag = lv === "done" ? "Hoàn thành" : !cm ? "Chưa cam kết" : lv === "near" ? `Gần xong · thiếu ${gap}%` : `Còn xa · thiếu ${gap}%`;
+  return `<td style="${TD};background:${L.bg};border:2px solid ${L.bd};color:${L.fg};${lv === "done" ? "" : "font-weight:800"}">${L.ic} ${main}<br><span style="font-size:11px;font-weight:700">${tag}</span>${aTxt ? `<br><span style="font-size:11px;font-weight:600">${aTxt}</span>` : ""}</td>`;
 }
 const TD = "border:1px solid #d9dde5;padding:5px 6px;text-align:center;font-size:13px;vertical-align:middle;min-width:84px";
 const TH = "border:1px solid #c9cfda;padding:6px 6px;background:#f1f4f9;font-size:12px;text-align:center;vertical-align:middle";
@@ -39,22 +50,24 @@ export function tableHtml(rows, rd, jobs, nameOf) {
   const cnt = new Map(); for (const r of list) cnt.set(r.item, (cnt.get(r.item) || 0) + 1);
   const items = [...cnt.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "vi")).map(([k]) => k);
   const by = new Map(); for (const r of list) by.set(r.staff_id, [...(by.get(r.staff_id) || []), r]);
-  const incomplete = (l) => l.filter((r) => !r.achieved_at || !isCm(r) || acts(r, jobs).some((j) => j.status !== "done")).length;
-  const staff = [...by.entries()].sort((a, b) => incomplete(b[1]) - incomplete(a[1]) || String(nameOf(a[0])).localeCompare(String(nameOf(b[0])), "vi"));
+  const incomplete = (l) => l.filter((r) => levelOf(r) !== "done").length;
+  const farN = (l) => l.filter((r) => levelOf(r) === "far").length;
+  const staff = [...by.entries()].sort((a, b) => farN(b[1]) - farN(a[1]) || incomplete(b[1]) - incomplete(a[1]) || String(nameOf(a[0])).localeCompare(String(nameOf(b[0])), "vi"));
   const modeOf = (l) => { const m = new Map(); for (const r of l) if (r.pct_expected != null) m.set(r.pct_expected, (m.get(r.pct_expected) || 0) + 1); return [...m.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]; };
   const through = list.map((r) => r.cur_through).filter(Boolean).sort().pop();
   const rowsHtml = staff.map(([sid, l]) => {
-    const n = incomplete(l), ex = modeOf(l);
+    const ex = modeOf(l);
     return `<tr><td style="${TD};text-align:left;font-weight:700;background:#fafbfd;min-width:110px">${esc(nameOf(sid))}${ex != null ? `<br><span style="font-size:11px;font-weight:400;color:#666">tiến độ ${esc(String(ex))}%</span>` : ""}</td>
       ${items.map((it) => cell(l.find((r) => r.item === it), jobs)).join("")}
-      <td style="${TD};${n ? "background:#ffe0d6;font-weight:800;color:#c0392b" : "background:#e8f7ec;color:#157a35"}">${n ? `${n}/${l.length} chưa xong` : "✅ đủ"}</td></tr>`;
+      <td style="${TD};text-align:left;font-size:12px;white-space:nowrap">${["done", "near", "far"].map((k) => { const c = l.filter((r) => levelOf(r) === k).length; return c ? `<div style="${k === "done" ? "" : "font-weight:800;"}color:${LV[k].fg}">${LV[k].ic} ${c} ${LV[k].name.toLowerCase()}</div>` : ""; }).join("")}</td></tr>`;
   }).join("");
-  const total = list.length, undone = list.filter((r) => !r.achieved_at || !isCm(r) || acts(r, jobs).some((j) => j.status !== "done")).length;
+  const total = list.length, cn = { done: 0, near: 0, far: 0 }; for (const r of list) cn[levelOf(r)]++;
   return `<div id="cmTbl" style="background:#fff;color:#111;padding:10px;display:inline-block;min-width:100%;box-sizing:border-box">
     <div style="font-size:15px;font-weight:800;margin-bottom:2px">📋 THEO DÕI CAM KẾT · ${esc(dow(rd.round_date))} ${esc(dm(rd.round_date))} → hạn ${esc(dm(rd.next_date))}</div>
-    <div style="font-size:12px;color:#444;margin-bottom:6px">${through ? `Số BI tới hết ${esc(dm(through))} · ` : ""}<b style="color:#c0392b">${undone}/${total} môn chưa hoàn tất</b> (ô <b>đậm</b>, nền cam)</div>
+    <div style="font-size:12px;color:#444;margin-bottom:6px">${through ? `Số BI tới hết ${esc(dm(through))} · ` : ""}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;font-size:13px">${["done", "near", "far"].map((k) => `<span style="background:${LV[k].bg};border:2px solid ${LV[k].bd};color:${LV[k].fg};border-radius:8px;padding:3px 10px;font-weight:800">${LV[k].ic} ${LV[k].name}: ${cn[k]}/${total}</span>`).join("")}</div>
     <table style="border-collapse:collapse;width:100%"><thead><tr><th style="${TH};text-align:left">Nhân viên</th>${items.map((it) => `<th style="${TH}">${esc(it)}</th>`).join("")}<th style="${TH}">Tổng</th></tr></thead><tbody>${rowsHtml}</tbody></table>
-    <div style="font-size:11px;color:#555;margin-top:6px">Ô: <b>đang % → cam kết %</b> · 🏃 Chạy RS · 🎬 Quay video · ⏰ Tăng ca · ✅ xong · ⏳ chưa làm · ⚠️ quá hạn · 🏆 đã đạt. <b>NV trả lời trên LINE: tên + môn + % cam kết.</b></div></div>`;
+    <div style="font-size:11px;color:#555;margin-top:6px">🟢 Hoàn thành = đã đạt mức cam kết · 🟡 Gần hoàn thành = còn thiếu ≤ 10 điểm % (hoặc đạt ≥ 75% cam kết) · 🔴 Còn xa = thiếu nhiều hoặc chưa cam kết. Ô: <b>đang % → cam kết %</b> · 🏃 Chạy RS · 🎬 Quay video · ⏰ Tăng ca · ✅ xong · ⏳ chưa làm · ⚠️ quá hạn. <b>NV trả lời trên LINE: tên + môn + % cam kết.</b></div></div>`;
 }
 
 export function bindTable(el, rd) {
