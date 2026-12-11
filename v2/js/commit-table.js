@@ -1,7 +1,7 @@
 // 11/12/2026 Theo dõi cam kết dạng BẢNG GỌN để chụp gửi LINE: hàng = NV, cột = môn thi đua.
 //  Ô = đang % → cam kết %, kèm hành động (🏃 chạy RS · 🎬 quay video · ⏰ tăng ca…) ✅ xong / ⏳ chưa. Môn CHƯA hoàn tất tô ĐẬM + nền cam; môn đã đạt chữ thường nền xanh.
 //  NV xem ảnh trên LINE rồi trả lời cam kết ngay trong nhóm.
-import { esc, dm, dow, toast } from "./ui.js";
+import { esc, dm, dow, toast, shortName } from "./ui.js";
 import { shareOrDownload } from "./report-image.js";
 
 const LIB = "https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js";
@@ -14,6 +14,10 @@ const loadLib = () => (libP ||= new Promise((res, rej) => {
   document.head.appendChild(s);
 }));
 
+// Tên môn rút gọn cho bảng (không có trong danh sách thì cắt gọn tự động)
+const ABBR = [[/Bảo hiểm NCC/i, "BH NCC"], [/Bảo hiểm Tổng/i, "BH Tổng"], [/Loa Phụ Kiện/i, "Loa PK"], [/Homecredit/i, "TC Home Credit"], [/Trả chậm FE/i, "TC FE/SS"],
+  [/Android/i, "ĐT Android"], [/Vivo/i, "Vivo-Realme"], [/OPPO/i, "OPPO"], [/Avapos|SIM/i, "Avapos"], [/Cho vay/i, "Vay & thẻ"], [/Đồng hồ/i, "Đồng hồ"], [/Laptop/i, "Laptop"], [/Topzone/i, "Topzone"]];
+const itemShort = (n) => { const a = ABBR.find(([re]) => re.test(n)); return a ? a[1] : String(n).length > 14 ? String(n).slice(0, 13) + "…" : String(n); };
 const isCm = (r) => r.status === "committed" || r.status === "reported";
 const acts = (r, jobs) => (jobs || []).filter((j) => (r.job_ids || []).includes(j.id) && !/^🎯 Báo cáo/.test(j.title));
 const jobMark = (j) => (j.status === "done" ? "✅" : j.status === "missed" ? "❌" : Date.parse(j.due_at) < Date.now() ? "⚠️" : "⏳");
@@ -43,16 +47,15 @@ export function levelOf(r, rd) {
   return tg - pj <= 30 || pj / tg >= 0.75 ? "near" : "far";
 }
 function cell(r, jobs, rd) {
-  if (!r) return `<td style="${TD};color:#bbb">·</td>`;
-  const lv = levelOf(r, rd), pj = projOf(r, rd), L = LV[lv], cur = r.cur_pct ?? r.pct_now ?? r.pct_new, tg = r.target_pct, as = acts(r, jobs);
-  const aTxt = as.map((j) => `${esc([...j.title][0] || "•")}${jobMark(j)}`).join(" ");
-  const cm = isCm(r), gap = cm && pj !== null && isFinite(tg - pj) ? Math.max(0, Math.round((tg - pj) * 10) / 10) : null;
-  const main = lv === "done" ? `${esc(String(cur ?? ""))}%` : `${esc(String(cur ?? "?"))}% → ${cm ? esc(String(tg ?? "?")) + "%" : "?"}`;
-  const tag = lv === "done" ? "Hoàn thành" : !cm ? "Chưa cam kết" : `${lv === "near" ? "Gần xong" : "Còn xa"} · dự kiến ${pj}%${gap ? ` (thiếu ${gap}%)` : " (kịp)"}`;
-  return `<td style="${TD};background:${L.bg};border:2px solid ${L.bd};color:${L.fg};${lv === "done" ? "" : "font-weight:800"}">${L.ic} ${main}<br><span style="font-size:11px;font-weight:700">${tag}</span>${aTxt ? `<br><span style="font-size:11px;font-weight:600">${aTxt}</span>` : ""}</td>`;
+  if (!r) return `<td style="${TD};color:#ccc">·</td>`;
+  const lv = levelOf(r, rd), pj = projOf(r, rd), L = LV[lv], cur = r.cur_pct ?? r.pct_now ?? r.pct_new, tg = r.target_pct, as = acts(r, jobs), cm = isCm(r);
+  const aTxt = as.map((j) => `${esc([...j.title][0] || "•")}${jobMark(j)}`).join("");
+  const main = lv === "done" ? `${L.ic} ${esc(String(cur ?? ""))}%` : `${L.ic} ${esc(String(cur ?? "?"))}→${cm ? esc(String(tg ?? "?")) : "?"}%`;
+  const sub = lv === "done" ? "Hoàn thành" : !cm ? "Chưa cam kết" : `dự kiến ${pj}%`;
+  return `<td style="${TD};background:${L.bg};border:2px solid ${L.bd};color:${L.fg};${lv === "done" ? "" : "font-weight:800"}">${main}<div style="font-size:10px;font-weight:600;line-height:1.2">${sub}${aTxt ? " " + aTxt : ""}</div></td>`;
 }
-const TD = "border:1px solid #d9dde5;padding:5px 6px;text-align:center;font-size:13px;vertical-align:middle;min-width:84px";
-const TH = "border:1px solid #c9cfda;padding:6px 6px;background:#f1f4f9;font-size:12px;text-align:center;vertical-align:middle";
+const TD = "border:1px solid #d9dde5;padding:3px 5px;text-align:center;font-size:12px;vertical-align:middle;white-space:nowrap";
+const TH = "border:1px solid #c9cfda;padding:4px 5px;background:#f1f4f9;font-size:11px;text-align:center;vertical-align:middle";
 
 export function tableHtml(rows, rd, jobs, nameOf) {
   const list = rows || [];
@@ -67,17 +70,17 @@ export function tableHtml(rows, rd, jobs, nameOf) {
   const through = list.map((r) => r.cur_through).filter(Boolean).sort().pop();
   const rowsHtml = staff.map(([sid, l]) => {
     const ex = modeOf(l);
-    return `<tr><td style="${TD};text-align:left;font-weight:700;background:#fafbfd;min-width:110px">${esc(nameOf(sid))}${ex != null ? `<br><span style="font-size:11px;font-weight:400;color:#666">tiến độ ${esc(String(ex))}%</span>` : ""}</td>
+    return `<tr><td style="${TD};text-align:left;font-weight:700;background:#fafbfd">${esc(shortName(nameOf(sid)))}${ex != null ? `<div style="font-size:10px;font-weight:400;color:#666">chuẩn ${esc(String(ex))}%</div>` : ""}</td>
       ${items.map((it) => cell(l.find((r) => r.item === it), jobs, rd)).join("")}
-      <td style="${TD};text-align:left;font-size:12px;white-space:nowrap">${["done", "near", "far"].map((k) => { const c = l.filter((r) => levelOf(r, rd) === k).length; return c ? `<div style="${k === "done" ? "" : "font-weight:800;"}color:${LV[k].fg}">${LV[k].ic} ${c} ${LV[k].name.toLowerCase()}</div>` : ""; }).join("")}</td></tr>`;
+      <td style="${TD};font-size:12px">${["done", "near", "far"].map((k) => { const c = l.filter((r) => levelOf(r, rd) === k).length; return c ? `<span style="font-weight:800;color:${LV[k].fg}">${LV[k].ic}${c}</span>` : ""; }).join(" ")}</td></tr>`;
   }).join("");
   const total = list.length, cn = { done: 0, near: 0, far: 0 }; for (const r of list) cn[levelOf(r, rd)]++;
-  return `<div id="cmTbl" style="background:#fff;color:#111;padding:10px;display:inline-block;min-width:100%;box-sizing:border-box">
-    <div style="font-size:15px;font-weight:800;margin-bottom:2px">📋 THEO DÕI CAM KẾT · ${esc(dow(rd.round_date))} ${esc(dm(rd.round_date))} → hạn ${esc(dm(rd.next_date))}</div>
-    <div style="font-size:12px;color:#444;margin-bottom:6px">${through ? `Số BI tới hết ${esc(dm(through))} · ` : ""}</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;font-size:13px">${["done", "near", "far"].map((k) => `<span style="background:${LV[k].bg};border:2px solid ${LV[k].bd};color:${LV[k].fg};border-radius:8px;padding:3px 10px;font-weight:800">${LV[k].ic} ${LV[k].name}: ${cn[k]}/${total}</span>`).join("")}</div>
-    <table style="border-collapse:collapse;width:100%"><thead><tr><th style="${TH};text-align:left">Nhân viên</th>${items.map((it) => `<th style="${TH}">${esc(it)}</th>`).join("")}<th style="${TH}">Tổng</th></tr></thead><tbody>${rowsHtml}</tbody></table>
-    <div style="font-size:11px;color:#555;margin-top:6px">🟢 Hoàn thành = đã đạt mức cam kết · 🟡 Gần hoàn thành = dự kiến tới hạn còn thiếu ≤ 30 điểm % (hoặc đạt ≥ 75% cam kết) · 🔴 Còn xa = thiếu nhiều hoặc chưa cam kết. Ô: <b>đang % → cam kết %</b> · 🏃 Chạy RS · 🎬 Quay video · ⏰ Tăng ca · ✅ xong · ⏳ chưa làm · ⚠️ quá hạn. <b>NV trả lời trên LINE: tên + môn + % cam kết.</b></div></div>`;
+  return `<div id="cmTbl" style="background:#fff;color:#111;padding:8px;display:inline-block;width:max-content;max-width:100%;box-sizing:border-box">
+    <div style="font-size:13px;font-weight:800;margin-bottom:2px">📋 THEO DÕI CAM KẾT · ${esc(dow(rd.round_date))} ${esc(dm(rd.round_date))} → hạn ${esc(dm(rd.next_date))}</div>
+    <div style="font-size:11px;color:#444;margin-bottom:4px">${through ? `Số BI tới hết ${esc(dm(through))} · ` : ""}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px;font-size:11px">${["done", "near", "far"].map((k) => `<span style="background:${LV[k].bg};border:2px solid ${LV[k].bd};color:${LV[k].fg};border-radius:8px;padding:1px 7px;font-weight:800">${LV[k].ic} ${LV[k].name} ${cn[k]}</span>`).join("")}</div>
+    <table style="border-collapse:collapse"><thead><tr><th style="${TH};text-align:left">Nhân viên</th>${items.map((it) => `<th style="${TH}">${esc(itemShort(it))}</th>`).join("")}<th style="${TH}">Tổng</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+    <div style="font-size:10px;color:#555;margin-top:4px;width:0;min-width:100%">🟢 đạt cam kết · 🟡 dự kiến thiếu ≤ 30 điểm % (hoặc ≥ 75%) · 🔴 còn xa · ô: <b>đang→cam kết %</b> · 🏃 RS 🎬 video ⏰ tăng ca (✅ xong ⏳ chưa). <b>Trả lời trên LINE: tên + môn + % cam kết.</b></div></div>`;
 }
 
 export function bindTable(el, rd) {
