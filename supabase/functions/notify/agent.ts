@@ -335,9 +335,71 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
     }
   } catch (e) { out.digestError = String((e as Error).message).slice(0, 160); }
 
+  // ---------- 5. D115 tin tóm tắt cho QL: sáng QL_BRIEF_AM (08:30) · cuối ngày QL_BRIEF_PM (21:45) — kèm "🔔 Nên nhắc ai" (_remind_rank) ----------
+  if (cfg.QL_BRIEF_ON !== false) try {
+    const am = String(cfg.QL_BRIEF_AM || "08:30"), pm = String(cfg.QL_BRIEF_PM || "21:45");
+    const inWin = (x: string) => toMin(vn.hm) >= toMin(x) && toMin(vn.hm) < toMin(x) + 15;
+    const kind = inWin(am) ? "am" : inWin(pm) ? "pm" : null;
+    if (kind && (await once(vn.date, "qlbrief-" + kind))) {
+      const b = await qlBrief(kind, vn.date, nowIso, name, isTest);
+      const to = await leaders();
+      if (b && to.length) await pushMany(to.map((staff_id) => ({ staff_id, data: { title: b.title, body: b.body, url: APP + (kind === "am" ? "#today" : "#jobs"), tag: "ql-brief-" + kind, kind: "agent" } as PushData })));
+      out.brief = kind;
+    }
+  } catch (e) { out.briefError = String((e as Error).message).slice(0, 160); }
+
   Object.defineProperty(out, "digestText", { value: digest, enumerable: false });
   Object.defineProperty(out, "alertText", { value: alerts.length ? `⚠️ <b>TRỢ LÝ VẬN HÀNH: CẦN XỬ LÝ GẤP</b>\n${alerts.map((a) => "• " + esc(a)).join("\n")}\n\nXem: ${APP}#duyet` : null, enumerable: false });
   return out;
+}
+
+// D115 nội dung tin tóm tắt QL (sáng: hôm nay + hôm qua; tối: hôm nay) — tên NV chỉ nằm trong nội dung thông báo, không in log
+async function qlBrief(kind: "am" | "pm", date: string, nowIso: string, name: (id: string) => string, isTest: (id: string) => boolean) {
+  const d0 = kind === "am" ? addDays(date, -1) : date;
+  const [today, past, rank] = await Promise.all([
+    rest(`jobs?select=staff_id,status,info&excused=eq.false&info=eq.false&due_at=gte.${dayStart(date)}&due_at=lt.${dayStart(addDays(date, 1))}&limit=3000`) as Promise<any[]>,
+    rest(`jobs?select=staff_id,status,late_min,info,done_staff,group_key&excused=eq.false&info=eq.false&due_at=gte.${dayStart(d0)}&due_at=lt.${dayStart(addDays(d0, 1))}&limit=3000`) as Promise<any[]>,
+    rpc("_remind_rank", { p_date: date }).catch(() => []) as Promise<any[]>,
+  ]);
+  const real = (l: any[]) => l.filter((j) => !isTest(j.staff_id));
+  const P = real(past), T = real(today);
+  const onTime = P.filter((j) => j.status === "done" && !Number(j.late_min)).length, late = P.filter((j) => j.status === "done" && Number(j.late_min) > 0).length;
+  const miss = P.filter((j) => j.status === "missed"), open = P.filter((j) => j.status === "todo");
+  const per = new Map<string, number>(); for (const j of [...miss, ...open]) per.set(j.staff_id, (per.get(j.staff_id) || 0) + 1);
+  const bad = [...per.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([id, n]) => `${name(id)} ${n}`).join(" · ");
+  const cm = await commitColors(date).catch(() => null);
+  const top = (Array.isArray(rank) ? rank : []).filter((r: any) => !isTest(r.staff_id)).slice(0, 3)
+    .map((r: any) => `• ${short(r.name || r.staff_id)}: ${String((r.reasons || [])[0] || "").slice(0, 70)}`);
+  const L: string[] = [];
+  if (kind === "am") {
+    L.push(`Hôm nay ${T.length} việc · ${new Set(T.map((j) => j.staff_id)).size} NV`);
+    if (P.length) L.push(`Hôm qua: đúng hạn ${onTime}/${P.length}${late ? ` · trễ ${late}` : ""}${miss.length + open.length ? ` · bỏ lỡ ${miss.length + open.length}` : ""}${bad ? ` (${bad})` : ""}`);
+  } else {
+    const done = P.filter((j) => j.status === "done").length;
+    L.push(`Đã nộp ${done}/${P.length}${late ? ` · trễ ${late}` : ""}${miss.length ? ` · bỏ lỡ ${miss.length}` : ""}${open.length ? ` · còn ${open.length} chưa nộp` : ""}`);
+    if (bad) L.push(`Chưa xong: ${bad}`);
+  }
+  if (cm && cm.total) L.push(`🎯 Cam kết: 🟢${cm.g} 🟡${cm.y} 🔴${cm.r}${cm.none ? ` · chưa cam kết ${cm.none}` : ""}`);
+  if (top.length) L.push(kind === "am" ? "🔔 Nên nhắc:" : "🔔 Nên nhắc mai:", ...top);
+  if (!P.length && !T.length && !top.length) return null;
+  return { title: kind === "am" ? `☀️ Sáng ${date.slice(8)}/${date.slice(5, 7)}: ${T.length} việc hôm nay` : `🌙 Cuối ngày ${date.slice(8)}/${date.slice(5, 7)}: nộp ${P.filter((j) => j.status === "done").length}/${P.length} việc`, body: L.join("\n") };
+}
+// Màu cam kết vòng đang chạy (giống bảng cam kết D113): 🟢 đạt · 🟡 gần (thiếu ≤ 30 điểm % hoặc dự kiến ≥ 75% mức cam kết) · 🔴 còn xa
+async function commitColors(date: string) {
+  const rd: any[] = await rest(`commit_rounds?select=id,next_date&round_date=lte.${date}&next_date=gte.${date}&order=round_date.desc&limit=1`);
+  if (!rd.length) return null;
+  const rows: any[] = await rest(`commitments?select=status,target_pct,cur_pct,pct_now,cur_through,achieved_at&round_id=eq.${rd[0].id}&limit=2000`);
+  const o = { total: rows.length, g: 0, y: 0, r: 0, none: 0 };
+  for (const c of rows) {
+    if (c.status === "pending" || c.status === "none") { o.none++; continue; }
+    const tg = Number(c.target_pct), cur = c.cur_pct ?? c.pct_now;
+    if (!(tg > 0) || cur == null) continue;
+    if (c.achieved_at || Number(cur) >= tg) { o.g++; continue; }
+    let pj = Number(cur);
+    if (c.cur_through) { const day = Number(String(c.cur_through).slice(8, 10)), gap = Math.round((Date.parse(rd[0].next_date) - Date.parse(c.cur_through)) / 864e5); pj = pj + (pj / day) * Math.max(0, gap - 1); }
+    if (tg - pj <= 30 || pj / tg >= 0.75) o.y++; else o.r++;
+  }
+  return o;
 }
 
 // Phân tích tuần (7 ngày tới hôm nay): ai hay trễ, việc nào hay trễ, khung giờ nào hay trễ → gợi ý
