@@ -144,7 +144,7 @@ async function openTab(el) {
       <div class="row" style="gap:10px;flex-wrap:wrap"><label class="small">Ngày cam kết <input type="date" id="cmDate" value="${Q.date}"></label>
         <label class="small">⏰ Hạn cam kết <input type="time" id="cmDl" value="${esc(dlHm)}"></label>
         <label class="small">📨 Giờ báo cáo kết quả <input type="time" id="cmRp" value="${esc(rpHm)}"></label></div></div>
-      <p class="small" style="margin:0 0 6px">NV cam kết trước <b>${esc(dlHm)} ${dow(Q.date)} ${dm(Q.date)}</b> · báo cáo kết quả <b>${esc(rpHm)} ${dow(next)} ${dm(next)}</b> · tiến độ cần tới ${dm(next)}: <b>${nextExp}%</b>${G > 100 ? ` (theo mục tiêu siêu thị ${G}%)` : ""} · tổng hợp gửi QL ${esc(setting("COMMIT_SUMMARY_HM", "11:30"))}.</p>
+      <p class="small" style="margin:0 0 6px">NV cam kết trước <b>${esc(dlHm)} ${dow(Q.date)} ${dm(Q.date)}</b> · tool tự chấm kết quả theo BI <b>${dow(next)} ${dm(next)}</b> (NV không phải báo cáo) · tiến độ cần tới ${dm(next)}: <b>${nextExp}%</b>${G > 100 ? ` (theo mục tiêu siêu thị ${G}%)` : ""} · tổng hợp gửi QL ${esc(setting("COMMIT_SUMMARY_HM", "11:30"))}.</p>
       ${crossNote(Q.date, next)}
       ${through ? `<p class="small ${old ? "neg" : "muted"}" style="margin:0 0 8px">Ảnh BI mới nhất: số liệu tới ${dm(through)}${old ? " — cũ rồi, úp ảnh BI mới trước khi mở vòng" : ""}.</p>` : ""}
       ${!focus.length ? `<p class="small muted">Chọn môn trọng tâm ở trên trước.</p>` : `<div class="tbl-wrap"><table class="nosort"><thead><tr><th></th><th>NV</th>${focus.map((f) => `<th class="num">${esc(f)}</th>`).join("")}</tr></thead><tbody>
@@ -350,7 +350,7 @@ function commitForm(r, rd, ask = false) {
     <div class="fields" style="margin-top:4px"><label>Cam kết đạt (%) tới ${dm(rd.next_date)}${mn ? ` · tối thiểu ${mn}%` : ""}<input data-tg data-cur="${cur}" data-min="${mn}" type="number" inputmode="decimal" min="${mn}" max="1000" step="any" value="${esc(tg)}"></label>
       <label>Ghi chú số bán (không bắt buộc)<input data-qty value="${esc(r.qty || "")}" placeholder="VD: 3 máy giặt · 2 hợp đồng trả chậm"></label></div>
     <p class="small" data-hint style="margin:4px 0">${hintOf({ ...r, target_pct: tg }, rd)}</p>
-    <div class="small" style="margin-top:6px"><b>Bạn sẽ làm gì?</b> <b class="neg">Bắt buộc chọn ít nhất 1 hành động</b> cho môn này. Thời gian làm từ bây giờ tới <b>${hm(rd.report_at)} ${dmIso(rd.report_at)}</b>. Hành động chưa làm vẫn hiện cho tới khi bạn báo cáo kết quả hoặc quản lý miễn.</div>
+    <div class="small" style="margin-top:6px"><b>Bạn sẽ làm gì?</b> <b class="neg">Bắt buộc chọn ít nhất 1 hành động</b> cho môn này. Thời gian làm từ bây giờ tới <b>${hm(rd.report_at)} ${dmIso(rd.report_at)}</b>. Hành động chưa làm vẫn hiện cho tới khi tool chấm kết quả theo BI (ngày ${dm(rd.next_date)}) hoặc quản lý miễn.</div>
     <div class="cm-chips">${ACT.map(([k, l]) => `<button type="button" class="btn small" data-addact="${k}">＋ ${l}</button>`).join("")}</div>
     <div class="cm-acts" data-max="${esc(rd.report_at)}">${acts.map((a) => actRow(a, rd.report_at)).join("")}</div>
     ${ask ? `<div class="fields" style="margin-top:8px"><label>Lý do muốn sửa<input data-why value="${esc(r.req?.reason || "")}" placeholder="VD: đổi lịch tăng ca, không quay được video"></label></div>` : ""}
@@ -361,6 +361,6 @@ function reportForm(r, rd) {
   return `<p class="small" style="margin:4px 0">Đã cam kết <b>${r.target_pct ?? "?"}%</b>${r.qty ? ` · ${esc(r.qty)}` : ""}. Báo cáo kết quả:</p>
     <div class="fields"><label>Kết quả (đã bán được, hành động đã làm)<textarea data-rt rows="2" placeholder="VD: bán được 2 máy giặt, đã học xong bài, video đã đăng"></textarea></label>
       <label>% môn hiện tại của tháng ${monthNo(rd.next_date)} (nếu biết)<input data-rp type="number" min="0" max="300"></label></div>
-    <p class="small neg" style="margin:4px 0">📲 Sau khi báo cáo ở đây: báo cáo kết quả trên <b>LINE nhóm doanh thu</b> → chụp màn hình đã báo cáo → nộp vào thẻ việc <b>🎯 Báo cáo kết quả cam kết</b> (ở Hôm nay) để hoàn tất công việc.</p>
+    <p class="small muted" style="margin:4px 0">🤖 Không bắt buộc: tool <b>tự chấm</b> kết quả theo số BI tới hết ${dm(addDays(rd.next_date, -1))}. Ghi ở đây nếu muốn giải thích thêm.</p>
     <button type="button" class="btn small primary" data-rep>📨 Báo cáo</button>`;
 }

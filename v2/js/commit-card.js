@@ -44,7 +44,7 @@ async function leftover(curId) {
   L.sort((a, b) => Date.parse(a.due_at) - Date.parse(b.due_at));
   return `<a href="#commit" class="card cmt-card bad"><span class="cmt-h"><b>⏳ Hành động cam kết chưa xong</b><span class="small neg">${L.length} việc</span></span>
     ${L.slice(0, 6).map((j) => `<span class="small cmt-a">• ${esc(j.title.replace(/ · .*?(: |$)/, "$1"))} — hạn ${hm(j.due_at)} ${dm(vnISO(j.due_at).slice(0, 10))}${Date.parse(j.due_at) < Date.now() ? ' · <b class="neg">quá hạn</b>' : ""}</span>`).join("")}${L.length > 6 ? `<span class="tiny muted">… và ${L.length - 6} việc nữa</span>` : ""}
-    <span class="tiny muted">Làm xong, hoặc báo cáo kết quả môn ở 🎯 Cam kết (quản lý có thể miễn) thì hết hiện ›</span></a>`;
+    <span class="tiny muted">Làm xong thì hết hiện. Tới kỳ, tool tự chấm theo BI và đóng hành động còn dở (quản lý có thể miễn) ›</span></a>`;
 }
 
 export async function commitCard(el) {
@@ -62,7 +62,7 @@ export async function commitCard(el) {
     const rep = Date.now() >= Date.parse(rd.report_at) - 3 * 3600e3 && live.some((r) => r.status === "committed");
     const when = (iso) => { const d = vnISO(iso).slice(0, 10); return `${hm(iso)} ${d === vnToday() ? "hôm nay" : dm(d)}`; };
     const acts = (r) => (jobs || []).filter((j) => (r.job_ids || []).includes(j.id) && j.status === "todo" && !/^🎯 Báo cáo/.test(j.title)).sort((a, b) => Date.parse(a.due_at) - Date.parse(b.due_at));
-    const head = pend.length ? `<span class="small neg">⚠️ ${pend.length} môn chưa cam kết — hạn ${hm(rd.deadline)}</span>` : rep ? `<span class="small neg">📨 Báo cáo kết quả trước ${hm(rd.report_at)}</span>` : !live.length ? `<span class="small pos">🏆 Đã hoàn tất tất cả</span>` : `<span class="small muted">đạt ${won.length}/${rows.length} môn</span>`;
+    const head = pend.length ? `<span class="small neg">⚠️ ${pend.length} môn chưa cam kết — hạn ${hm(rd.deadline)}</span>` : rep ? `<span class="small muted">🤖 Tool tự chấm theo BI ngày ${dm(rd.next_date)}</span>` : !live.length ? `<span class="small pos">🏆 Đã hoàn tất tất cả</span>` : `<span class="small muted">đạt ${won.length}/${rows.length} môn</span>`;
     const through = rows.map((r) => r.cur_through || r.data_through).filter(Boolean).sort().pop();
     el.innerHTML = `<a href="#commit" class="card cmt-card ${pend.length ? "bad" : !live.length ? "ok" : ""}">
       <span class="cmt-h"><b>🎯 Cam kết của tôi · tới ${dm(rd.next_date)}</b>${head}</span>
