@@ -3,10 +3,11 @@
 insert into staff(id, name, dept) values ('rm1', 'NV Nhac Mot', 'Topzone'), ('rm2', 'NV Nhac Hai', 'Topzone') on conflict do nothing;
 insert into memberships(email, role, staff_id, stores) values ('rm1@x.vn', 'employee', 'rm1', '{Topzone}') on conflict do nothing;
 delete from jobs where staff_id in ('rm1', 'rm2');
--- rm1: 1 việc quá hạn chưa nộp (×3) · "Kiểm kê" bỏ lỡ hôm qua + "🔔 Lần 2: Kiểm kê" cũng bỏ lỡ → tính 1 việc (×2)
+-- rm1: 2 lần "Chụp kệ" quá hạn chưa nộp (×3 mỗi lần, lý do ghi tên 1 lần) · "Kiểm kê" bỏ lỡ hôm qua + "🔔 Lần 2: Kiểm kê" cũng bỏ lỡ → tính 1 việc (×2)
 --      "Vệ sinh" bỏ lỡ nhưng Lần 2 đã nộp → không tính · 1 việc nộp trễ hôm nay (×1)
 insert into jobs(id, title, staff_id, due_at, status, late_min) overriding system value values
   (990001, 'Chụp kệ', 'rm1', now() - interval '20 minutes', 'todo', 0),
+  (990008, 'Chụp kệ', 'rm1', now() - interval '10 minutes', 'todo', 0),
   (990002, 'Kiểm kê', 'rm1', public._vn_ts(public.vn_today() - 1, '10:00'), 'missed', 0),
   (990003, '🔔 Lần 2: Kiểm kê', 'rm1', public._vn_ts(public.vn_today() - 1, '15:00'), 'missed', 0),
   (990004, 'Vệ sinh', 'rm1', public._vn_ts(public.vn_today() - 1, '09:00'), 'missed', 0),
@@ -23,9 +24,9 @@ union all select id, 'rm2', 'Laptop', 10, 'committed', 100, 10, public.vn_today(
 
 do $$ declare a record; b record; begin
   select * into a from public._remind_rank() where staff_id = 'rm1';
-  if a.score <> 3 + 2 + 1 + 2 then raise exception 'rm1 điểm sai: % (%)', a.score, a.reasons; end if;
-  if a.job_ids <> array[990001::bigint] then raise exception 'rm1 job_ids sai: %', a.job_ids; end if;
-  if not (a.reasons[1] like '⚠️ 1 việc quá hạn: Chụp kệ%' and a.reasons[2] like '❌ 1 việc bỏ lỡ: Kiểm kê%' and a.reasons[3] like '🎯 chưa cam kết 1 môn: Sim%') then raise exception 'rm1 lý do sai: %', a.reasons; end if;
+  if a.score <> 3 * 2 + 2 + 1 + 2 then raise exception 'rm1 điểm sai: % (%)', a.score, a.reasons; end if;
+  if a.job_ids <> array[990001, 990008]::bigint[] then raise exception 'rm1 job_ids sai: %', a.job_ids; end if;
+  if not (a.reasons[1] = '⚠️ 2 việc quá hạn: Chụp kệ' and a.reasons[2] like '❌ 1 việc bỏ lỡ: Kiểm kê%' and a.reasons[3] like '🎯 chưa cam kết 1 môn: Sim%') then raise exception 'rm1 lý do sai: %', a.reasons; end if;
   select * into b from public._remind_rank() where staff_id = 'rm2';
   if b.score <> 2 or b.reasons[1] not like '🔴 cam kết còn xa 1 môn: Laptop%' then raise exception 'rm2 sai: % %', b.score, b.reasons; end if;
   -- QL / chủ quản không bị xếp

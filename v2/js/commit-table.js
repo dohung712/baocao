@@ -88,8 +88,11 @@ export function tableHtml(rows, rd, jobs, nameOf) {
     <div style="font-size:10px;color:#555;margin-top:4px;width:0;min-width:100%">🟢 đạt cam kết · 🟡 dự kiến thiếu ≤ 30 điểm % (hoặc ≥ 75%) · 🔴 còn xa · ô: <b>đang→cam kết %</b> · 🏃 RS 🎬 video ⏰ tăng ca (✅ xong ⏳ chưa). <b>Trả lời trên LINE: tên + môn + % cam kết.</b></div></div>`;
 }
 
-export function bindTable(el, rd) {
-  const node = () => el.querySelector("#cmTbl");
+export function bindTable(el, rd) { bindShot(el, "#cmTbl", `cam-ket-${rd.round_date}.png`); }
+
+// Nút 📸 Ảnh gửi LINE (data-tblshare) / 📋 Chép ảnh (data-tblcopy) cho 1 bảng bất kỳ trong el (dùng chung: bảng cam kết, D116 bảng việc NV)
+export function bindShot(el, sel, name) {
+  const node = () => el.querySelector(sel);
   // 13/12: chụp ĐỦ bảng — bảng rộng hơn màn hình điện thoại bị max-width:100% + khung cuộn ngang cắt mất cột bên phải
   const blob = async () => {
     const n = node(); if (!n) throw new Error("Chưa có bảng"); const h = await loadLib();
@@ -99,7 +102,6 @@ export function bindTable(el, rd) {
       return await h.toBlob(n, { pixelRatio: 2, backgroundColor: "#ffffff", cacheBust: true, width: w, height: hh, canvasWidth: w, canvasHeight: hh, style: { maxWidth: "none", width: w + "px", height: hh + "px", margin: "0" } });
     } finally { n.style.maxWidth = old; }
   };
-  const name = `cam-ket-${rd.round_date}.png`;
   const run = async (b, fn) => { const old = b.textContent; b.disabled = true; b.textContent = "⏳"; try { await fn(); } catch (e) { toast("⚠️ " + (e?.message || e), 4000); } b.disabled = false; b.textContent = old; };
   el.querySelector("[data-tblshare]")?.addEventListener("click", (e) => run(e.currentTarget, async () => { const r = await shareOrDownload(await blob(), name); if (r === "shared") toast("Đã mở bảng chia sẻ — chọn LINE"); }));
   el.querySelector("[data-tblcopy]")?.addEventListener("click", (e) => run(e.currentTarget, async () => {
