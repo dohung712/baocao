@@ -1,5 +1,5 @@
 // 08/12/2026 Bước 1 gom trang QL: 🏠 Hôm nay = 1 chỗ duy nhất cho việc trong ngày.
-// Gồm: 4 số chính · 📥 chờ duyệt (tách theo loại) · danh sách việc gộp Kế hoạch QL + Giao việc NV (quá hạn / hôm nay / sắp tới, bấm để cập nhật) · lối tắt.
+// Gồm: 4 số chính · 📥 chờ duyệt (tách theo loại) · 🔔 nên nhắc ai (D116) · danh sách việc gộp Kế hoạch QL + Giao việc NV (quá hạn / hôm nay / sắp tới, bấm để cập nhật) · lối tắt.
 import { esc, fmt, vnToday, dow, dmy } from "../../../v2/js/ui.js";
 import { sb, S, isManager, setting, onChange } from "../../../v2/js/store.js";
 import { loadBi } from "../../../v2/js/bi.js";
@@ -23,6 +23,7 @@ export async function render(view, _p, ctx = {}) {
     <section class="qlgoal" id="qlGoal"><div class="empty">Đang tính mục tiêu hôm nay…</div></section>
     <aside class="qlside">
       <section class="card" id="qlApprove"></section>
+      <section class="card" id="qlRemind"></section>
       <section class="card qlshortcard"><div class="card-h"><h2>📌 Công cụ ghim</h2><button type="button" class="btn small ghost" data-pin>Sửa</button></div><div id="qlShort" class="mg-grid"></div><button type="button" class="btn small ghost block" data-page="all" style="margin-top:8px">▦ Tất cả công cụ</button></section>
     </aside>
     <div class="qlmain"><div class="card-h" style="margin:2px 2px 8px"><h2>📋 Việc cần làm</h2><span class="small muted">Kế hoạch QL + việc giao NV · bấm để cập nhật</span></div><div id="qlDay"></div></div>`;
@@ -48,6 +49,10 @@ export async function render(view, _p, ctx = {}) {
     agent = m.liveAgentCard(view.querySelector("#qlLive"), { onChange: (b) => drawBi(b) });
     if (biNow) agent.update(biNow); else if (biNow === null) agent.refresh();
   }).catch((e) => { console.warn("Agent Số liệu trực tiếp:", e); const box = view.querySelector("#qlLive"); if (box) box.hidden = true; });
+
+  // D116 🔔 Nên nhắc ai + 📊 Bảng việc NV — nạp riêng như thẻ Agent: lỗi thì chỉ ẩn thẻ này
+  import("../../../v2/js/job-board.js").then((m) => { if (alive()) return m.remindCard(view.querySelector("#qlRemind"), ctx); })
+    .catch((e) => { console.warn("Nên nhắc ai:", e); const box = view.querySelector("#qlRemind"); if (box) box.hidden = true; });
 
   stopDay = await dayList(view.querySelector("#qlDay"), null, ctx, { embed: true }).catch(() => null);
 

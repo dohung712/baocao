@@ -5,6 +5,7 @@ import { setting, isManager } from "./store.js";
 
 // [selector, tiêu đề, nội dung, chỉ quản lý?] — selector khớp phần tử gần nhất (closest)
 const H = [
+  ["#qlRemind", "🔔 Nên nhắc ai", "Tool tự xếp NV cần nhắc (quá hạn, bỏ lỡ, nộp trễ, cam kết chưa làm / còn xa). Bấm 🔔 Nhắc để gửi thông báo đúng lý do tới điện thoại NV. 📊 Bảng việc NV: ai xong / chưa xong từng hạng mục, bấm 📸 gửi ảnh vào LINE.", true],
   ["#cfLean", "🔕 Nhắc gọn", "Bật thì NV bớt thông báo thừa: việc lặp lại không báo việc mới, nhắc trước hạn 1 lần, ai quen làm đúng hạn thì không nhắc trước, quá hạn nhắc lại 1 lần rồi tool báo QL. Ô bên dưới: tin tóm tắt sáng / cuối ngày cho QL kèm 🔔 nên nhắc ai.", true],
 ["#cmDl", "⏰ Hạn cam kết", "Chọn giờ NV phải cam kết (trong ngày cam kết) và giờ báo cáo kết quả (ngày báo cáo) trước khi bấm Mở vòng. Mỗi môn NV bắt buộc chọn ít nhất 1 hành động; hành động chưa làm vẫn hiện cho tới khi NV báo cáo, bạn miễn, hoặc BI đạt cam kết.", true],
   ["#lvCard", "📸 Agent Số liệu trực tiếp", "Chụp màn hình BI (Doanh thu, Thi đua, Thẻ NV) rồi bấm 📤 Úp ảnh: AI đọc ngay, bản tin bên dưới tự cập nhật. 📋 Chép bản tin để gửi nhóm. Bản miễn phí chỉ ~20 lượt AI / mô hình / ngày: hết lượt thì ảnh được đọc lại sau ~20 phút.", true],

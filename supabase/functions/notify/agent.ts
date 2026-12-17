@@ -386,7 +386,7 @@ async function qlBrief(kind: "am" | "pm", date: string, nowIso: string, name: (i
 }
 // Màu cam kết vòng đang chạy (giống bảng cam kết D113): 🟢 đạt · 🟡 gần (thiếu ≤ 30 điểm % hoặc dự kiến ≥ 75% mức cam kết) · 🔴 còn xa
 async function commitColors(date: string) {
-  const rd: any[] = await rest(`commit_rounds?select=id,next_date&round_date=lte.${date}&next_date=gte.${date}&order=round_date.desc&limit=1`);
+  const rd: any[] = await rest(`commit_rounds?select=id,next_date&round_date=lte.${date}&next_date=gte.${date}&order=round_date.desc,id.desc&limit=1`);
   if (!rd.length) return null;
   const rows: any[] = await rest(`commitments?select=status,target_pct,cur_pct,pct_now,cur_through,achieved_at&round_id=eq.${rd[0].id}&limit=2000`);
   const o = { total: rows.length, g: 0, y: 0, r: 0, none: 0 };
