@@ -382,6 +382,7 @@ export async function openManage(j, folders = {}) {
 // Mở đúng chức năng cũ của CV (tab ẩn trên menu NV vẫn mở được từ trang Hôm nay)
 export function openCv(go, sub) {
   // D46: QL mở mục CV trong 📋 Giao việc → 🗂️ CV (trang CV đã bỏ khỏi menu); NV mở trang CV 1 chức năng như cũ
+  if (isManager() && sub === "busy") return go("busy");   // D117: Lịch bận nằm ở 🗓️ Ca làm việc
   if (isManager()) { try { localStorage.setItem("thidua-v2-jobs", "cv:" + sub); } catch { /* bỏ qua */ } return go("jobs"); }
   try { localStorage.setItem("thidua-v2-cv", sub); localStorage.setItem("thidua-v2-cv-from", "today"); } catch { /* bỏ qua */ }
   go("cv");

@@ -20,6 +20,9 @@ class Q {
   lte(c, v) { this.w.push(`${c} <= ${lit(v)}`); return this; }
   lt(c, v) { this.w.push(`${c} < ${lit(v)}`); return this; }
   gt(c, v) { this.w.push(`${c} > ${lit(v)}`); return this; }
+  neq(c, v) { this.w.push(`${c} <> ${lit(v)}`); return this; }
+  is(c, v) { this.w.push(`${c} is ${v === null ? "null" : lit(v)}`); return this; }
+  maybeSingle() { this.one = true; return this; }
   in(c, arr) { this.w.push(`${c} in (${arr.map(lit).join(",")})`); return this; }
   order(c, o = {}) { this.o.push(`${c} ${o.ascending === false ? "desc" : "asc"}`); return this; }
   limit(n) { this.lim = n; return this; }
@@ -52,7 +55,7 @@ class Q {
     return db(this.sql()).then((r) => {
       if (r.error) return { data: null, error: r.error };
       if (this.op === "select" && this.opts.head) return { data: null, count: r.data.count, error: null };
-      return { data: this.op === "select" ? r.data : null, error: null };
+      return { data: this.op === "select" ? (this.one ? (r.data[0] ?? null) : r.data) : null, error: null };
     }).then(ok, bad);
   }
 }

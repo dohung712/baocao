@@ -55,6 +55,15 @@ const work = (seg) => ({ render: (v, p, c) => import("./pages/work.js").then((m)
 const selfrev = lazy(() => import("./pages/selfrev.js"));
 const NUM_SEGS = [["store", "📊 BI chính thức", "Doanh thu và thi đua tháng theo ảnh BI — số chính thức · úp ảnh BI, xem lịch sử, môn cần đẩy"], ["selfrev", "👥 NV tự báo", "Doanh thu NV tự nhập từng ngày (số tạm): ai chưa báo, lệch BI ngày bao nhiêu"]];
 const numbers = (seg) => ({ render: (v, p, c) => import("./pages/hub.js").then((m) => m.render(v, p, c, { title: "📊 Số liệu", key: "thidua-v2-num", segs: NUM_SEGS, mods: { store, selfrev }, seg })) });
+// D117 🗓️ Ca làm việc (chỉ QL): Lịch bận / OFF · Lịch ca · Xếp ca & sửa ca — NV vẫn đăng ký bận + xem ca ở 🏠 Hôm nay
+const CA_SEGS = [["busy", "📅 Lịch bận / OFF", "NV đăng ký bận / OFF (hạn 22:00 thứ 5) · QL duyệt OFF ngoài top"], ["lichca", "🗓️ Lịch ca", "Lịch ca tuần NV đang thấy · nạp file Drive (tự động sáng T6–CN trước 9h) · trùng lịch bận"], ["xepca", "🤖 Xếp ca & sửa ca", "Tool xếp ca tự động → sửa từng ô → 🚀 Lưu & chạy ca lên HRM (NV thấy sau khi chạy)"]];
+const caReset = (v) => { v.onclick = v.onchange = v.oninput = v.onkeydown = null; return v; };
+const CA_MODS = {
+  busy: { render: (v) => import("./pages/cv.js").then((m) => m.renderTab(caReset(v), "busy")) },
+  lichca: { render: (v) => import("./pages/jobs.js").then((m) => m.shiftTab(caReset(v))) },
+  xepca: { render: (v) => import("./pages/jobs-xepca.js").then((m) => m.xepTab(caReset(v), () => v.isConnected)) },
+};
+const caHub = (seg) => ({ render: (v, p, c) => import("./pages/hub.js").then((m) => m.render(v, p, c, { title: "🗓️ Ca làm việc", key: "thidua-v2-ca", segs: CA_SEGS, mods: CA_MODS, seg })) });
 
 // Menu gọn (23/11/2026): chức năng chính trên menu, phần còn lại trong "☰ Thêm".
 // tab: hiện ở thanh dưới (điện thoại) · more: chỉ nằm trong ☰ Thêm · nav: có liệt kê không (vẫn mở được bằng địa chỉ / nút)
@@ -68,6 +77,10 @@ const PAGES = [
   { id: "work", icon: "📋", label: "Việc & Kế hoạch", mod: work(null), manager: true, tab: true, ok: () => true, group: ["plan", "qlcv", "jobs", "performance"] },   // D100
   { id: "jobs", icon: "👥", label: "Việc nhân viên", mod: work("jobs"), manager: true, alias: true },
   { id: "plan", icon: "🗂️", label: "Việc của QL", mod: work("plan"), manager: true, alias: true, ok: () => true },   // D81 ke hoach trien khai cua QL
+  { id: "ca", icon: "🗓️", label: "Ca làm việc", mod: caHub(null), manager: true, tab: true, ok: () => true, group: ["busy", "lichca", "xepca"] },   // D117
+  { id: "busy", icon: "📅", label: "Lịch bận / OFF", mod: caHub("busy"), manager: true, ok: () => true, alias: true },
+  { id: "lichca", icon: "🗓️", label: "Lịch ca", mod: caHub("lichca"), manager: true, ok: () => true, alias: true },
+  { id: "xepca", icon: "🤖", label: "Xếp ca & sửa ca", mod: caHub("xepca"), manager: true, ok: () => true, alias: true },
   { id: "duyet", icon: "📥", label: "Duyệt", mod: duyet, manager: true, tab: true },
   { id: "advisor", icon: "🧠", label: "Cố vấn", mod: advisor, manager: true, tab: true },
   { id: "score", icon: "🏅", label: "Xếp hạng", mod: { render: rankhub.make("score") }, tab: true, ok: hubOk, group: ["ranking", "me", "commit", "race", "nvtrack"] },
@@ -129,7 +142,7 @@ function renderNav() {
 }
 
 // D74: menu gọn cho Quản lý / Chủ quản — máy tính 6 mục · điện thoại Điều hành · Công việc · ➕ Tạo · Số liệu · Tất cả
-const MGR = { today: ["🏠", "Hôm nay"], work: ["📋", "Việc & Kế hoạch"], duyet: ["📥", "Duyệt"], num: ["📊", "Số liệu"], score: ["🏅", "Xếp hạng"], all: ["▦", "Tất cả"] };
+const MGR = { today: ["🏠", "Hôm nay"], work: ["📋", "Việc & Kế hoạch"], ca: ["🗓️", "Ca làm việc"], duyet: ["📥", "Duyệt"], num: ["📊", "Số liệu"], score: ["🏅", "Xếp hạng"], all: ["▦", "Tất cả"] };
 function mgrNav() {
   const ok = new Set(allowed().map((p) => p.id)), main = Object.keys(MGR).filter((id) => ok.has(id));
   const cur = PAGES.find((p) => p.id === current), at = main.includes(current) ? current : main.find((id) => PAGES.find((p) => p.id === id)?.group?.includes(current)) || (current === "mine" ? "today" : "all");

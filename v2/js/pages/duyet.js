@@ -16,7 +16,7 @@ const LABEL = {
   no_shift: ["🗓️", "Lịch ca", ""], rt: ["📄", "Trang tính việc lặp lại", ""], bi: ["📊", "Ảnh BI", ""], bi_stuck: ["📊", "Số BI kẹt", ""],
   no_push: ["🔕", "Chưa bật thông báo", ""], pg_week: ["🗓️", "Lịch làm việc PG", ""], guide: ["📖", "Hướng dẫn & nhập môn", ""], shift_conflict: ["⚠️", "Lịch ca trùng lịch bận", ""], sys: ["🛠️", "Lỗi chạy tự động", ""], weekly: ["📈", "Phân tích tuần", ""],
 };
-const LINK = { vio2: ["cv", "📄 Mở Biên bản"], pg_week: ["jobs", "🗓️ Mở Lịch ca"], guide: ["guide", "👥 Mở Theo dõi"], no_shift: ["jobs", "🗓️ Mở Lịch ca"], shift_conflict: ["jobs", "🗓️ Mở Lịch ca"], bi: ["store", "📊 Mở Siêu thị"], bi_stuck: ["admin", "📊 Mở Quản lý"], rt: ["jobs", "🔁 Mở Lặp lại"] };
+const LINK = { vio2: ["cv", "📄 Mở Biên bản"], pg_week: ["lichca", "🗓️ Mở Lịch ca"], guide: ["guide", "👥 Mở Theo dõi"], no_shift: ["lichca", "🗓️ Mở Lịch ca"], shift_conflict: ["lichca", "🗓️ Mở Lịch ca"], bi: ["store", "📊 Mở Siêu thị"], bi_stuck: ["admin", "📊 Mở Quản lý"], rt: ["jobs", "🔁 Mở Lặp lại"] };
 const ORDER = ["vio2", "clean_late", "photo_flag", "shot_check", "req_delay", "shift_fix", "rs_move", "req_excuse", "late", "no_shift", "rt", "sys", "shift_conflict", "bi", "bi_stuck", "no_push", "weekly"];
 let F = "need", goFn;
 const fmtVN = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -141,7 +141,7 @@ function onClick(list) {
       } catch (x) { toast(errMsg(x), 5000); q.disabled = false; }
       return;
     }
-    const g = e.target.closest("[data-go]"); if (g) { try { if (g.dataset.go === "jobs") localStorage.setItem("thidua-v2-jobs", "shift"); if (g.dataset.go === "cv") localStorage.setItem("thidua-v2-cv", "vio"); if (g.dataset.go === "guide") localStorage.setItem("thidua-v2-guide", "track"); } catch { /* bỏ qua */ } return goFn?.(g.dataset.go); }
+    const g = e.target.closest("[data-go]"); if (g) { try { if (g.dataset.go === "jobs") localStorage.setItem("thidua-v2-jobs", "rt"); if (g.dataset.go === "cv") localStorage.setItem("thidua-v2-cv", "vio"); if (g.dataset.go === "guide") localStorage.setItem("thidua-v2-guide", "track"); } catch { /* bỏ qua */ } return goFn?.(g.dataset.go); }
     const bk = e.target.closest("[data-bulk]");
     const b = e.target.closest("[data-act]");
     if (!bk && !b) return;

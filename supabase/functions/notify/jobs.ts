@@ -352,41 +352,63 @@ async function biAuto() {
   return r.read || r.errors ? r : null;
 }
 
-// Đọc file lịch ca mới nhất trong Drive (30 phút / lần); file chưa đổi thì Apps Script không gửi lại nội dung
+// D117: tự nạp file lịch ca chỉ sáng các ngày SHIFT_AUTO_DAYS (mặc định T6, T7, CN = [5,6,0]) từ 06:00 tới SHIFT_AUTO_BEFORE (09:00),
+// mỗi 30 phút 1 lần (phút 0–4, 30–34); ngày khác QL bấm 📥 ở 🗓️ Ca làm việc → 🗓️ Lịch ca. File đè lịch ca các ngày trong file.
+// Sau khi nạp: file có tuần đã qua → chuyển vào thư mục con SHIFT_OLD_DIR ("Tuần cũ") (Apps Script bản 7).
+export function shiftAutoWindow(cfg: Record<string, any>, p: { date: string; hm: string }) {
+  const days = Array.isArray(cfg.SHIFT_AUTO_DAYS) ? cfg.SHIFT_AUTO_DAYS.map(Number) : [5, 6, 0];
+  const dow = new Date(p.date + "T00:00:00Z").getUTCDay(), before = String(cfg.SHIFT_AUTO_BEFORE || "09:00");
+  return days.includes(dow) && p.hm >= "06:00" && p.hm < before && Number(p.hm.slice(3)) % 30 < 5;
+}
 async function shiftAuto(cfg: Record<string, any>, force = false) {
   const p = vnParts();
-  if (!force && Number(p.hm.slice(3)) % 30 >= 5) return null;
+  if (!force && !shiftAutoWindow(cfg, p)) return null;
   if (!(await driveReady())) return null;
   const ver = await driveVersion();
   if (ver < 2) return null;   // Apps Script bản 1 chưa có "latest"
   const last = cfg.SHIFT_LAST && typeof cfg.SHIFT_LAST === "object" ? cfg.SHIFT_LAST : {};
   const path = Array.isArray(cfg.SHIFT_DRIVE_PATH) ? cfg.SHIFT_DRIVE_PATH.map(String) : ["Tool Báo Cáo", "02 - Lịch ca làm việc"];
-  if (ver >= 3) return await shiftAll(cfg, path);   // bản 3: đọc MỌI file mới / vừa sửa (TGDĐ, Topzone… mỗi bên 1 file)
+  if (ver >= 3) return await shiftAll(cfg, path, ver);   // bản 3: đọc MỌI file mới / vừa sửa (TGDĐ, Topzone… mỗi bên 1 file)
   const r = await drive({ action: "latest", path, since: last.updated || "", since_id: last.file_id || "" });
   if (!r.version || !r.file || !r.data) return null;
   return await importShiftFile(r.file, r.data, "tu-dong");
 }
 // Mọi file Excel / CSV trong thư mục lịch ca sửa trong 21 ngày gần đây mà chưa đọc (hoặc đã sửa từ lần đọc trước) → đọc lần lượt (≤ 3 file / lượt).
-// Nhớ file đã đọc ở cài đặt SHIFT_SEEN {file_id: updated}. Mỗi file chỉ thay lịch của NV có trong file đó.
-async function shiftAll(cfg: Record<string, any>, path: string[]) {
+// Nhớ file đã đọc ở cài đặt SHIFT_SEEN {file_id: updated}, ngày cuối của từng file ở SHIFT_FILE_TO {file_id: yyyy-mm-dd}.
+async function shiftAll(cfg: Record<string, any>, path: string[], ver = 3) {
   const l = await drive({ action: "list", path });
+  const files = ((l.files || []) as any[]).filter((f) => /\.(xlsx|xls|csv)$/i.test(f.name));
   const since = new Date(Date.now() - 21 * 864e5).toISOString();
   const seen: Record<string, string> = cfg.SHIFT_SEEN && typeof cfg.SHIFT_SEEN === "object" ? { ...cfg.SHIFT_SEEN } : {};
-  const todo = ((l.files || []) as any[]).filter((f) => /\.(xlsx|xls|csv)$/i.test(f.name) && f.updated >= since && seen[f.id] !== f.updated)
-    .sort((a, b) => (a.updated < b.updated ? -1 : 1)).slice(0, 3);
-  if (!todo.length) return null;
+  const to: Record<string, string> = cfg.SHIFT_FILE_TO && typeof cfg.SHIFT_FILE_TO === "object" ? { ...cfg.SHIFT_FILE_TO } : {};
+  const todo = files.filter((f) => f.updated >= since && seen[f.id] !== f.updated).sort((a, b) => (a.updated < b.updated ? -1 : 1)).slice(0, 3);
   const done: any[] = [], list: any[] = [];
   for (const f of todo) {
     try {
       const g = await drive({ action: "get", id: f.id, path });
       const r: any = await importShiftFile({ id: f.id, name: f.name, updated: f.updated }, g.data, "tu-dong");
+      if (r.to) to[f.id] = r.to;
       done.push({ file: r.file, n: r.n, unmatched: r.unmatched, conflicts: r.conflicts }); list.push(...(r.list || []));
     } catch (e) { done.push({ file: f.name, error: String((e as Error).message).slice(0, 200) }); }
     seen[f.id] = f.updated;   // lỗi cũng đánh dấu để không đọc lại mãi — sửa file thì đọc lại
   }
-  for (const k of Object.keys(seen)) if (!((l.files || []) as any[]).some((f) => f.id === k)) delete seen[k];   // file đã xoá
-  await rest("settings?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ key: "SHIFT_SEEN", value: seen, updated_by: "tu-dong" }) });
-  const out = { files: done, conflicts: list.length, file: done.map((x) => x.file).join(", ") };
+  // D117 file tuần cũ → thư mục con "Tuần cũ" (ngày cuối < thứ 2 tuần này; không rõ ngày thì file sửa > 14 ngày trước)
+  let archived = 0;
+  if (ver >= 7) {
+    const dir = String(cfg.SHIFT_OLD_DIR || "Tuần cũ"), today = vnParts().date, dow = (new Date(today + "T00:00:00Z").getUTCDay() + 6) % 7;
+    const mon = new Date(Date.parse(today + "T00:00:00Z") - dow * 864e5).toISOString().slice(0, 10), old14 = new Date(Date.now() - 14 * 864e5).toISOString();
+    const isOld = (f: any) => (to[f.id] ? to[f.id] < mon : f.updated < old14);
+    for (const f of files.filter(isOld).slice(0, 5)) {
+      try { await drive({ action: "move", id: f.id, path, to: [...path, dir] }); archived++; delete to[f.id]; delete seen[f.id]; } catch { /* để lượt sau */ }
+    }
+  }
+  if (!todo.length && !archived) return null;
+  const left = new Set(files.map((f) => f.id));
+  for (const k of Object.keys(seen)) if (!left.has(k)) delete seen[k];   // file đã xoá / đã chuyển
+  for (const k of Object.keys(to)) if (!left.has(k)) delete to[k];
+  const put = (key: string, value: unknown) => rest("settings?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ key, value, updated_by: "tu-dong" }) });
+  await put("SHIFT_SEEN", seen); await put("SHIFT_FILE_TO", to);
+  const out = { files: done, conflicts: list.length, file: done.map((x) => x.file).join(", "), ...(archived ? { archived } : {}) };
   Object.defineProperty(out, "list", { value: list, enumerable: false });
   return out;
 }
@@ -406,10 +428,10 @@ export async function importShiftFile(file: { id: string; name: string; updated:
   if (conf.length) {   // D12d: xếp ca trùng lịch bận / OFF → báo QL ngay trên điện thoại (Telegram gửi ở tick)
     try {
       const mgr: any[] = await rest("memberships?select=staff_id&active=eq.true&role=in.(owner,manager)&staff_id=not.is.null");
-      await pushMany(mgr.map((x) => ({ staff_id: x.staff_id, data: { title: `⚠️ Lịch ca trùng lịch bận: ${conf.length} chỗ`, body: conf.slice(0, 4).map((c) => `• ${dm(c.d)} ${short(c.name)}: ${c.kind === "off" ? "OFF" : "bận"} nhưng có ca`).join("\n"), url: APP + "#cv", tag: "shift-conflict" } })));
+      await pushMany(mgr.map((x) => ({ staff_id: x.staff_id, data: { title: `⚠️ Lịch ca trùng lịch bận: ${conf.length} chỗ`, body: conf.slice(0, 4).map((c) => `• ${dm(c.d)} ${short(c.name)}: ${c.kind === "off" ? "OFF" : "bận"} nhưng có ca`).join("\n"), url: APP + "#lichca", tag: "shift-conflict" } })));
     } catch { /* không có máy nào bật thông báo */ }
   }
-  const out = { file: file.name, n: res?.n ?? rows.length, unmatched: unmatched.length, conflicts: conf.length };
+  const out = { file: file.name, n: res?.n ?? rows.length, unmatched: unmatched.length, conflicts: conf.length, to: sch.days[sch.days.length - 1] || "" };
   Object.defineProperty(out, "list", { value: conf, enumerable: false });   // cho tin Telegram, không đưa tên ra kết quả trả về
   return out;
 }
@@ -424,6 +446,6 @@ export function shiftConflictMsg(store: string, file: string, list: any[], slots
     const what = c.kind === "off" ? "đăng ký <b>OFF</b>" : c.kind === "ban" ? `bận <b>Ca ${rng(c.busy)}</b>` : "bận (chưa ghi ca)";
     L.push(`• ${dow(c.d)} ${dm(c.d)} · <b>${esc(short(c.name))}</b>: ${what} nhưng xếp Ca ${rng(c.slots)}${time(c.slots)}${c.kind === "ban" ? ` → trùng Ca ${rng(c.overlap)}` : ""}`);
   }
-  L.push("", `Sửa lại ở tool sắp ca rồi bỏ file mới vào Drive. Xem: ${APP}#cv`);
+  L.push("", `Sửa ở 🗓️ Ca làm việc → 🤖 Xếp ca & sửa ca rồi bấm 🚀 chạy lại lên HRM. Xem: ${APP}#lichca`);
   return L.join("\n");
 }
