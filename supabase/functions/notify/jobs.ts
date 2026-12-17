@@ -184,6 +184,22 @@ function groupPush(list: any[], one: (j: any) => PushData, many: (l: any[]) => P
   return [...by.entries()].map(([staff_id, l]) => ({ staff_id, data: { ...(l.length === 1 ? one(l[0]) : many(l)), kind, jobs: l.map((j) => Number(j.id)) } }));
 }
 const when = (iso: string) => { const p = vnHmDm(iso), today = vnParts().date; return p.date === today ? p.hm : `${p.hm} ${dow(p.date)} ${dm(p.date)}`; };
+// D115 nhắc thông minh: việc lặp lại mà NV đã tự nộp đúng hạn ≥ 3 lần trong 7 ngày qua, không lần nào trễ / bỏ lỡ → không cần nhắc trước hạn
+export async function habitOk(list: any[], date: string, minOk = 3) {
+  const out = new Set<number>(), rt = list.filter((j) => j.template_id);
+  if (!rt.length) return out;
+  const tpl = [...new Set(rt.map((j) => j.template_id))], sids = [...new Set(rt.map((j) => encodeURIComponent(j.staff_id)))];
+  const hist: any[] = await rest(`jobs?select=staff_id,template_id,status,late_min,done_staff&excused=eq.false&template_id=in.(${tpl.join(",")})&staff_id=in.(${sids.join(",")})&due_at=gte.${dayStart(addDays(date, -7))}&due_at=lt.${dayStart(date)}&limit=3000`);
+  const st = new Map<string, { ok: number; bad: number }>();
+  for (const h of hist) {
+    const k = h.staff_id + "|" + h.template_id, x = st.get(k) || { ok: 0, bad: 0 };
+    if (h.status === "missed" || (h.status === "done" && Number(h.late_min) > 0 && (!h.done_staff || h.done_staff === h.staff_id))) x.bad++;
+    else if (h.status === "done" && (!h.done_staff || h.done_staff === h.staff_id)) x.ok++;
+    st.set(k, x);
+  }
+  for (const j of rt) { const x = st.get(j.staff_id + "|" + j.template_id); if (x && x.ok >= minOk && !x.bad) out.add(Number(j.id)); }
+  return out;
+}
 
 export async function jobMaintenance(cfg: Record<string, any>) {
   const out: Record<string, unknown> = {};
@@ -199,25 +215,35 @@ export async function jobMaintenance(cfg: Record<string, any>) {
   }
   else try {
     const now = Date.now(), nowIso = new Date(now).toISOString();
-    const before = Math.max(5, Number(cfg.JOB_REMIND_BEFORE_MIN ?? 60) || 60);
+    // D115 NHẮC GỌN (mặc định bật, tắt: NOTIFY_LEAN = false) — trước đó mỗi NV ~22 thông báo / ngày, chỉ ~10% được bấm mở:
+    //  • việc lặp lại không báo "📌 việc mới" (tin 🕑 Vào ca đã liệt kê) · 1 lần nhắc trước hạn JOB_REMIND_LEAN_MIN (30) phút, bỏ nhắc "còn 5 phút"
+    //  • NV đã quen làm đúng hạn việc lặp lại đó (≥ 3 lần / 7 ngày, không lần nào trễ / bỏ lỡ) → không nhắc trước hạn
+    //  • quá hạn: báo 1 lần + nhắc lại đúng 1 lần (RT_NAG_EVERY_MIN sau) → Trợ lý báo QL (AGENT_ESC_MIN), không nhắc mỗi 15 phút cả ngày nữa
+    const lean = cfg.NOTIFY_LEAN !== false;
+    const before = lean ? Math.max(5, Number(cfg.JOB_REMIND_LEAN_MIN ?? 30) || 30) : Math.max(5, Number(cfg.JOB_REMIND_BEFORE_MIN ?? 60) || 60);
     const sel = "jobs?select=id,staff_id,title,due_at,template_id,group_key,overdue_at,nag_at&status=eq.todo";
     const fresh: any[] = await rest(`${sel}&pushed_at=is.null&created_at=gte.${encodeURIComponent(new Date(now - 2 * 864e5).toISOString())}&order=due_at&limit=300`);
     const soonAt = new Date(now + before * 60000).toISOString();
     const soon: any[] = (await rest(`${sel}&reminded_at=is.null&due_at=gt.${encodeURIComponent(nowIso)}&due_at=lte.${encodeURIComponent(soonAt)}&order=due_at&limit=300`))
       .filter((j: any) => !fresh.some((f) => f.id === j.id));
     const over: any[] = await rest(`${sel}&info=eq.false&overdue_at=is.null&due_at=lte.${encodeURIComponent(nowIso)}&due_at=gte.${encodeURIComponent(new Date(now - 864e5).toISOString())}&order=due_at&limit=300`);
+    // việc lặp lại mới giao mà đã sát hạn (vd. NV vừa thêm vào ca) → không báo "việc mới" nhưng vẫn nhắc "sắp tới hạn"
+    const soonAll = lean ? [...soon, ...fresh.filter((j) => j.template_id && j.due_at <= soonAt && Date.parse(j.due_at) > now)] : soon;
+    const habit = lean ? await habitOk(soonAll, vn.date).catch(() => new Set<number>()) : new Set<number>();
+    const freshPush = lean ? fresh.filter((j) => !j.template_id) : fresh, soonPush = soonAll.filter((j) => !habit.has(Number(j.id)));
+    if (lean) out.lean = { skipNew: fresh.length - freshPush.length, skipSoon: soonAll.length - soonPush.length };
     const msgs = [
-      ...groupPush(fresh, (j) => ({ title: "📌 Việc mới: " + j.title, body: `Hạn ${when(j.due_at)} · bấm để xem và nộp ảnh`, url: APP + "#today", tag: "job-" + j.id }),
+      ...groupPush(freshPush, (j) => ({ title: "📌 Việc mới: " + j.title, body: `Hạn ${when(j.due_at)} · bấm để xem và nộp ảnh`, url: APP + "#today", tag: "job-" + j.id }),
         (l) => ({ title: `📌 Bạn có ${l.length} việc mới`, body: l.slice(0, 4).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n"), url: APP + "#today", tag: "jobs-new" }), "new"),
-      ...groupPush(soon, (j) => ({ title: "⏰ Sắp tới hạn: " + j.title, body: `Hạn ${when(j.due_at)} · nộp ảnh trên tool`, url: APP + "#today", tag: "job-" + j.id }),
+      ...groupPush(soonPush, (j) => ({ title: "⏰ Sắp tới hạn: " + j.title, body: `Hạn ${when(j.due_at)} · nộp ảnh trên tool`, url: APP + "#today", tag: "job-" + j.id }),
         (l) => ({ title: `⏰ ${l.length} việc sắp tới hạn`, body: l.slice(0, 4).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n"), url: APP + "#today", tag: "jobs-soon" }), "soon"),
       ...groupPush(over, (j) => ({ title: "⚠️ Quá hạn: " + j.title, body: `Hạn ${when(j.due_at)} · ${j.template_id ? "nộp ngay (trễ được ghi nhận)" : "nộp ngay để tránh bị trừ sao"}`, url: APP + "#today", tag: "job-" + j.id }),
         (l) => ({ title: `⚠️ ${l.length} việc quá hạn`, body: l.slice(0, 4).map((j) => `• ${j.title}`).join("\n"), url: APP + "#today", tag: "jobs-over" }), "over"),
     ];
-    // D13: còn 5 phút → nhắc lại; quá hạn → cứ 15 phút nhắc 1 lần (chỉ việc hạn trong hôm nay)
+    // D13: còn 5 phút → nhắc lại; quá hạn → cứ 15 phút nhắc 1 lần (chỉ việc hạn trong hôm nay) · D115 nhắc gọn: bỏ "còn 5 phút", quá hạn chỉ nhắc lại 1 lần
     const soonMin = Math.max(1, Number(cfg.RT_REMIND_SOON_MIN ?? 5) || 5), every = Math.max(5, Number(cfg.RT_NAG_EVERY_MIN ?? 15) || 15);
-    const near: any[] = await rest(`${sel}&remind5_at=is.null&due_at=gt.${encodeURIComponent(nowIso)}&due_at=lte.${encodeURIComponent(new Date(now + soonMin * 60000).toISOString())}&order=due_at&limit=300`);
-    const nag = ((await rest(`${sel}&info=eq.false&overdue_at=not.is.null&due_at=lt.${encodeURIComponent(nowIso)}&due_at=gte.${dayStart(vn.date)}&order=due_at&limit=500`)) as any[])
+    const near: any[] = lean ? [] : await rest(`${sel}&remind5_at=is.null&due_at=gt.${encodeURIComponent(nowIso)}&due_at=lte.${encodeURIComponent(new Date(now + soonMin * 60000).toISOString())}&order=due_at&limit=300`);
+    const nag = ((await rest(`${sel}&info=eq.false&overdue_at=not.is.null${lean ? "&nag_at=is.null" : ""}&due_at=lt.${encodeURIComponent(nowIso)}&due_at=gte.${dayStart(vn.date)}&order=due_at&limit=500`)) as any[])
       .filter((j) => !over.some((o) => o.id === j.id) && Date.parse(j.nag_at || j.overdue_at) <= now - every * 60000);
     msgs.push(
       ...groupPush(near, (j) => ({ title: `⏰ Còn ${soonMin} phút: ${j.title}`, body: `Hạn ${when(j.due_at)} · nộp ảnh ngay trên tool`, url: APP + "#today", tag: "job-" + j.id }),

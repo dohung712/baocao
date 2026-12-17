@@ -432,15 +432,18 @@ async function cfg(body, alive) {
   if (!alive()) return;
   const hide = setting("HIDE", {}) || {}, cvHidden = (hide.employee || []).includes("cv.nav");
   const staff = visibleStaff(), on = staff.filter((s) => push[s.id]), off = staff.filter((s) => !push[s.id]);
+  const lean = setting("NOTIFY_LEAN", true) !== false;
   body.innerHTML = `<div class="card" style="margin-bottom:14px"><div class="card-h"><h3>⚙️ Luật việc</h3><button class="btn small primary" type="button" id="cfSave">💾 Lưu</button></div>
       <div class="fields"><label>Quá hạn bao nhiêu giờ thì thành “Bỏ lỡ”<input type="number" id="cfMiss" min="1" max="168" value="${esc(setting("JOB_MISS_HOURS", 24))}"></label>
-        <label>Thông báo nhắc trước hạn (phút)<input type="number" id="cfRem" min="5" max="1440" value="${esc(setting("JOB_REMIND_BEFORE_MIN", 60))}"></label></div>
+        <label>Thông báo nhắc trước hạn (phút)<input type="number" id="cfRem" min="5" max="1440" value="${esc(lean ? setting("JOB_REMIND_LEAN_MIN", 30) : setting("JOB_REMIND_BEFORE_MIN", 60))}"></label></div>
+      <label class="small" style="display:flex;gap:6px;align-items:flex-start;margin-top:8px"><input type="checkbox" id="cfLean" ${lean ? "checked" : ""}> <span><b>🔕 Nhắc gọn</b> (khuyên dùng): việc lặp lại không báo "việc mới" (tin 🕑 Vào ca đã liệt kê), nhắc trước hạn 1 lần, NV quen làm đúng hạn (≥ 3 lần / 7 ngày) thì không nhắc trước, quá hạn chỉ nhắc lại 1 lần rồi tool báo QL. Bỏ tick = nhắc như cũ (cả "còn 5 phút" và mỗi 15 phút khi quá hạn).</span></label>
+      <label class="small" style="display:flex;gap:6px;align-items:flex-start;margin-top:6px"><input type="checkbox" id="cfBrief" ${setting("QL_BRIEF_ON", true) !== false ? "checked" : ""}> <span><b>☀️🌙 Tin tóm tắt cho QL</b>: ${esc(setting("QL_BRIEF_AM", "08:30"))} (việc hôm nay, hôm qua ai bỏ lỡ, cam kết 🟢🟡🔴, nên nhắc ai) và ${esc(setting("QL_BRIEF_PM", "21:45"))} (đã nộp bao nhiêu, ai chưa xong, nên nhắc ai ngày mai).</span></label>
       <p class="small muted">Sao trừ khi nộp trễ / bỏ lỡ do QL khai báo ở từng lần giao việc. Bỏ lỡ trừ sao một lần; QL mở lại việc thì hoàn sao.</p></div>
     <div class="card" style="margin-bottom:14px"><div class="card-h"><h3>🗂️ Tab CV cũ trên menu của NV</h3></div>
       <p class="small">Hiện tại: <b>${cvHidden ? "đang ẩn" : "đang hiện"}</b>. Khi ẩn, NV vào TikTok, Vệ sinh, Tờ rơi, Lịch bận… từ trang 🏠 Hôm nay (mỗi lần mở đúng 1 chức năng).</p>
       <button class="btn" type="button" id="cfCv">${cvHidden ? "👁️ Hiện lại tab CV cho NV" : "🙈 Ẩn tab CV với NV"}</button></div>
     <div class="card" style="margin-bottom:14px"><div class="card-h"><h3>🔔 Thông báo trên điện thoại</h3><span class="pill ${on.length ? "ok" : "mute"}">${on.length}/${staff.length} NV đã bật</span></div>
-      <p class="small muted">NV bật ở trang 🏠 Hôm nay (iPhone cần thêm tool ra màn hình chính trước). Tool gửi: việc mới, nhắc trước hạn, báo quá hạn; QL bấm 🔔 Nhắc ở bảng Hôm nay.</p>
+      <p class="small muted">NV bật ở trang 🏠 Hôm nay (iPhone cần thêm tool ra màn hình chính trước). Tool gửi: việc mới, nhắc trước hạn, báo quá hạn (🔕 Nhắc gọn ở trên bớt thông báo thừa); QL bấm 🔔 Nhắc ở bảng Hôm nay.</p>
       ${off.length ? `<p class="small"><b>Chưa bật:</b> ${off.map((s) => esc(shortName(s.name))).join(", ")}</p>` : ""}</div>
     <div class="card" style="margin-bottom:14px"><div class="card-h"><h3>📨 Telegram</h3></div>
       <p class="small">Báo cáo công việc theo hạng mục: <b>📋 Công việc trong ngày</b> (mặc định 21:45) và <b>📋 Tổng kết công việc tuần</b> (mặc định thứ 2 09:05). Đổi giờ, tần suất, bật / tắt ở <a href="#admin" class="linkish">Quản lý → Telegram</a>. Hạng mục nào không đưa vào: bỏ tick Telegram ở tab 🗂️ Hạng mục.</p></div>
@@ -451,7 +454,9 @@ async function cfg(body, alive) {
       if (e.target.closest("#cfSave")) {
         const miss = Number($("#cfMiss").value), rem = Number($("#cfRem").value);
         if (!(miss >= 1 && miss <= 168) || !(rem >= 5 && rem <= 1440)) return toast("Số giờ / phút chưa hợp lệ");
-        await saveSetting("JOB_MISS_HOURS", miss); await saveSetting("JOB_REMIND_BEFORE_MIN", rem); toast("Đã lưu");
+        const ln = $("#cfLean").checked;
+        await saveSetting("JOB_MISS_HOURS", miss); await saveSetting(ln ? "JOB_REMIND_LEAN_MIN" : "JOB_REMIND_BEFORE_MIN", rem);
+        await saveSetting("NOTIFY_LEAN", ln); await saveSetting("QL_BRIEF_ON", $("#cfBrief").checked); toast("Đã lưu");
       }
       if (e.target.closest("#cfCv")) {
         const emp = new Set(hide.employee || []); cvHidden ? emp.delete("cv.nav") : emp.add("cv.nav");
