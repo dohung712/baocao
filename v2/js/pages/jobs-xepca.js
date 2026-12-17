@@ -1,7 +1,9 @@
-// D17 🤖 Xếp ca tự động (Giao việc → 🤖 Xếp ca, quản lý)
+// D17 🤖 Xếp ca tự động (🗓️ Ca làm việc → 🤖 Xếp ca & sửa ca, quản lý)
 //   Ưu tiên: 1 OFF > 2 lịch bận (NV đăng ký ở CV → Lịch bận) > 3 rule QL (⚙️ Rule xếp ca, lưu XEPCA_CFG — sửa được bất cứ lúc nào)
 //   Luồng: chọn siêu thị + tuần → 🤖 Xếp tự động → bấm ô để sửa tay → ✅ Duyệt = file .xlsx vào Drive "02 - Lịch ca làm việc" + lưu lịch ca
 //   Sau duyệt: trợ lý Claude (máy chủ quản) nhập ca vào HRM "Phân ca ngày", xong thì đánh dấu 🏢 Đã nhập HRM.
+//   D117 (17/12, chủ quản): nằm ở 🗓️ Ca làm việc → 🤖 Xếp ca & sửa ca. Sửa ô bất cứ lúc nào (cả tuần đã duyệt) = bản nháp, ô ✏️ = NV chưa thấy;
+//   1 nút 🚀 Lưu & chạy ca lên HRM = duyệt (file Drive + lịch ca trong tool → NV thấy) rồi mở HRM. File Drive nạp SAU bản tool xếp → bảng theo file (file đè hết).
 import { $, $$, esc, toast, modal, confirmBox, vnToday, addDays, dm, dow, dmy, shortName, weekStart, monthStart } from "../ui.js";
 import { sb, S, rpc, callFn, setting, visibleStaff, errMsg, depts, loadSettings } from "../store.js";
 import { solve, report, sheetAoa, importRows, slotHours, parsePat } from "../lib-xepca.js";
@@ -34,7 +36,7 @@ export async function xepTab(body, alive) {
     sb.from("shift_plans").select("*").eq("store", X.store).eq("week", X.week).maybeSingle(),
     sb.from("busy").select("*").in("staff_id", ids).gte("busy_date", days[0]).lte("busy_date", days[6]),
     sb.from("shifts").select("staff_id,d,pos").in("staff_id", ids).neq("pos", "").gte("d", addDays(X.week, -60)).order("d", { ascending: false }).limit(500),
-    sb.from("shifts").select("staff_id,d,slots").in("staff_id", ids).gte("d", days[0]).lte("d", days[6]),
+    sb.from("shifts").select("staff_id,d,slots,source,updated_at").in("staff_id", ids).gte("d", days[0]).lte("d", days[6]),
   ]) : [{}, {}, {}, {}];
   if (!alive()) return;
   const busyAll = br.data || [];
@@ -58,12 +60,20 @@ export async function xepTab(body, alive) {
   const rowsNow = [...team, ...others].map((s) => ({ id: s.id, name: s.name, pos: pos[s.id] || "" }));
 
   // Bản nháp đã lưu > lịch ca đang có trong tool (tuần này) > trống
+  // D117: file ca (HRM / Drive) nạp SAU lần lưu bản này → bảng lấy theo lịch ca hiện tại (file đè hết)
+  const liveRows = wr.data || [], live = new Map(liveRows.map((r) => [r.staff_id + "|" + r.d, r.slots || []]));
   if (!X.dirty || X.loaded !== X.store + X.week) {
-    X.plan = pr.data || null; X.loaded = X.store + X.week; X.dirty = false;
+    X.plan = pr.data || null; X.loaded = X.store + X.week; X.dirty = false; X.fromFile = null;
     X.grid = {};
-    if (X.plan) Object.assign(X.grid, X.plan.grid || {});
-    else for (const r of wr.data || []) X.grid[r.staff_id + "|" + r.d] = r.slots || [];
+    const pt = X.plan ? Math.max(Date.parse(X.plan.updated_at || 0) || 0, Date.parse(X.plan.approved_at || 0) || 0) : 0;
+    const newer = X.plan ? liveRows.filter((r) => Date.parse(r.updated_at) > pt + 120e3).sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1)) : [];
+    if (X.plan && !newer.length) Object.assign(X.grid, X.plan.grid || {});
+    else for (const r of liveRows) X.grid[r.staff_id + "|" + r.d] = r.slots || [];
+    if (newer.length) X.fromFile = { source: newer[0].source, at: newer[0].updated_at };
   }
+  // ô khác lịch ca NV đang thấy (✏️ chưa lên HRM) — chỉ tính khi tuần này đã có lịch ca trong tool
+  const same = (a, b) => [...(a || [])].sort().join() === [...(b || [])].sort().join();
+  const changed = new Set(liveRows.length ? Object.keys(X.grid).filter((k) => ids.includes(k.split("|")[0]) && days.includes(k.split("|")[1]) && !same(X.grid[k], live.get(k))) : []);
   X.rows = rowsNow;
   const rep = store ? report({ days, staff: team, grid: X.grid, cfg, store, slots, busy }) : null;
   const bmap = new Map(busyAll.map((b) => [b.staff_id + "|" + b.busy_date, b]));
@@ -76,12 +86,13 @@ export async function xepTab(body, alive) {
   body.innerHTML = `<div class="card" style="margin-bottom:14px"><div class="card-h"><h3>🤖 Xếp ca tự động</h3>
       <button class="btn small" type="button" data-wk="-7">‹</button><b>Tuần ${dm(days[0])} – ${dm(days[6])}</b><button class="btn small" type="button" data-wk="7">›</button>
       <div class="chips">${stores.map((s) => `<button type="button" class="chip ${s.code === X.store ? "on" : ""}" data-store="${esc(s.code)}">${esc(s.code)} · ${esc(s.name || "")}</button>`).join("")}</div></div>
-    <p class="small muted">Ưu tiên: <b>1 OFF</b> → <b>2 lịch bận</b> NV đăng ký (CV → Lịch bận) → <b>3 rule quản lý</b> (⚙️ bên dưới). Chỉ đếm người bộ phận <b>${esc((cfg.count_pos || []).join(", "))}</b> vào số người mỗi ca; ${store?.learned && cfg.use_learned !== false ? "xếp giống <b>lịch cũ đã học</b> (📚 bên dưới), rule chỉ để hạn chế" : `mỗi ngày 1 khối ca liền ${esc(cfg.min_day_h ?? 4)}–${esc(cfg.max_day_h)}h, ít nhất ${esc(cfg.min_off)} ngày OFF / tuần`}, chia đều giờ. Bấm ô để sửa tay.</p>
+    <p class="small muted">Ưu tiên: <b>1 OFF</b> → <b>2 lịch bận</b> NV đăng ký (📅 Lịch bận / OFF) → <b>3 rule quản lý</b> (⚙️ bên dưới). Chỉ đếm người bộ phận <b>${esc((cfg.count_pos || []).join(", "))}</b> vào số người mỗi ca; ${store?.learned && cfg.use_learned !== false ? "xếp giống <b>lịch cũ đã học</b> (📚 bên dưới), rule chỉ để hạn chế" : `mỗi ngày 1 khối ca liền ${esc(cfg.min_day_h ?? 4)}–${esc(cfg.max_day_h)}h, ít nhất ${esc(cfg.min_off)} ngày OFF / tuần`}, chia đều giờ. Bấm ô để sửa tay.</p>
     ${!store ? `<div class="banner warn"><div>Chưa cấu hình siêu thị — mở ⚙️ Rule xếp ca bên dưới.</div></div>` : !staffAll.length ? `<div class="banner warn"><div>Không có NV nào thuộc bộ phận <b>${esc(store.dept || "(trống)")}</b> — chọn đúng bộ phận cho siêu thị trong ⚙️ Rule xếp ca.</div></div>` : `
     <div class="row" style="margin-bottom:8px">
-      <button class="btn primary" type="button" id="xpRun">${hasGrid ? "🔁 Xếp lại (lịch khác)" : "🤖 Xếp tự động"}</button>
-      ${hasGrid ? `<button class="btn" type="button" id="xpApprove" ${st === "approved" ? "disabled" : ""}>✅ Duyệt & lưu vào Drive</button><button class="btn" type="button" id="xpDl">⬇️ Tải file</button><button class="btn" type="button" id="xpClear">🧹 Xoá ca NV All In One</button>` : ""}
-      <span class="small">${st === "approved" ? `✅ Đã duyệt ${esc(dmy((X.plan.approved_at || "").slice(0, 10)))} · ${X.plan.file_url ? `<a href="${esc(X.plan.file_url)}" target="_blank" rel="noopener">file Drive</a>` : ""} · ${X.plan.hrm_at ? `🏢 Đã nhập HRM ${esc(dmy(X.plan.hrm_at.slice(0, 10)))}${X.plan.hrm_result?.cells ? ` (${X.plan.hrm_result.cells} ô, ${X.plan.hrm_result.saved} ngày)` : ""} <button class="btn small ghost" type="button" id="xpHrmGo">🚀 Nhập lại lên HRM</button>` : `🏢 Chưa nhập HRM <button class="btn small primary" type="button" id="xpHrmGo">🚀 Sắp ca lên HRM</button> <button class="btn small ghost" type="button" id="xpHrm">Đánh dấu đã nhập tay</button>${X.plan.hrm_result?.error ? `<br><span class="small" style="color:var(--bad)">Lần nhập trước dừng: ${esc(X.plan.hrm_result.error)}</span>` : ""}`}` : st === "draft" ? `📝 Bản nháp${X.dirty ? " (đang lưu…)" : ""} — chưa duyệt` : ""}</span></div>
+      <button class="btn ${hasGrid ? "" : "primary"}" type="button" id="xpRun">${hasGrid ? "🔁 Xếp lại (lịch khác)" : "🤖 Xếp tự động"}</button>
+      ${hasGrid ? `<button class="btn primary" type="button" id="xpGo" title="Lưu file Drive + lịch ca trong tool (NV thấy) rồi mở HRM để nhập">🚀 Lưu & chạy ca lên HRM${changed.size ? ` (${changed.size} ô ✏️)` : ""}</button><button class="btn" type="button" id="xpDl">⬇️ Tải file</button><button class="btn" type="button" id="xpClear">🧹 Xoá ca NV All In One</button>` : ""}
+      <span class="small">${st === "approved" ? `✅ Đã duyệt ${esc(dmy((X.plan.approved_at || "").slice(0, 10)))} · ${X.plan.file_url ? `<a href="${esc(X.plan.file_url)}" target="_blank" rel="noopener">file Drive</a>` : ""} · ${X.plan.hrm_at ? `🏢 Đã nhập HRM ${esc(dmy(X.plan.hrm_at.slice(0, 10)))}${X.plan.hrm_result?.cells ? ` (${X.plan.hrm_result.cells} ô, ${X.plan.hrm_result.saved} ngày)` : ""} <button class="btn small ghost" type="button" id="xpHrmGo">🚀 Nhập lại lên HRM</button>` : `🏢 Chưa nhập HRM <button class="btn small ghost" type="button" id="xpHrm">Đánh dấu đã nhập tay</button>${X.plan.hrm_result?.error ? `<br><span class="small" style="color:var(--bad)">Lần nhập trước dừng: ${esc(X.plan.hrm_result.error)}</span>` : ""}`}` : st === "draft" ? `📝 Bản nháp${X.dirty ? " (đang lưu…)" : ""} — ${changed.size ? `<b>${changed.size} ô ✏️ NV chưa thấy</b>, bấm 🚀 khi sửa xong` : X.fromFile || liveRows.length ? "NV đang thấy đúng bảng này" : "NV chưa thấy, bấm 🚀 khi sửa xong"}` : ""}</span></div>
+    ${X.fromFile ? `<div class="banner warn"><div>📥 Bảng đang theo <b>lịch ca từ file ${esc(X.fromFile.source || "")}</b> (nạp ${esc(dmy(X.fromFile.at.slice(0, 10)))}, sau bản tool xếp). Sửa ô rồi 🚀 để đưa bản sửa lên HRM.</div></div>` : ""}
     ${rep && hasGrid ? `<div class="banner ${rep.short.length || rep.busyHits.length ? "warn" : "ok"}"><div>
       ${rep.busyHits.length ? `<b>⛔ ${rep.busyHits.length} chỗ trùng OFF / bận</b>: ${rep.busyHits.map((h) => `${dow(h.d)} ${esc(nm(h.id))}`).join(", ")}<br>` : ""}
       ${rep.short.length ? `<b>⚠️ Thiếu ${rep.missingHours} giờ-người</b> (${rep.short.length} ô đỏ dưới bảng) — không đủ NV cho rule; có thể tăng giờ tối đa / ngày, giảm ngày OFF tối thiểu hoặc giảm số người ca.` : "✅ Đủ người mọi ca."}
@@ -98,10 +109,11 @@ export async function xepTab(body, alive) {
       return `${i === team.length && others.length ? `<tr><td colspan="9" class="tiny muted">Không đếm vào số người (QL / Trưởng ca / bộ phận khác) — vẫn ghi vào file để nhập HRM</td></tr>` : ""}
       <tr><td style="white-space:nowrap">${esc(shortName(r.name))}<div class="tiny muted">${esc((r.pos || "chưa rõ bộ phận").replace(/^BP\s*/i, "").replace(/\s*-\s*ĐMX$/i, ""))}</div></td><td class="num">${Math.round(tot * 10) / 10}${(() => { const pp = counted && rep?.per.find((p) => p.id === String(r.id)); return pp && pp.morning !== undefined ? `<div class="tiny muted" style="white-space:nowrap" title="Ngày làm sáng (trước 18h) · ngày làm tối (có ca 5/6) · ngày ca gãy / đúp">☀️${pp.morning} 🌙${pp.evening}${pp.double ? ` ✂️${pp.double}` : ""}</div>` : ""; })()}</td>
       ${days.map((d) => { const g = X.grid[r.id + "|" + d] || [], b = bmap.get(r.id + "|" + d), bo = b ? offSt(b) : null, bad = b && bo.ok && g.length && (b.type === "OFF" || !b.shifts?.length || g.some((x) => b.shifts.includes(x))), pr2 = counted && pairOf.get(r.id + "|" + d);
-        return `<td class="num ${g.length ? "" : "c-off"} ${bad ? "c-bad" : ""}" data-cell="${esc(r.id)}|${d}" style="cursor:pointer" title="${b ? (b.type === "OFF" ? "Đăng ký OFF · " + bo.t : "Bận ca " + (b.shifts?.join(",") || "cả ngày")) : ""}">${g.length ? esc(range(g)) : "OFF"}${b ? `<div class="tiny">${b.type === "OFF" ? (bo.ok ? "🛌OFF" : bo.k === "wait" ? "🛌⏳" : "🛌✗") : "⏳" + (b.shifts?.length ? b.shifts.join(",") : "bận")}</div>` : ""}${pr2 ? " 👥" : ""}</td>`; }).join("")}</tr>`; }).join("")}
+        const ed = changed.has(r.id + "|" + d), was = live.get(r.id + "|" + d);
+        return `<td class="num ${g.length ? "" : "c-off"} ${bad ? "c-bad" : ""}" data-cell="${esc(r.id)}|${d}" style="cursor:pointer${ed ? ";outline:2px dashed var(--warn,#b26a00);outline-offset:-3px" : ""}" title="${ed ? `✏️ Đã sửa — NV đang thấy ${was?.length ? "Ca " + range(was) : "OFF"}, bấm 🚀 để cập nhật · ` : ""}${b ? (b.type === "OFF" ? "Đăng ký OFF · " + bo.t : "Bận ca " + (b.shifts?.join(",") || "cả ngày")) : ""}">${ed ? "✏️" : ""}${g.length ? esc(range(g)) : "OFF"}${b ? `<div class="tiny">${b.type === "OFF" ? (bo.ok ? "🛌OFF" : bo.k === "wait" ? "🛌⏳" : "🛌✗") : "⏳" + (b.shifts?.length ? b.shifts.join(",") : "bận")}</div>` : ""}${pr2 ? " 👥" : ""}</td>`; }).join("")}</tr>`; }).join("")}
     </tbody><tfoot>${[1, 2, 3, 4, 5, 6].map((x) => `<tr><td class="tiny">Ca ${x} <span class="muted">${esc(slots[x - 1] || "")}</span></td><td></td>${days.map((d) => { const c = rep?.cover[d]?.[x - 1] || { need: 0, have: 0 };
         return `<td class="num tiny" style="${c.have < c.need ? "background:var(--bad-bg,#fde2e2);color:var(--bad,#b42318);font-weight:600" : c.have > c.need ? "background:var(--warn-soft,#fff1dc);color:var(--warn,#b26a00);font-weight:600" : ""}">${c.have}/${c.need}</td>`; }).join("")}</tr>`).join("")}</tfoot></table></div>
-    <p class="tiny muted">Dòng cuối: số người All In One đã xếp / cần (đỏ = thiếu, cam = dư). 🛌 OFF hợp lệ · 🛌⏳ xin OFF chờ QL duyệt · 🛌✗ xin OFF không được xếp · ⏳ bận ca · 👥 cặp trái ca đang trùng giờ · ô đỏ = trùng lịch bận. ☀️ / 🌙 / ✂️ dưới cột Giờ: số ngày làm sáng / tối / ca gãy.</p>`}
+    <p class="tiny muted">Dòng cuối: số người All In One đã xếp / cần (đỏ = thiếu, cam = dư). ✏️ viền cam = đã sửa, NV chưa thấy (🚀 để cập nhật) · 🛌 OFF hợp lệ · 🛌⏳ xin OFF chờ QL duyệt · 🛌✗ xin OFF không được xếp · ⏳ bận ca · 👥 cặp trái ca đang trùng giờ · ô đỏ = trùng lịch bận. ☀️ / 🌙 / ✂️ dưới cột Giờ: số ngày làm sáng / tối / ca gãy.</p>`}
   </div>
   ${store && offRows.length ? `<div class="card" style="margin-bottom:14px"><div class="card-h"><h3>🛌 Xin OFF tuần này (${offRows.length})</h3><span class="small muted">Tự xếp OFF khi đã gửi BCNB + top ${topN} thi đua hoặc doanh thu (lũy kế tháng hoặc T2–T5 tuần hiện tại)</span></div>
     ${offRows.map(({ b, s }) => `<div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding:6px 0"><span><b>${dow(b.busy_date)} ${dm(b.busy_date)}</b> · ${esc(nm(b.staff_id))} — <span class="small">${esc(s.t)}</span></span>
@@ -215,19 +227,28 @@ export async function xepTab(body, alive) {
       a.href = "data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64," + b64; a.download = fileName(days); document.body.appendChild(a); a.click(); a.remove();
       return;
     }
-    if (e.target.closest("#xpApprove")) {
-      const r2 = report({ days, staff: team, grid: X.grid, cfg, store, slots, busy });
+    // D117: 1 nút — có ô sửa / chưa duyệt → duyệt (file Drive + lịch ca trong tool, NV thấy ngay) rồi mở HRM; đã khớp → chỉ mở HRM
+    if (e.target.closest("#xpGo")) {
+      const need = st !== "approved" || changed.size > 0 || X.dirty || !!X.fromFile;   // bảng đang theo file mới hơn bản đã duyệt → lưu lại để HRM nhận đúng bảng
+      if (need) {
+        const r2 = report({ days, staff: team, grid: X.grid, cfg, store, slots, busy });
       if (r2.busyHits.length && !(await confirmBox("Còn xếp trùng OFF / bận", `${r2.busyHits.length} chỗ trùng lịch NV đã đăng ký (ưu tiên 1–2). Vẫn duyệt?`, "Vẫn duyệt", true))) return;
-      if (!(await confirmBox(`Duyệt lịch ca ${X.store} tuần ${dm(days[0])}?`, `Lưu file <b>${esc(fileName(days))}</b> vào Drive “02 - Lịch ca làm việc”, cập nhật lịch ca trong tool (NV thấy ngay)${r2.short.length ? ` · ⚠️ còn thiếu ${r2.missingHours} giờ-người` : ""}.`, "Duyệt"))) return;
-      const b = e.target.closest("#xpApprove"); b.disabled = true; b.textContent = "Đang lưu…";
+      if (!(await confirmBox(`Lưu & chạy ca ${X.store} tuần ${dm(days[0])} lên HRM?`, `Lưu file <b>${esc(fileName(days))}</b> vào Drive “02 - Lịch ca làm việc”, cập nhật lịch ca trong tool (NV thấy ngay)${r2.short.length ? ` · ⚠️ còn thiếu ${r2.missingHours} giờ-người` : ""}.`, "🚀 Lưu & chạy"))) return;
+      }
+      const w = window.open("about:blank", "_blank");   // mở ngay sau lần bấm (trước khi chờ mạng) để trình duyệt không chặn
+      const b = e.target.closest("#xpGo"); b.disabled = true; b.textContent = need ? "Đang lưu…" : "Đang mở HRM…";
       try {
-        const saved = await save();
-        const { aoa, merges } = sheetAoa({ days, rows: X.rows, grid: X.grid, slots });
-        const up = await callFn("tasks", { mode: "shift_put", name: fileName(days), data: await xlsxB64(aoa, merges) });
-        const im = await rpc("shift_import", { p_rows: importRows({ days, rows: X.rows, grid: X.grid, slots }), p_source: up.file.name, p_file: { id: up.file.id, updated: up.file.updated || "", unmatched: 0 } });
-        await rpc("xepca_approve", { p_id: saved.id, p_file: { id: up.file.id, url: up.file.url } });
-        toast("✅ " + im.message, 5000); await loadSettings();
-      } catch (x) { err(x); }
+        if (need) {
+          const saved = await save();
+          const { aoa, merges } = sheetAoa({ days, rows: X.rows, grid: X.grid, slots });
+          const up = await callFn("tasks", { mode: "shift_put", name: fileName(days), data: await xlsxB64(aoa, merges) });
+          const im = await rpc("shift_import", { p_rows: importRows({ days, rows: X.rows, grid: X.grid, slots }), p_source: up.file.name, p_file: { id: up.file.id, updated: up.file.updated || "", unmatched: 0 } });
+          await rpc("xepca_approve", { p_id: saved.id, p_file: { id: up.file.id, url: up.file.url } });
+          X.plan = { ...(X.plan || {}), id: saved.id, status: "approved" }; X.loaded = "";
+          toast("✅ " + im.message + " — NV đã thấy lịch mới", 5000); await loadSettings();
+        }
+        await hrmGo(w);
+      } catch (x) { try { w?.close(); } catch { /* bỏ qua */ } err(x); }
       return redraw();
     }
   };
@@ -312,8 +333,8 @@ async function saveCfg(cfg, redraw) {
 // ---------- D34 🚀 Sắp ca lên HRM: mã dùng 1 lần → mở Phân ca ngày → dấu trang ⚡ Nhập ca tool tự nhập ----------
 const HRM_URL = "https://newinsite.thegioididong.com/office/phan-ca-ngay";
 const BOOKMARK = `javascript:(function(){var s=document.createElement('script');s.src='https://dohung712.github.io/baocao/v2/hrm-nhapca.js?'+Date.now();document.body.appendChild(s);})()`;
-async function hrmGo() {
-  const w = window.open("about:blank", "_blank");   // mở trước khi chờ mạng để trình duyệt không chặn cửa sổ
+async function hrmGo(w0) {
+  const w = w0 || window.open("about:blank", "_blank");   // mở trước khi chờ mạng để trình duyệt không chặn cửa sổ
   try {
     const r = await rpc("hrm_token_create", { p_plan: X.plan.id });
     const url = `${HRM_URL}#toolca=${r.token}`;

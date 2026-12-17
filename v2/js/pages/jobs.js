@@ -13,8 +13,8 @@ import { parseShiftAoa, matchStaff, readSheet, slotText, withR, rangeShort } fro
 const GROUPS = [
   ["track", "📊 Theo dõi", [["overview", "Tổng quan"], ["cat", "Theo hạng mục"], ["staff", "Theo nhân viên"], ["results", "Kết quả báo cáo"], ["board", "Bảng hôm nay"], ["export", "📥 Tải về & dọn ảnh"], ["stats", "Thống kê chi tiết"]]],
   ["give", "➕ Giao việc", [["assign", "⚡ Giao 1 lần (phát sinh)"], ["rt", "🔁 Việc lặp lại"], ["ticker", "📢 Chữ chạy"]]],
-  ["cvg", "🗂️ CV", [["cv:clean", "🧹 Vệ sinh"], ["cv:busy", "📅 Lịch bận / OFF"], ["cv:rs", "🏃 Roadshow"], ["cv:flyer", "📄 Tờ rơi"], ["cv:mtk", "📣 Truyền thông"], ["cv:vio", "📄 Biên bản"], ["cv:fund", "💵 Quỹ"]]],   // D46: trang CV gộp vào đây (hết trùng)
-  ["setup", "⚙️ Thiết lập", [["types", "🗂️ Hạng mục & điểm"], ["shift", "🗓️ Lịch ca"], ["xep", "🤖 Xếp ca"], ["cfg", "⚙️ Cài đặt"]]],
+  ["cvg", "🗂️ CV", [["cv:clean", "🧹 Vệ sinh"], ["cv:rs", "🏃 Roadshow"], ["cv:flyer", "📄 Tờ rơi"], ["cv:mtk", "📣 Truyền thông"], ["cv:vio", "📄 Biên bản"], ["cv:fund", "💵 Quỹ"]]],   // D46: trang CV gộp vào đây (hết trùng)
+  ["setup", "⚙️ Thiết lập", [["types", "🗂️ Hạng mục & điểm"], ["cfg", "⚙️ Cài đặt"]]],
 ];
 const TABS = GROUPS.flatMap(([, , l]) => l);
 const groupOf = (t) => GROUPS.find(([, , l]) => l.some(([k]) => k === t)) || GROUPS[0];
@@ -361,6 +361,9 @@ async function types(body) {
 }
 
 // =================== 🗓️ Lịch ca ===================
+// D117: nằm ở 🗓️ Ca làm việc → 🗓️ Lịch ca (shiftTab); trước ở Giao việc → Thiết lập
+export const shiftTab = (body) => shift(body, () => body.isConnected);
+const autoDaysTxt = () => { const d = setting("SHIFT_AUTO_DAYS", [5, 6, 0]); return (Array.isArray(d) ? d : []).map((x) => ["CN", "T2", "T3", "T4", "T5", "T6", "T7"][Number(x)] || "").filter(Boolean).join(", ") || "(tắt)"; };
 async function shift(body, alive) {
   const last = setting("SHIFT_LAST", null), slots = setting("SHIFT_SLOTS", []);
   const wk = V.sweek, days = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(wk, i));
@@ -373,13 +376,13 @@ async function shift(body, alive) {
   const staff = staffList().filter((s) => days.some((d) => map.has(s.id + "|" + d)));
   const P = { parsed: null, file: null };
   body.innerHTML = `<div class="card" style="margin-bottom:14px"><div class="card-h"><h3>📥 Cập nhật lịch ca</h3></div>
-      <p class="small muted">Tool sắp ca bỏ file Excel vào thư mục Drive <b>${esc((setting("SHIFT_DRIVE_PATH", []) || []).join(" / "))}</b> — tool tự đọc 30 phút / lần, rồi tự so với lịch bận NV đã đăng ký (trùng → báo Telegram + thông báo QL). Có thể lấy ngay hoặc chọn file trên máy. File dạng bảng “Quản lý phân ca” HRM: hàng ngày <i>T2 (23/11)</i>, cột <i>Bộ phận · Nhân viên (18450 - Hùng) · Ca 1 … Ca 6</i>. Ca của <b>Quản lý / Trưởng ca</b> 🔒 nhân viên không thấy.</p>
+      <p class="small muted">Tool sắp ca bỏ file Excel vào thư mục Drive <b>${esc((setting("SHIFT_DRIVE_PATH", []) || []).join(" / "))}</b> — tool tự nạp <b>sáng ${esc(autoDaysTxt())} trước ${esc(setting("SHIFT_AUTO_BEFORE", "09:00"))}</b> (file mới đè lịch ca các ngày trong file; file tuần đã qua tự chuyển vào thư mục con <b>${esc(setting("SHIFT_OLD_DIR", "Tuần cũ"))}</b>), rồi tự so với lịch bận NV đã đăng ký (trùng → báo QL). Ngày khác: bấm 📥 lấy ngay hoặc chọn file trên máy. Muốn sửa ca: tab <b>🤖 Xếp ca & sửa ca</b>. File dạng bảng “Quản lý phân ca” HRM: hàng ngày <i>T2 (23/11)</i>, cột <i>Bộ phận · Nhân viên (18450 - Hùng) · Ca 1 … Ca 6</i>. Ca của <b>Quản lý / Trưởng ca</b> 🔒 nhân viên không thấy.</p>
       ${last ? `<p class="small">Lần cập nhật gần nhất: <b>${esc(last.source || "")}</b> · ${last.from ? dmy(last.from) + " – " + dmy(last.to) : ""} · ${last.n || 0} dòng${last.unmatched ? ` · <span style="color:var(--warn)">${last.unmatched} người chưa khớp</span>` : ""} · ${last.at ? esc(whenTxt(last.at)) : ""} · ${last.by === "tu-dong" ? "tự động" : esc(last.by || "")}</p>` : `<p class="small muted">Chưa có lịch ca.</p>`}
       <div class="row"><button class="btn primary" type="button" id="shDrive">📥 Lấy file mới nhất từ Drive</button><label class="btn">📂 Chọn file trên máy<input type="file" id="shFile" accept=".xlsx,.xls,.csv" hidden></label>
         <button class="btn" type="button" onclick="import('./js/pg-week.js').then((m) => m.pgWeekTable())">🗓️ Lịch PG tuần</button></div>
       <div id="shPrev"></div></div>
     <div class="card" style="margin-bottom:14px"><div class="card-h"><h3>🗓️ Lịch ca tuần ${dm(days[0])} – ${dm(days[6])}</h3><button class="btn small" type="button" data-wk="-7">‹</button><button class="btn small" type="button" data-wk="7">›</button>${deptChips()}</div>
-      ${conf.length ? `<div class="banner bad"><div><b>⚠️ ${conf.length} chỗ xếp ca trùng lịch bận / OFF</b> (ô đỏ): ${conf.slice(0, 6).map((c) => `${dow(c.d)} ${dm(c.d)} ${esc(shortName(c.name))} — ${c.kind === "off" ? "OFF" : c.kind === "ban" ? "bận Ca " + c.busy.join(",") : "bận chưa ghi ca"}, xếp Ca ${c.slots.join(",")}`).join(" · ")}${conf.length > 6 ? " …" : ""}. Xem đủ ở CV → Lịch bận → ⚠️ Đối chiếu ca.</div></div>` : (staff.length ? `<div class="banner ok"><div>✅ Tuần này không xếp ca trùng lịch bận / OFF.</div></div>` : "")}
+      ${conf.length ? `<div class="banner bad"><div><b>⚠️ ${conf.length} chỗ xếp ca trùng lịch bận / OFF</b> (ô đỏ): ${conf.slice(0, 6).map((c) => `${dow(c.d)} ${dm(c.d)} ${esc(shortName(c.name))} — ${c.kind === "off" ? "OFF" : c.kind === "ban" ? "bận Ca " + c.busy.join(",") : "bận chưa ghi ca"}, xếp Ca ${c.slots.join(",")}`).join(" · ")}${conf.length > 6 ? " …" : ""}. Xem đủ ở 📅 Lịch bận / OFF → ⚠️ Đối chiếu ca.</div></div>` : (staff.length ? `<div class="banner ok"><div>✅ Tuần này không xếp ca trùng lịch bận / OFF.</div></div>` : "")}
       ${staff.length ? `<div class="tbl-wrap"><table class="nosort jb-grid"><thead><tr><th>NV</th>${days.map((d) => `<th class="num">${dow(d)}<br>${dm(d)}</th>`).join("")}</tr></thead><tbody>
       ${staff.map((s) => `<tr><td style="white-space:nowrap">${esc(shortName(s.name))}${priv.has(s.id) ? ` <span title="Quản lý / Trưởng ca — nhân viên không thấy ca này">🔒</span>` : ""}</td>${days.map((d) => { const x = map.get(s.id + "|" + d), c = cmap.get(s.id + "|" + d); return `<td class="num ${x && !x.length ? "c-off" : ""} ${c ? "c-bad" : ""}" title="${x ? esc(slotText(x, slots)) : "chưa có"}${c ? " — trùng lịch " + (c.kind === "off" ? "OFF" : "bận") : ""}">${x ? (x.ranges?.length ? `<span title="Giờ PG đăng ký">${esc(rangeShort(x.ranges))}</span>` : x.length ? esc(slotRange(x)) : "OFF") : "·"}${fixed.has(s.id + "|" + d) ? ' <span title="Đã sửa ca (đổi ca)">↔</span>' : ""}${c ? " ⚠️" : ""}</td>`; }).join("")}</tr>`).join("")}
       </tbody></table></div>` : `<div class="empty small">Chưa có lịch ca tuần này.</div>`}</div>
@@ -399,8 +402,8 @@ async function shift(body, alive) {
     } catch (x) { box.innerHTML = `<div class="banner bad"><div>${esc(errMsg(x))}</div></div>`; }
   }
   body.onclick = async (e) => {
-    const w = e.target.closest("[data-wk]"); if (w) { V.sweek = addDays(V.sweek, Number(w.dataset.wk)); return draw(); }
-    const dp = e.target.closest("[data-dept]"); if (dp) { V.dept = dp.dataset.dept; return draw(); }
+    const w = e.target.closest("[data-wk]"); if (w) { V.sweek = addDays(V.sweek, Number(w.dataset.wk)); return shift(body, alive); }
+    const dp = e.target.closest("[data-dept]"); if (dp) { V.dept = dp.dataset.dept; return shift(body, alive); }
     if (e.target.closest("#shDrive")) {
       const b = e.target.closest("#shDrive"); b.disabled = true;
       try {
@@ -411,7 +414,7 @@ async function shift(body, alive) {
       b.disabled = false; return;
     }
     if (e.target.closest("#shSave") && P.parsed) {
-      try { const r = await rpc("shift_import", { p_rows: P.parsed.rows, p_source: P.file.name, p_file: P.file.id ? { id: P.file.id, updated: P.file.updated, unmatched: P.parsed.unmatched.length } : { unmatched: P.parsed.unmatched.length } }); toast(r.message, 4000); await loadSettings(); draw(); } catch (x) { err(x); }
+      try { const r = await rpc("shift_import", { p_rows: P.parsed.rows, p_source: P.file.name, p_file: P.file.id ? { id: P.file.id, updated: P.file.updated, unmatched: P.parsed.unmatched.length } : { unmatched: P.parsed.unmatched.length } }); toast(r.message, 4000); await loadSettings(); if (alive()) shift(body, alive); } catch (x) { err(x); }
       return;
     }
     if (e.target.closest("#slSave")) {
