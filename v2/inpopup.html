@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>In Popup giá</title>
+<link rel="icon" href="icons/icon-192.png">
+<!-- D118 In Popup giá: bản trong tool Thi Đua 351. Bảng giá chung lưu ở Supabase (popup_items), QL nạp file giá ERP,
+     mọi thành viên quét mã / tick để in. Bản gốc chạy riêng: Topzone 2027\04 Tool & Code\Gia SP\In Popup\In-Popup.html -->
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.76.0/+esm">
+<style>
+:root{--ui:#1f2937;--mut:#6b7280;--line:#e5e7eb;--bg:#f3f4f6;--acc:#2563eb}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:14px/1.4 "Segoe UI",Arial,sans-serif;color:var(--ui);background:var(--bg)}
+button,input,select,textarea{font:inherit;color:inherit}
+.app{display:grid;grid-template-rows:auto minmax(0,1fr);height:100vh}
+
+/* ---------- Thanh trên ---------- */
+.top{background:#fff;border-bottom:1px solid var(--line);padding:8px 14px;display:flex;flex-direction:column;gap:6px}
+.r1,.r2{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+.r2{font-size:13px;color:#374151}
+.top h1{font-size:17px;margin:0 4px 0 0;white-space:nowrap}
+.sp{flex:1}
+.seg{display:inline-flex;border:1px solid #d1d5db;border-radius:8px;overflow:hidden}
+.seg button{border:0;background:#fff;padding:6px 12px;cursor:pointer}
+.seg button+button{border-left:1px solid #d1d5db}
+.seg button.on[data-v=tgdd]{background:#FFD400;color:#111;font-weight:700}
+.seg button.on[data-v=dmx]{background:#1A5DBA;color:#fff;font-weight:700}
+#printer button.on{background:#0f5ea8;color:#fff;font-weight:700}
+.scan{display:inline-flex;gap:4px;margin:0}
+.scan input{border:2px solid #0f5ea8!important}
+.b{border:1px solid #d1d5db;background:#fff;border-radius:8px;padding:6px 12px;cursor:pointer;white-space:nowrap}
+.b:hover{background:#f9fafb}
+.b.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.b.pri:hover{background:#1d4ed8}
+.b:disabled{opacity:.5;cursor:default}
+input[type=text],input:not([type]),input[type=search],input[type=number],select,textarea{border:1px solid #d1d5db;border-radius:6px;padding:4px 7px;background:#fff}
+input[type=number]{width:58px}
+label{white-space:nowrap}
+.mut{color:var(--mut);font-size:12px}
+
+/* ---------- Cột trái ---------- */
+.main{display:grid;grid-template-columns:370px minmax(0,1fr);min-height:0}
+.side{display:flex;flex-direction:column;min-height:0;background:#fff;border-right:1px solid var(--line)}
+.srcs{padding:8px 10px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:5px;align-items:center;font-size:12px}
+.chip{display:inline-flex;align-items:center;gap:4px;background:#eef2ff;border-radius:999px;padding:2px 4px 2px 9px}
+.chip button{border:0;background:none;cursor:pointer;color:#6b7280;padding:0 4px;font-size:14px;line-height:1}
+.chip button:hover{color:#dc2626}
+.tools{display:flex;gap:6px;align-items:center;padding:6px 10px}
+.tools input[type=search]{flex:1;min-width:0}
+.tools button{border:1px solid #d1d5db;background:#fff;border-radius:6px;padding:3px 9px;cursor:pointer}
+.list{flex:1;overflow:auto;border-top:1px solid var(--line);min-height:120px}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:start;padding:6px 10px;border-bottom:1px solid #f1f1f1;cursor:pointer}
+.row:hover{background:#f9fafb}
+.row.cur{background:#eef2ff}
+.row input{margin-top:3px;width:16px;height:16px;cursor:pointer}
+.row .nm{overflow:hidden}
+.row .pr{text-align:right;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.row .pr s{display:block;font-weight:400;color:var(--mut);font-size:12px}
+.row .ed{color:#d97706}
+.empty-list{padding:18px 12px;color:var(--mut)}
+.editor{border-top:2px solid var(--line);padding:10px 12px;max-height:50%;overflow:auto;display:flex;flex-direction:column;gap:7px;background:#fcfcfd}
+.editor label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:#4b5563;white-space:normal}
+.editor input,.editor textarea{width:100%;font-size:13px}
+.editor textarea{resize:vertical}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.edh{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.edb{display:flex;gap:8px}
+.edb button{border:1px solid #d1d5db;background:#fff;border-radius:6px;padding:4px 10px;cursor:pointer}
+.edb .danger{color:#b91c1c;border-color:#fecaca}
+
+/* ---------- Xem trước ---------- */
+.pv{overflow:auto;padding:14px 20px 30px;background:#d9dce1}
+.pvh{max-width:900px;margin:0 auto 12px;font-size:13px;color:#374151;text-align:center}
+.sw{margin:0 auto 18px}
+.sheet{background:var(--paper,#fff);box-shadow:0 2px 12px rgba(0,0,0,.2);display:grid;transform-origin:0 0}
+.slot-empty{background:#fff}
+.hello{max-width:560px;margin:40px auto;background:#fff;border-radius:12px;padding:22px 26px;box-shadow:0 2px 10px rgba(0,0,0,.08);line-height:1.6}
+.hello h2{margin:0 0 8px;font-size:18px}
+.hello ol{margin:8px 0 0;padding-left:20px}
+.hello code{background:#f3f4f6;padding:1px 5px;border-radius:4px;font-size:12.5px}
+
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;white-space:pre-line;max-width:80vw;box-shadow:0 6px 20px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.show{opacity:1}
+dialog{border:0;border-radius:12px;padding:18px;width:min(720px,92vw);box-shadow:0 10px 40px rgba(0,0,0,.3)}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+dialog textarea{width:100%;height:260px;font:12px/1.4 Consolas,monospace}
+dialog .act{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
+.drop{outline:4px dashed var(--acc);outline-offset:-10px}
+.home{text-decoration:none;color:var(--acc);font-weight:600;white-space:nowrap}
+.cloud{font-size:12px;color:#065f46;background:#ecfdf5;border-radius:999px;padding:2px 9px}
+.cloud.bad{color:#991b1b;background:#fef2f2}
+.chip.cl{background:#ecfdf5}
+#btnOpt{display:none}
+#dlgCam{padding:12px;width:min(520px,96vw)}
+#dlgCam video{width:100%;max-height:60vh;background:#000;border-radius:8px;object-fit:cover}
+#camMsg{min-height:1.4em;margin:6px 0;font-weight:600}
+/* Điện thoại: xếp dọc, tuỳ chọn phụ ẩn sau nút ⚙️ */
+@media (max-width:760px){
+  .app{display:block;height:auto}
+  .top{padding:8px 10px}
+  .r1{gap:6px 8px}
+  .r1 label{white-space:normal}
+  .scan{flex:1 1 100%}
+  .scan input{flex:1;min-width:0}
+  #btnOpt{display:inline-block}
+  .r2{display:none}
+  .r2.open{display:flex}
+  .main{display:flex;flex-direction:column}
+  .side{border-right:0;border-bottom:1px solid var(--line)}
+  .list{max-height:45vh}
+  .editor{max-height:none}
+  .pv{min-height:70vh;padding:10px 6px 24px}
+}
+@media print{.home,#btnOpt{display:none!important}}
+
+/* ================= POPUP =================
+   Kích thước tính theo --k (1 = khổ A4). Chữ trong .pa và .ph dùng em
+   để thu nhỏ đồng loạt khi nội dung dài. */
+.pop{position:relative;display:flex;flex-direction:column;overflow:hidden;background:#fff;color:#111;font-family:Arial,"Helvetica Neue",Helvetica,sans-serif;cursor:pointer}
+.pop,.pop *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pop.cut{outline:.25mm dashed #8d8d8d;outline-offset:-.125mm}
+.pop.on{box-shadow:inset 0 0 0 1.2mm rgba(37,99,235,.55)}
+.ph{flex:none;display:flex;align-items:center;justify-content:space-between;gap:.4em;height:calc(var(--k)*26mm);padding:0 calc(var(--k)*9mm);font-size:calc(var(--k)*10mm);overflow:hidden}
+.ph{justify-content:center}
+.brand{font-weight:800;font-size:1.15em;letter-spacing:-.01em;white-space:nowrap;text-transform:uppercase}
+.lbl{font-weight:800;font-size:.85em;padding:.22em .6em;border-radius:.35em;white-space:nowrap;text-transform:uppercase}
+.pb{flex:1;min-height:0;display:flex;flex-direction:column;gap:calc(var(--k)*5mm);padding:calc(var(--k)*8mm) calc(var(--k)*10mm) calc(var(--k)*6mm)}
+.pa{flex:none;display:flex;flex-direction:column;gap:.3em;min-height:0;font-size:calc(var(--k)*10mm)}
+.tag{align-self:flex-start;font-weight:800;font-size:.55em;padding:.15em .5em;border-radius:.3em;background:#111;color:#FFD400;letter-spacing:.02em}
+.pn{font-weight:700;font-size:1.2em;line-height:1.12}
+.old{display:flex;align-items:center;gap:.3em;font-size:1.1em;color:#555;white-space:nowrap}
+.old s{text-decoration-thickness:.07em}
+.pb.solo{justify-content:center}
+/* popup đứng: tên + giá + khuyến mãi dồn vào giữa, không bỏ trống nửa dưới */
+.port .pb{justify-content:center}
+.port .pz{flex:0 1 auto}
+/* Slogan: dải chữ đậm phía dưới popup */
+.slg{flex:none;display:flex;justify-content:center;align-items:center;padding:calc(var(--k)*2.5mm) calc(var(--k)*6mm);font-size:calc(var(--k)*6.5mm);font-weight:900;font-style:italic;color:#C4000F;text-transform:uppercase;letter-spacing:.02em;white-space:nowrap;overflow:hidden;border-top:.3mm solid #e6e6e6}
+.th-tgdd .slg{background:#FFF5C2}
+.th-dmx .slg{background:#E6F0FC;color:#0B3F8C}
+.mono .slg{background:#fff!important;color:#000!important;border-top:.4mm solid #000}
+/* Khối giá: Giá gốc (gạch) → GIẢM x đ -y% → Giá giảm còn (to, đỏ) */
+.k{font-size:.5em;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#555}
+.k1{margin-bottom:-.25em}
+.pr0{display:flex;align-items:baseline;gap:.35em;font-size:1.4em;color:#333;white-space:nowrap}
+.pr0 .k{font-size:.42em}
+.pr0 s{font-weight:700;text-decoration-color:#E30019;text-decoration-thickness:.09em}
+.save{align-self:flex-start;display:flex;align-items:center;gap:.35em;background:#E30019;color:#fff;font-weight:900;font-size:.9em;padding:.12em .2em .12em .5em;border-radius:.3em;white-space:nowrap}
+.save b{background:#FFD400;color:#C4000F;padding:.02em .3em;border-radius:.2em}
+.mono .save{background:#000!important;color:#fff!important}
+.mono .save b{background:#fff!important;color:#000!important}
+.mono .pr0 s{text-decoration-color:#000}
+.hot{align-self:flex-start;font-weight:800;font-size:1em;padding:.08em .45em;border-radius:.3em;background:#E30019;color:#fff;white-space:nowrap}
+.mono .hot{background:#000!important;color:#fff!important}
+.off{background:#E30019;color:#fff;font-weight:800;font-size:.85em;padding:.06em .35em;border-radius:.25em}
+.sale{font-weight:900;color:#D0021B;font-size:3.4em;line-height:1;white-space:nowrap;letter-spacing:-.02em}
+.sale small{font-size:.5em;vertical-align:.7em;margin-left:.05em}
+.pi{font-size:.58em;padding:.35em .55em;border-radius:.35em;line-height:1.25;margin-top:.15em}
+.pi b{color:#D0021B}
+.pz{flex:1;min-height:0;overflow:hidden;font-size:max(calc(var(--k)*6.5mm),2.6mm);line-height:1.28}
+.pk,.ps{list-style:none;margin:0;padding:0}
+.pk li{position:relative;padding-left:1.05em;margin:0 0 .32em}
+.pk li::before{content:"";position:absolute;left:.15em;top:.4em;width:.45em;height:.45em;border-radius:50%;background:#E30019}
+.ps{font-size:.82em;color:#444}
+.pk+.ps{margin-top:.45em;border-top:.3mm solid #e2e2e2;padding-top:.45em}
+.ps li{position:relative;padding-left:.9em;margin:0 0 .18em}
+.ps li::before{content:"•";position:absolute;left:.15em}
+.pf{flex:none;display:flex;justify-content:space-between;align-items:center;gap:calc(var(--k)*4mm);padding:.25em calc(var(--k)*9mm);font-size:max(calc(var(--k)*5.5mm),2.2mm);color:#444;border-top:.3mm solid #e6e6e6;white-space:nowrap}
+.pf span{overflow:hidden;text-overflow:ellipsis;min-width:0}
+
+/* Popup nằm ngang: 2 cột (tên + giá | khuyến mãi) */
+.land .ph{height:calc(var(--k)*24mm)}
+.land .pb{display:grid;grid-template-columns:minmax(0,56fr) minmax(0,44fr);grid-template-rows:minmax(0,1fr);gap:calc(var(--k)*8mm);padding:calc(var(--k)*7mm) calc(var(--k)*10mm) calc(var(--k)*5mm)}
+.land .pb.solo{grid-template-columns:minmax(0,1fr)}
+.land .pa{overflow:hidden;justify-content:safe center;font-size:calc(var(--k)*9.5mm)}
+.land .pn{font-size:1.15em}
+.land .sale{font-size:3.1em}
+.land .pz{display:flex;flex-direction:column;justify-content:safe center;border-left:.3mm solid #e6e6e6;padding-left:calc(var(--k)*7mm);font-size:max(calc(var(--k)*6mm),2.6mm)}
+
+/* Màu theo chuỗi */
+.th-tgdd .ph{background:#FFD400;color:#1a1a1a}
+.th-tgdd .lbl{background:#E30019;color:#fff}
+.th-tgdd .pi{background:#FFF5C2}
+.th-dmx .ph{background:#1A5DBA;color:#fff}
+.th-dmx .lbl{background:#FFD400;color:#C4000F}
+.th-dmx .pi{background:#E6F0FC}
+.th-dmx .tag{background:#1A5DBA;color:#fff}
+
+/* Đen trắng (máy in nhiệt, hoặc in đen trên giấy vàng/hồng): không nền màu, để màu giấy hiện ra */
+.pop.mono{background:transparent}
+.mono .ph{background:transparent!important;color:#000!important;border-bottom:.6mm solid #000}
+.mono .pi,.mono .slg{background:transparent!important}
+.mono .pr0,.mono .k,.mono .pf{color:#000}
+.mono .lbl,.mono .tag,.mono .off{background:#000!important;color:#fff!important}
+.mono .sale,.mono .pi b{color:#000!important}
+.mono .pi{background:#fff!important;border:.3mm solid #000}
+.mono .pk li::before{background:#000}
+.mono .pf{color:#000}
+
+/* ---------- In ---------- */
+@media print{
+  html,body{height:auto;background:#fff}
+  .top,.side,.pvh,#toast,dialog{display:none!important}
+  .app,.main{display:block;height:auto}
+  .pv{overflow:visible;padding:0;background:#fff}
+  .sw{width:auto!important;height:auto!important;margin:0!important}
+  .sheet{transform:none!important;box-shadow:none;background:none!important;break-after:page;page-break-after:always}
+  .sw:last-child .sheet{break-after:auto;page-break-after:auto}
+  .pop.on{box-shadow:none}
+}
+</style>
+<style id="pagecss">@page{size:A4 portrait;margin:0}</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="r1">
+      <a class="home" href="./#today" title="Về tool Thi Đua 351">← Tool chính</a>
+      <h1>🏷️ In Popup</h1>
+      <div class="seg" id="chain"><button data-v="tgdd">Thế Giới Di Động</button><button data-v="dmx">Điện Máy Xanh</button></div>
+      <form class="scan" id="scanF" autocomplete="off"><input id="scan" size="22" placeholder="Mã sản phẩm in · gõ / quét rồi Enter" title="Gõ hoặc quét mã vạch rồi Enter: sản phẩm được tick để in (quét lại lần nữa = thêm 1 bản). Gõ chữ để tìm theo tên."><button class="b" title="Tìm">🔍</button><button class="b" type="button" id="btnCam" title="Quét mã vạch bằng camera điện thoại">📷</button></form>
+      <label>Tiêu đề mẫu in <input data-s="label" list="dl-lbl" size="18" placeholder="Trống: hiện tên chuỗi" title="Chữ ở đầu popup. Mặc định: Sản Phẩm Bán Chạy. Gõ lại mỗi lần in nếu cần, hoặc chọn trong danh sách."></label>
+      <label>Slogan <input data-s="slogan" list="dl-slg" size="16" placeholder="(không slogan)" title="Dải chữ phía dưới popup. Mặc định: Sản Phẩm Giá Tốt. Đổi mỗi lần in nếu cần; để trống để tắt."></label>
+      <datalist id="dl-slg"><option value="Sản Phẩm Giá Tốt"><option value="Giá Tốt Nhất Thị Trường"><option value="Số Lượng Có Hạn"><option value="Mua Ngay Kẻo Lỡ"></datalist>
+      <label>Loại giấy in <select data-s="size" id="size"></select></label>
+      <div class="seg" id="printer" title="Máy in nhiệt: mỗi popup in thành 1 tem đúng khổ, đen trắng. Máy in A4: xếp nhiều popup trên 1 tờ A4."><button data-v="nhiet">🧾 Máy in nhiệt</button><button data-v="a4">📄 Máy in A4</button></div>
+      <label title="Bật: in toàn chữ đen, không nền màu (hợp in trên giấy vàng/hồng). Tắt: in màu TGDĐ/ĐMX."><input type="checkbox" data-s="bw"> In đen trắng</label>
+      <label title="Màu giấy chỉ để xem trước cho giống thật, không in ra.">Giấy <select data-s="paper"><option value="vang">Vàng</option><option value="hong">Hồng</option><option value="trang">Trắng</option></select></label>
+      <datalist id="dl-lbl"><option value="Sản Phẩm Bán Chạy"><option value="GIÁ SỐC"><option value="KHUYẾN MÃI"><option value="GIÁ TỐT"><option value="TRẢ CHẬM 0%"><option value="BÁN CHẠY"><option value="HÀNG MỚI VỀ"><option value="XẢ KHO"><option value="ĐẶC QUYỀN"></datalist>
+      <span class="sp"></span>
+      <button class="b" type="button" id="btnOpt" title="Hiện / ẩn tuỳ chọn">⚙️ Tuỳ chọn</button>
+      <button class="b mgr" id="btnDir" title="Chọn thư mục 03 Dữ liệu\In Gias\01 Gia hang ngay: tool tự lấy file giá mới nhất của từng ngành (DT, LT, TB, WB…)">📁 Nạp giá ERP mới nhất</button>
+      <button class="b mgr" id="btnImp" title="Chọn file giá ERP (mẫu in 58, .xlsx) hoặc file .csv. Có thể kéo thả file vào cửa sổ. Quản lý nạp → giá dùng chung cho mọi máy.">📂 Nhập file</button>
+      <button class="b" id="btnPaste" title="Dán bảng từ Excel: cột Tên, Giá gốc, Giá bán, Khuyến mãi">📋 Dán từ Excel</button>
+      <button class="b" id="btnAdd">＋ Thêm SP</button>
+      <button class="b pri" id="btnPrint" title="Hộp thoại in: Khổ A4 · Lề: Không · bật Đồ hoạ nền (Background graphics) · Tỷ lệ 100%">🖨 In <span id="nSheet"></span></button>
+    </div>
+    <div class="r2">
+      <label><input type="checkbox" data-s="showOld"> Giá gốc + % giảm</label>
+      <label><input type="checkbox" data-s="showPromo"> Khuyến mãi, tối đa <input type="number" data-s="maxPromo" min="1" max="12"> dòng</label>
+      <label title="Sản phẩm giá bán = giá gốc thì hiện dòng này thay cho giá gạch. Để trống để tắt.">Không giảm giá ghi <input data-s="hotMsg" size="18"></label>
+      <label><input type="checkbox" data-s="showInst"> Trả chậm 0%</label>
+      <label><input type="checkbox" data-s="showSpecs"> Thông số</label>
+      <label><input type="checkbox" data-s="showCode"> Mã SP</label>
+      <label><input type="checkbox" data-s="cut"> Đường cắt</label>
+      <label>Chân popup <input data-s="foot" size="26" placeholder="Để trống: chỉ in mã SP"></label>
+      <label>Lề giấy <input type="number" data-s="margin" min="0" max="15" step="0.5"> mm</label>
+      <label>Xem <select data-s="zoom"><option value="fit">Vừa khung</option><option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option></select></label>
+    </div>
+  </header>
+  <main class="main">
+    <aside class="side">
+      <div class="srcs" id="srcs"></div>
+      <div class="tools"><input type="search" id="q" placeholder="Tìm tên hoặc mã…"><label class="mut"><input type="checkbox" id="onlySel"> Chỉ đã chọn</label></div>
+      <div class="tools"><button id="selAll" title="Chọn tất cả sản phẩm đang hiện trong danh sách">Chọn hết</button><button id="selNone">Bỏ chọn</button><span class="mut" id="cnt"></span></div>
+      <div class="list" id="list"></div>
+      <div class="editor" id="ed"></div>
+    </aside>
+    <section class="pv" id="pv"></section>
+  </main>
+</div>
+
+<input type="file" id="file" accept=".xlsx,.csv,.tsv,.txt" multiple hidden>
+<input type="file" id="dir" webkitdirectory multiple hidden>
+<dialog id="dlgPaste">
+  <b>Dán bảng từ Excel</b>
+  <div class="mut" style="margin:4px 0 8px">Có dòng tiêu đề thì tool tự nhận cột (Tên/Sản phẩm, Mã, Giá gốc, Giá bán, Khuyến mãi, Trả chậm). Không có tiêu đề thì thứ tự cột là: Tên · Giá gốc · Giá bán · Khuyến mãi. Nhiều khuyến mãi trong một ô thì ngăn bằng dấu ; hoặc xuống dòng.</div>
+  <textarea id="pasteTxt" placeholder="Tên sản phẩm&#9;Giá gốc&#9;Giá bán&#9;Khuyến mãi"></textarea>
+  <div class="act"><button class="b" id="pasteCancel">Huỷ</button><button class="b pri" id="pasteOk">Thêm vào danh sách</button></div>
+</dialog>
+<dialog id="dlgCam">
+  <b>📷 Quét mã vạch</b> <span class="mut">Đưa mã vạch trên tem giá / hộp máy vào khung. Quét lại cùng mã = thêm 1 bản.</span>
+  <video id="camV" playsinline muted></video>
+  <div id="camMsg"></div>
+  <div class="act"><button class="b pri" id="camClose">Xong</button></div>
+</dialog>
+<div id="toast"></div>
+
+<script>
+'use strict';
+const KEY='thidua-v2-inpopup', MM=96/25.4;
+const BR={tgdd:'thegioididong.com',dmx:'ĐIỆN MÁY XANH'};
+/* Loại giấy đặt tên giống app "In popup theo điều kiện"; kích thước theo ISO 216 (mm, rộng × cao).
+   pr: máy in mặc định khi chọn loại này. */
+const SIZES={
+  a5:  {t:'POPUP A5',w:210,h:148,pr:'a4'},
+  a7gd:{t:'POPUP A7 Gia dụng',w:74,h:105,pr:'a4'},
+  tudt:{t:'POPUP tủ điện thoại',w:74,h:52,pr:'a4'},
+  a6:  {t:'POPUP A6',w:105,h:148,pr:'a4'},
+  ava8:{t:'POPUP AVA A8',w:52,h:74,pr:'a4'},
+  a8n: {t:'POPUP A8 in nhiệt',w:52,h:74,pr:'nhiet'},
+  a7dt:{t:'POPUP A7 Điện thoại - Laptop',w:105,h:74,pr:'a4'},
+  a4:  {t:'POPUP A4',w:210,h:297,pr:'a4'},
+};
+const PAPER={vang:'#FFF3A6',hong:'#FFD3E2',trang:'#FFFFFF'};
+const DEF={chain:'tgdd',size:'a5',printer:'a4',bw:true,paper:'vang',slogan:'Sản Phẩm Giá Tốt',hotMsg:'Sản Phẩm Bán Chạy',label:'Sản Phẩm Bán Chạy',showOld:true,showPromo:true,maxPromo:5,showInst:true,showSpecs:false,showCode:true,cut:true,foot:'',margin:5,zoom:'fit',merge:true};
+
+/* ---------- Tiện ích ---------- */
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=x=>{const d=String(x??'').replace(/[^\d]/g,'');return d?parseInt(d,10):0};
+const vnd=n=>n?Number(n).toLocaleString('vi-VN'):'';
+const norm=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[đĐ]/g,'d').toLowerCase().replace(/\s+/g,' ').trim();
+const dots=s=>String(s).replace(/(\d),(?=\d{3}(?!\d))/g,'$1.');
+const lines=t=>String(t??'').replace(/<\/?[a-z][^>]*>|\/?li>/gi,'').split(/\r?\n/).map(s=>s.replace(/^[\s•\-*·+]+/,'').replace(/\s+/g,' ').trim()).filter(Boolean);
+let toastT;function toast(m,ms=3500){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),ms)}
+const debounce=(f,ms)=>{let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>f(...a),ms)}};
+
+/* ---------- Lưu trong trình duyệt ---------- */
+let S=load(), cur=null;
+if(!SIZES[S.size])S.size='a5';                 // bản cũ dùng tên khổ khác
+if(S.printer!=='nhiet')S.printer='a4';
+if(!S.hdr2){if(S.label==='GIÁ SỐC')S.label=DEF.label;S.hdr2=1}   // đầu popup đổi sang hiện tiêu đề
+function load(){
+  try{const o=JSON.parse(localStorage.getItem(KEY)||'{}');return Object.assign({},DEF,o,{items:Array.isArray(o.items)?o.items:[]})}
+  catch{return Object.assign({},DEF,{items:[]})}
+}
+let dirty=false;
+/* Giá chung (cloud) không lưu cả vào máy: chỉ lưu phần riêng của máy này (đã tick, số bản, sửa tay) theo mã */
+function snapshot(){
+  const cst={};
+  for(const it of S.items)if(it.cloud&&(it.sel||Object.keys(it.ov||{}).length||(it.qty??1)!==1))cst[it.id]=[it.sel?1:0,it.qty??1,it.ov||{}];
+  if(!S.items.some(i=>i.cloud))Object.assign(cst,S.cst||{});   // chưa tải xong giá chung → giữ nguyên phần đã lưu
+  return Object.assign({},S,{items:S.items.filter(i=>!i.cloud),cst});
+}
+function saveNow(){if(!dirty)return;dirty=false;try{localStorage.setItem(KEY,JSON.stringify(snapshot()))}catch{toast('Không lưu được vào trình duyệt (bộ nhớ đầy). Bấm × để bỏ bớt file đã nhập.')}}
+const saveSoon=debounce(saveNow,300);
+function save(){dirty=true;saveSoon()}
+window.addEventListener('pagehide',saveNow);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveNow()});
+const byId=id=>S.items.find(i=>i.id===id);
+
+/* ---------- Đọc .xlsx (không cần thư viện) ---------- */
+const unx=s=>s.replace(/_x([0-9A-Fa-f]{4})_/g,(m,h)=>String.fromCharCode(parseInt(h,16))).replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&');
+async function unzip(buf){
+  const dv=new DataView(buf),u8=new Uint8Array(buf);let e=u8.length-22;
+  while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw new Error('Không phải file .xlsx');
+  const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const ent={};
+  for(let i=0;i<n;i++){
+    const nl=dv.getUint16(p+28,true),el=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true);
+    const name=new TextDecoder().decode(u8.subarray(p+46,p+46+nl));
+    ent[name]={m:dv.getUint16(p+10,true),cs:dv.getUint32(p+20,true),lo:dv.getUint32(p+42,true)};p+=46+nl+el+cl;
+  }
+  return{names:Object.keys(ent),async get(name){
+    const f=ent[name];if(!f)return null;const l1=dv.getUint16(f.lo+26,true),l2=dv.getUint16(f.lo+28,true);
+    const s=f.lo+30+l1+l2,data=u8.subarray(s,s+f.cs);
+    if(f.m===0)return new TextDecoder().decode(data);
+    const ds=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new TextDecoder().decode(await new Response(ds).arrayBuffer());
+  }};
+}
+const txt=x=>unx([...x.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(m=>m[1]).join(''));
+async function readXlsxRows(file){
+  const z=await unzip(await file.arrayBuffer());
+  const sh=await z.get('xl/sharedStrings.xml');
+  const sst=sh?[...sh.matchAll(/<si>([\s\S]*?)<\/si>/g)].map(m=>txt(m[1])):[];
+  const sn=z.names.find(n=>/xl\/worksheets\/sheet1\.xml$/i.test(n))||z.names.find(n=>/xl\/worksheets\/[^/]+\.xml$/i.test(n));
+  if(!sn)throw new Error('Không tìm thấy sheet');
+  const xml=await z.get(sn),rows=[];
+  for(const rm of xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)){
+    const r={};
+    for(const cm of rm[1].matchAll(/<c r="([A-Z]+)\d+"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)){
+      const at=cm[2],b=cm[3]||'',t=(at.match(/\bt="(\w+)"/)||[])[1],vm=b.match(/<v>([\s\S]*?)<\/v>/);let v;
+      if(t==='s')v=vm?sst[+vm[1]]:'';else if(t==='inlineStr')v=txt(b);else if(vm)v=t==='str'?unx(vm[1]):parseFloat(vm[1]);
+      if(v!==undefined)r[cm[1]]=v;
+    }
+    rows.push(r);
+  }
+  return rows;
+}
+const colIdx=L=>[...L].reduce((a,c)=>a*26+c.charCodeAt(0)-64,0)-1;
+
+/* ---------- File giá ERP (mẫu in 58) ----------
+   A tên · B,C huy hiệu (ĐẶC QUYỀN) · E ngày áp dụng · G mã SP · H khuyến mãi · I thông số
+   L/M, O/N, Q/P: bảng trả chậm (giá trị / tên công ty) · S giá gốc · U giá bán */
+function instText(r){
+  const plans=[];
+  for(const [vk,nk] of [['L','M'],['O','N'],['Q','P']]){
+    const nums=String(r[vk]??'').split(/\n/).map(s=>s.trim()).filter(Boolean);
+    if(nums.length<3)continue;
+    const rate=nums[0],pre=money(nums[1]),mon=money(nums[2]);
+    const term=+((String(r[nk]??'').match(/(\d+)\s*T\b/i)||[])[1]||0);
+    if(mon&&/^0%\s*\/\s*0%$/.test(rate)&&!(term&&term<3))plans.push({pre,mon,term});
+  }
+  if(!plans.length)return'';
+  plans.sort((a,b)=>(a.pre>0)-(b.pre>0)||a.mon-b.mon);
+  const p=plans[0];
+  return`Trả chậm 0% · trả trước ${p.pre?vnd(p.pre)+'đ':'0đ'} · chỉ ${vnd(p.mon)}đ/tháng${p.term?` (${p.term} tháng)`:''}`;
+}
+function parseErpRows(rows,src){
+  const items=[];
+  for(const r of rows){
+    let code=String(r.G??'').trim();if(typeof r.G==='number')code=String(r.G).padStart(13,'0');
+    if(!/^\d{9,}$/.test(code))continue;
+    let sale=money(r.U),list=money(r.S);if(!sale)sale=list;if(!list)list=sale;if(!sale)continue;
+    const dm=String(r.E??'').match(/(\d{1,2}\/\d{1,2}\/\d{4})/);
+    const tag=[r.B,r.C].filter(x=>typeof x==='string'&&x.trim()&&!/\d/.test(x)).join(' ').trim().toUpperCase();
+    items.push({id:code,codes:[code],name:String(r.A??'').trim(),list,sale,promo:lines(r.H),specs:lines(r.I),inst:instText(r),date:dm?dm[1]:'',tag,src});
+  }
+  return items;
+}
+
+/* ---------- Bảng thường (.csv / dán từ Excel / .xlsx khác mẫu) ---------- */
+function parseDelim(text){
+  const first=text.split('\n')[0]||'';
+  const d=first.includes('\t')?'\t':(first.split(';').length>first.split(',').length?';':',');
+  const rows=[];let row=[],f='',q=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(q){if(c==='"'){if(text[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"'&&f==='')q=true;
+    else if(c===d){row.push(f);f=''}
+    else if(c==='\n'){row.push(f);rows.push(row);row=[];f=''}
+    else if(c!=='\r')f+=c;
+  }
+  if(f!==''||row.length){row.push(f);rows.push(row)}
+  return rows.filter(r=>r.some(x=>String(x).trim()));
+}
+function tableToItems(rows,src){
+  if(!rows.length)return[];
+  const h=rows[0].map(norm);
+  const find=(...res)=>h.findIndex(x=>res.some(re=>re.test(x)));
+  let ci={name:find(/^(ten|san pham|model|mo ta|hang hoa)/),code:find(/^ma\b/,/barcode|ma vach/),
+    list:find(/gia goc|niem yet|gia cu|gia ban dau|gia thi truong/),sale:find(/gia ban(?! dau)|gia km|gia moi|gia sau|gia khuyen mai|gia giam|gia online/),
+    promo:find(/khuyen mai|^km\b|qua tang|uu dai/),inst:find(/tra cham|tra gop/)};
+  let start=1;
+  if(ci.name<0){ci={name:0,list:1,sale:2,promo:3,code:-1,inst:-1};start=0}
+  if(ci.sale<0)ci.sale=find(/^gia$/)>=0?find(/^gia$/):ci.list;
+  const get=(r,i)=>i>=0?String(r[i]??'').trim():'';
+  const items=[];
+  rows.slice(start).forEach((r,n)=>{
+    const name=get(r,ci.name);if(!name||/^[\d.,\s]+$/.test(name))return;
+    let list=money(get(r,ci.list)),sale=money(get(r,ci.sale));if(!sale)sale=list;if(!list)list=sale;
+    const code=get(r,ci.code).replace(/\D/g,'');
+    items.push({id:code||('c:'+norm(src)+':'+norm(name)),codes:code?[code]:[],name,list,sale,
+      promo:lines(get(r,ci.promo).replace(/\s*[;|]\s*/g,'\n')),specs:[],inst:get(r,ci.inst),date:'',tag:'',src});
+  });
+  return items;
+}
+
+/* ---------- Gộp các màu cùng giá, cùng thông số, cùng khuyến mãi ---------- */
+function mergeColors(items){
+  const key=it=>it.specs.length?[it.list,it.sale,it.specs.join('|'),it.promo.join('|'),it.inst,it.tag].join('#'):null;
+  const groups=new Map();
+  for(const it of items){const k=key(it);if(k){if(!groups.has(k))groups.set(k,[]);groups.get(k).push(it)}}
+  const out=[],done=new Set();
+  for(const it of items){
+    const k=key(it),g=k&&groups.get(k);
+    if(!g||g.length<2){out.push(it);continue}
+    if(done.has(k))continue;done.add(k);
+    const ws=g.map(i=>i.name.split(/\s+/));let n=0;
+    while(ws.every(w=>n<w.length&&w[n].toLowerCase()===ws[0][n].toLowerCase()))n++;
+    if(n<2||ws.some(w=>w.length===n)){out.push(...g);continue}
+    const codes=g.map(i=>i.codes[0]).filter(Boolean);
+    out.push(Object.assign({},g[0],{id:'g:'+[...codes].sort()[0],codes,name:ws[0].slice(0,n).join(' ').replace(/[\s\-–,(]+$/,''),colors:ws.map(w=>w.slice(n).join(' ').replace(/^[\s\-–]+/,''))}));
+  }
+  return out;
+}
+
+function upsert(items,selectNew){
+  const idx=new Map(S.items.map((it,i)=>[it.id,i]));let n=0;
+  for(const it of items){
+    if(!it.colors)it.colors=null;
+    if(idx.has(it.id)){const old=S.items[idx.get(it.id)];Object.assign(old,it,{sel:old.sel||!!selectNew,qty:old.qty??1,ov:old.ov||{}})}
+    else{S.items.push(Object.assign({},it,{sel:!!selectNew,qty:1,ov:{}}));idx.set(it.id,S.items.length-1);n++}
+  }
+  return n;
+}
+
+async function importFiles(files){
+  const msgs=[];
+  for(const f of files){
+    try{
+      let items;
+      if(/\.xlsx$/i.test(f.name)){
+        const rows=await readXlsxRows(f);
+        items=parseErpRows(rows,f.name);
+        if(!items.length){
+          const arr=rows.map(r=>{const a=[];for(const k in r)a[colIdx(k)]=r[k];return Array.from(a,x=>x??'')});
+          items=tableToItems(arr.filter(r=>r.some(x=>String(x).trim())),f.name);
+        }
+      }else if(/\.(csv|tsv|txt)$/i.test(f.name)){
+        items=tableToItems(parseDelim((await f.text()).replace(/^﻿/,'')),f.name);
+      }else throw new Error('chỉ nhận .xlsx (file giá ERP mẫu in 58) hoặc .csv');
+      if(!items.length)throw new Error('không thấy dòng sản phẩm nào có tên và giá');
+      const before=items.length;
+      if(S.merge)items=mergeColors(items);
+      // Quản lý: đưa lên bảng giá chung (thay cả nhóm ngành của file này) cho mọi máy dùng
+      let up='';
+      if(IP.mgr&&IP.push){
+        const grp=grpOf(f.name);
+        await IP.push(grp,items.map(pure));
+        items.forEach(it=>{it.cloud=1;it.grp=grp});up=' · ☁️ đã đưa lên giá chung';
+      }
+      const nNew=upsert(items,false);
+      msgs.push(`${f.name}: ${items.length} popup${before>items.length?` (gộp từ ${before} mã)`:''}${nNew<items.length?`, cập nhật ${items.length-nNew} cái đã có`:''}${up}`);
+    }catch(e){msgs.push(`${f.name}: lỗi – ${e.message}`)}
+  }
+  save();renderAll();toast(msgs.join('\n'),6000);
+  if(IP.mgr&&IP.reload)IP.reload();   // lấy lại giá chung: mã đã bỏ khỏi file mới cũng biến mất
+}
+
+/* ---------- Giá chung (Supabase, nạp bởi trang này qua window.IP) ---------- */
+const IP=window.IP={mgr:false};
+const grpOf=n=>{const m=String(n).match(/^Gia\s+([A-Za-z]{1,4})\b/i);return m?m[1].toUpperCase():String(n).replace(/\.[^.]+$/,'')};
+const pure=it=>({id:it.id,codes:it.codes||[],name:it.name,list:it.list,sale:it.sale,promo:it.promo||[],specs:it.specs||[],inst:it.inst||'',date:it.date||'',tag:it.tag||'',src:it.src||'',colors:it.colors||null});
+IP.applyCloud=rows=>{
+  const old=new Map(S.items.filter(i=>i.cloud).map(i=>[i.id,i])),cst=S.cst||{};
+  const local=S.items.filter(i=>!i.cloud),ids=new Set(local.map(i=>i.id)),add=[];
+  let at='';
+  for(const r of rows){
+    const x=r.item;if(!x||!x.id||ids.has(x.id))continue;ids.add(x.id);
+    const o=old.get(x.id),c=cst[x.id];
+    add.push(Object.assign({},x,{cloud:1,grp:r.grp,at:r.updated_at,colors:x.colors||null,sel:o?o.sel:!!(c&&c[0]),qty:o?o.qty:(c?c[1]:1),ov:o?o.ov:(c?c[2]:{})}));
+    if(r.updated_at>at)at=r.updated_at;
+  }
+  S.items=add.concat(local);S.cst={};
+  if(cur&&!byId(cur))cur=null;
+  IP.status(rows.length?`☁️ Giá chung: ${add.length} popup · cập nhật ${new Date(at).toLocaleString('vi-VN',{hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'})}`:'☁️ Chưa có giá chung'+(IP.mgr?' — bấm 📁 Nạp giá ERP mới nhất':' — nhờ quản lý nạp file giá'));
+  dirty=true;saveNow();renderAll();
+};
+IP.status=(t,bad)=>{IP.msg=[t,!!bad];renderSrcs()};
+IP.setRole=mgr=>{IP.mgr=!!mgr;document.body.classList.toggle('is-mgr',IP.mgr);$$('.mgr').forEach(b=>b.hidden=!IP.mgr);renderSrcs();renderPreview()};
+$$('.mgr').forEach(b=>b.hidden=true);
+
+/* Khuyến mãi lấy từ file: chỉ giữ phần giảm giá, bỏ hẳn tặng PMH / phiếu mua hàng.
+   Dòng "Tặng PMH … hoặc Giảm 2.500.000đ" → chỉ còn "Giảm 2.500.000đ". Dòng gõ tay thì giữ nguyên. */
+const isPMH=s=>/\bPMH\b|phi[eế]u mua h[aà]ng/i.test(s);
+function promoOf(arr){
+  const out=[];
+  for(const l of arr||[]){
+    if(/bảo hành/i.test(l))continue;   // bỏ dòng giảm giá gói bảo hành
+    const segs=l.split(/\s+hoặc\s+/i).map(s=>s.trim()).filter(s=>/gi[aả]m/i.test(s)&&!isPMH(s));
+    if(segs.length){const s=segs.join(' hoặc ');out.push(s[0].toUpperCase()+s.slice(1))}
+  }
+  return out;
+}
+const keepPromo=l=>promoOf([l]).length>0;
+
+/* ---------- Dữ liệu hiển thị (gốc + phần đã sửa) ---------- */
+function view(it){
+  const o=it.ov||{};
+  const label=o.label==='-'?'':(o.label||S.label||'');
+  return{name:o.name??it.name,label,list:o.list??it.list,sale:o.sale??it.sale,
+    promo:o.promo!=null?lines(o.promo):promoOf(it.promo),specs:o.specs!=null?lines(o.specs):it.specs,
+    inst:o.inst??it.inst,tag:o.tag??it.tag,code:(it.codes||[])[0]||'',date:it.date||''};
+}
+
+/* ---------- Bố cục trang ---------- */
+function geo(){
+  const z=SIZES[S.size]||SIZES.a5,thermal=S.printer==='nhiet';
+  let W,H,cols,rows,m;
+  if(thermal){W=z.w;H=z.h;cols=rows=1;m=0}            // máy in nhiệt: mỗi tem một trang đúng khổ popup
+  else{                                                 // máy in A4: xếp được nhiều nhất theo chiều dọc hay ngang
+    m=Math.max(0,Math.min(15,+S.margin||0));
+    const fit=(W,H)=>({W,H,cols:Math.max(1,Math.floor(W/z.w+.02)),rows:Math.max(1,Math.floor(H/z.h+.02))});
+    const p=fit(210,297),l=fit(297,210),c=l.cols*l.rows>p.cols*p.rows?l:p;
+    ({W,H,cols,rows}=c);
+  }
+  const w=(W-2*m)/cols,h=(H-2*m)/rows,land=w>h*1.05;
+  const k=land?Math.min(w/297,h/210):Math.min(w/210,h/297);
+  return{t:z.t,W,H,m,cols,rows,w,h,land,k,per:cols*rows,sheet:W>H?'l':'p',thermal};
+}
+const zoomOf=g=>S.zoom!=='fit'?(+S.zoom||1):Math.max(.2,Math.min(1,($('#pv').clientWidth-44)/(g.W*MM)));
+function printList(){const a=[];for(const it of S.items)if(it.sel)for(let i=0;i<(it.qty??1);i++)a.push(it);return a}
+
+function popHTML(it,g){
+  const v=view(it);
+  const off=S.showOld&&v.list>v.sale&&v.sale>0?Math.round((v.list-v.sale)/v.list*100):0;
+  const showInst=S.showInst&&v.inst&&!/\((1|2) tháng\)/.test(v.inst);   // góp 1–2 tháng thì không đáng in
+  // Bỏ dòng "Hỗ trợ trả chậm 0%" khi đã có ô trả chậm riêng; viết tiền kiểu 50.000đ
+  const promo=S.showPromo?v.promo.filter(l=>!(showInst&&/^hỗ trợ trả (chậm|góp)\b.*0\s?%/i.test(l))).slice(0,Math.max(1,+S.maxPromo||5)).map(dots):[];
+  const specs=S.showSpecs?v.specs:[];
+  const foot=S.foot||'';   // chân popup: chỉ mã SP (ngày áp dụng bỏ, Hùng chọn 17/12)
+  const hasZ=promo.length||specs.length;
+  return`<div class="pop ${g.land?'land':'port'} th-${S.chain==='dmx'?'dmx':'tgdd'}${g.thermal||S.bw?' mono':''}${!g.thermal&&S.cut?' cut':''}${it.id===cur?' on':''}" data-id="${esc(it.id)}" style="width:${g.w}mm;height:${g.h}mm;--k:${g.k.toFixed(4)}">
+  <div class="ph"><span class="brand">${v.label?esc(v.label):(BR[S.chain]||BR.tgdd)}</span></div>
+  <div class="pb${hasZ?'':' solo'}">
+    <div class="pa">
+      ${v.tag?`<div class="tag">${esc(v.tag)}</div>`:''}
+      <div class="pn">${esc(v.name).replace(/\//g,'/<wbr>')}</div>
+      ${off?`<div class="pr0"><span class="k">Giá gốc</span><s>${vnd(v.list)}đ</s></div>
+      <div class="save">GIẢM ${vnd(v.list-v.sale)}đ<b>-${off}%</b></div>`:(v.sale>0&&!(v.list>v.sale)&&S.hotMsg&&norm(S.hotMsg)!==norm(v.label)?`<div class="hot">${esc(S.hotMsg)}</div>`:'')}
+      <div class="k k1">${off?'Giá giảm còn':'Giá bán'}</div>
+      <div class="sale">${v.sale?`${vnd(v.sale)}<small>đ</small>`:'—'}</div>
+      ${showInst?`<div class="pi">${esc(dots(v.inst)).replace(/(\d{1,3}(?:[.,]\d{3})+\s*đ)/g,'<b>$1</b>')}</div>`:''}
+    </div>
+    ${hasZ?`<div class="pz">${promo.length?`<ul class="pk">${promo.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`:''}${specs.length?`<ul class="ps">${specs.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`:''}</div>`:''}
+  </div>
+  ${S.slogan?`<div class="slg"><span>${esc(S.slogan)}</span></div>`:''}
+  ${foot||(S.showCode&&v.code)?`<div class="pf"><span>${esc(foot)}</span><span>${S.showCode?esc(v.code):''}</span></div>`:''}
+</div>`;
+}
+
+/* Co giãn chữ cho vừa khung: tìm nhị phân hệ số f lớn nhất trong [min,max] mà vẫn vừa */
+function bisect(apply,ok,min,max=1){
+  apply(max);if(ok())return max;
+  let lo=min,hi=max;
+  for(let i=0;i<7;i++){const m=(lo+hi)/2;apply(m);if(ok())lo=m;else hi=m}
+  apply(lo);return lo;
+}
+const fsz=e=>parseFloat(getComputedStyle(e).fontSize);
+function fitPop(p){
+  const q=s=>p.querySelector(s);
+  const ph=q('.ph'),lbl=q('.lbl'),pb=q('.pb'),pa=q('.pa'),pn=q('.pn'),sale=q('.sale'),pz=q('.pz'),land=p.classList.contains('land');
+  // 1) Đầu popup: nhãn dài thì thu nhỏ nhãn
+  const sl=q('.slg');
+  if(sl){const b=fsz(sl);bisect(f=>sl.style.fontSize=(b*f)+'px',()=>sl.scrollWidth<=sl.clientWidth+1,.4)}
+  const br=q('.brand');
+  bisect(f=>br.style.fontSize=(1.15*f)+'em',()=>ph.scrollWidth<=ph.clientWidth+1,.35);
+  // 2) Giá bán nằm trên 1 dòng
+  const saleEm=fsz(sale)/fsz(pa);
+  bisect(f=>sale.style.fontSize=(saleEm*f)+'em',()=>sale.scrollWidth<=sale.clientWidth+1,.35);
+  // 3) Tên tối đa 3 dòng, không tràn ngang
+  const nameEm=fsz(pn)/fsz(pa);
+  bisect(f=>pn.style.fontSize=(nameEm*f)+'em',()=>pn.scrollWidth<=pn.clientWidth+1&&pn.scrollHeight<=fsz(pn)*1.12*3+2,.45);
+  // 4) Khối tên + giá phải vừa phần thân (dọc: chừa chỗ cho khuyến mãi)
+  const paBase=fsz(pa),cs=getComputedStyle(pb),inner=pb.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
+  //    Ít hoặc không có khuyến mãi thì khối giá được phóng to (tới 1,7 lần) để lấp chỗ trống
+  // giá bán đã chạm bề ngang thì không tính nó ở đây; phóng to các phần khác rồi co lại giá bán cho vừa
+  const wOk=()=>[...pa.children].every(c=>c===sale||c.scrollWidth<=pa.clientWidth+1);
+  const need=pz?[...pz.children].reduce((a,c)=>a+c.offsetHeight,0)+parseFloat(cs.rowGap||cs.gap||0)+4:0;
+  const room=pz?Math.min(inner-need,inner*.8):inner;
+  bisect(f=>pa.style.fontSize=(paBase*f)+'px',land?()=>pa.scrollHeight<=pa.clientHeight+1&&wOk():()=>pa.offsetHeight<=Math.max(room,inner*.55)&&wOk(),.4,1.15);
+  // giá bán: phóng to tới hết bề ngang (giá ngắn như 50.000đ cũng to), miễn khối giá còn vừa thân popup
+  const saleEm2=fsz(sale)/fsz(pa);
+  const hOk=land?()=>pa.scrollHeight<=pa.clientHeight+1:()=>pa.offsetHeight<=Math.max(room,inner*.55);
+  bisect(f=>sale.style.fontSize=(saleEm2*f)+'em',()=>sale.scrollWidth<=sale.clientWidth+1&&hOk(),.2,1.9);
+  // tên: phóng to khối giá xong thì kiểm tra lại, vẫn tối đa 3 dòng
+  const nameEm2=fsz(pn)/fsz(pa);
+  bisect(f=>pn.style.fontSize=(nameEm2*f)+'em',()=>pn.scrollWidth<=pn.clientWidth+1&&pn.scrollHeight<=fsz(pn)*1.12*3+2,.3);
+  // 5) Khuyến mãi / thông số: còn chỗ thì phóng to tới 1,35 lần; tràn thì thu chữ,
+  //    vẫn tràn thì bỏ bớt dòng cuối (thông số trước)
+  if(pz){
+    const zBase=fsz(pz),ok=()=>pz.scrollHeight<=pz.clientHeight+1;
+    for(let guard=0;guard<30;guard++){
+      bisect(f=>pz.style.fontSize=(zBase*f)+'px',ok,.85,1.3);   // không thu quá nhỏ: tràn thì bỏ bớt dòng
+      if(ok())break;
+      const ps=q('.ps'),pk=q('.pk');
+      if(ps&&ps.lastElementChild){ps.lastElementChild.remove();if(!ps.children.length)ps.remove()}
+      else if(pk&&pk.children.length>1)pk.lastElementChild.remove();
+      else break;
+    }
+  }
+}
+const fitAll=root=>(root||document).querySelectorAll('.pop').forEach(fitPop);
+
+function renderPreview(){
+  const g=geo(),list=printList(),pv=$('#pv');
+  $('#pagecss').textContent=g.thermal?`@page{size:${g.W}mm ${g.H}mm;margin:0}`:`@page{size:A4 ${g.sheet==='l'?'landscape':'portrait'};margin:0}`;
+  const nSheets=Math.ceil(list.length/g.per),unit=g.thermal?'tem':'tờ';
+  $('#nSheet').textContent=nSheets?`(${nSheets} ${unit})`:'';
+  $('#btnPrint').disabled=!nSheets;
+  if(!list.length){
+    pv.innerHTML=S.items.length
+      ?`<div class="hello"><h2>Chưa chọn sản phẩm nào</h2>Tick ô vuông ở danh sách bên trái để đưa sản phẩm vào popup. Bấm vào tên để sửa chữ, giá, khuyến mãi.</div>`
+      :`<div class="hello"><h2>In Popup giá cho Thế Giới Di Động / Điện Máy Xanh</h2><ol>
+        ${IP.mgr?`<li>Quản lý: bấm <b>📁 Nạp giá ERP mới nhất</b>, chọn thư mục <code>03 Dữ liệu\\In Gias\\01 Gia hang ngay</code>: tool lấy file giá mới nhất của từng ngành và đưa lên <b>giá chung</b> cho mọi máy. Hoặc <b>📂 Nhập file</b> để chọn từng file.</li>`:`<li>Giá do quản lý nạp sẵn (☁️ giá chung). Danh sách trống thì nhờ quản lý nạp file giá.</li>`}
+        <li>Gõ hoặc quét <b>Mã sản phẩm in</b> rồi Enter, trên điện thoại bấm <b>📷</b> để quét bằng camera (quét lại = thêm 1 bản). Hoặc tick ở danh sách bên trái. Mã chưa có giá thì gõ tay tên, giá.</li>
+        <li>Nhập <b>Tiêu đề mẫu in</b>, chọn <b>Loại giấy in</b> và <b>máy in</b> (nhiệt hoặc A4), chọn chuỗi TGDĐ / ĐMX.</li>
+        <li>Bấm <b>🖨 In</b>. Máy in A4: khổ A4, Lề <b>Không</b>, bật <b>Đồ hoạ nền</b>. Máy in nhiệt: chọn máy in nhiệt, khổ giấy đúng tem (tool đã đặt sẵn), tỷ lệ 100%.</li></ol></div>`;
+    return;
+  }
+  const z=zoomOf(g);let html=`<div class="pvh">${esc(g.t)} · ${list.length} popup · ${g.thermal?`máy in nhiệt, ${nSheets} tem ${g.W}×${g.H} mm, in đen trắng`:`${nSheets} tờ A4 ${g.sheet==='l'?'ngang':'dọc'}, ${g.per} popup/tờ, mỗi popup ${Math.round(g.w)}×${Math.round(g.h)} mm`} · bấm vào popup để sửa</div>`;
+  for(let s=0;s<list.length;s+=g.per){
+    const chunk=list.slice(s,s+g.per);
+    const slots=chunk.map(it=>popHTML(it,g)).join('')+'<div class="slot-empty"></div>'.repeat(g.per-chunk.length);
+    html+=`<div class="sw" style="width:${g.W*z}mm;height:${g.H*z}mm"><div class="sheet" style="--paper:${g.thermal?'#fff':(PAPER[S.paper]||'#fff')};width:${g.W}mm;height:${g.H}mm;padding:${g.m}mm;grid-template-columns:repeat(${g.cols},${g.w}mm);grid-template-rows:repeat(${g.rows},${g.h}mm);transform:scale(${z})">${slots}</div></div>`;
+  }
+  pv.innerHTML=html;
+  fitAll(pv);
+}
+function updatePop(it){
+  const g=geo(),sel=`.pop[data-id="${CSS.escape(it.id)}"]`;
+  $$(sel).forEach(el=>{el.outerHTML=popHTML(it,g)});
+  $$(sel).forEach(fitPop);
+}
+
+/* ---------- Danh sách bên trái ---------- */
+let shown=[];
+function renderSrcs(){
+  const cnt=new Map(),cl=new Set();S.items.forEach(it=>{const s=it.src||'?';cnt.set(s,(cnt.get(s)||0)+1);if(it.cloud)cl.add(s)});
+  const msg=IP.msg?`<span class="cloud${IP.msg[1]?' bad':''}">${esc(IP.msg[0])}</span>`:'';
+  $('#srcs').innerHTML=msg+(cnt.size?[...cnt].map(([s,n])=>{const c=cl.has(s),x=!c||IP.mgr;return`<span class="chip${c?' cl':''}" title="${esc(s)}${c?' · giá chung':' · chỉ trên máy này'}">${c?'☁️ ':''}${esc(s.length>26?s.slice(0,25)+'…':s)} · ${n}${x?`<button data-src="${esc(s)}" title="${c?'Xoá nhóm giá này khỏi giá chung (mọi máy)':'Bỏ các sản phẩm của file này'}">×</button>`:''}</span>`}).join(''):(msg?'':'<span class="mut">Chưa nhập file nào</span>'))
+    +`<label class="mut" style="margin-left:auto" title="Khi nhập file: các màu của cùng một máy, cùng giá, cùng khuyến mãi gộp thành 1 popup"><input type="checkbox" id="merge"${S.merge?' checked':''}> Gộp màu cùng giá</label>`;
+}
+function renderList(){
+  const q=norm($('#q').value),only=$('#onlySel').checked;
+  shown=S.items.filter(it=>(!only||it.sel)&&(!q||norm(view(it).name+' '+(it.codes||[]).join(' ')+' '+(it.colors||[]).join(' ')).includes(q)));
+  const L=$('#list');
+  L.innerHTML=shown.length?shown.slice(0,1500).map(it=>{
+    const v=view(it),ed=Object.keys(it.ov||{}).length;
+    return`<div class="row${it.id===cur?' cur':''}" data-id="${esc(it.id)}"><input type="checkbox"${it.sel?' checked':''} title="In popup này"><div class="nm">${esc(v.name||('Mã '+((it.codes||[])[0]||'?')+' · chưa có tên'))}${it.colors?` <span class="mut">(${it.colors.length} màu)</span>`:''}${ed?' <span class="ed" title="Đã sửa tay">✎</span>':''}${it.sel&&(it.qty??1)!==1?` <span class="mut">×${it.qty}</span>`:''}</div><div class="pr">${vnd(v.sale)||'—'}${v.list>v.sale?`<s>${vnd(v.list)}</s>`:''}</div></div>`;
+  }).join(''):`<div class="empty-list">${S.items.length?'Không có sản phẩm khớp.':(IP.mgr?'Danh sách trống. Bấm 📁 Nạp giá ERP mới nhất hoặc ＋ Thêm SP.':'Danh sách trống. Chờ quản lý nạp giá chung, hoặc quét mã / ＋ Thêm SP để gõ tay.')}</div>`;
+  updateCount();
+}
+function updateCount(){
+  const sel=S.items.filter(i=>i.sel).length,n=printList().length;
+  $('#cnt').textContent=`Chọn ${sel}/${S.items.length} SP · ${n} popup`;
+}
+const renderListSoon=debounce(renderList,200);
+
+/* ---------- Ô sửa ---------- */
+function renderEditor(){
+  const it=byId(cur),ed=$('#ed');
+  if(!it){ed.innerHTML='<div class="mut">Bấm vào tên sản phẩm (hoặc vào popup bên phải) để sửa chữ, giá, khuyến mãi, số bản in.</div>';return}
+  const v=view(it),o=it.ov||{};
+  ed.innerHTML=`<div class="edh"><b>Sửa popup</b><span class="mut">${esc(it.src||'')}${it.date?' · '+esc(it.date):''}</span></div>
+  ${it.colors?`<div class="mut">Gộp ${it.colors.length} màu: ${esc(it.colors.join(', '))}</div>`:''}
+  <label>Tên trên popup<input data-f="name" value="${esc(v.name)}"></label>
+  <div class="g2"><label>Giá gốc<input data-f="list" inputmode="numeric" value="${vnd(v.list)}"></label><label>Giá bán<input data-f="sale" inputmode="numeric" value="${vnd(v.sale)}"></label></div>
+  <div class="g2"><label>Tiêu đề riêng<input data-f="label" value="${esc(o.label??'')}" placeholder="Trống = tiêu đề chung"></label><label>Số bản in<input data-f="qty" type="number" min="0" max="50" value="${it.qty??1}"></label></div>
+  <label>Huy hiệu nhỏ<input data-f="tag" value="${esc(v.tag)}" placeholder="VD: ĐẶC QUYỀN, MỚI VỀ"></label>
+  <label>Khuyến mãi (mỗi dòng một ý)<textarea data-f="promo" rows="5">${esc(v.promo.join('\n'))}</textarea></label>
+  <label>Trả chậm<input data-f="inst" value="${esc(v.inst)}" placeholder="VD: Trả chậm 0% · trả trước 0đ"></label>
+  <label>Thông số (mỗi dòng một ý, hiện khi bật “Thông số”)<textarea data-f="specs" rows="3">${esc(v.specs.join('\n'))}</textarea></label>
+  <div class="mut">Mã: ${esc((it.codes||[]).join(', ')||'—')}</div>
+  <div class="edb"><button id="edReset" title="Trở về chữ và giá trong file">↺ Bỏ phần đã sửa</button><button id="edDel" class="danger">Xoá khỏi danh sách</button></div>`;
+}
+function setCur(id,scrollList){
+  cur=id;
+  $$('.row').forEach(r=>r.classList.toggle('cur',r.dataset.id===id));
+  $$('.pop').forEach(p=>p.classList.toggle('on',p.dataset.id===id));
+  renderEditor();
+  if(scrollList){const r=$(`.row[data-id="${CSS.escape(id)}"]`);if(r)r.scrollIntoView({block:'nearest'})}
+}
+function renderAll(){renderSrcs();renderList();renderEditor();renderPreview()}
+
+/* ---------- Sự kiện ---------- */
+function bindSettings(){
+  $('#size').innerHTML=Object.entries(SIZES).map(([k,z])=>`<option value="${k}">${z.t}</option>`).join('');
+  $$('[data-s]').forEach(el=>{
+    const k=el.dataset.s;
+    if(el.type==='checkbox')el.checked=!!S[k];else el.value=S[k]??'';
+    el.addEventListener(el.type==='checkbox'||el.tagName==='SELECT'?'change':'input',()=>{
+      S[k]=el.type==='checkbox'?el.checked:el.type==='number'?(+el.value||0):el.value;
+      save();
+      if(k==='label'&&cur)renderEditor();
+      (k==='label'||k==='foot'?renderPreviewSoon:renderPreview)();
+    });
+  });
+  const paintChain=()=>$$('#chain button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.chain));
+  paintChain();
+  $('#chain').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.chain=b.dataset.v;paintChain();save();renderPreview()});
+  paintPrinter();
+  $('#printer').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.printer=b.dataset.v;paintPrinter();save();renderPreview()});
+  // Đổi loại giấy thì chọn luôn máy in hợp với loại đó (A8 in nhiệt → máy in nhiệt)
+  $('#size').addEventListener('change',()=>{S.printer=(SIZES[S.size]||{}).pr||'a4';paintPrinter();save();renderPreview()});
+}
+function paintPrinter(){$$('#printer button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.printer))}
+
+/* ---------- Mã sản phẩm in: gõ / quét mã vạch rồi Enter ---------- */
+$('#scanF').addEventListener('submit',e=>{
+  e.preventDefault();
+  const inp=$('#scan'),q=inp.value.trim();inp.value='';inp.focus();
+  scanCode(q);
+});
+function scanCode(q){
+  if(!q)return;
+  if(/^\d{4,}$/.test(q)){
+    const it=S.items.find(i=>(i.codes||[]).includes(q))||S.items.find(i=>(i.codes||[]).some(c=>c.endsWith(q)));
+    if(it){
+      if(it.sel)it.qty=(it.qty>0?it.qty:0)+1;else{it.sel=true;if(!(it.qty>0))it.qty=1}
+      save();$('#q').value='';renderList();renderPreview();setCur(it.id,true);
+      toast(`✓ ${view(it).name}${it.qty>1?` · ${it.qty} bản`:''}`,2000);
+    }else{
+      const id='m:'+q;
+      if(!byId(id))S.items.unshift({id,codes:[q],name:'',list:0,sale:0,promo:[],specs:[],inst:'',date:'',tag:'',src:'Nhập tay',colors:null,sel:true,qty:1,ov:{}});
+      else byId(id).sel=true;
+      cur=id;save();renderAll();
+      toast(`Mã ${q} chưa có trong file giá đã nạp. Gõ tên, giá, khuyến mãi ở ô sửa bên trái (hoặc bấm 📁 Nạp giá ERP mới nhất).`,6000);
+      const n=$('#ed [data-f=name]');if(n)n.focus();
+    }
+  }else{
+    $('#q').value=q;$('#onlySel').checked=false;renderList();
+    if(shown.length===1){shown[0].sel=true;save();renderList();renderPreview();setCur(shown[0].id,true)}
+    else toast(shown.length?`${shown.length} sản phẩm khớp "${q}". Tick cái cần in ở danh sách bên trái.`:`Không thấy "${q}".`);
+  }
+}
+
+/* ---------- 📷 Quét mã vạch bằng camera (điện thoại) ---------- */
+let camStream=null,camDet=null,camLast={c:'',t:0};
+async function openCam(){
+  const dlg=$('#dlgCam'),msg=$('#camMsg');msg.textContent='Đang mở camera…';dlg.showModal();
+  try{
+    if(!('BarcodeDetector' in window)){   // iPhone / máy chưa có sẵn → tải bộ đọc mã (zxing)
+      const m=await import('https://cdn.jsdelivr.net/npm/barcode-detector@2/dist/es/pure.min.js');window.BarcodeDetector=m.BarcodeDetector;
+    }
+    const want=['ean_13','ean_8','code_128','code_39','upc_a','upc_e','itf','qr_code'];
+    const has=await (BarcodeDetector.getSupportedFormats?BarcodeDetector.getSupportedFormats().catch(()=>want):want);
+    camDet=new BarcodeDetector({formats:want.filter(f=>has.includes(f))});
+    camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false});
+    if(!dlg.open){stopCam();return}
+    const v=$('#camV');v.srcObject=camStream;await v.play();msg.textContent='Đưa mã vạch vào khung…';camTick();
+  }catch(e){msg.textContent='Không mở được camera: '+(e.name==='NotAllowedError'?'chưa cho phép dùng camera (bấm 🔒 cạnh địa chỉ trang → cho phép Camera)':e.message)}
+}
+async function camTick(){
+  if(!camStream)return;
+  try{
+    const r=await camDet.detect($('#camV'));
+    const c=(r[0]&&r[0].rawValue||'').trim(),now=Date.now();
+    if(c&&(c!==camLast.c||now-camLast.t>2500)){
+      camLast={c,t:now};if(navigator.vibrate)navigator.vibrate(80);
+      scanCode(c);const it=S.items.find(i=>(i.codes||[]).includes(c));
+      $('#camMsg').textContent=it?`✓ ${view(it).name||c}${it.qty>1?` · ${it.qty} bản`:''}`:`Mã ${c} chưa có giá — gõ tên, giá ở ô sửa`;
+    }
+  }catch{}
+  setTimeout(camTick,250);
+}
+function stopCam(){if(camStream)camStream.getTracks().forEach(t=>t.stop());camStream=null}
+$('#btnCam').onclick=openCam;
+$('#camClose').onclick=()=>$('#dlgCam').close();
+$('#dlgCam').addEventListener('close',stopCam);
+$('#btnOpt').onclick=()=>$('.r2').classList.toggle('open');
+
+/* ---------- Nạp thư mục giá ERP: lấy file mới nhất của từng ngành ---------- */
+$('#btnDir').onclick=()=>$('#dir').click();
+$('#dir').onchange=e=>{
+  const all=[...e.target.files];e.target.value='';
+  const best=new Map();
+  for(const f of all){
+    const path=(f.webkitRelativePath||f.name).replace(/\\/g,'/');
+    if(/\/_cu\//i.test(path)||/m[aẫ]u/i.test(f.name))continue;
+    const m=f.name.match(/^Gia\s+([A-Za-z]{1,4})\s+(\d{1,2})[.\-_](\d{1,2})[^/]*\.xlsx$/i);if(!m)continue;
+    const k=m[1].toUpperCase(),o=best.get(k);
+    if(!o||f.lastModified>o.lastModified)best.set(k,f);
+  }
+  if(!best.size){toast('Thư mục này không có file dạng "Gia DT 14.12.xlsx". Chọn thư mục 03 Dữ liệu\\In Gias\\01 Gia hang ngay.',6000);return}
+  importFiles([...best.values()]);
+};
+const renderPreviewSoon=debounce(renderPreview,250);
+
+$('#btnImp').onclick=()=>$('#file').click();
+$('#file').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)importFiles(f)};
+$('#btnPrint').onclick=()=>{if(printList().length)window.print()};
+$('#btnAdd').onclick=()=>{
+  const id='m:'+Date.now().toString(36);
+  S.items.unshift({id,codes:[],name:'Sản phẩm mới',list:0,sale:0,promo:[],specs:[],inst:'',date:'',tag:'',src:'Thêm tay',colors:null,sel:true,qty:1,ov:{}});
+  cur=id;save();renderAll();
+  const inp=$('#ed [data-f=name]');if(inp){inp.focus();inp.select()}
+};
+$('#btnPaste').onclick=()=>{$('#pasteTxt').value='';$('#dlgPaste').showModal()};
+$('#pasteCancel').onclick=()=>$('#dlgPaste').close();
+$('#pasteOk').onclick=()=>{
+  const t=$('#pasteTxt').value.trim();if(!t){$('#dlgPaste').close();return}
+  const src='Dán '+new Date().toLocaleString('vi-VN',{hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'});
+  let items=tableToItems(parseDelim(t),src);
+  if(!items.length){toast('Không đọc được dòng nào có tên sản phẩm.');return}
+  if(S.merge)items=mergeColors(items);
+  upsert(items,true);$('#dlgPaste').close();save();renderAll();toast(`Đã thêm ${items.length} sản phẩm (đã tick sẵn để in).`);
+};
+
+$('#srcs').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-src]');if(!b)return;
+  const s=b.dataset.src,n=S.items.filter(i=>(i.src||'?')===s).length;
+  const ci=S.items.find(i=>(i.src||'?')===s&&i.cloud);
+  if(ci){
+    if(!IP.mgr||!IP.drop)return;
+    if(!confirm(`Xoá nhóm giá "${ci.grp}" (${s}, ${n} popup) khỏi GIÁ CHUNG? Mọi máy sẽ không thấy các sản phẩm này nữa cho tới khi nạp lại file.`))return;
+    IP.drop(ci.grp).then(()=>{toast('Đã xoá nhóm giá '+ci.grp);IP.reload()}).catch(e=>toast('Lỗi: '+e.message,6000));
+    return;
+  }
+  if(!confirm(`Bỏ ${n} sản phẩm của "${s}" khỏi danh sách? (Phần đã sửa tay của các sản phẩm này cũng mất.)`))return;
+  S.items=S.items.filter(i=>(i.src||'?')!==s);if(cur&&!byId(cur))cur=null;save();renderAll();
+});
+$('#srcs').addEventListener('change',e=>{if(e.target.id==='merge'){S.merge=e.target.checked;save();toast(S.merge?'Lần nhập sau sẽ gộp các màu cùng giá thành 1 popup.':'Lần nhập sau sẽ tách mỗi màu một popup.')}});
+$('#q').addEventListener('input',renderListSoon);
+$('#onlySel').addEventListener('change',renderList);
+$('#selAll').onclick=()=>{shown.forEach(i=>{i.sel=true;if(!(i.qty>0))i.qty=1});save();renderList();renderPreview()};
+$('#selNone').onclick=()=>{S.items.forEach(i=>i.sel=false);save();renderList();renderPreview()};
+$('#list').addEventListener('click',e=>{
+  const row=e.target.closest('.row');if(!row)return;const it=byId(row.dataset.id);if(!it)return;
+  if(e.target.matches('input[type=checkbox]')){
+    it.sel=e.target.checked;if(it.sel&&!(it.qty>0))it.qty=1;save();renderPreview();updateCount();
+    if(it.sel)setCur(it.id,false);return;
+  }
+  setCur(it.id,false);
+  const p=$(`.pop[data-id="${CSS.escape(it.id)}"]`);if(p)p.scrollIntoView({block:'center',behavior:'smooth'});
+});
+$('#pv').addEventListener('click',e=>{const p=e.target.closest('.pop');if(p)setCur(p.dataset.id,true)});
+
+$('#ed').addEventListener('input',e=>{
+  const f=e.target.dataset.f,it=byId(cur);if(!f||!it)return;
+  const val=e.target.value;it.ov=it.ov||{};
+  if(f==='qty'){it.qty=Math.max(0,Math.min(50,parseInt(val,10)||0));save();renderPreview();renderListSoon();return}
+  if(f==='label'){if(val.trim())it.ov.label=val.trim();else delete it.ov.label}
+  else{
+    let nv,same;
+    if(f==='list'||f==='sale'){nv=money(val);same=nv===it[f]}
+    else if(f==='promo'||f==='specs'){nv=val;same=lines(val).join('\n')===(f==='promo'?promoOf(it.promo):(it.specs||[])).join('\n')}
+    else{nv=val.trim();same=nv===String(it[f]??'').trim()}
+    if(same)delete it.ov[f];else it.ov[f]=nv;
+  }
+  save();updatePop(it);renderListSoon();
+});
+$('#ed').addEventListener('click',e=>{
+  const it=byId(cur);if(!it)return;
+  if(e.target.id==='edReset'){it.ov={};save();renderEditor();updatePop(it);renderList()}
+  if(e.target.id==='edDel'&&confirm('Xoá sản phẩm này khỏi danh sách?')){S.items=S.items.filter(i=>i!==it);cur=null;save();renderAll()}
+});
+
+['dragenter','dragover'].forEach(t=>document.addEventListener(t,e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files')){e.preventDefault();document.body.classList.add('drop')}}));
+['dragleave','drop'].forEach(t=>document.addEventListener(t,e=>{if(t==='dragleave'&&e.relatedTarget)return;document.body.classList.remove('drop')}));
+document.addEventListener('drop',e=>{if(e.dataTransfer&&e.dataTransfer.files.length){e.preventDefault();importFiles([...e.dataTransfer.files])}});
+window.addEventListener('resize',debounce(()=>{if(S.zoom==='fit')renderPreview()},250));
+
+bindSettings();renderAll();
+</script>
+<script type="module">
+// D118: đăng nhập dùng chung phiên với tool chính; đọc / ghi bảng giá chung popup_items
+import { sb, loadMe, isManager, errMsg } from "./js/store.js";
+const IP = window.IP;
+async function pull() {
+  const all = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.from("popup_items").select("id,grp,item,updated_at").order("id").range(from, from + 999);
+    if (error) throw error;
+    all.push(...data); if (data.length < 1000) break;
+  }
+  return all;
+}
+IP.reload = async () => { try { IP.applyCloud(await pull()); } catch (e) { IP.status("☁️ Không tải được giá chung: " + errMsg(e), true); } };
+IP.push = async (grp, items) => { const { data, error } = await sb.rpc("popup_put", { p_grp: grp, p_items: items }); if (error) throw new Error(errMsg(error)); return data; };
+IP.drop = async (grp) => { const { error } = await sb.rpc("popup_drop", { p_grp: grp }); if (error) throw new Error(errMsg(error)); };
+let me = null;
+try { me = await loadMe(); } catch (e) { IP.status("☁️ " + errMsg(e), true); }
+if (!me) IP.status("Chưa đăng nhập: mở ← Tool chính, đăng nhập rồi quay lại để dùng giá chung", true);
+else { IP.setRole(isManager()); IP.status("☁️ Đang tải giá chung…"); await IP.reload(); }
+// quay lại trang sau hơn 1 phút (đi kiểm kệ về) → lấy giá mới nhất
+let hidAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { hidAt = Date.now(); return; }
+  if (me && hidAt && Date.now() - hidAt > 60000 && !document.querySelector("dialog[open]")) IP.reload();
+});
+</script>
+</body>
+</html>
