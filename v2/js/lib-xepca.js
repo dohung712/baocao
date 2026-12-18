@@ -17,6 +17,31 @@ export const OVER_LEVEL = { chat: 700, vua: 250, mem: 30 };
 export const isMorning = (p) => p.length > 0 && !p.some((x) => x >= 5);
 export const isDouble = (p) => p.length === 4 && p.join("") !== "1234";
 const W_FAIR = { morning: 150, double: 600, doubleVar: 40 };
+// D120 (18/12, chủ quản duyệt): 4 loại ngày — S ☀️ sáng (liền, không Ca 5/6) · T 🌙 tối (liền, có Ca 5/6, không Ca 1/2)
+// · D 🔁 dài (liền, có cả Ca 1/2 và Ca 5/6) · G ✂️ gãy (không liền) · O nghỉ. "Đúp" = D + G.
+export const kindOf = (p) => {
+  const a = [...(p || [])].map(Number).sort((x, y) => x - y);
+  if (!a.length) return "O";
+  if (a.some((x, t) => t && x !== a[t - 1] + 1)) return "G";
+  const lo = a.some((x) => x <= 2), hi = a.some((x) => x >= 5);
+  return hi ? (lo ? "D" : "T") : "S";
+};
+const kClass = (k) => (k === "D" || k === "G" ? "U" : k);   // so liên tiếp: dài & gãy cùng là "đúp"
+//   fair: số ngày ☀️ / 🌙 / đúp mỗi NV theo tỉ lệ ngày đi làm, lệch > 1 ngày bị phạt nặng · consec: 2 ngày liền cùng loại
+//   · lateEarly: hôm trước làm tới 22h (Ca 6) → hôm sau Ca 1 · hourGap: chênh tổng giờ tuần > hour_gap (giờ)
+//   · shortLong: ngày < 4.5h trong tuần có ngày ≥ 13h · nvPref: ngày trái loại NV thích (sáng / tối)
+const W_K = { kind: 150, dupVar: 40, over1: 600, consec: 300, lateEarly: 200, hourGap: 300, shortLong: 250, nvPref: 80 };
+
+// Sở thích sáng / tối tự học từ lịch cũ: rows [{ staff_id, slots }] → { id: "S" | "T" } (chỉ khi lệch rõ: ≥ 3 ngày và ≥ 1.4 lần)
+export function learnPrefs(rows) {
+  const c = {};
+  for (const r of rows || []) { const k = kindOf(r.slots); if (k !== "S" && k !== "T") continue; const o = (c[String(r.staff_id)] ||= { S: 0, T: 0 }); o[k]++; }
+  const out = {};
+  for (const [id, o] of Object.entries(c)) { if (o.S - o.T >= 3 && o.S >= 1.4 * o.T) out[id] = "S"; else if (o.T - o.S >= 3 && o.T >= 1.4 * o.S) out[id] = "T"; }
+  return out;
+}
+// Sở thích dùng khi xếp: QL chọn trong ⚙️ (nv_pref) > tự học; "none" = không ưu tiên
+export const prefOf = (cfg, auto, id) => { const m = cfg?.nv_pref?.[String(id)]; return m === "S" || m === "T" ? m : m === "none" ? "" : (auto?.[String(id)] || ""); };
 // D37 học theo lịch cũ (store.learned, lib-xepca-learn.js): khối ca hay dùng rẻ hơn, khối hiếm / chưa từng dùng đắt hơn (vẫn được dùng khi thiếu người).
 // Bật học thì rule chỉ còn là "hạn chế": khối đã học vượt giờ tối đa / dưới giờ tối thiểu chỉ bị trừ điểm, OFF tối thiểu thành mềm.
 const W_LEARN = { pat: 110, rule: 2500, off: 400, pref: 0.25 };   // D119: rule (quá giờ tối đa / dưới tối thiểu) nặng lên — khối đã học vượt 14h chỉ dùng khi không còn cách đủ người
@@ -74,7 +99,9 @@ const isoDow = (d) => { const x = new Date(d + "T00:00:00Z").getUTCDay(); return
 //   busy:   [{ staff_id, busy_date, type: "OFF"|"BAN", shifts: [..] }]
 //   cfg:    { max_day_h, min_off, pairs: [[id, id]] }, store: { need: { "1": [6 số], … } }
 //   fixed:  { "<id>|<d>": [ca…] } — ô QL đã chốt tay, giữ nguyên
-export function solve({ days, staff, busy, cfg, store, slots, fixed = {}, seed = 1, restarts = 24 }) {
+//   prev:   { "<id>": [ca…] } — ca ngày liền trước tuần (CN tuần trước) để tính "liên tiếp" / tối → Ca 1
+//   prefs:  { "<id>": "S" | "T" } — sở thích tự học (learnPrefs)
+export function solve({ days, staff, busy, cfg, store, slots, fixed = {}, seed = 1, restarts = 24, prev = {}, prefs = {} }) {
   const hours = slotHours(slots), maxH = Number(cfg?.max_day_h) || 9, minOff = Math.max(0, Math.min(7, Number(cfg?.min_off ?? 1)));
   const minH = Math.min(maxH, Math.max(0, Number(cfg?.min_day_h ?? 4))), minSlots = Math.max(1, Math.min(6, Number(cfg?.min_slots ?? 2)));
   const gapOk = cfg?.gap_ok === true, offReg = cfg?.off_registered_only === true, wShort = cfg?.no_short === true ? W_NOSHORT : W.short;
@@ -87,7 +114,10 @@ export function solve({ days, staff, busy, cfg, store, slots, fixed = {}, seed =
   let PPen = PP();
   const need = days.map((d) => needOf(store, isoDow(d)));
   const maxOver = Math.max(0, Math.min(5, Number(cfg?.max_over ?? 0) || 0)), wEx = OVER_LEVEL[cfg?.over_level] ?? OVER_LEVEL.chat;
-  const fairM = cfg?.fair_morning !== false, fairD = cfg?.fair_double !== false;
+  // D120: công bằng theo 4 loại ngày thay cho D36 (sáng / ca gãy 4 ca); tắt fair_kinds thì quay về D36
+  const fairK = cfg?.fair_kinds !== false, fairM = !fairK && cfg?.fair_morning !== false, fairD = !fairK && cfg?.fair_double !== false;
+  const noConsec = cfg?.no_consec !== false, lateEarly = cfg?.late_early !== false, shortLong = cfg?.short_long !== false;
+  const hourGap = cfg?.hour_gap === undefined || cfg?.hour_gap === null || cfg?.hour_gap === "" ? 4 : Math.max(0, Number(cfg.hour_gap) || 0);
   const PM = () => P.map(isMorning), PD = () => P.map(isDouble);
   const L = cfg?.use_learned !== false && store?.learned?.pats ? store.learned : null;
   const RP = P.map(() => 0);
@@ -135,6 +165,9 @@ export function solve({ days, staff, busy, cfg, store, slots, fixed = {}, seed =
   }
 
   const AVP = AV();
+  const PK = P.map(kindOf), PC = PK.map(kClass), P6 = P.map((p) => p.includes(6)), P1 = P.map((p) => p.includes(1));
+  const pref = staff.map((s) => prefOf(cfg, prefs, s.id));
+  const prevK = staff.map((s) => { const p = prev?.[String(s.id)] || []; return { c: kClass(kindOf(p)), six: p.map(Number).includes(6) }; });
   // Chi phí của cả lịch (đủ nhỏ để tính lại toàn bộ mỗi lần thử)
   function cost(g) {
     let c = 0;
@@ -152,8 +185,32 @@ export function solve({ days, staff, busy, cfg, store, slots, fixed = {}, seed =
       if (fairM) { const mm = m.reduce((s, x) => s + x, 0) / S; for (const x of m) c += W_FAIR.morning * (x - mm) * (x - mm); }
       if (fairD) { const gap = Math.max(...dd) - Math.min(...dd); if (gap > 1) c += (gap - 1) * W_FAIR.double; const md = dd.reduce((s, x) => s + x, 0) / S; for (const x of dd) c += W_FAIR.doubleVar * (x - md) * (x - md); }
     }
+    if (fairK && S > 1) {   // D120: ☀️ / 🌙 / đúp chia theo tỉ lệ ngày đi làm của từng NV
+      const n = staff.map(() => ({ S: 0, T: 0, U: 0, w: 0 }));
+      for (let i = 0; i < S; i++) for (let j = 0; j < D; j++) { const k = g[i][j]; if (!k) continue; n[i].w++; const cl = PC[k]; if (cl !== "O") n[i][cl]++; }
+      const W0 = n.reduce((t, x) => t + x.w, 0) || 1;
+      for (const cl of ["S", "T", "U"]) {
+        const T0 = n.reduce((t, x) => t + x[cl], 0), wv = cl === "U" ? W_K.dupVar : W_K.kind;
+        for (const x of n) { const dev = Math.abs(x[cl] - (T0 * x.w) / W0); c += wv * dev * dev + (dev > 1 ? (dev - 1) * W_K.over1 : 0); }
+      }
+    }
+    for (let i = 0; i < S; i++) {
+      let pc = prevK[i].c, p6 = prevK[i].six, mn = Infinity, mx = 0, nShort = 0;
+      for (let j = 0; j < D; j++) {
+        const k = g[i][j], cl = PC[k];
+        if (k) {
+          if (noConsec && cl === pc) c += W_K.consec;
+          if (lateEarly && p6 && P1[k]) c += W_K.lateEarly;
+          if (pref[i] && (PK[k] === "S" || PK[k] === "T") && PK[k] !== pref[i]) c += W_K.nvPref;
+          const h = PH[k]; if (h < mn) mn = h; if (h > mx) mx = h; if (h < 4.5 - 1e-9) nShort++;
+        }
+        pc = cl; p6 = !!P6[k];
+      }
+      if (shortLong && mx >= 13 - 1e-9 && nShort) c += nShort * W_K.shortLong;
+    }
     const mean = tot.reduce((s, x) => s + x, 0) / (S || 1);
     for (const t of tot) c += W.bal * (t - mean) * (t - mean);
+    if (hourGap > 0 && S > 1) { const gp = Math.max(...tot) - Math.min(...tot) - hourGap; if (gp > 0) c += gp * W_K.hourGap; }
     return c;
   }
 
@@ -191,16 +248,17 @@ export function solve({ days, staff, busy, cfg, store, slots, fixed = {}, seed =
 
   const grid = {};
   for (let i = 0; i < S; i++) for (let j = 0; j < D; j++) grid[String(staff[i].id) + "|" + days[j]] = P[best ? best[i][j] : 0].slice();
-  return { grid, cost: Math.round(bestC), ...report({ days, staff, grid, cfg, store, slots, busy }) };
+  return { grid, cost: Math.round(bestC), ...report({ days, staff, grid, cfg, store, slots, busy, prev, prefs }) };
 }
 
 // Báo cáo 1 lịch (kể cả lịch QL đã sửa tay): thiếu / thừa người từng ca, giờ từng NV, cặp trùng giờ, trùng lịch bận
-export function report({ days, staff, grid, cfg, store, slots, busy }) {
+export function report({ days, staff, grid, cfg, store, slots, busy, prev = {}, prefs = {} }) {
   const hours = slotHours(slots), maxH = Number(cfg?.max_day_h) || 9, minOff = Number(cfg?.min_off ?? 1), minH = Math.min(maxH, Number(cfg?.min_day_h ?? 4));
   const ids = new Set(staff.map((s) => String(s.id)));
   const short = [], over = [], pairHits = [], busyHits = [], longDays = [], shortDays = [], noOff = [], gaps = [], fewSlots = [], nonPref = [], unregOff = [], avoided = [];
   const avoidSet = new Set((cfg?.avoid || []).map(parsePat).filter(Boolean).map(patKey)), offReg = cfg?.off_registered_only === true;
   const minSlots = Math.max(1, Number(cfg?.min_slots ?? 2)), prefSet = new Set((cfg?.prefer || []).map(parsePat).filter(Boolean).map(patKey));
+  const consec = [], lateEarly = [], shortLong = [];
   const cover = {};
   days.forEach((d) => {
     const need = needOf(store, isoDow(d)), cnt = [0, 0, 0, 0, 0, 0];
@@ -214,11 +272,17 @@ export function report({ days, staff, grid, cfg, store, slots, busy }) {
     }
   });
   const per = staff.map((s) => {
-    let h = 0, w = 0, mo = 0, ev = 0, db = 0;
+    let h = 0, w = 0, mo = 0, ev = 0, db = 0, mn = 0, mx = 0;
+    const kc = { S: 0, T: 0, D: 0, G: 0, O: 0 }, hs = [];
+    let pp = (prev?.[String(s.id)] || []).map(Number);
     for (const d of days) {
       const g = grid[s.id + "|" + d] || [];
+      const kd = kindOf(g); kc[kd]++;
+      if (kd !== "O" && kClass(kd) === kClass(kindOf(pp))) consec.push({ id: String(s.id), d, kind: kClass(kd) });
+      if (g.map(Number).includes(1) && pp.includes(6)) lateEarly.push({ id: String(s.id), d });
+      pp = g.map(Number);
       if (g.length) { const so0 = [...g].map(Number).sort((a, b) => a - b); if (isMorning(so0)) mo++; else ev++; if (isDouble(so0)) db++; }
-      const hh = g.reduce((t, x) => t + hours[x - 1], 0); h += hh; if (g.length) w++;
+      const hh = g.reduce((t, x) => t + hours[x - 1], 0); h += hh; if (g.length) { w++; hs.push([d, hh]); }
       if (hh > maxH + 1e-9) longDays.push({ id: String(s.id), d, h: hh });
       if (hh > 0 && hh < minH - 1e-9) shortDays.push({ id: String(s.id), d, h: hh });
       if (g.length && g.length < minSlots) fewSlots.push({ id: String(s.id), d, n: g.length });
@@ -234,12 +298,16 @@ export function report({ days, staff, grid, cfg, store, slots, busy }) {
       }
     }
     if (days.length - w < minOff) noOff.push({ id: String(s.id), off: days.length - w });
-    return { id: String(s.id), name: s.name, hours: Math.round(h * 10) / 10, days: w, morning: mo, evening: ev, double: db };
+    if (hs.length) { mn = Math.min(...hs.map((x) => x[1])); mx = Math.max(...hs.map((x) => x[1])); }
+    if (mx >= 13 - 1e-9) for (const [d, x] of hs) if (x < 4.5 - 1e-9) shortLong.push({ id: String(s.id), d, h: x });
+    return { id: String(s.id), name: s.name, hours: Math.round(h * 10) / 10, days: w, morning: mo, evening: ev, double: kc.D + kc.G,
+      s: kc.S, t: kc.T, d: kc.D, g: kc.G, off: kc.O, minDay: mn, maxDay: mx, pref: prefOf(cfg, prefs, s.id) };
   });
   const rng = (k) => { const v = per.map((p) => p[k]); return v.length ? Math.max(...v) - Math.min(...v) : 0; };
-  const fair = { morningGap: rng("morning"), doubleGap: rng("double") };
+  const dup = per.map((p) => p.d + p.g);
+  const fair = { morningGap: rng("s"), eveningGap: rng("t"), doubleGap: dup.length ? Math.max(...dup) - Math.min(...dup) : 0, hourGap: Math.round(rng("hours") * 10) / 10 };
   const missing = short.reduce((t, x) => t + (x.need - x.have) * hours[x.slot - 1], 0);
-  return { cover, short, over, pairHits, busyHits, longDays, shortDays, fewSlots, nonPref, noOff, gaps, unregOff, avoided, per, fair, missingHours: Math.round(missing * 10) / 10 };
+  return { cover, short, over, pairHits, busyHits, longDays, shortDays, fewSlots, nonPref, noOff, gaps, unregOff, avoided, consec, lateEarly, shortLong, per, fair, missingHours: Math.round(missing * 10) / 10 };
 }
 
 // Bảng Excel cùng dạng "CA LÀM VIỆC.xlsx" (tool khác & baocao v2 đều đọc được):

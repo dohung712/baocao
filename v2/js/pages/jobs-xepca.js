@@ -6,7 +6,7 @@
 //   1 nút 🚀 Lưu & chạy ca lên HRM = duyệt (file Drive + lịch ca trong tool → NV thấy) rồi mở HRM. File Drive nạp SAU bản tool xếp → bảng theo file (file đè hết).
 import { $, $$, esc, toast, modal, confirmBox, vnToday, addDays, dm, dow, dmy, shortName, weekStart, monthStart } from "../ui.js";
 import { sb, S, rpc, callFn, setting, visibleStaff, errMsg, depts, loadSettings } from "../store.js";
-import { solve, report, sheetAoa, importRows, slotHours, parsePat } from "../lib-xepca.js";
+import { solve, report, sheetAoa, importRows, slotHours, parsePat, learnPrefs, kindOf } from "../lib-xepca.js";
 import { parseCaSheet, weeksFromShifts, learnProfile, learnSummary } from "../lib-xepca-learn.js";
 
 const err = (e) => toast(errMsg(e), 5000);
@@ -32,12 +32,14 @@ export async function xepTab(body, alive) {
   const staffAll = store ? visibleStaff().filter((s) => s.dept === store.dept) : [];
   const ids = staffAll.map((s) => s.id);
 
-  const [pr, br, posr, wr] = ids.length ? await Promise.all([
+  const [pr, br, posr, wr, hr] = ids.length ? await Promise.all([
     sb.from("shift_plans").select("*").eq("store", X.store).eq("week", X.week).maybeSingle(),
     sb.from("busy").select("*").in("staff_id", ids).gte("busy_date", days[0]).lte("busy_date", days[6]),
     sb.from("shifts").select("staff_id,d,pos").in("staff_id", ids).neq("pos", "").gte("d", addDays(X.week, -60)).order("d", { ascending: false }).limit(500),
     sb.from("shifts").select("staff_id,d,slots,source,updated_at").in("staff_id", ids).gte("d", days[0]).lte("d", days[6]),
-  ]) : [{}, {}, {}, {}];
+    // D120: 4 tuần trước (học NV thích sáng / tối) + CN tuần trước (tính liên tiếp, tối → Ca 1 sang T2)
+    sb.from("shifts").select("staff_id,d,slots").in("staff_id", ids).gte("d", addDays(X.week, -28)).lt("d", X.week).limit(3000),
+  ]) : [{}, {}, {}, {}, {}];
   if (!alive()) return;
   const busyAll = br.data || [];
   // D37: OFF hợp lệ = đã gửi BCNB và (top thi đua HOẶC top doanh thu trong siêu thị — lũy kế tháng HOẶC T2–T5 tuần hiện tại) hoặc QL đã duyệt
@@ -75,7 +77,17 @@ export async function xepTab(body, alive) {
   const same = (a, b) => [...(a || [])].sort().join() === [...(b || [])].sort().join();
   const changed = new Set(liveRows.length ? Object.keys(X.grid).filter((k) => ids.includes(k.split("|")[0]) && days.includes(k.split("|")[1]) && !same(X.grid[k], live.get(k))) : []);
   X.rows = rowsNow;
-  const rep = store ? report({ days, staff: team, grid: X.grid, cfg, store, slots, busy }) : null;
+  const hist = hr.data || [], dPrev = addDays(X.week, -1), prev = {};
+  for (const r of hist) if (r.d === dPrev) prev[r.staff_id] = r.slots || [];
+  const prefs = learnPrefs(hist); X.autoPref = prefs;
+  const kx = { prev, prefs };
+  const rep = store ? report({ days, staff: team, grid: X.grid, cfg, store, slots, busy, ...kx }) : null;
+  // D120: ô cam = 2 ngày liền cùng loại / tối (Ca 6) → Ca 1 hôm sau / ngày quá ngắn trong tuần có ngày ≥ 13h
+  const KN = { S: "sáng", T: "tối", U: "đúp" }, flag = new Map();
+  const addF = (k, t) => flag.set(k, (flag.has(k) ? flag.get(k) + " · " : "") + t);
+  for (const x of rep?.consec || []) addF(x.id + "|" + x.d, `2 ngày ${KN[x.kind] || ""} liên tiếp`);
+  for (const x of rep?.lateEarly || []) addF(x.id + "|" + x.d, "hôm trước làm tới 22h → Ca 1");
+  for (const x of rep?.shortLong || []) addF(x.id + "|" + x.d, `ngày ngắn ${x.h}h trong tuần có ngày ≥ 13h`);
   const bmap = new Map(busyAll.map((b) => [b.staff_id + "|" + b.busy_date, b]));
   const offRows = offs.map((b) => ({ b, s: offSt(b) })).sort((a, z) => a.b.busy_date.localeCompare(z.b.busy_date));
   const pairOf = new Map(); for (const h of rep?.pairHits || []) { pairOf.set(h.a + "|" + h.d, h); pairOf.set(h.b + "|" + h.d, h); }
@@ -105,18 +117,22 @@ export async function xepTab(body, alive) {
       ${(cfg.prefer || []).length ? `<br>🧩 ${rep.nonPref.length ? `${rep.nonPref.length} ngày-người không theo khối ưu tiên ${esc((cfg.prefer || []).join(" / "))} (để đủ người) — chưa ưng thì bấm 🔁 Xếp lại` : `Mọi ngày đều theo khối ưu tiên ${esc((cfg.prefer || []).join(" / "))}`}` : ""}
       ${rep.shortDays.length ? `<br>⏳ Dưới ${esc(cfg.min_day_h ?? 4)}h/ngày: ${rep.shortDays.map((x) => `${dow(x.d)} ${esc(nm(x.id))} ${x.h}h`).join(", ")}` : ""}
       ${rep.noOff.length ? `<br>😴 Thiếu ngày OFF: ${rep.noOff.map((x) => esc(nm(x.id))).join(", ")}` : ""}
-      ${rep.fair && (cfg.fair_morning !== false || cfg.fair_double !== false) ? `<br>⚖️ Công bằng: ${cfg.fair_morning !== false ? `ngày làm sáng ☀️ chênh ${rep.fair.morningGap} ngày${rep.fair.morningGap > 1 ? " ⚠️" : " ✅"}` : ""}${cfg.fair_double !== false ? `${cfg.fair_morning !== false ? " · " : ""}ca gãy ✂️ chênh ${rep.fair.doubleGap} ngày${rep.fair.doubleGap > 1 ? " ⚠️" : " ✅"}` : ""}` : ""}
+      ${rep.fair ? `<br>⚖️ Công bằng: ☀️ sáng chênh ${rep.fair.morningGap}${rep.fair.morningGap > 1 ? " ⚠️" : " ✅"} · 🌙 tối chênh ${rep.fair.eveningGap}${rep.fair.eveningGap > 1 ? " ⚠️" : " ✅"} · 🔁✂️ đúp chênh ${rep.fair.doubleGap}${rep.fair.doubleGap > 1 ? " ⚠️" : " ✅"} ngày · giờ tuần chênh ${rep.fair.hourGap}h${rep.fair.hourGap > hourGapOf(cfg) && hourGapOf(cfg) > 0 ? " ⚠️" : " ✅"}` : ""}
+      ${rep.consec?.length ? `<br>🟧 2 ngày liền cùng loại: ${rep.consec.map((x) => `${dow(x.d)} ${esc(nm(x.id))} (${KN[x.kind] || ""})`).join(", ")}` : ""}
+      ${rep.lateEarly?.length ? `<br>🟧 Tối (tới 22h) → Ca 1 hôm sau: ${rep.lateEarly.map((x) => `${dow(x.d)} ${esc(nm(x.id))}`).join(", ")}` : ""}
+      ${rep.shortLong?.length ? `<br>🟧 Ngày ngắn trong tuần có ngày ≥ 13h: ${rep.shortLong.map((x) => `${dow(x.d)} ${esc(nm(x.id))} ${x.h}h`).join(", ")}` : ""}
       ${rep.gaps.length && cfg.gap_ok !== true ? `<br>✂️ Ca không liền: ${rep.gaps.map((x) => `${dow(x.d)} ${esc(nm(x.id))}`).join(", ")}` : ""}</div></div>` : ""}
     <div class="tbl-wrap"><table class="nosort jb-grid"><thead><tr><th>NV</th><th class="num">Giờ</th>${days.map((d) => `<th class="num">${dow(d)}<br>${dm(d)}</th>`).join("")}</tr></thead><tbody>
     ${X.rows.map((r, i) => { const counted = i < team.length; const tot = days.reduce((t, d) => t + (X.grid[r.id + "|" + d] || []).reduce((s, x) => s + hours[x - 1], 0), 0);
       return `${i === team.length && others.length ? `<tr><td colspan="9" class="tiny muted">Không đếm vào số người (QL / Trưởng ca / bộ phận khác) — vẫn ghi vào file để nhập HRM</td></tr>` : ""}
-      <tr><td style="white-space:nowrap">${esc(shortName(r.name))}<div class="tiny muted">${esc((r.pos || "chưa rõ bộ phận").replace(/^BP\s*/i, "").replace(/\s*-\s*ĐMX$/i, ""))}</div></td><td class="num">${Math.round(tot * 10) / 10}${(() => { const pp = counted && rep?.per.find((p) => p.id === String(r.id)); return pp && pp.morning !== undefined ? `<div class="tiny muted" style="white-space:nowrap" title="Ngày làm sáng (trước 18h) · ngày làm tối (có ca 5/6) · ngày ca gãy / đúp">☀️${pp.morning} 🌙${pp.evening}${pp.double ? ` ✂️${pp.double}` : ""}</div>` : ""; })()}</td>
+      <tr><td style="white-space:nowrap">${esc(shortName(r.name))}<div class="tiny muted">${esc((r.pos || "chưa rõ bộ phận").replace(/^BP\s*/i, "").replace(/\s*-\s*ĐMX$/i, ""))}</div></td><td class="num">${Math.round(tot * 10) / 10}${(() => { const pp = counted && rep?.per.find((p) => p.id === String(r.id)); return pp && pp.s !== undefined ? `<div class="tiny muted" style="white-space:nowrap" title="Số ngày ☀️ sáng · 🌙 tối · 🔁 dài · ✂️ gãy">☀️${pp.s} 🌙${pp.t}${pp.d ? ` 🔁${pp.d}` : ""}${pp.g ? ` ✂️${pp.g}` : ""}</div>` : ""; })()}</td>
       ${days.map((d) => { const g = X.grid[r.id + "|" + d] || [], b = bmap.get(r.id + "|" + d), bo = b ? offSt(b) : null, bad = b && bo.ok && g.length && (b.type === "OFF" || !b.shifts?.length || g.some((x) => b.shifts.includes(x))), pr2 = counted && pairOf.get(r.id + "|" + d);
-        const ed = changed.has(r.id + "|" + d), was = live.get(r.id + "|" + d);
-        return `<td class="num ${g.length ? "" : "c-off"} ${bad ? "c-bad" : ""}" data-cell="${esc(r.id)}|${d}" style="cursor:pointer${ed ? ";outline:2px dashed var(--warn,#b26a00);outline-offset:-3px" : ""}" title="${ed ? `✏️ Đã sửa — NV đang thấy ${was?.length ? "Ca " + range(was) : "OFF"}, bấm 🚀 để cập nhật · ` : ""}${b ? (b.type === "OFF" ? "Đăng ký OFF · " + bo.t : "Bận ca " + (b.shifts?.join(",") || "cả ngày")) : ""}">${ed ? "✏️" : ""}${g.length ? esc(range(g)) : "OFF"}${b ? `<div class="tiny">${b.type === "OFF" ? (bo.ok ? "🛌OFF" : bo.k === "wait" ? "🛌⏳" : "🛌✗") : "⏳" + (b.shifts?.length ? b.shifts.join(",") : "bận")}</div>` : ""}${pr2 ? " 👥" : ""}</td>`; }).join("")}</tr>`; }).join("")}
+        const ed = changed.has(r.id + "|" + d), was = live.get(r.id + "|" + d), fl = counted && flag.get(r.id + "|" + d);
+        return `<td class="num ${g.length ? "" : "c-off"} ${bad ? "c-bad" : ""}" data-cell="${esc(r.id)}|${d}" style="cursor:pointer${ed ? ";outline:2px dashed var(--warn,#b26a00);outline-offset:-3px" : ""}${fl ? ";box-shadow:inset 0 0 0 2px #f59e0b;background:#fff7ed" : ""}" title="${fl ? "🟧 " + esc(fl) + " · " : ""}${ed ? `✏️ Đã sửa — NV đang thấy ${was?.length ? "Ca " + range(was) : "OFF"}, bấm 🚀 để cập nhật · ` : ""}${b ? (b.type === "OFF" ? "Đăng ký OFF · " + bo.t : "Bận ca " + (b.shifts?.join(",") || "cả ngày")) : ""}">${ed ? "✏️" : ""}${g.length ? esc(range(g)) : "OFF"}${b ? `<div class="tiny">${b.type === "OFF" ? (bo.ok ? "🛌OFF" : bo.k === "wait" ? "🛌⏳" : "🛌✗") : "⏳" + (b.shifts?.length ? b.shifts.join(",") : "bận")}</div>` : ""}${pr2 ? " 👥" : ""}</td>`; }).join("")}</tr>`; }).join("")}
     </tbody><tfoot>${[1, 2, 3, 4, 5, 6].map((x) => `<tr><td class="tiny">Ca ${x} <span class="muted">${esc(slots[x - 1] || "")}</span></td><td></td>${days.map((d) => { const c = rep?.cover[d]?.[x - 1] || { need: 0, have: 0 };
         return `<td class="num tiny" style="${c.have < c.need ? "background:var(--bad-bg,#fde2e2);color:var(--bad,#b42318);font-weight:600" : c.have > c.need ? "background:var(--warn-soft,#fff1dc);color:var(--warn,#b26a00);font-weight:600" : ""}">${c.have}/${c.need}</td>`; }).join("")}</tr>`).join("")}</tfoot></table></div>
-    <p class="tiny muted">Dòng cuối: số người All In One đã xếp / cần (đỏ = thiếu, cam = dư). ✏️ viền cam = đã sửa, NV chưa thấy (🚀 để cập nhật) · 🛌 OFF hợp lệ · 🛌⏳ xin OFF chờ QL duyệt · 🛌✗ xin OFF không được xếp · ⏳ bận ca · 👥 cặp trái ca đang trùng giờ · ô đỏ = trùng lịch bận. ☀️ / 🌙 / ✂️ dưới cột Giờ: số ngày làm sáng / tối / ca gãy.</p>`}
+    <p class="tiny muted">Dòng cuối: số người All In One đã xếp / cần (đỏ = thiếu, cam = dư). ✏️ viền cam = đã sửa, NV chưa thấy (🚀 để cập nhật) · 🛌 OFF hợp lệ · 🛌⏳ xin OFF chờ QL duyệt · 🛌✗ xin OFF không được xếp · ⏳ bận ca · 👥 cặp trái ca đang trùng giờ · ô đỏ = trùng lịch bận · 🟧 ô viền cam = 2 ngày liền cùng loại / tối → Ca 1 / ngày quá ngắn (rê chuột xem lý do). ☀️ / 🌙 / 🔁 / ✂️ dưới cột Giờ: số ngày sáng / tối / dài / gãy.</p>
+    ${rep ? statsTable(rep, cfg) : ""}`}
   </div>
   ${store && offRows.length ? `<div class="card" style="margin-bottom:14px"><div class="card-h"><h3>🛌 Xin OFF tuần này (${offRows.length})</h3><span class="small muted">Tự xếp OFF khi đã gửi BCNB + top ${topN} thi đua hoặc doanh thu (lũy kế tháng hoặc T2–T5 tuần hiện tại)</span></div>
     ${offRows.map(({ b, s }) => `<div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding:6px 0"><span><b>${dow(b.busy_date)} ${dm(b.busy_date)}</b> · ${esc(nm(b.staff_id))} — <span class="small">${esc(s.t)}</span></span>
@@ -125,11 +141,11 @@ export async function xepTab(body, alive) {
     <p class="tiny muted">Duyệt / không duyệt xong bấm 🔁 Xếp lại để lịch cập nhật. NV chưa gửi BCNB thì tool không xếp OFF (QL muốn cho nghỉ thì bấm ô để sửa tay).</p></div>` : ""}
   ${store ? learnCard(store, cfg) : ""}
   <div class="card"><div class="card-h"><h3>⚙️ Rule xếp ca</h3><button class="btn small" type="button" id="xpCfgT">${X.showCfg ? "Thu gọn" : "Mở"}</button></div>
-    ${X.showCfg ? cfgForm(cfg, slots) : `<p class="small muted">Giờ ${esc(cfg.min_day_h ?? 4)}–${esc(cfg.max_day_h)}h/ngày · ≥ ${esc(cfg.min_slots ?? 2)} ca/ngày làm · ưu tiên ${esc(patTxt(cfg.prefer) || "—")}${(cfg.avoid || []).length ? ` · hạn chế ${esc(patTxt(cfg.avoid))}` : ""} · ca gãy ${cfg.gap_ok === true ? "được" : "không"} · ${cfg.off_registered_only === true ? "chỉ OFF khi NV đăng ký" : `OFF ≥ ${esc(cfg.min_off)} ngày/tuần`}${cfg.no_short === true ? " · tuyệt đối đủ người" : ""} · dư tối đa ${esc(cfg.max_over ?? 0)} người/ca (${({ chat: "chặt", vua: "vừa", mem: "mềm" })[cfg.over_level || "chat"]}) · công bằng ☀️ ${cfg.fair_morning !== false ? "bật" : "tắt"} / ✂️ ${cfg.fair_double !== false ? "bật" : "tắt"} · ${(cfg.pairs || []).length} cặp trái ca · ${stores.length} siêu thị. Bấm Mở để gõ rule bằng chữ (AI tự hiểu) hoặc sửa thông số.</p>${(cfg.rule_notes || []).length ? `<p class="small" style="margin-bottom:0"><b>📝 Rule đang dùng:</b></p>${ruleNotes(cfg)}` : ""}`}
+    ${X.showCfg ? cfgForm(cfg, slots) : `<p class="small muted">Giờ ${esc(cfg.min_day_h ?? 4)}–${esc(cfg.max_day_h)}h/ngày · ≥ ${esc(cfg.min_slots ?? 2)} ca/ngày làm · ưu tiên ${esc(patTxt(cfg.prefer) || "—")}${(cfg.avoid || []).length ? ` · hạn chế ${esc(patTxt(cfg.avoid))}` : ""} · ca gãy ${cfg.gap_ok === true ? "được" : "không"} · ${cfg.off_registered_only === true ? "chỉ OFF khi NV đăng ký" : `OFF ≥ ${esc(cfg.min_off)} ngày/tuần`}${cfg.no_short === true ? " · tuyệt đối đủ người" : ""} · dư tối đa ${esc(cfg.max_over ?? 0)} người/ca (${({ chat: "chặt", vua: "vừa", mem: "mềm" })[cfg.over_level || "chat"]}) · công bằng sáng / tối / đúp ${cfg.fair_kinds !== false ? "bật" : "tắt"} · hạn chế liên tiếp ${cfg.no_consec !== false ? "bật" : "tắt"} · tối → Ca 1 ${cfg.late_early !== false ? "hạn chế" : "tắt"} · giờ tuần chênh ≤ ${hourGapOf(cfg) || "—"}h · ${(cfg.pairs || []).length} cặp trái ca · ${stores.length} siêu thị. Bấm Mở để gõ rule bằng chữ (AI tự hiểu) hoặc sửa thông số.</p>${(cfg.rule_notes || []).length ? `<p class="small" style="margin-bottom:0"><b>📝 Rule đang dùng:</b></p>${ruleNotes(cfg)}` : ""}`}
   </div>`;
 
   const save = async () => {
-    const r2 = report({ days, staff: team, grid: X.grid, cfg, store, slots, busy });
+    const r2 = report({ days, staff: team, grid: X.grid, cfg, store, slots, busy, ...kx });
     const r = await rpc("xepca_save", { p_store: X.store, p_week: X.week, p_grid: X.grid, p_rows: X.rows,
       p_stats: { missing: r2.missingHours, short: r2.short.length, pairs: r2.pairHits.length, busy: r2.busyHits.length, per: r2.per.map((p) => [p.id, p.hours]) } });
     X.dirty = false; X.loaded = ""; return r;
@@ -207,7 +223,7 @@ export async function xepTab(body, alive) {
       if (X.plan?.status === "approved" && !(await confirmBox("Xếp lại tuần đã duyệt?", "Bản đã duyệt sẽ quay về nháp, phải duyệt lại (và nhập lại HRM).", "Xếp lại"))) return;
       const b = e.target.closest("#xpRun"); b.disabled = true; b.textContent = "Đang xếp…";
       await new Promise((r) => setTimeout(r, 30));
-      const res = solve({ days, staff: team, busy, cfg, store, slots, seed: (Date.now() % 2147483647) || 1 });   // mỗi lần bấm 1 lịch khác (rule 24/11: chưa đạt thì bấm sắp lại)
+      const res = solve({ days, staff: team, busy, cfg, store, slots, ...kx, seed: (Date.now() % 2147483647) || 1 });   // mỗi lần bấm 1 lịch khác (rule 24/11: chưa đạt thì bấm sắp lại)
       for (const s of team) for (const d of days) X.grid[s.id + "|" + d] = res.grid[s.id + "|" + d];
       X.dirty = true;
       try { await save(); toast(res.short.length ? `Đã xếp — còn thiếu ${res.missingHours} giờ-người (xem ô đỏ)` : "Đã xếp đủ người mọi ca", 4000); } catch (x) { err(x); }
@@ -234,7 +250,7 @@ export async function xepTab(body, alive) {
     if (e.target.closest("#xpGo")) {
       const need = st !== "approved" || changed.size > 0 || X.dirty || !!X.fromFile;   // bảng đang theo file mới hơn bản đã duyệt → lưu lại để HRM nhận đúng bảng
       if (need) {
-        const r2 = report({ days, staff: team, grid: X.grid, cfg, store, slots, busy });
+        const r2 = report({ days, staff: team, grid: X.grid, cfg, store, slots, busy, ...kx });
       if (r2.busyHits.length && !(await confirmBox("Còn xếp trùng OFF / bận", `${r2.busyHits.length} chỗ trùng lịch NV đã đăng ký (ưu tiên 1–2). Vẫn duyệt?`, "Vẫn duyệt", true))) return;
       if (!(await confirmBox(`Lưu & chạy ca ${X.store} tuần ${dm(days[0])} lên HRM?`, `Lưu file <b>${esc(fileName(days))}</b> vào Drive “02 - Lịch ca làm việc”, cập nhật lịch ca trong tool (NV thấy ngay)${r2.short.length ? ` · ⚠️ còn thiếu ${r2.missingHours} giờ-người` : ""}.`, "🚀 Lưu & chạy"))) return;
       }
@@ -267,8 +283,8 @@ function ruleNotes(cfg) {
 }
 function previewBox(p, cfg) {
   if (!p) return "";
-  const keys = [["max_over", "Dư tối đa mỗi ca"], ["over_level", "Mức giữ đúng số người"], ["fair_morning", "Công bằng ngày làm sáng"], ["fair_double", "Công bằng ca gãy (chênh ≤ 1)"], ["max_day_h", "Giờ tối đa / ngày"], ["min_day_h", "Giờ tối thiểu / ngày làm"], ["min_slots", "Số ca tối thiểu / ngày làm"], ["min_off", "Ngày OFF tối thiểu"], ["prefer", "Khối ưu tiên"], ["forbid", "Khối cấm"], ["count_pos", "Bộ phận được đếm"], ["pairs", "Cặp trái ca"]];
-  const show = (v) => (Array.isArray(v) ? v.map((x) => (Array.isArray(x) ? x.join(" ↔ ") : x)).join(", ") || "(không)" : v ?? "(mặc định)");
+  const keys = [["max_over", "Dư tối đa mỗi ca"], ["over_level", "Mức giữ đúng số người"], ["fair_morning", "Công bằng ngày làm sáng"], ["fair_double", "Công bằng ca gãy (chênh ≤ 1)"], ["fair_kinds", "Công bằng sáng / tối / đúp"], ["no_consec", "Hạn chế 2 ngày liền cùng loại"], ["late_early", "Hạn chế tối → Ca 1"], ["hour_gap", "Giờ tuần chênh tối đa"], ["short_long", "Tránh ngày ngắn khi có ngày ≥ 13h"], ["gap_ok", "Cho ca gãy"], ["avoid", "Khối hạn chế"], ["off_registered_only", "Chỉ OFF khi NV đăng ký"], ["no_short", "Tuyệt đối đủ người"], ["nv_pref", "NV thích sáng / tối"], ["max_day_h", "Giờ tối đa / ngày"], ["min_day_h", "Giờ tối thiểu / ngày làm"], ["min_slots", "Số ca tối thiểu / ngày làm"], ["min_off", "Ngày OFF tối thiểu"], ["prefer", "Khối ưu tiên"], ["forbid", "Khối cấm"], ["count_pos", "Bộ phận được đếm"], ["pairs", "Cặp trái ca"]];
+  const show = (v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.entries(v).map(([k, x]) => `${shortName(visibleStaff().find((s) => s.id === k)?.name || k)}: ${({ S: "sáng", T: "tối", none: "không" })[x] || x}`).join(", ") || "(không)" : Array.isArray(v) ? v.map((x) => (Array.isArray(x) ? x.join(" ↔ ") : x)).join(", ") || "(không)" : v ?? "(mặc định)");
   const ch = keys.filter(([k]) => JSON.stringify(p.cfg[k] ?? null) !== JSON.stringify(cfg[k] ?? null)).map(([k, l]) => `<li>${esc(l)}: ${esc(show(cfg[k]))} → <b>${esc(show(p.cfg[k]))}</b></li>`);
   const needCh = (p.cfg.stores || []).some((s, i) => JSON.stringify(s.need) !== JSON.stringify(cfg.stores?.[i]?.need)) ? `<li>Số người cần mỗi ca: <b>có thay đổi</b> (xem bảng sau khi áp dụng)</li>` : "";
   return `<div class="banner ${p.unsupported.length ? "warn" : "ok"}" style="margin-top:8px"><div>
@@ -277,10 +293,32 @@ function previewBox(p, cfg) {
     ${p.unsupported.length ? `<b>⚠️ Chưa làm được / cần xem lại:</b><ul class="small" style="margin:4px 0 0 18px">${p.unsupported.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
     <div class="row" style="margin-top:6px"><button class="btn primary small" type="button" id="xpRuleApply">✅ Áp dụng</button><button class="btn small" type="button" id="xpRuleCancel">Bỏ</button></div></div></div>`;
 }
+const hourGapOf = (cfg) => (cfg.hour_gap === undefined || cfg.hour_gap === null || cfg.hour_gap === "" ? 4 : Number(cfg.hour_gap) || 0);
+const onOff = (id, label, on, txt) => `<label>${esc(label)}<select id="${id}"><option value="1" ${on ? "selected" : ""}>${esc(txt)}</option><option value="0" ${on ? "" : "selected"}>Tắt</option></select></label>`;
+const KIND_TXT = { S: "☀️ Sáng", T: "🌙 Tối" };
+// D120: bảng thống kê từng NV — số ngày theo loại, giờ tuần, ngày ngắn / dài nhất, sở thích
+function statsTable(rep, cfg) {
+  const per = rep.per || []; if (!per.length) return "";
+  const rg = (k) => { const v = per.map((p) => p[k]); return Math.max(...v) - Math.min(...v); }, hot = (k) => (rg(k) > 1 ? ' style="color:var(--warn,#b26a00);font-weight:600"' : "");
+  const dup = per.map((p) => p.d + p.g), dupHot = Math.max(...dup) - Math.min(...dup) > 1 ? ' style="color:var(--warn,#b26a00);font-weight:600"' : "";
+  const hg = hourGapOf(cfg), hHot = hg > 0 && rg("hours") > hg ? ' style="color:var(--warn,#b26a00);font-weight:600"' : "";
+  return `<h4 style="margin:10px 0 4px">📊 Thống kê từng NV</h4><div class="tbl-wrap"><table class="nosort"><thead><tr><th>NV</th><th class="num" title="Sáng: khối liền, không Ca 5/6">☀️</th><th class="num" title="Tối: khối liền có Ca 5/6, không Ca 1/2">🌙</th><th class="num" title="Dài: khối liền có cả Ca 1/2 và Ca 5/6">🔁</th><th class="num" title="Gãy: khối không liền">✂️</th><th class="num">OFF</th><th class="num">Giờ tuần</th><th class="num">Ngày ngắn–dài</th><th>Thích</th></tr></thead><tbody>
+    ${per.map((p, i) => `<tr><td style="white-space:nowrap">${esc(shortName(p.name))}</td><td class="num"${hot("s")}>${p.s}</td><td class="num"${hot("t")}>${p.t}</td><td class="num"${dupHot}>${p.d}</td><td class="num"${dupHot}>${p.g}</td><td class="num">${p.off}</td><td class="num"${hHot}>${p.hours}</td><td class="num">${p.days ? `${p.minDay}–${p.maxDay}h` : "—"}</td><td class="tiny">${KIND_TXT[p.pref] || "—"}${cfg.nv_pref?.[p.id] ? "" : p.pref ? " (tự học)" : ""}</td></tr>`).join("")}
+  </tbody></table></div><p class="tiny muted">Cam = chênh quá mức (☀️ / 🌙 / đúp > 1 ngày, giờ tuần > ${esc(hg)}h). Đúp = 🔁 dài + ✂️ gãy. "Thích" tự học từ 4 tuần trước, QL sửa ở ⚙️ Rule xếp ca.</p>`;
+}
+// D120: sở thích từng NV (Tự động = học từ lịch 4 tuần trước)
+function prefTable(cfg) {
+  const dset = new Set((cfg.stores || []).map((s) => s.dept).filter(Boolean)), auto = X.autoPref || {};
+  const staff = visibleStaff().filter((s) => dset.has(s.dept));
+  if (!staff.length) return "";
+  return `<h4 style="margin:14px 0 4px">☀️🌙 NV thích làm sáng / tối</h4><p class="tiny muted">Chỉ là ưu tiên nhẹ — sau đủ người và công bằng. Tự động = tool học từ lịch 4 tuần trước.</p>
+    <div class="fields">${staff.map((s) => { const v = cfg.nv_pref?.[s.id] || ""; return `<label>${esc(shortName(s.name))} <span class="tiny muted">${esc(s.dept)}</span><select class="xc-nvpref" data-id="${esc(s.id)}">
+      <option value="" ${v ? "" : "selected"}>Tự động${auto[s.id] ? ` (đang: ${KIND_TXT[auto[s.id]]})` : " (chưa rõ)"}</option><option value="S" ${v === "S" ? "selected" : ""}>☀️ Thích sáng</option><option value="T" ${v === "T" ? "selected" : ""}>🌙 Thích tối</option><option value="none" ${v === "none" ? "selected" : ""}>Không ưu tiên</option></select></label>`; }).join("")}</div>`;
+}
 function cfgForm(cfg, slots) {
   const staff = visibleStaff(), opt = (v) => `<option value="">— chọn NV —</option>${staff.map((s) => `<option value="${esc(s.id)}" ${String(v) === s.id ? "selected" : ""}>${esc(s.name)} (${esc(s.id)})</option>`).join("")}`;
   if (!X.rules) X.rules = ruleItems(cfg);
-  return `<div class="banner info" style="margin-bottom:10px"><div><b>Thứ tự ưu tiên khi xếp:</b> 1. OFF hợp lệ (BCNB + top / QL duyệt)${cfg.off_registered_only === true ? " — không đăng ký OFF thì luôn đi làm" : ""} · 2. Lịch bận (theo ca) · 3. <b>Đủ người mỗi ca</b>${cfg.no_short === true ? " (tuyệt đối)" : ""} · 4. <b>Không dư người</b> (theo mức bên dưới${cfg.off_registered_only === true ? "; dư vì không ai đăng ký OFF thì để dư" : ""}) · 5. 📚 Giống lịch cũ (nếu bật) · 6. Rule bên dưới — chỉ để <b>hạn chế</b>, không bắt buộc · 7. Công bằng ngày sáng / ca gãy, chia đều giờ.</div></div>
+  return `<div class="banner info" style="margin-bottom:10px"><div><b>Thứ tự ưu tiên khi xếp:</b> 1. OFF hợp lệ (BCNB + top / QL duyệt)${cfg.off_registered_only === true ? " — không đăng ký OFF thì luôn đi làm" : ""} · 2. Lịch bận (theo ca) · 3. <b>Đủ người mỗi ca</b>${cfg.no_short === true ? " (tuyệt đối)" : ""} · 4. <b>Không dư người</b> (theo mức bên dưới${cfg.off_registered_only === true ? "; dư vì không ai đăng ký OFF thì để dư" : ""}) · 5. 📚 Giống lịch cũ (nếu bật) · 6. Rule bên dưới — chỉ để <b>hạn chế</b>, không bắt buộc · 7. Công bằng ☀️ sáng / 🌙 tối / đúp (🔁 dài + ✂️ gãy) chênh ≤ 1 ngày · hạn chế 2 ngày liền cùng loại · hạn chế tối (22h) → Ca 1 · giờ tuần chênh ≤ ${esc(hourGapOf(cfg) || "—")}h · 8. NV thích sáng / tối (bảng cuối).</div></div>
     <h4 style="margin:0 0 4px">📝 Rule bằng chữ</h4>
     <p class="small muted">Mỗi dòng 1 rule. Tick ☑ để dùng, bỏ tick để tạm tắt, sửa chữ trực tiếp, ✕ để xoá, ô cuối hoặc nút ＋ gợi ý để thêm rule. Sửa xong bấm 🤖 AI đọc lại → xem AI hiểu đúng chưa → ✅ Áp dụng.</p>
     <div id="xcRules">${X.rules.map((r, i) => `<div class="row xc-rule" style="margin-bottom:4px;flex-wrap:nowrap"><input type="checkbox" data-ron="${i}" ${r.on ? "checked" : ""} title="Bật / tắt rule"><input class="grow" data-rtx="${i}" value="${esc(r.t)}" style="width:auto;${r.on ? "" : "opacity:.5;text-decoration:line-through"}"><button class="btn small ghost" type="button" data-rdel="${i}" title="Xoá rule">✕</button></div>`).join("")}</div>
@@ -302,12 +340,16 @@ function cfgForm(cfg, slots) {
       <label>Ngày OFF tối thiểu / tuần<input id="xcOff" type="number" min="0" max="6" value="${esc(cfg.min_off)}"></label>
       <label>Dư tối đa mỗi ca (người)<input id="xcOverMax" type="number" min="0" max="5" value="${esc(cfg.max_over ?? 0)}"></label>
       <label>Mức giữ đúng số người<select id="xcOverLv">${[["chat", "Chặt — không dư (ưu tiên hơn khối ca)"], ["vua", "Vừa"], ["mem", "Mềm — cho dư thoải mái"]].map(([v, l]) => `<option value="${v}" ${(cfg.over_level || "chat") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-      <label>Công bằng ngày làm sáng ☀️ (ca trước 18h)<select id="xcFairM"><option value="1" ${cfg.fair_morning !== false ? "selected" : ""}>Bật — số ngày sáng các NV gần bằng nhau</option><option value="0" ${cfg.fair_morning === false ? "selected" : ""}>Tắt</option></select></label>
-      <label>Công bằng ca gãy / đúp ✂️ (4 ca, khác 1-2-3-4)<select id="xcFairD"><option value="1" ${cfg.fair_double !== false ? "selected" : ""}>Bật — số ngày ca gãy chênh tối đa 1</option><option value="0" ${cfg.fair_double === false ? "selected" : ""}>Tắt</option></select></label>
+      ${onOff("xcFairK", "Công bằng ☀️ sáng / 🌙 tối / đúp", cfg.fair_kinds !== false, "Bật — mỗi loại chênh tối đa 1 ngày (theo số ngày đi làm)")}
+      ${onOff("xcConsec", "2 ngày liền cùng loại (sáng-sáng, tối-tối, đúp-đúp)", cfg.no_consec !== false, "Hạn chế (tính cả CN tuần trước → T2)")}
+      ${onOff("xcLate", "Hôm trước làm tới 22h → hôm sau Ca 1", cfg.late_early !== false, "Hạn chế — ưu tiên vào từ Ca 2")}
+      ${onOff("xcShortLong", "Ngày < 4.5h khi tuần có ngày ≥ 13h", cfg.short_long !== false, "Hạn chế")}
+      <label>Tổng giờ tuần các NV chênh tối đa (giờ, 0 = tắt)<input id="xcHourGap" type="number" min="0" max="40" step="0.5" value="${esc(hourGapOf(cfg))}"></label>
       <label>Bộ phận được đếm số người (cách nhau dấu phẩy)<input id="xcPos" value="${esc((cfg.count_pos || []).join(", "))}"></label></div>
     <h4 style="margin:12px 0 4px">👥 Cặp “trái ca” (không làm chung giờ nếu có thể)</h4>
     ${(cfg.pairs || []).map((p, i) => `<div class="row xc-pair" style="margin-bottom:4px"><select class="xpA">${opt(p[0])}</select> ↔ <select class="xpB">${opt(p[1])}</select><button class="btn small" type="button" data-pdel="${i}">✕</button></div>`).join("")}
     <button class="btn small" type="button" id="xpPairAdd">＋ Thêm cặp</button>
+    ${prefTable(cfg)}
     ${(cfg.stores || []).map((s, k) => `<h4 style="margin:14px 0 4px">🏬 ${esc(s.code)}</h4><div class="fields xc-store" data-k="${k}">
         <label>Tên<input class="xsName" value="${esc(s.name || "")}"></label>
         <label>Bộ phận NV trong tool<select class="xsDept">${["", ...depts()].map((d) => `<option ${d === s.dept ? "selected" : ""} value="${esc(d)}">${esc(d || "— chọn —")}</option>`).join("")}</select></label></div>
@@ -325,7 +367,8 @@ function readCfg(cfg) {
   if ($("#xcAvoid")) { c.avoid = pats($("#xcAvoid").value); c.gap_ok = $("#xcGap").value === "1"; c.off_registered_only = $("#xcOffReg").value === "1"; c.no_short = $("#xcNoShort").value === "1"; }
   if (X.rules) { c.rule_items = X.rules.filter((r) => r.t.trim()); c.text_rules = c.rule_items.filter((r) => r.on).map((r) => r.t.trim()).join("\n"); }
   c.max_over = Math.max(0, Math.min(5, Number($("#xcOverMax")?.value) || 0)); c.over_level = $("#xcOverLv")?.value || "chat";
-  if ($("#xcFairM")) { c.fair_morning = $("#xcFairM").value === "1"; c.fair_double = $("#xcFairD").value === "1"; }
+  if ($("#xcFairK")) { c.fair_kinds = $("#xcFairK").value === "1"; c.no_consec = $("#xcConsec").value === "1"; c.late_early = $("#xcLate").value === "1"; c.short_long = $("#xcShortLong").value === "1"; c.hour_gap = Math.max(0, Math.min(40, Number($("#xcHourGap").value) || 0)); }
+  if ($$(".xc-nvpref").length) { c.nv_pref = {}; for (const s of $$(".xc-nvpref")) if (s.value) c.nv_pref[s.dataset.id] = s.value; }
   c.min_off = Number($("#xcOff").value) || 0;
   c.count_pos = $("#xcPos").value.split(",").map((x) => x.trim()).filter(Boolean);
   c.pairs = $$(".xc-pair").map((r) => [r.querySelector(".xpA").value, r.querySelector(".xpB").value]);
