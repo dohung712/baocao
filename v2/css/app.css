@@ -1278,3 +1278,30 @@ body.sr-lock{overflow:hidden}
 
 /* D56 */
 .ia-row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line)}.ia-n{flex:1 1 200px;min-width:0}
+/* D122 thẻ gộp */
+.cb-list{display:flex;flex-direction:column;gap:8px}
+.cb-it{border:1px solid var(--line);border-radius:12px;padding:9px 10px;background:var(--card,transparent)}
+.cb-it.done{opacity:.75;background:var(--bg)}
+.cb-it.lock{opacity:.6}
+.cb-h{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.cb-sh{font-size:11px;padding:1px 6px;border-radius:8px;background:var(--bg);border:1px solid var(--line);font-weight:500}
+.cb-d{margin-top:2px}
+.cb-st{margin-top:3px}
+.cb-tk{display:flex;flex-direction:row;gap:10px;align-items:flex-start;cursor:pointer;color:var(--ink);font-size:14px;text-align:left}
+.cb-tk input{width:22px;height:22px;flex:none;margin-top:1px}
+.cb-yn{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.cb-yn label{display:flex;flex-direction:row;gap:6px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:7px 10px;color:var(--ink);font-size:14px}
+#cbBox .jb-checks label,.rp-combo .jb-checks label{flex-direction:row;justify-content:flex-start;text-align:left;color:var(--ink);font-size:14px}
+.cb-yn input{width:18px;height:18px}
+.cb-ph{margin-top:6px}
+.cb-pbtn{margin-top:6px;gap:6px;align-items:center}
+.cb-link{width:100%;margin-top:6px}
+.cb-shared{border-style:dashed}
+.e-nhac{margin:6px 0;text-align:left;font-size:13px;border-style:dashed}
+/* D122 🖼️ ảnh tổng kết ngày */
+.ds-list { display: grid; gap: 12px; }
+.ds-fig { margin: 0; display: grid; gap: 6px; }
+.ds-fig figcaption { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.ds-fig img { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line, #e3e8ee); display: block; background: #fff; }
+.ds-card .ds-h { margin: 0; font-size: 17px; }
+.ds-card .ds-sub { margin: 2px 0 10px; }

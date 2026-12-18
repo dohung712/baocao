@@ -24,7 +24,12 @@ async function pool() {
   const qls = new Set(mgr.map((m) => String(m.staff_id)));
   return staff.filter((s) => !qls.has(String(s.id)) && /tgd|topzone|aar|\bpg\b/i.test(String(s.dept || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d")));
 }
-const mkJob = async (j: Record<string, unknown>) => (await rest("jobs", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ proof: "none", photo_min: 0, photo_max: 6, created_by: "tu-dong", ...j }) }))[0];
+// D122 (từ COMBO_FROM): việc "🧹 Đăng ký lịch vệ sinh / Vệ sinh bù" không còn là thẻ riêng — chỉ nhắc trong tin 🕑 Vào ca + dòng nhắc trên trang Ca (combo.k = "nhac")
+const comboFrom = async () => String((await rest("settings?select=value&key=eq.COMBO_FROM").catch(() => []))[0]?.value || "2026-12-21");
+const mkJob = async (j: Record<string, unknown>) => {
+  const nhac = vnParts().date >= (await comboFrom()) ? { combo: { k: "nhac" } } : {};
+  return (await rest("jobs", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ proof: "none", photo_min: 0, photo_max: 6, created_by: "tu-dong", ...nhac, ...j }) }))[0];
+};
 
 // ---------- việc đăng ký cho ngày trống ----------
 export async function cleanAssign(vn = vnParts()) {

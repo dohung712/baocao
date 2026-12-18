@@ -154,6 +154,13 @@ async function takenAt(file, fromCam) {
 
 const b64 = (blob) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1] || ""); fr.onerror = () => rej(new Error("Không đọc được ảnh")); fr.readAsDataURL(blob); });
 
+// D122 thẻ gộp: nén ảnh (kèm dấu vân tay + giờ chụp) và tải lên Drive theo 1 việc
+export async function prepPhoto(f, fromCam = false) { const b = await compress(f); b._url = URL.createObjectURL(b); b._t = await takenAt(f, fromCam); b._h = await dHash(b); return b; }
+export async function uploadPhoto(jobId, idx, b) {
+  const r = await callFn("tasks", { mode: "job_upload", job_id: jobId, idx, data: await b64(b) });
+  return { ...r.file, ...(b._h ? { h: b._h } : {}), ...(b._t ? { t: b._t } : {}) };
+}
+
 // Hộp nộp việc. Trả về true nếu đã nộp / cập nhật.
 export async function openSubmit(j) {
   await loadTypes();

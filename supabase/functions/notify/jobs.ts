@@ -28,10 +28,54 @@ const APP = "https://dohung712.github.io/baocao/v2/";
 
 export async function loadJobs(from: string, to: string) {
   const [jobs, types] = await Promise.all([
-    rest(`jobs?select=id,type_id,staff_id,title,due_at,status,done_at,late_min,photos,group_key,done_staff,seen_at&excused=eq.false&due_at=gte.${dayStart(from)}&due_at=lt.${dayStart(addDays(to, 1))}&order=due_at&limit=5000`),
+    rest(`jobs?select=id,type_id,staff_id,title,due_at,status,done_at,late_min,photos,group_key,done_staff,seen_at,combo,checklist&excused=eq.false&due_at=gte.${dayStart(from)}&due_at=lt.${dayStart(addDays(to, 1))}&order=due_at&limit=5000`),
     rest("job_types?select=id,name,icon,sort,tg&order=sort,id"),
   ]);
-  return { jobs: collapseGroups(jobs as any[]), types: types as any[] };
+  const all = jobs as any[];
+  const nhac = (j: any) => j.combo?.k === "nhac";
+  return { jobs: collapseGroups(all.filter((j) => !j.combo)), types: types as any[], combo: all.filter((j) => j.combo && CB[j.combo.k]), every: collapseGroups(all.filter((j) => !nhac(j))) };
+}
+
+// ---------- D122 thẻ gộp ----------
+export const CB: Record<string, string> = { dau: "🌅 Đầu ca", tt: "📣 Truyền thông", td: "🎯 Thi đua", vs: "🧹 Vệ sinh tuần", cuoi: "🌙 Cuối ca" };
+const CB_ORDER = Object.keys(CB);
+const cbLine = (j: any) => String(j.combo?.m === "check" ? (j.checklist || []).join(" · ") || j.title : j.title).replace(/\s+/g, " ").trim().slice(0, 50);
+// gộp các dòng thẻ gộp của cùng NV + loại + ngày thành 1 mục ("🌙 Cuối ca (3 mục)"); việc khác giữ nguyên
+export function cardify(list: any[]) {
+  const out: any[] = [], g = new Map<string, any>();
+  for (const j of list) {
+    const k = j.combo?.k;
+    if (!k || !CB[k]) { out.push(j); continue; }
+    const key = `${j.staff_id}|${k}|${vnParts(new Date(j.due_at)).date}`;
+    let c = g.get(key);
+    if (!c) { c = { ...j, ids: [], lines: [], card: k }; g.set(key, c); out.push(c); }
+    c.ids.push(Number(j.id)); c.lines.push(cbLine(j)); if (j.due_at < c.due_at) c.due_at = j.due_at;
+    c.title = `${CB[k]} (${c.ids.length} mục)`;
+  }
+  return out;
+}
+// Bảng thẻ gộp theo NV: ✅ xong đúng hạn · ⏰ xong trễ · ❌ còn dòng bỏ sót (quá hạn / bỏ lỡ) · ⏳ chưa tới hạn
+export function comboStatus(rows: any[], nowIso = new Date().toISOString()) {
+  const per = new Map<string, Map<string, any[]>>();
+  for (const j of rows) { const m = per.get(j.staff_id) || new Map(); m.set(j.combo.k, [...(m.get(j.combo.k) || []), j]); per.set(j.staff_id, m); }
+  return [...per.entries()].map(([staff_id, m]) => {
+    const cards = CB_ORDER.filter((k) => m.has(k)).map((k) => {
+      const l = m.get(k)!, miss = l.filter((j) => j.status === "missed" || (j.status === "todo" && j.due_at < nowIso));
+      const open = l.filter((j) => j.status === "todo" && j.due_at >= nowIso), late = l.some((j) => j.status === "done" && Number(j.late_min) > 0 && (!j.done_staff || j.done_staff === j.staff_id));
+      return { k, n: l.length, st: miss.length ? "bad" : open.length ? "open" : late ? "late" : "ok", miss: miss.map(cbLine), shared: miss.filter((j) => j.combo?.sh).length };
+    });
+    return { staff_id, cards, bad: cards.filter((c) => c.st === "bad").length };
+  }).sort((a, b) => b.bad - a.bad);
+}
+const CB_IC: Record<string, string> = { ok: "✅", late: "⏰", bad: "❌", open: "⏳" };
+export function comboTable(rows: any[], names: Map<string, string>) {
+  if (!rows.length) return [];
+  const st = comboStatus(rows), L = [`🧩 <b>THẺ GỘP</b> · ${CB_ORDER.map((k) => CB[k]).join(" · ")}`];
+  for (const r of st) {
+    L.push(`${r.bad ? "❌" : "✅"} <b>${esc(short(names.get(r.staff_id) || r.staff_id))}</b>: ${r.cards.map((c) => `${CB[c.k].split(" ")[0]}${CB_IC[c.st]}`).join(" ")}`);
+    for (const c of r.cards.filter((x) => x.st === "bad")) L.push(`   ${CB[c.k]} bỏ sót: ${esc(c.miss.slice(0, 4).join(", "))}${c.miss.length > 4 ? "…" : ""}`);
+  }
+  return L;
 }
 // D13: việc của cả ca (cùng group_key) tính 1 việc — đã nộp: ghi người nộp; chưa nộp / bỏ lỡ: staff_ids = cả ca
 function collapseGroups(jobs: any[]) {
@@ -116,10 +160,11 @@ function pushLines(all: any[], names: Map<string, string>, nowIso: string, push:
   return L;
 }
 
-export function jobDayMsg(store: string, date: string, jobs: any[], types: any[], names: Map<string, string>, push?: { log: any[]; subs: Set<string> }) {
+export function jobDayMsg(store: string, date: string, jobs: any[], types: any[], names: Map<string, string>, push?: { log: any[]; subs: Set<string> }, combo: any[] = []) {
   const groups = byType(jobs, types);
   const all = groups.flatMap((g) => g.list);
-  if (!all.length) return null;
+  if (!all.length && !combo.length) return null;
+  if (!all.length) return [`📋 <b>CÔNG VIỆC · ${dow(date)} ${dm(date)}</b>`, esc(store), "", ...comboTable(combo, names), "", `Xem ảnh từng NV: ${APP}#jobs`].join("\n");
   const nowIso = new Date().toISOString();
   const done = all.filter((j) => j.status === "done"), miss = all.filter((j) => j.status === "missed");
   const open = all.filter((j) => j.status === "todo"), over = open.filter((j) => j.due_at < nowIso);
@@ -128,6 +173,7 @@ export function jobDayMsg(store: string, date: string, jobs: any[], types: any[]
   const lateLine = lateSummary(all, names, nowIso);
   if (lateLine) L.push(`⏰ <b>Trễ hôm nay</b>: ${lateLine}`);
   if (push) L.push(...pushLines(all, names, nowIso, push));
+  if (combo.length) L.push("", ...comboTable(combo, names), "", "📌 <b>VIỆC RIÊNG</b>");   // D122
   for (const g of groups) {
     const d = g.list.filter((j) => j.status === "done");
     L.push("", `${g.icon} <b>${esc(g.name)}</b> · ${d.length}/${g.list.length} việc · 📷 ${g.list.reduce((a, j) => a + nPhotos(j), 0)}`);
@@ -181,7 +227,7 @@ async function mark(ids: number[], col: string) {
 }
 function groupPush(list: any[], one: (j: any) => PushData, many: (l: any[]) => PushData, kind = "other") {
   const by = new Map<string, any[]>(); for (const j of list) by.set(j.staff_id, [...(by.get(j.staff_id) || []), j]);
-  return [...by.entries()].map(([staff_id, l]) => ({ staff_id, data: { ...(l.length === 1 ? one(l[0]) : many(l)), kind, jobs: l.map((j) => Number(j.id)) } }));
+  return [...by.entries()].map(([staff_id, l]) => ({ staff_id, data: { ...(l.length === 1 ? one(l[0]) : many(l)), kind, jobs: l.flatMap((j) => j.ids || [Number(j.id)]) } }));
 }
 const when = (iso: string) => { const p = vnHmDm(iso), today = vnParts().date; return p.date === today ? p.hm : `${p.hm} ${dow(p.date)} ${dm(p.date)}`; };
 // D115 nhắc thông minh: việc lặp lại mà NV đã tự nộp đúng hạn ≥ 3 lần trong 7 ngày qua, không lần nào trễ / bỏ lỡ → không cần nhắc trước hạn
@@ -221,30 +267,32 @@ export async function jobMaintenance(cfg: Record<string, any>) {
     //  • quá hạn: báo 1 lần + nhắc lại đúng 1 lần (RT_NAG_EVERY_MIN sau) → Trợ lý báo QL (AGENT_ESC_MIN), không nhắc mỗi 15 phút cả ngày nữa
     const lean = cfg.NOTIFY_LEAN !== false;
     const before = lean ? Math.max(5, Number(cfg.JOB_REMIND_LEAN_MIN ?? 30) || 30) : Math.max(5, Number(cfg.JOB_REMIND_BEFORE_MIN ?? 60) || 60);
-    const sel = "jobs?select=id,staff_id,title,due_at,template_id,group_key,overdue_at,nag_at&status=eq.todo";
-    const fresh: any[] = await rest(`${sel}&pushed_at=is.null&created_at=gte.${encodeURIComponent(new Date(now - 2 * 864e5).toISOString())}&order=due_at&limit=300`);
+    const sel = "jobs?select=id,staff_id,title,due_at,template_id,group_key,overdue_at,nag_at,combo,checklist&status=eq.todo";
+    const notNhac = (l: any[]) => l.filter((j) => j.combo?.k !== "nhac");   // D122 việc nhắc (đăng ký vệ sinh) chỉ nhắc trong tin 🕑 Vào ca
+    const fresh: any[] = notNhac(await rest(`${sel}&pushed_at=is.null&created_at=gte.${encodeURIComponent(new Date(now - 2 * 864e5).toISOString())}&order=due_at&limit=300`));
     const soonAt = new Date(now + before * 60000).toISOString();
-    const soon: any[] = (await rest(`${sel}&reminded_at=is.null&due_at=gt.${encodeURIComponent(nowIso)}&due_at=lte.${encodeURIComponent(soonAt)}&order=due_at&limit=300`))
+    const soon: any[] = notNhac(await rest(`${sel}&reminded_at=is.null&due_at=gt.${encodeURIComponent(nowIso)}&due_at=lte.${encodeURIComponent(soonAt)}&order=due_at&limit=300`))
       .filter((j: any) => !fresh.some((f) => f.id === j.id));
-    const over: any[] = await rest(`${sel}&info=eq.false&overdue_at=is.null&due_at=lte.${encodeURIComponent(nowIso)}&due_at=gte.${encodeURIComponent(new Date(now - 864e5).toISOString())}&order=due_at&limit=300`);
+    const over: any[] = notNhac(await rest(`${sel}&info=eq.false&overdue_at=is.null&due_at=lte.${encodeURIComponent(nowIso)}&due_at=gte.${encodeURIComponent(new Date(now - 864e5).toISOString())}&order=due_at&limit=300`));
     // việc lặp lại mới giao mà đã sát hạn (vd. NV vừa thêm vào ca) → không báo "việc mới" nhưng vẫn nhắc "sắp tới hạn"
     const soonAll = lean ? [...soon, ...fresh.filter((j) => j.template_id && j.due_at <= soonAt && Date.parse(j.due_at) > now)] : soon;
     const habit = lean ? await habitOk(soonAll, vn.date).catch(() => new Set<number>()) : new Set<number>();
-    const freshPush = lean ? fresh.filter((j) => !j.template_id) : fresh, soonPush = soonAll.filter((j) => !habit.has(Number(j.id)));
+    // D122: thẻ gộp → mỗi mốc hạn 1 tin / NV ("🌙 Cuối ca (5 mục)"), không báo từng dòng
+    const freshPush = cardify(lean ? fresh.filter((j) => !j.template_id) : fresh), soonPush = cardify(soonAll.filter((j) => !habit.has(Number(j.id)) || j.combo));
     if (lean) out.lean = { skipNew: fresh.length - freshPush.length, skipSoon: soonAll.length - soonPush.length };
     const msgs = [
       ...groupPush(freshPush, (j) => ({ title: "📌 Việc mới: " + j.title, body: `Hạn ${when(j.due_at)} · bấm để xem và nộp ảnh`, url: APP + "#today", tag: "job-" + j.id }),
         (l) => ({ title: `📌 Bạn có ${l.length} việc mới`, body: l.slice(0, 4).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n"), url: APP + "#today", tag: "jobs-new" }), "new"),
       ...groupPush(soonPush, (j) => ({ title: "⏰ Sắp tới hạn: " + j.title, body: `Hạn ${when(j.due_at)} · nộp ảnh trên tool`, url: APP + "#today", tag: "job-" + j.id }),
         (l) => ({ title: `⏰ ${l.length} việc sắp tới hạn`, body: l.slice(0, 4).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n"), url: APP + "#today", tag: "jobs-soon" }), "soon"),
-      ...groupPush(over, (j) => ({ title: "⚠️ Quá hạn: " + j.title, body: `Hạn ${when(j.due_at)} · ${j.template_id ? "nộp ngay (trễ được ghi nhận)" : "nộp ngay để tránh bị trừ sao"}`, url: APP + "#today", tag: "job-" + j.id }),
+      ...groupPush(cardify(over), (j) => ({ title: "⚠️ Quá hạn: " + j.title, body: `Hạn ${when(j.due_at)} · ${j.template_id ? "nộp ngay (trễ được ghi nhận)" : "nộp ngay để tránh bị trừ sao"}`, url: APP + "#today", tag: "job-" + j.id }),
         (l) => ({ title: `⚠️ ${l.length} việc quá hạn`, body: l.slice(0, 4).map((j) => `• ${j.title}`).join("\n"), url: APP + "#today", tag: "jobs-over" }), "over"),
     ];
     // D13: còn 5 phút → nhắc lại; quá hạn → cứ 15 phút nhắc 1 lần (chỉ việc hạn trong hôm nay) · D115 nhắc gọn: bỏ "còn 5 phút", quá hạn chỉ nhắc lại 1 lần
     const soonMin = Math.max(1, Number(cfg.RT_REMIND_SOON_MIN ?? 5) || 5), every = Math.max(5, Number(cfg.RT_NAG_EVERY_MIN ?? 15) || 15);
     const near: any[] = lean ? [] : await rest(`${sel}&remind5_at=is.null&due_at=gt.${encodeURIComponent(nowIso)}&due_at=lte.${encodeURIComponent(new Date(now + soonMin * 60000).toISOString())}&order=due_at&limit=300`);
     const nag = ((await rest(`${sel}&info=eq.false&overdue_at=not.is.null${lean ? "&nag_at=is.null" : ""}&due_at=lt.${encodeURIComponent(nowIso)}&due_at=gte.${dayStart(vn.date)}&order=due_at&limit=500`)) as any[])
-      .filter((j) => !over.some((o) => o.id === j.id) && Date.parse(j.nag_at || j.overdue_at) <= now - every * 60000);
+      .filter((j) => !j.combo && !over.some((o) => o.id === j.id) && Date.parse(j.nag_at || j.overdue_at) <= now - every * 60000);   // D122 thẻ gộp: quá hạn báo 1 lần, không nhắc lại
     msgs.push(
       ...groupPush(near, (j) => ({ title: `⏰ Còn ${soonMin} phút: ${j.title}`, body: `Hạn ${when(j.due_at)} · nộp ảnh ngay trên tool`, url: APP + "#today", tag: "job-" + j.id }),
         (l) => ({ title: `⏰ ${l.length} việc còn ${soonMin} phút`, body: l.slice(0, 4).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n"), url: APP + "#today", tag: "jobs-near" }), "near"),
@@ -270,8 +318,12 @@ export async function jobMaintenance(cfg: Record<string, any>) {
     if (near.length) await mark(near.map((j) => j.id), "remind5_at");
     if (nag.length) await mark(nag.map((j) => j.id), "nag_at");
     // cho tick gửi Telegram "Nhắc công việc" (mục jobdue) — việc lặp lại chỉ nhắc bằng thông báo đẩy (chủ quản chọn)
-    const manual = (l: any[]) => l.filter((j) => !j.template_id);
-    Object.defineProperty(out, "due", { value: { soon: manual([...soon, ...fresh.filter((j) => j.due_at <= soonAt)]), over: manual(over), before }, enumerable: false });
+    const manual = (l: any[]) => l.filter((j) => !j.template_id && !j.combo);
+    // D122 thẻ gộp: Telegram chỉ báo thẻ quá hạn ≥ 30 phút (mỗi thẻ 1 lần, đánh dấu nag_at)
+    const cbLate: any[] = await rest(`${sel}&combo=not.is.null&nag_at=is.null&due_at=lte.${encodeURIComponent(new Date(now - 30 * 60000).toISOString())}&due_at=gte.${dayStart(vn.date)}&order=due_at&limit=500`).catch(() => []);
+    const cbOver = cardify(notNhac(cbLate));
+    if (cbLate.length) await mark(cbLate.map((j) => j.id), "nag_at");
+    Object.defineProperty(out, "due", { value: { soon: manual([...soon, ...fresh.filter((j) => j.due_at <= soonAt)]), over: [...manual(over), ...cbOver], before }, enumerable: false });
   } catch (e) { out.pushError = String((e as Error).message); }
   try { const s = await shiftAuto(cfg); if (s) out.shift = s; } catch (e) { out.shiftError = String((e as Error).message); }
   try { const b = await biAuto(); if (b) out.bi = { read: b.read, errors: b.errors, remaining: b.remaining }; } catch (e) { out.biError = String((e as Error).message); }
@@ -336,10 +388,18 @@ async function shiftStartNudges(vn: { date: string; hm: string }) {
   const sent = new Set(((await rest(`job_nudges?select=staff_id&d=eq.${vn.date}&kind=eq.shift&staff_id=in.(${ids})`)) as any[]).map((x) => x.staff_id));
   const todo = starting.filter((x) => !sent.has(x.staff_id));
   if (!todo.length) return [];
-  const jobs: any[] = await rest(`jobs?select=id,staff_id,title,due_at&status=eq.todo&staff_id=in.(${todo.map((x) => encodeURIComponent(x.staff_id)).join(",")})&due_at=gte.${dayStart(vn.date)}&due_at=lt.${dayStart(addDays(vn.date, 1))}&order=due_at&limit=1000`);
+  const jobs: any[] = await rest(`jobs?select=id,staff_id,title,due_at,combo,checklist&status=eq.todo&staff_id=in.(${todo.map((x) => encodeURIComponent(x.staff_id)).join(",")})&due_at=gte.${dayStart(vn.date)}&due_at=lt.${dayStart(addDays(vn.date, 1))}&order=due_at&limit=1000`);
   await rest("job_nudges?on_conflict=staff_id,d,kind", { method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=minimal" }, body: JSON.stringify(todo.map((x) => ({ staff_id: x.staff_id, d: vn.date, kind: "shift" }))) });
-  return todo.map((x) => ({ x, l: jobs.filter((j) => j.staff_id === x.staff_id) })).filter(({ l }) => l.length)
-    .map(({ x, l }) => ({ staff_id: x.staff_id, data: { title: `🕑 Vào ca: bạn có ${l.length} việc hôm nay`, body: l.slice(0, 6).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n"), url: APP + "#today", tag: "shift-start", kind: "shift", jobs: l.map((j) => Number(j.id)) } as PushData }));
+  // D122: 1 tin liệt kê các thẻ của ca (🌅 Đầu ca · 📣 Truyền thông · 🌙 Cuối ca…) + việc riêng + nhắc đăng ký vệ sinh nếu còn thiếu
+  return todo.map((x) => ({ x, raw: jobs.filter((j) => j.staff_id === x.staff_id) })).filter(({ raw }) => raw.length)
+    .map(({ x, raw }) => {
+      const nhac = raw.filter((j) => j.combo?.k === "nhac"), l = cardify(raw.filter((j) => j.combo?.k !== "nhac"));
+      const cards = l.filter((j) => j.card), rest = l.filter((j) => !j.card);
+      const body = [...cards.map((c) => `• ${c.title.replace(/ \(.*/, "")} hạn ${when(c.due_at)}: ${c.lines.slice(0, 3).join(", ")}${c.lines.length > 3 ? "…" : ""}`),
+        ...rest.slice(0, 4).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`), ...nhac.slice(0, 2).map((j) => `🧹 Nhớ: ${j.title.replace(/^🧹\s*/, "")}`)];
+      return { staff_id: x.staff_id, data: { title: cards.length ? `🕑 Vào ca: ${cards.length} thẻ việc${rest.length ? ` + ${rest.length} việc riêng` : ""}` : `🕑 Vào ca: bạn có ${l.length} việc hôm nay`, body: body.slice(0, 8).join("\n"),
+        url: APP + "#today", tag: "shift-start", kind: "shift", jobs: raw.map((j) => Number(j.id)) } as PushData };
+    });
 }
 
 // B16: mỗi lượt (5 phút) từ 06:00 đến 22:59 xem thư mục "00 - Nhập doanh thu và thi đua", có ảnh mới thì đọc (mỗi lượt ≤ 3 ảnh trong ~35 giây)

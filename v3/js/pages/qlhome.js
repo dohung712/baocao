@@ -24,6 +24,7 @@ export async function render(view, _p, ctx = {}) {
     <aside class="qlside">
       <section class="card" id="qlApprove"></section>
       <section class="card" id="qlRemind"></section>
+      <section id="qlShot" hidden></section>
       <section class="card qlshortcard"><div class="card-h"><h2>📌 Công cụ ghim</h2><button type="button" class="btn small ghost" data-pin>Sửa</button></div><div id="qlShort" class="mg-grid"></div><button type="button" class="btn small ghost block" data-page="all" style="margin-top:8px">▦ Tất cả công cụ</button></section>
     </aside>
     <div class="qlmain"><div class="card-h" style="margin:2px 2px 8px"><h2>📋 Việc cần làm</h2><span class="small muted">Kế hoạch QL + việc giao NV · bấm để cập nhật</span></div><div id="qlDay"></div></div>`;
@@ -53,6 +54,9 @@ export async function render(view, _p, ctx = {}) {
   // D116 🔔 Nên nhắc ai + 📊 Bảng việc NV — nạp riêng như thẻ Agent: lỗi thì chỉ ẩn thẻ này
   import("../../../v2/js/job-board.js").then((m) => { if (alive()) return m.remindCard(view.querySelector("#qlRemind"), ctx); })
     .catch((e) => { console.warn("Nên nhắc ai:", e); const box = view.querySelector("#qlRemind"); if (box) box.hidden = true; });
+
+  // D122 🖼️ Ảnh tổng kết 22:00 mỗi siêu thị (chuyển LINE)
+  import("../../../v2/js/dayshot.js").then((m) => { if (alive()) return m.mountDayShot(view.querySelector("#qlShot")); }).catch((e) => console.warn("Ảnh tổng kết:", e));
 
   stopDay = await dayList(view.querySelector("#qlDay"), null, ctx, { embed: true }).catch(() => null);
 

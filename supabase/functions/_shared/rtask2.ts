@@ -138,18 +138,40 @@ export function parseRow2(c: string[], rowNo: number, col: Record<string, number
   for (const m of g("ngay khong giao").matchAll(/(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/g)) skip.push(m[3] ? `${m[3]}-${pad(Number(m[2]))}-${pad(Number(m[1]))}` : `${pad(Number(m[2]))}-${pad(Number(m[1]))}`);
   const tgT = nv(g("bao telegram")), tg = !!tgT && !/^khong/.test(tgT);
   const activeT = nv(g("dang dung")), active = !activeT || /^(true|co|x|1|✓)/.test(activeT);
+  // D122 cột "Gộp vào": Đầu ca / Cuối ca / Truyền thông / Vệ sinh tuần (nhiều ô: "Đầu ca + Cuối ca") · Riêng (thẻ riêng như cũ) · Bỏ (không giao nữa)
+  //   thêm "(khi có)" = Không phát sinh / Có + ảnh · "(tick)" = chỉ tick · "(ảnh)" = cần ảnh
+  const gT = nv(g("gop vao"));
+  let combo: { k: string; m?: string }[] | undefined;
+  if (gT && !/^rieng/.test(gT)) {
+    if (/^(bo|khong giao|ngung)\b/.test(gT)) combo = [{ k: "off" }];
+    else {
+      const ks = [/dau ca/.test(gT) && "dau", /cuoi ca/.test(gT) && "cuoi", /truyen thong/.test(gT) && "tt", /ve sinh/.test(gT) && "vs"].filter(Boolean) as string[];
+      const m = /khi co|phat sinh/.test(gT) ? "yn" : /\btick\b/.test(gT) ? "tick" : /\banh\b/.test(gT) ? "photo" : undefined;
+      if (ks.length) combo = ks.map((k) => ({ k, ...(m ? { m } : {}) }));
+      else fixes.push(`Gộp vào "${g("gop vao")}" chưa hiểu → giao thẻ riêng`);
+    }
+  }
   const photo_max = Math.max(6, photo_min);
   const rule: Record<string, unknown> = {
     stores, days, ...(dom ? { dom } : {}), ...(once ? { once } : {}), ...(skip.length ? { skip } : {}),
     who, kind, need_shift, ...(staff_ids ? { staff_ids } : {}), early_days, times, shift_end,
     ...(open ? { open } : {}), ...(late ? { late } : {}), pen_late, proof, photo_min, photo_max, links_min, checklist, info, screenshot,
     links_opt: proof === "photo" && !screenshot, ...(event ? { event } : {}), tg, tg_mode: g("bao telegram"), scope,
+    ...(combo ? { combo } : {}),
     detail: [report && `📷 Báo cáo: ${report}`, photo_min > 1 && detT && !checklist.length ? `Đủ ${photo_min} ảnh: ${detT}` : ""].filter(Boolean).join("\n"),
     v: 2, text: "",
   };
   rule.text = describe2(rule);
   return { key: nv(title).replace(/[^a-z0-9]+/g, " ").trim().slice(0, 120), row: rowNo, title, type: g("nhom viec") || "Việc lặp lại", rule,
     raw: Object.fromEntries(Object.keys(col).map((k) => [k, g(k)])), errs, fixes, active };
+}
+
+// D122 chữ "Gộp vào" cho cột Tool hiểu
+export const COMBO_NAME: Record<string, string> = { dau: "🌅 Đầu ca", cuoi: "🌙 Cuối ca", tt: "📣 Truyền thông", vs: "🧹 Vệ sinh tuần", td: "🎯 Thi đua" };
+const COMBO_MODE: Record<string, string> = { yn: "Không phát sinh / Có + ảnh", tick: "chỉ tick", photo: "cần ảnh" };
+export function comboTxt(c: { k: string; m?: string }[]) {
+  if (c.some((x) => x.k === "off")) return "⛔ BỎ — không giao nữa (từ ngày áp dụng thẻ gộp)";
+  return `🧩 gộp vào ${c.map((x) => COMBO_NAME[x.k] || x.k).join(" + ")}${c[0]?.m ? ` (${COMBO_MODE[c[0].m] || c[0].m})` : ""}`;
 }
 
 export function describe2(r: Record<string, any>) {
@@ -168,7 +190,8 @@ export function describe2(r: Record<string, any>) {
   const op = r.open?.before ? `mở nộp trước hạn ${r.open.before} phút` : r.open?.fixed ? `mở nộp từ ${r.open.fixed}` : r.open?.days ? `nộp trước được ${r.open.days} ngày` : "nộp ngay khi giao";
   const lt = r.late ? (r.late.eod ? "khoá cuối ngày" : r.late.after ? `khoá sau hạn ${r.late.after >= 60 && r.late.after % 60 === 0 ? r.late.after / 60 + " giờ" : r.late.after + " phút"}` : "khoá ngay khi hết hạn") : "trễ vẫn nộp";
   const ev = r.event ? ` · diễn ra ${r.event.hm}${r.event.day === "last" ? " ngày cuối tháng" : r.event.day !== "same" ? ` ngày ${r.event.day}` : ""}` : "";
-  return `${st} · ${day} · ${tm} · ${whoTxt} · ${pf} · ${op} · ${lt}${r.pen_late ? ` (−${r.pen_late}⭐)` : ""}${ev}${r.skip?.length ? ` · trừ ${r.skip.length} ngày nghỉ` : ""}`;
+  const base = `${st} · ${day} · ${tm} · ${whoTxt} · ${pf} · ${op} · ${lt}${r.pen_late ? ` (−${r.pen_late}⭐)` : ""}${ev}${r.skip?.length ? ` · trừ ${r.skip.length} ngày nghỉ` : ""}`;
+  return r.combo?.length ? `${comboTxt(r.combo)} · ${base}` : base;
 }
 
 // values = toàn bộ tab (dòng tiêu đề + các dòng). Trả về dòng hợp lệ để lưu + chữ "Tool hiểu" cho từng dòng (để ghi ngược vào trang tính)
