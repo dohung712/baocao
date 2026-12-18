@@ -5,6 +5,7 @@ import { setting, isManager } from "./store.js";
 
 // [selector, tiêu đề, nội dung, chỉ quản lý?] — selector khớp phần tử gần nhất (closest)
 const H = [
+  ["#xcFairK", "⚖️ Công bằng sáng / tối / đúp", "Tool chia đều số ngày ☀️ sáng, 🌙 tối, đúp (🔁 dài + ✂️ gãy) cho các NV, hạn chế 2 ngày liền cùng loại và tối 22h → Ca 1 hôm sau. Ô viền cam trên lịch = còn vi phạm (rê chuột xem lý do); xem bảng 📊 Thống kê từng NV dưới lịch.", true],
   ["#xpGo", "🚀 Lưu & chạy ca lên HRM", "Sửa ô xong (ô ✏️ viền cam = NV chưa thấy) thì bấm nút này: tool lưu file vào Drive, cập nhật lịch ca cho NV rồi mở HRM để nhập ca. Chưa bấm thì NV vẫn thấy lịch cũ.", true],
   ["#qlRemind", "🔔 Nên nhắc ai", "Tool tự xếp NV cần nhắc (quá hạn, bỏ lỡ, nộp trễ, cam kết chưa làm / còn xa). Bấm 🔔 Nhắc để gửi thông báo đúng lý do tới điện thoại NV. 📊 Bảng việc NV: ai xong / chưa xong từng hạng mục, bấm 📸 gửi ảnh vào LINE.", true],
   ["#cfLean", "🔕 Nhắc gọn", "Bật thì NV bớt thông báo thừa: việc lặp lại không báo việc mới, nhắc trước hạn 1 lần, ai quen làm đúng hạn thì không nhắc trước, quá hạn nhắc lại 1 lần rồi tool báo QL. Ô bên dưới: tin tóm tắt sáng / cuối ngày cho QL kèm 🔔 nên nhắc ai.", true],
