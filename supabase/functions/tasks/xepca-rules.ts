@@ -46,7 +46,7 @@ Thông số (để null nếu rule không nói tới):
 - prefer: các khối ca ưu tiên, dạng "1-3", "4-6" (VD "ưu tiên 123 / 456" → ["1-3","4-6"]) · forbid: khối ca cấm
 - max_over: số người được DƯ tối đa mỗi ca so với số cần (VD "không dư người", "đủ số là được" → 0; "dư tối đa 1" → 1)
 - over_level: mức giữ đúng số người: "chat" (gần như bắt buộc, ưu tiên hơn khối ca) · "vua" · "mem" (cho dư thoải mái). "phải đảm bảo đúng số người" → chat
-- fair_kinds: true = số ngày ☀️ sáng / 🌙 tối / đúp của các NV chia đều (theo số ngày đi làm, chênh tối đa 1); false = tắt
+- fair_kinds: true = số ngày ☀️ sáng (1 ngày OFF tính như 1 ngày sáng) / 🌙 tối / đúp của các NV bằng nhau, chênh tối đa 1; false = tắt
 - no_consec: true = hạn chế 2 ngày liền cùng loại (sáng-sáng, tối-tối, đúp-đúp), tính cả CN tuần trước → T2
 - late_early: true = hạn chế hôm trước làm tới 22h (Ca 6) mà hôm sau vào Ca 1
 - hour_gap: tổng giờ tuần giữa các NV chênh tối đa bao nhiêu giờ (0 = tắt)
