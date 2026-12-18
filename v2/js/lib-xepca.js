@@ -27,7 +27,7 @@ export const kindOf = (p) => {
   return hi ? (lo ? "D" : "T") : "S";
 };
 const kClass = (k) => (k === "D" || k === "G" ? "U" : k);   // so liên tiếp: dài & gãy cùng là "đúp"
-//   fair: số ngày ☀️ / 🌙 / đúp mỗi NV theo tỉ lệ ngày đi làm, lệch > 1 ngày bị phạt nặng · consec: 2 ngày liền cùng loại
+//   fair: số ngày ☀️ (+ ngày OFF, D121) / 🌙 / đúp mỗi NV bằng nhau, lệch > 1 ngày bị phạt nặng · consec: 2 ngày liền cùng loại
 //   · lateEarly: hôm trước làm tới 22h (Ca 6) → hôm sau Ca 1 · hourGap: chênh tổng giờ tuần > hour_gap (giờ)
 //   · shortLong: ngày < 4.5h trong tuần có ngày ≥ 13h · nvPref: ngày trái loại NV thích (sáng / tối)
 const W_K = { kind: 150, dupVar: 40, over1: 600, consec: 300, lateEarly: 200, hourGap: 300, shortLong: 250, nvPref: 80 };
@@ -185,13 +185,12 @@ export function solve({ days, staff, busy, cfg, store, slots, fixed = {}, seed =
       if (fairM) { const mm = m.reduce((s, x) => s + x, 0) / S; for (const x of m) c += W_FAIR.morning * (x - mm) * (x - mm); }
       if (fairD) { const gap = Math.max(...dd) - Math.min(...dd); if (gap > 1) c += (gap - 1) * W_FAIR.double; const md = dd.reduce((s, x) => s + x, 0) / S; for (const x of dd) c += W_FAIR.doubleVar * (x - md) * (x - md); }
     }
-    if (fairK && S > 1) {   // D120: ☀️ / 🌙 / đúp chia theo tỉ lệ ngày đi làm của từng NV
-      const n = staff.map(() => ({ S: 0, T: 0, U: 0, w: 0 }));
-      for (let i = 0; i < S; i++) for (let j = 0; j < D; j++) { const k = g[i][j]; if (!k) continue; n[i].w++; const cl = PC[k]; if (cl !== "O") n[i][cl]++; }
-      const W0 = n.reduce((t, x) => t + x.w, 0) || 1;
+    if (fairK && S > 1) {   // D120: ☀️ / 🌙 / đúp bằng nhau giữa các NV · D121: 1 ngày OFF tính như 1 ngày sáng (OFF 2 ngày → chỉ cần 1 ngày sáng)
+      const n = staff.map(() => ({ S: 0, T: 0, U: 0 }));
+      for (let i = 0; i < S; i++) for (let j = 0; j < D; j++) { const cl = PC[g[i][j]]; n[i][cl === "O" ? "S" : cl]++; }
       for (const cl of ["S", "T", "U"]) {
-        const T0 = n.reduce((t, x) => t + x[cl], 0), wv = cl === "U" ? W_K.dupVar : W_K.kind;
-        for (const x of n) { const dev = Math.abs(x[cl] - (T0 * x.w) / W0); c += wv * dev * dev + (dev > 1 ? (dev - 1) * W_K.over1 : 0); }
+        const mean = n.reduce((t, x) => t + x[cl], 0) / S, wv = cl === "U" ? W_K.dupVar : W_K.kind;
+        for (const x of n) { const dev = Math.abs(x[cl] - mean); c += wv * dev * dev + (dev > 1 ? (dev - 1) * W_K.over1 : 0); }
       }
     }
     for (let i = 0; i < S; i++) {
@@ -220,6 +219,7 @@ export function solve({ days, staff, busy, cfg, store, slots, fixed = {}, seed =
   const cells = []; for (let i = 0; i < S; i++) for (let j = 0; j < D; j++) if (!locked[i][j] && allowed[i][j].length > 1) cells.push([i, j]);
 
   let best = null, bestC = Infinity;
+  const tops = [];
   for (let r = 0; r < Math.max(1, restarts); r++) {
     // Có lịch đã học: khởi đầu bốc khối theo tần suất NV hay làm (ngày thường / T7 / CN) → lịch gọn như QL xếp
     const pick = (ok, j) => { if (!LC) return r === 0 ? 0 : ok[Math.floor(rand() * ok.length)];
@@ -243,7 +243,50 @@ export function solve({ days, staff, busy, cfg, store, slots, fixed = {}, seed =
       }
       if (!improved) break;
     }
-    if (cur < bestC) { bestC = cur; best = g.map((row) => row.slice()); }
+    tops.push([cur, g.map((row) => row.slice())]);
+  }
+  // D121: xếp lại nguyên 1 ngày — thử mọi cách chia khối cho các NV sao cho đủ người, không dư (đổi từng ô không tìm ra được
+  // kiểu ngày đẹp 2 sáng + 2 tối + 1 gãy vì đổi 1 ô là thiếu người). Chạy trên vài lịch tốt nhất, lặp tới khi hết cải thiện.
+  const LOCAL = P.map((p, k) => PPen[k] + RP[k] + AVP[k]);
+  function dayOpt(g, j, cur) {
+    const free = [], cnt = [0, 0, 0, 0, 0, 0];
+    for (let i = 0; i < S; i++) { if (locked[i][j] || allowed[i][j].length < 2) { for (const x of P[g[i][j]]) cnt[x - 1]++; } else free.push(i); }
+    if (!free.length) return cur;
+    free.sort((a, b) => allowed[a][j].length - allowed[b][j].length);
+    const opts = free.map((i) => allowed[i][j].slice().sort((a, b) => LOCAL[a] + (LC ? LC[j][a] : 0) - LOCAL[b] - (LC ? LC[j][b] : 0)));
+    const nd = need[j], save = free.map((i) => g[i][j]);
+    let best = cur, bestK = null, leaves = 0, nodes = 0;
+    const pick = new Array(free.length);
+    const tryCap = (extra) => {
+      const cap = nd.map((n) => n + extra);
+      const dfs = (t) => {
+        if (leaves > 2500 || nodes > 150000) return;
+        nodes++;
+        const rem = free.length - t;
+        for (let x = 0; x < 6; x++) if (nd[x] - cnt[x] > rem) return;
+        if (t === free.length) {
+          leaves++;
+          free.forEach((i, q) => { g[i][j] = pick[q]; });
+          const c = cost(g); if (c < best - 1e-9) { best = c; bestK = pick.slice(); }
+          return;
+        }
+        for (const k of opts[t]) {
+          const p = P[k]; if (p.some((x) => cnt[x - 1] + 1 > cap[x - 1])) continue;
+          for (const x of p) cnt[x - 1]++; pick[t] = k; dfs(t + 1); for (const x of p) cnt[x - 1]--;
+          if (leaves > 2500 || nodes > 150000) return;
+        }
+      };
+      dfs(0);
+    };
+    tryCap(0); if (!bestK) { leaves = 0; nodes = 0; tryCap(1); }
+    free.forEach((i, q) => { g[i][j] = bestK ? bestK[q] : save[q]; });
+    return best;
+  }
+  tops.sort((a, b) => a[0] - b[0]);
+  for (const [c0, g] of tops.slice(0, 4)) {
+    let cur = c0;
+    for (let round = 0; round < 4; round++) { const before = cur; for (let j = 0; j < D; j++) cur = dayOpt(g, j, cur); if (cur > before - 1e-6) break; }
+    if (cur < bestC) { bestC = cur; best = g; }
   }
 
   const grid = {};
@@ -305,7 +348,8 @@ export function report({ days, staff, grid, cfg, store, slots, busy, prev = {}, 
   });
   const rng = (k) => { const v = per.map((p) => p[k]); return v.length ? Math.max(...v) - Math.min(...v) : 0; };
   const dup = per.map((p) => p.d + p.g);
-  const fair = { morningGap: rng("s"), eveningGap: rng("t"), doubleGap: dup.length ? Math.max(...dup) - Math.min(...dup) : 0, hourGap: Math.round(rng("hours") * 10) / 10 };
+  const so = per.map((p) => p.s + p.off);
+  const fair = { morningGap: so.length ? Math.max(...so) - Math.min(...so) : 0, eveningGap: rng("t"), doubleGap: dup.length ? Math.max(...dup) - Math.min(...dup) : 0, hourGap: Math.round(rng("hours") * 10) / 10 };
   const missing = short.reduce((t, x) => t + (x.need - x.have) * hours[x.slot - 1], 0);
   return { cover, short, over, pairHits, busyHits, longDays, shortDays, fewSlots, nonPref, noOff, gaps, unregOff, avoided, consec, lateEarly, shortLong, per, fair, missingHours: Math.round(missing * 10) / 10 };
 }
