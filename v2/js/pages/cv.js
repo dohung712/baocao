@@ -202,7 +202,7 @@ async function clean(body) {
 // =================== Lịch bận ===================
 let busySub = "week", hrmHtml = "";   // week: đăng ký theo tuần (cv-busy.js) · reg: lịch tháng · chk: đối chiếu lịch ca
 async function busy(body) {
-  const from = ym + "-01", to = addDays(shiftMonth(ym, 1) + "-01", -1), today = vnToday(), max = setting("BUSY_MAX_WEEKDAY", 3);
+  const from = ym + "-01", to = addDays(shiftMonth(ym, 1) + "-01", -1), today = vnToday(), max = Number(setting("BUSY_MAX_STORE", 2));
   if (!["week", "reg", "chk"].includes(busySub)) busySub = "week";
   body.innerHTML = `<div class="seg" style="margin-bottom:12px" id="bzSub"><button data-s="week" class="${busySub === "week" ? "on" : ""}" type="button">📝 Đăng ký tuần</button><button data-s="reg" class="${busySub === "reg" ? "on" : ""}" type="button">📅 Lịch tháng</button><button data-s="chk" class="${busySub === "chk" ? "on" : ""}" type="button">⚠️ Đối chiếu ca</button></div><div id="bzBody"></div>`;
   $("#bzSub").onclick = (e) => { const b = e.target.closest("[data-s]"); if (b) { busySub = b.dataset.s; draw(); } };
@@ -210,13 +210,15 @@ async function busy(body) {
   if (busySub === "chk") return busyCheck($("#bzBody"));
   D.busy = await load("busy", "busy_date", from, to);
   const on = (d) => D.busy.filter((b) => b.busy_date === d && !staffById(b.staff_id)?.hidden);
-  const isWk = (d) => { const w = new Date(d + "T00:00:00Z").getUTCDay(); return w >= 1 && w <= 5; };
+  // D119: mỗi siêu thị (bộ phận NV) mỗi ngày tối đa BUSY_MAX_STORE người bận + OFF, cả T2–CN
+  const deptN = (d) => { const c = {}; for (const b of on(d)) { const k = staffById(b.staff_id)?.dept || ""; c[k] = (c[k] || 0) + 1; } return c; };
+  const fullTxt = (d) => Object.entries(deptN(d)).filter(([, n]) => n >= max).map(([k]) => k || "?").join(", ");
   const bz = $("#bzBody");
-  bz.innerHTML = `<div class="card"><div class="card-h"><h2>📅 Lịch bận việc / OFF</h2><span class="small muted">Thứ 2–6 tối đa ${max} người/ngày · Thứ 7, CN không giới hạn · chỉ quản lý xoá</span></div>
+  bz.innerHTML = `<div class="card"><div class="card-h"><h2>📅 Lịch bận việc / OFF</h2><span class="small muted">Mỗi siêu thị tối đa ${max} người bận / OFF mỗi ngày (cả T7, CN) · bận phải chọn ca · chỉ quản lý xoá</span></div>
     ${setting("BUSY_LOCK_ENABLED", true) === true || setting("BUSY_LOCK_ENABLED", true) === "true" ? (() => { let w = addDays(weekStart(today), 7); const passed = busyDl(w).passed; if (passed) w = addDays(w, 7); const dl = busyDl(w);
       return `<div class="banner ${passed ? "info" : "warn"}"><div><b>⏰ Hạn đăng ký bận/OFF tuần ${dmy(w).slice(0, 5)}–${dmy(addDays(w, 6)).slice(0, 5)}: ${esc(dl.hm)} ${dl.label} ${dmy(dl.day).slice(0, 5)}</b>Sau hạn nhân viên không tự đăng ký được cho tuần đó — nhờ quản lý đăng ký hộ.</div></div>`; })() : ""}
     ${calNav()}
-    ${monthGrid(ym, (d) => { const l = on(d); return l.map((b) => `<span class="tag ${b.type === "OFF" ? "bad" : "warn"}">${b.type === "OFF" ? "OFF" : "B"} ${esc(shortName(name(b.staff_id)))}${b.shifts?.length ? " · C" + b.shifts.join(",") : ""}</span>`).join("") + (isWk(d) && l.length >= max ? `<span class="tag bad">🔒 Đủ ${max}</span>` : d >= today ? `<span class="free">+ Còn trống</span>` : ""); }, { cls: (d) => isWk(d) && on(d).length >= max ? "full" : "" })}
+    ${monthGrid(ym, (d) => { const l = on(d); return l.map((b) => `<span class="tag ${b.type === "OFF" ? "bad" : "warn"}">${b.type === "OFF" ? "OFF" : "B"} ${esc(shortName(name(b.staff_id)))}${b.shifts?.length ? " · C" + b.shifts.join(",") : ""}</span>`).join("") + (fullTxt(d) ? `<span class="tag bad">🔒 Đủ ${max} · ${esc(fullTxt(d))}</span>` : d >= today ? `<span class="free">+ Còn trống</span>` : ""); }, { cls: (d) => fullTxt(d) && Object.keys(deptN(d)).length && Object.values(deptN(d)).every((n) => n >= max) ? "full" : "" })}
     <div class="legend"><span>B = Bận việc (C = ca bận)</span><span>OFF = Nghỉ</span><span>🔒 Đủ người</span></div></div>`;
   bindNav(bz);
   body.onclick = async (e) => {
@@ -226,7 +228,7 @@ async function busy(body) {
       ${l.length ? `<div class="stack" style="gap:6px;margin-bottom:12px">${l.map((b) => `<div class="row"><span class="pill ${b.type === "OFF" ? "bad" : "warn"}">${b.type === "OFF" ? "OFF" : "Bận"}</span><b class="grow">${esc(name(b.staff_id))}</b><span class="small muted">${b.shifts?.length ? "Ca " + b.shifts.join(", ") : ""}</span>${isManager() ? `<button class="btn small ghost danger" data-v="del:${esc(b.staff_id)}" type="button">Xoá</button>` : ""}</div>`).join("")}</div>` : `<p class="muted">Chưa ai đăng ký.</p>`}
       <form class="stack"><label>Nhân viên${staffPicker("bzStaff")}</label>
         <div class="seg" id="bzType"><button type="button" data-ty="BAN" class="on">Bận việc</button><button type="button" data-ty="OFF">OFF (nghỉ)</button></div>
-        <div id="bzShifts"><p class="small muted" style="margin:0 0 4px">Ca bận (bỏ trống nếu chưa rõ):</p><div class="shiftbox">${[1, 2, 3, 4, 5, 6].map((c) => `<label><input type="checkbox" value="${c}"> Ca ${c}</label>`).join("")}</div></div></form>
+        <div id="bzShifts"><p class="small muted" style="margin:0 0 4px">Ca bận (bắt buộc chọn ít nhất 1 ca):</p><div class="shiftbox">${[1, 2, 3, 4, 5, 6].map((c) => `<label><input type="checkbox" value="${c}"> Ca ${c}</label>`).join("")}</div></div></form>
       <div class="modal-actions"><button class="btn" data-v="cancel">Đóng</button><button class="btn primary" data-v="reg">Đăng ký</button></div>`,
       { onOpen: (b) => { const seg = b.querySelector("#bzType"); seg.onclick = (ev) => { const x = ev.target.closest("[data-ty]"); if (!x) return; seg.querySelectorAll("button").forEach((y) => y.classList.toggle("on", y === x)); b.querySelector("#bzShifts").hidden = x.dataset.ty === "OFF"; };
         b.querySelector("[data-v=reg]").addEventListener("click", () => { state.type = seg.querySelector(".on").dataset.ty; state.shifts = [...b.querySelectorAll("#bzShifts input:checked")].map((i) => Number(i.value)); state.staff = b.querySelector("#bzStaff")?.value || me(); }, true); } });

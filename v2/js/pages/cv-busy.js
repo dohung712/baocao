@@ -10,7 +10,7 @@ const lockOn = () => setting("BUSY_LOCK_ENABLED", true) === true || setting("BUS
 // Hạn đăng ký cho tuần bắt đầu wk (thứ 2): BUSY_DEADLINE_HM thứ 5 tuần trước (D65; tuần trước mốc BUSY_THU_FROM còn hạn thứ 6)
 export function deadline(wk) { const thu = wk >= String(setting("BUSY_THU_FROM", "2026-12-14")), day = addDays(wk, thu ? -4 : -3), hm = setting("BUSY_DEADLINE_HM", "22:00"), t = vnToday(); return { day, label: thu ? "thứ 5" : "thứ 6", hm, passed: t > day || (t === day && vnHM() >= hm) }; }
 
-let W = { wk: null, staff: null };
+let W = { wk: null, staff: null, pend: new Set() };   // pend: ngày đã bấm "Bận" nhưng chưa chọn ca (D119: bận phải chọn ca mới lưu)
 
 // ---------- 📝 Đăng ký theo tuần ----------
 export async function busyWeek(bz, redraw) {
@@ -19,7 +19,7 @@ export async function busyWeek(bz, redraw) {
   const staff = isManager() ? (W.staff && visibleStaff().some((s) => s.id === W.staff) ? W.staff : (S.me.staff_id && visibleStaff().some((s) => s.id === S.me.staff_id) ? S.me.staff_id : visibleStaff()[0]?.id)) : S.me.staff_id;
   W.staff = staff;
   if (!staff) { bz.innerHTML = `<div class="empty">Tài khoản chưa gắn mã nhân viên.</div>`; return; }
-  const days = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(W.wk, i)), max = Number(setting("BUSY_MAX_WEEKDAY", 3));
+  const days = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(W.wk, i)), max = Number(setting("BUSY_MAX_STORE", 2)), myDept = staffById(staff)?.dept || "";
   const [bq, sq, cq] = await Promise.all([
     sb.from("busy").select("*").gte("busy_date", days[0]).lte("busy_date", days[6]),
     sb.from("shifts").select("d,slots").eq("staff_id", staff).gte("d", days[0]).lte("d", days[6]),
@@ -40,35 +40,41 @@ export async function busyWeek(bz, redraw) {
     <div class="seg bw-weeks">${wkBtn(0, "Tuần này")}${wkBtn(7, "Tuần sau")}${wkBtn(14, "2 tuần nữa")}</div>
     ${isManager() ? `<label class="small" style="margin-top:8px">Nhân viên<select id="bwStaff">${visibleStaff().map((s) => `<option value="${esc(s.id)}" ${s.id === staff ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>` : ""}
     ${lockOn() ? `<div class="banner ${locked ? "bad" : "warn"} bw-dl"><div>${locked ? `🔒 Đã quá hạn đăng ký tuần này (${esc(dl.hm)} ${dl.label} ${dm(dl.day)}) — nhờ quản lý đăng ký hộ.` : `⏰ Hạn đăng ký tuần ${dm(W.wk)}–${dm(days[6])}: <b>${esc(dl.hm)} ${dl.label} ${dm(dl.day)}</b>. Sau hạn chỉ quản lý sửa được.`}</div></div>` : ""}
-    <p class="tiny muted" style="margin:6px 0 2px">Chọn từng ngày: <b>Đi làm</b> · <b>OFF</b> (nghỉ cả ngày) · <b>Bận</b> (chọn ca bận). Tool sắp ca dựa vào đây; khi có lịch ca mới, tool tự báo nếu bị xếp vào giờ bận.</p>
+    <p class="tiny muted" style="margin:6px 0 2px">Chọn từng ngày: <b>Đi làm</b> · <b>OFF</b> (nghỉ cả ngày) · <b>Bận</b> (bắt buộc chọn ca bận, chưa chọn ca thì chưa lưu). Mỗi siêu thị mỗi ngày tối đa <b>${max} người</b> đăng ký bận / OFF. Tool sắp ca dựa vào đây; khi có lịch ca mới, tool tự báo nếu bị xếp vào giờ bận.</p>
     <p class="tiny" style="margin:2px 0">🛌 <b>Xin OFF:</b> phải viết <b>báo cáo nội bộ (BCNB)</b> xin OFF rồi tick “Đã gửi BCNB”. Đang <b>top ${topN}</b> thi đua hoặc doanh thu (lũy kế từ ngày 1, hoặc T2–T5 tuần này) → được xếp OFF; chưa top thì quản lý xét duyệt. Chưa gửi BCNB thì có đăng ký cũng không xếp OFF.</p>
     <div class="bw-days">${days.map((d) => {
-      const b = mine.get(d), st = b ? (b.type === "OFF" ? "OFF" : "BAN") : "", wd = new Date(d + "T00:00:00Z").getUTCDay(), weekday = wd >= 1 && wd <= 5;
-      const n = all.filter((x) => x.busy_date === d).length, full = weekday && n >= max && !b;
+      const b = mine.get(d) || {}, has = mine.has(d), st = W.pend.has(d) ? "BAN" : has ? (b.type === "OFF" ? "OFF" : "BAN") : "";
+      const n = all.filter((x) => x.busy_date === d && x.staff_id !== staff && (staffById(x.staff_id)?.dept || "") === myDept).length + (has ? 1 : 0), full = !isManager() && n >= max && !has;
       const ro = locked || (!isManager() && d < today), s = sh.get(d), c = conf.get(d);
       return `<div class="bw-day ${st ? "has-" + st.toLowerCase() : ""} ${c ? "conf" : ""}" data-bd="${d}">
-        <div class="bw-h"><b>${dow(d)} ${dm(d)}</b><span class="tiny muted">${weekday ? `${n}/${max} người đăng ký` : "T7, CN không giới hạn"}</span></div>
+        <div class="bw-h"><b>${dow(d)} ${dm(d)}</b><span class="tiny muted">${n}/${max} người ${esc(myDept)} đăng ký</span></div>
         <div class="seg bw-type">${[["", "Đi làm"], ["OFF", "OFF"], ["BAN", "Bận"]].map(([v, l]) => `<button type="button" data-bt="${v}" class="${st === v ? "on" : ""}" ${ro || (full && v) ? "disabled" : ""}>${l}</button>`).join("")}</div>
         ${st === "BAN" ? `<div class="bw-ca">${[1, 2, 3, 4, 5, 6].map((i) => `<label class="${(b.shifts || []).includes(i) ? "on" : ""}"><input type="checkbox" value="${i}" ${(b.shifts || []).includes(i) ? "checked" : ""} ${ro ? "disabled" : ""}><b>Ca ${i}</b><small>${esc(SL()[i - 1] || "")}</small></label>`).join("")}</div>
-          ${!(b.shifts || []).length ? `<p class="tiny neg" style="margin:4px 0 0">Chọn ca bận để tool sắp ca tránh đúng giờ.</p>` : ""}` : ""}
+          ${!(b.shifts || []).length ? `<p class="tiny neg" style="margin:4px 0 0">⚠️ Chọn ít nhất 1 ca bận — chưa chọn ca thì <b>chưa đăng ký</b>.</p>` : ""}` : ""}
         ${st === "OFF" ? `<label class="chk bw-bcnb" style="margin-top:6px"><input type="checkbox" data-bcnb="${d}" ${b.bcnb ? "checked" : ""} ${ro ? "disabled" : ""}> 📝 Đã gửi BCNB xin OFF</label>${offNote(b)}` : ""}
         ${full ? `<p class="tiny neg" style="margin:4px 0 0">🔒 Ngày này đã đủ ${max} người — liên hệ quản lý.</p>` : ""}
         ${s ? `<p class="tiny ${c ? "neg" : "muted"} bw-sh">🗓️ Lịch ca: ${s.length ? `Ca ${rng(s)} · ${tm(s)}` : "OFF"}${c ? ` — ⚠️ trùng ${c.kind === "off" ? "ngày OFF" : c.kind === "ban" ? `giờ bận (Ca ${rng(c.overlap)})` : "ngày bận"}` : ""}</p>` : ""}
       </div>`; }).join("")}</div></div>`;
   bz.onclick = async (e) => {
-    const w = e.target.closest("[data-bw]"); if (w) { W.wk = w.dataset.bw; return redraw(); }
+    const w = e.target.closest("[data-bw]"); if (w) { W.wk = w.dataset.bw; W.pend.clear(); return redraw(); }
     const t = e.target.closest("[data-bt]"); if (!t || t.disabled) return;
     const d = t.closest("[data-bd]").dataset.bd, v = t.dataset.bt, cur = mine.get(d);
-    if ((cur ? cur.type : "") === v) return;
-    await save(d, v || "NONE", v === "BAN" ? (cur?.shifts || []) : [], redraw);
+    if (v === "BAN") { if (cur?.type === "BAN") return; if (!cur) { W.pend.add(d); return redraw(); } }   // chưa lưu tới khi chọn ca
+    W.pend.delete(d);
+    if (!cur && !v) return redraw();
+    if ((cur ? cur.type : "") === v && v !== "BAN") return;
+    if (v === "BAN") { W.pend.add(d); return redraw(); }   // đang OFF → Bận: chọn ca rồi mới lưu
+    await save(d, v || "NONE", [], redraw);
   };
   bz.onchange = async (e) => {
-    if (e.target.id === "bwStaff") { W.staff = e.target.value; return redraw(); }
+    if (e.target.id === "bwStaff") { W.staff = e.target.value; W.pend.clear(); return redraw(); }
     const bc = e.target.closest("[data-bcnb]");
     if (bc) { try { const r = await rpc("busy_bcnb", { p_staff: staff, p_date: bc.dataset.bcnb, p_bcnb: bc.checked }); toast("✅ " + r.message, 3000); } catch (x) { toast(errMsg(x), 5000); } return redraw(); }
     const box = e.target.closest(".bw-ca"); if (!box) return;
-    const d = box.closest("[data-bd]").dataset.bd;
-    await save(d, "BAN", [...box.querySelectorAll("input:checked")].map((i) => Number(i.value)), redraw);
+    const d = box.closest("[data-bd]").dataset.bd, sel = [...box.querySelectorAll("input:checked")].map((i) => Number(i.value));
+    if (!sel.length) { toast(mine.get(d) ? "Phải giữ ít nhất 1 ca bận — muốn bỏ thì bấm Đi làm" : "Chọn ít nhất 1 ca bận", 3500); if (mine.get(d)) return redraw(); return; }
+    W.pend.delete(d);
+    await save(d, "BAN", sel, redraw);
   };
   async function save(d, type, shifts, done) {
     try { const r = await rpc("busy_set", { p_staff: staff, p_date: d, p_type: type, p_shifts: shifts }); toast((r.status === "full" ? "⛔ " : "✅ ") + r.message, 3000); }
