@@ -6,6 +6,7 @@ import { multLabel } from "../star-rules.js";
 import { openCum } from "../cumulative.js";
 import { keepTodo } from "../simplify.js";
 import { pgReport, isPgStaff } from "./report-pg.js";
+import { splitCombo, mountCombo } from "../combo.js";   // D122 bước 1 = thẻ 🌙 Cuối ca
 
 const LS_STAFF = "thidua-v2-staff";
 // D48 🎁 thưởng chọn nhanh (setting HOT_PICKS, dựng từ lịch sử tháng trước) + trần HOT_MAX (1000⭐)
@@ -87,19 +88,30 @@ async function load() {
   body.innerHTML = `<div class="empty">Đang tải bảng môn…</div>`;
   try { st.form = orderItems(await rpc("report_form", { p_staff: st.staffId, p_date: st.date })); }
   catch (e) { body.innerHTML = `<div class="banner bad"><div><b>Không tải được</b>${esc(errMsg(e))}</div></div>`; return; }
-  st.inputs = {}; st.comps = {}; st.preview = null; st.nopenOpen = null;
+  st.inputs = {}; st.comps = {}; st.preview = null; st.nopenOpen = null; st.cbDone = false;
   const ex = st.form.existing || [];
   for (const r of ex) { if (["PHAT_TRE", "TIKTOK_PHAT"].includes(r.compensation)) continue; st.inputs[r.item_name] = String(+r.actual); st.comps[r.item_name] = r.compensation === "TANG_CA" ? "TANG_CA" : "DUNG_SAO"; }
   const p = st.form.proposal;
   st.extra = p?.content || ""; st.extraStars = p ? String(p.stars) : "";
   const { data: rv } = await sb.from("revenue_entries").select("amount").eq("staff_id", st.staffId).eq("entry_date", st.date).eq("kind", "daily");
   st.revenueOld = rv?.[0]?.amount ?? null; st.revenue = st.revenueOld == null ? "" : String(+st.revenueOld);
-  const [md, td] = await Promise.all([
+  const [md, td, cj] = await Promise.all([
     sb.from("media_reports").select("posts,line_reports").eq("staff_id", st.staffId).eq("report_date", st.date).then((r) => r.data || []).catch(() => []),
     todoAll(),
+    // D122: thẻ gộp hôm nay của NV (🌙 Cuối ca → bước 1 của báo cáo; 📣 Truyền thông → tự điền ô truyền thông)
+    sb.from("jobs").select("*").eq("staff_id", st.staffId).gte("due_at", new Date(`${st.date}T00:00:00+07:00`).toISOString()).lt("due_at", new Date(`${st.date}T23:59:59+07:00`).toISOString())
+      .then((r) => (r.data || []).filter((j) => j.combo)).catch(() => []),
   ]);
+  const cards = splitCombo(cj).cards;
+  st.cuoi = cards.find((c) => c.k === "cuoi" && c.items.some((j) => j.status === "todo" && !j.excused) && new Date(c.due_at).getUTCHours() + 7 >= 20) || null;   // ca đóng cửa (hạn ≥ 20:00)
+  st.ttCard = cards.find((c) => c.k === "tt") || null;
   st.mediaOld = md[0] ? { posts: md[0].posts, line: md[0].line_reports } : null;
   st.media = st.mediaOld ? { posts: String(st.mediaOld.posts), line: String(st.mediaOld.line) } : { posts: "", line: "" };
+  st.mediaAuto = false;
+  if (!st.mediaOld && st.ttCard) {   // D122: tự điền từ thẻ 📣 Truyền thông (bài đăng = số ảnh / link đã nộp, báo cáo LINE = đã nộp ảnh chụp màn hình)
+    const own = st.ttCard.items.filter((j) => j.status === "done" && j.combo?.m === "att" && (!j.done_staff || j.done_staff === j.staff_id));
+    if (own.length) { st.media = { posts: String(own.reduce((a, j) => a + Math.max(1, (j.photos || []).length + (j.links || []).length), 0)), line: String(own.length) }; st.mediaAuto = true; }
+  }
   st.todo = Array.isArray(td) ? td : [];
   if (!$("#rBody")) return; // đã rời trang
   drawBody();
@@ -146,6 +158,7 @@ function drawBody() {
   const f = st.form;
   $("#rBody").innerHTML = `
     <div id="rHead" class="stack" style="margin-bottom:12px"></div>
+    ${st.cuoi ? `<div class="card rp-combo" id="rpCombo" style="margin-bottom:12px"><div class="card-h"><h3>Bước 1 · 🌙 Cuối ca</h3><span class="tiny muted">tick xong rồi nhập số bên dưới · 1 lần 🚀 Gửi là xong cả 2</span></div><div id="rpCb"></div></div>` : ""}
     ${f.items.length ? `
     <p class="tiny muted rows-hint">Chỉ cần nhập môn có bán, môn bỏ trống tính là 0. “Tháng” = lũy kế đến hết hôm qua / target tháng.</p>
     <div class="tbl-wrap"><table class="items-tbl nosort">
@@ -155,7 +168,7 @@ function drawBody() {
     ${needRev() ? `<div class="card rev-card" style="margin-top:12px" id="revCard"><div class="card-h"><h3>💰 Doanh thu quy đổi trong ca <span class="req">* bắt buộc</span></h3></div>
       <label class="rev-in"><span>DT QĐ ngày ${dm(st.date)} <span class="muted">(${esc(setting("REVENUE_UNIT", ""))})</span></span><input id="xRev" type="number" step="any" min="0" inputmode="decimal" enterkeyhint="done" value="${esc(st.revenue)}" placeholder="Nhập số, không bán được ghi 0"></label>
       <p class="tiny muted" style="margin:6px 0 0">Tính vào điểm xếp hạng (lũy kế tháng).</p></div>` : ""}
-    ${needMedia() ? `<div class="card media-card" style="margin-top:12px" id="mediaCard"><div class="card-h"><h3>📣 Báo cáo truyền thông ngày</h3><span class="tiny muted">chọn số, không có chọn 0</span></div>
+    ${needMedia() ? `<div class="card media-card" style="margin-top:12px" id="mediaCard"><div class="card-h"><h3>📣 Báo cáo truyền thông ngày</h3><span class="tiny muted">${st.mediaAuto ? "✨ tự điền từ thẻ 📣 Truyền thông — sửa nếu cần" : "chọn số, không có chọn 0"}</span></div>
       ${MEDIA.map(([k, l]) => `<div class="media-row"><span>${l}</span><div class="media-pick" data-mk="${k}">${[0, 1, 2, 3].map((n) => `<button type="button" data-mv="${n}" class="${st.media[k] === String(n) ? "on" : ""}">${n}</button>`).join("")}
         <input type="number" min="0" max="99" step="1" inputmode="numeric" data-mi="${k}" placeholder="Khác" value="${Number(st.media[k]) > 3 ? esc(st.media[k]) : ""}" class="${Number(st.media[k]) > 3 ? "on" : ""}"></div></div>`).join("")}</div>` : ""}
     <div id="todoCard"></div>
@@ -168,6 +181,7 @@ function drawBody() {
     </div>
     <div class="sumbar" id="rSum"></div>` : `<div class="banner warn"><div><b>Nhân viên chưa có môn thi đua</b>Chủ quản thêm môn trong Quản lý → Môn thi đua.</div></div>`}`;
   drawHead(); drawTodo();
+  st.cb = st.cuoi && $("#rpCb") ? mountCombo($("#rpCb"), st.cuoi) : null;
   if (!f.items.length) return;
   drawRows(); drawSum();
   const rows = $("#rRows");
@@ -310,6 +324,11 @@ async function submit(reason = null) {
   if (!itemsFilled()) return toast("Số thực đạt không được âm");
   if (!revFilled()) { const c = $("#revCard"); c?.classList.add("miss"); c?.scrollIntoView({ block: "center", behavior: "smooth" }); $("#xRev")?.focus(); return toast("Nhập doanh thu QĐ trong ca (không bán được ghi 0)"); }
   const btn = $("#btnSend"); btn.disabled = true; st.busy = true;
+  // D122 bước 1: thẻ 🌙 Cuối ca phải xong hết các dòng đang mở rồi mới gửi báo cáo
+  if (st.cb?.open && !st.cbDone) {
+    try { const r = await st.cb.submit(true); st.cbDone = true; toast("🌙 Cuối ca: " + (r.message || "đã lưu"), 3000); }
+    catch (e) { st.busy = false; btn.disabled = false; $("#rpCombo")?.scrollIntoView({ block: "start", behavior: "smooth" }); return toast("Bước 1 · Cuối ca: " + errMsg(e), 5000); }
+  }
   try {
     const res = await rpc("submit_daily_report", {
       p_staff: st.staffId, p_date: st.date, p_reports: payload(),

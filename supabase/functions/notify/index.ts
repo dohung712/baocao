@@ -3,7 +3,8 @@
 //  - mode "preview" | "send" | "test" | "detect": gọi từ giao diện (xác thực bằng phiên đăng nhập)
 import { dailySummary, weeklySummary, splitMessage, type Ctx } from "./summary.ts";
 import { revenueMsg, scoreMsg, tiktokMsg, cleanMsg, cleanRemindMsg, cumMsg, busyDeadlineMsg, flyerMsg, flyerNewMsg, busyMsg, rsMsg, serviceMsg, fundMsg } from "./summary2.ts";
-import { jobDayMsg, jobWeekMsg, jobDueMsg, loadJobs, loadPush, weekRange, jobMaintenance, shiftConflictMsg } from "./jobs.ts";
+import { jobDayMsg, jobWeekMsg, jobDueMsg, loadJobs, loadPush, weekRange, jobMaintenance, shiftConflictMsg, comboStatus } from "./jobs.ts";
+import { dayShotRun } from "../_shared/dayshot.ts";
 
 const URL_BASE = Deno.env.get("SUPABASE_URL")!;
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -77,6 +78,7 @@ export const ITEMS: Record<string, { label: string; freq: string; time: string; 
   service: { label: "Phục vụ & vi phạm", freq: "weekly", time: "09:00", dow: 1 },
   fund: { label: "Quỹ thu chi (chi tiết thu, chi, số dư)", freq: "weekly", time: "09:00", dow: 1, on: true },
   jobday: { label: "📋 Công việc trong ngày theo hạng mục (đã nộp, chưa nộp, số ảnh, số lần trễ)", freq: "daily", time: "22:20", on: true },
+  dayshot: { label: "🖼️ Ảnh tổng kết ngày mỗi siêu thị (thẻ việc · cam kết · xếp hạng NV + PG) — gửi ảnh Telegram, báo QL + NV / PG", freq: "daily", time: "22:00", on: true },
   jobweek: { label: "📋 Tổng kết công việc tuần theo hạng mục (gửi CN: tuần này · ngày khác: tuần trước)", freq: "weekly", time: "09:05", dow: 1, on: true },
   shiftcheck: { label: "⚠️ Lịch ca trùng lịch bận / OFF (gửi ngay khi tool đọc file lịch ca mới)", freq: "daily", time: "00:00", on: true },
   jobdue: { label: "⏰ Nhắc công việc sắp tới hạn / quá hạn chưa nộp ảnh (gửi ngay lúc tới giờ; số phút trước hạn: JOB_REMIND_BEFORE_MIN)", freq: "daily", time: "00:00", on: true },
@@ -126,7 +128,11 @@ async function compose(kind: string, date: string, cfg: Record<string, any>, opt
   }
   const staff: any[] = await rest("staff?select=id,name&hidden=eq.false&order=sort,id");
   const names = new Map(staff.map((x) => [x.id, x.name]));
-  if (kind === "jobday") { const [j, p] = await Promise.all([loadJobs(date, date), loadPush(date).catch(() => undefined)]); return { text: jobDayMsg(store, date, j.jobs, j.types, names, p), period: date }; }
+  if (kind === "dayshot") {   // gửi thử / xem trước: tạo ảnh + lưu (không gửi Telegram, không báo NV); "send" gửi ảnh ở handler
+    const r = await dayShotRun(date, cfg, comboStatus);
+    return { text: `🖼️ Ảnh tổng kết ${date}:\n` + r.map((x) => `• ${x.store}: ${x.bad ? x.bad + " người còn thiếu việc" : "đủ việc"}\n${x.url}`).join("\n"), period: date };
+  }
+  if (kind === "jobday") { const [j, p] = await Promise.all([loadJobs(date, date), loadPush(date).catch(() => undefined)]); return { text: jobDayMsg(store, date, j.jobs, j.types, names, p, j.combo), period: date }; }
   if (kind === "shiftcheck") {   // gửi thử: đối chiếu lịch ca đang có 14 ngày tới với lịch bận
     const list = await rpc("_shift_conflicts", { p_from: date, p_to: addDays(date, 13) });
     return { text: shiftConflictMsg(store, "lịch ca hiện có (14 ngày tới)", Array.isArray(list) ? list : [], Array.isArray(cfg.SHIFT_SLOTS) ? cfg.SHIFT_SLOTS.map(String) : []) || `✅ Lịch ca 14 ngày tới không trùng lịch bận / OFF · ${store}`, period: date };
@@ -144,7 +150,7 @@ async function compose(kind: string, date: string, cfg: Record<string, any>, opt
     return { text: [`📥 <b>TRỢ LÝ VẬN HÀNH (gửi thử)</b> · ${esc(store)}`, "", need ? `Cần duyệt: <b>${need}</b> · tổng ${open.length} mục` : `✅ Không có mục nào cần duyệt (${open.length} mục cần biết)`, "",
       ...open.slice(0, 20).map((x) => `${x.urgent ? "❗" : "•"} ${esc(x.title)}${x.detail ? " — " + esc(String(x.detail).slice(0, 120)) : ""}`), "", `Duyệt nhanh: ${APP_URL}#duyet`].join("\n"), period: date };
   }
-  if (kind === "jobweek") { const w = weekRange(date), j = await loadJobs(w.from, w.to); return { text: jobWeekMsg(store, w.from, w.to, j.jobs, j.types, names), period: isoWeek(date) }; }
+  if (kind === "jobweek") { const w = weekRange(date), j = await loadJobs(w.from, w.to); return { text: jobWeekMsg(store, w.from, w.to, j.every, j.types, names), period: isoWeek(date) }; }
   if (kind === "revenue") {
     const [board, today] = await Promise.all([rpc("score_board", { p_from: monthStart, p_to: date, p_full: true }), rest(`revenue_entries?select=staff_id,amount&kind=eq.daily&entry_date=eq.${date}`)]);
     return { text: revenueMsg(store, date, String(cfg.REVENUE_UNIT || ""), board, new Map(today.map((r: any) => [r.staff_id, Number(r.amount)]))), period: date };
@@ -339,6 +345,16 @@ async function tick() {
     const period = it.freq === "weekly" ? isoWeek(now.date) : now.date;
     const sent = await rest(`notify_log?select=id&kind=eq.${it.id}&ok=eq.true&period=eq.${period}`);
     if (sent.length) continue;
+    if (it.id === "dayshot") {
+      if (now.date < String(cfg.COMBO_FROM || "2026-12-21")) continue;   // chạy cùng thẻ gộp D122
+      try {
+        const token = await privateSetting("TELEGRAM_BOT_TOKEN"), chats: string[] = Array.isArray(cfg.NOTIFY_CHAT_IDS) ? cfg.NOTIFY_CHAT_IDS.map(String).filter(Boolean) : [];
+        const r = await dayShotRun(now.date, cfg, comboStatus, { tg: token && chats.length ? { token, chats } : undefined, push: true });
+        await log(it.id, period, true, "auto " + r.map((x) => `${x.store}:${x.bad}`).join(" "));
+        done.push(it.id);
+      } catch (e) { await log(it.id + "-error", period + " " + now.hm, false, String((e as Error).message)); }
+      continue;
+    }
     try {
       const m = await compose(it.id, now.date, cfg);
       if (m.text) await sendAll(m.text, cfg);
@@ -368,6 +384,13 @@ Deno.serve(async (req) => {
     if (mode === "items") return json({ status: "success", items: items(cfg) });
     const opt = { from: String(body.from || "") };   // Quỹ: QL chọn "từ ngày" (bỏ trống = từ lần gửi trước)
     if (mode === "preview") { const m = await compose(kind, date, cfg, opt); return json({ status: "success", ...m, text: m.text || "(Không có nội dung cần gửi cho đầu mục này hôm nay)" }); }
+    if (mode === "send" && kind === "dayshot") {
+      const token = await privateSetting("TELEGRAM_BOT_TOKEN"), chats: string[] = Array.isArray(cfg.NOTIFY_CHAT_IDS) ? cfg.NOTIFY_CHAT_IDS.map(String).filter(Boolean) : [];
+      if (!token || !chats.length) throw new Error("Chưa cài bot / nơi nhận Telegram.");
+      const r = await dayShotRun(date, cfg, comboStatus, { tg: { token, chats } });
+      await log("manual", kind + " " + date, true, m.email);
+      return json({ status: "success", message: `Đã gửi ${r.length} ảnh tới ${chats.length} nơi nhận.` });
+    }
     if (mode === "send") {
       const msg = await compose(kind, date, cfg, opt); if (!msg.text) throw new Error("Đầu mục này hôm nay không có nội dung để gửi."); const n = await sendAll(msg.text, cfg);
       await log("manual", kind + " " + msg.period, true, m.email);

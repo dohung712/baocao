@@ -5,6 +5,8 @@ import { setting, isManager } from "./store.js";
 
 // [selector, tiêu đề, nội dung, chỉ quản lý?] — selector khớp phần tử gần nhất (closest)
 const H = [
+  ["#qlShot", "🖼️ Ảnh tổng kết ngày", "22:00 mỗi ngày tool tự tạo 1 ảnh cho mỗi siêu thị (TGDĐ, Topzone; chỉ NV + PG): việc theo thẻ (Xong / Thiếu + dòng thiếu màu đỏ), tiến độ cam kết 3 màu, xếp hạng điểm thi đua tháng có lên / xuống so với hôm qua. Ảnh gửi Telegram cho QL; bấm 📤 để chia sẻ sang LINE. NV thấy ảnh siêu thị mình ở trang Ca."],
+  ["#rpCombo", "🌙 Cuối ca trong báo cáo", "Ca cuối ngày: bước 1 của 📝 Báo cáo là checklist thẻ 🌙 Cuối ca (chấm công, nộp tiền giữ, 8NTTT, hàng hóa Không phát sinh / Có + ảnh). Bấm Gửi 1 lần là nộp cả checklist và báo cáo; ô 📣 truyền thông tự điền từ thẻ Truyền thông."],
   ["#xcFairK", "⚖️ Công bằng sáng / tối / đúp", "Tool chia đều số ngày ☀️ sáng, 🌙 tối, đúp (🔁 dài + ✂️ gãy) cho các NV, hạn chế 2 ngày liền cùng loại và tối 22h → Ca 1 hôm sau. Ô viền cam trên lịch = còn vi phạm (rê chuột xem lý do); xem bảng 📊 Thống kê từng NV dưới lịch.", true],
   ["#xpGo", "🚀 Lưu & chạy ca lên HRM", "Sửa ô xong (ô ✏️ viền cam = NV chưa thấy) thì bấm nút này: tool lưu file vào Drive, cập nhật lịch ca cho NV rồi mở HRM để nhập ca. Chưa bấm thì NV vẫn thấy lịch cũ.", true],
   ["#qlRemind", "🔔 Nên nhắc ai", "Tool tự xếp NV cần nhắc (quá hạn, bỏ lỡ, nộp trễ, cam kết chưa làm / còn xa). Bấm 🔔 Nhắc để gửi thông báo đúng lý do tới điện thoại NV. 📊 Bảng việc NV: ai xong / chưa xong từng hạng mục, bấm 📸 gửi ảnh vào LINE.", true],

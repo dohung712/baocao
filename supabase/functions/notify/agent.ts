@@ -75,7 +75,7 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
   // ---------- 1. Việc quá hạn → báo lên trên + hộp duyệt ----------
   if (!quiet) try {
     const escMin = Math.max(5, Number(cfg.AGENT_ESC_MIN ?? 30) || 30), escNags = Math.max(1, Number(cfg.AGENT_ESC_NAGS ?? 3) || 3);
-    const over: any[] = await rest(`jobs?select=id,staff_id,title,due_at,group_key&status=eq.todo&excused=eq.false&info=eq.false&escalated_at=is.null&due_at=gte.${dayStart(vn.date)}&due_at=lt.${encodeURIComponent(nowIso)}&order=due_at&limit=500`);
+    const over: any[] = await rest(`jobs?select=id,staff_id,title,due_at,group_key,combo&status=eq.todo&excused=eq.false&info=eq.false&escalated_at=is.null&due_at=gte.${dayStart(vn.date)}&due_at=lt.${encodeURIComponent(nowIso)}&order=due_at&limit=500`);
     if (over.length) {
       const pl: any[] = await rest(`push_log?select=job_ids,clicked_at&kind=in.(over,nag)&sent=gt.0&at=gte.${dayStart(vn.date)}&limit=5000`);
       const nag = new Map<number, number>();
@@ -83,9 +83,17 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
       const hit = over.filter((j) => now - Date.parse(j.due_at) >= escMin * 60000 || (nag.get(j.id) || 0) >= escNags);
       // gộp việc của cả ca
       const groups = new Map<string, any[]>();
-      for (const j of hit) { const k = j.group_key || "j" + j.id; groups.set(k, [...(groups.get(k) || []), j]); }
+      // D122 thẻ gộp: các dòng còn thiếu của 1 thẻ (NV + loại + ngày) → 1 mục "🌙 Cuối ca — còn 2 mục: …"; không báo việc nhắc đăng ký vệ sinh
+      const CBN: Record<string, string> = { dau: "🌅 Đầu ca", tt: "📣 Truyền thông", td: "🎯 Thi đua", vs: "🧹 Vệ sinh tuần", cuoi: "🌙 Cuối ca" };
+      for (const j of hit) {
+        if (j.combo?.k === "nhac") continue;
+        const k = j.combo?.k && CBN[j.combo.k] ? `c:${j.staff_id}:${j.combo.k}:${vn.date}` : j.group_key || "j" + j.id;
+        groups.set(k, [...(groups.get(k) || []), j]);
+      }
       const items: Item[] = [], lines: { staff: string[]; text: string }[] = [];
       for (const [k, l] of groups) {
+        const cb = k.startsWith("c:") ? CBN[l[0].combo.k] : "";
+        if (cb) l.splice(0, l.length, { ...l[0], title: `${cb} — còn ${l.length} mục: ${l.map((x) => String(x.title).slice(0, 40)).join(", ")}`.slice(0, 200) });
         const j = l[0], who = l.map((x) => x.staff_id), late = Math.floor((now - Date.parse(j.due_at)) / 60000);
         const n = Math.max(...l.map((x) => nag.get(x.id) || 0));
         const whoTxt = who.length > 1 ? `Ca (${who.map(name).join(", ")})` : name(j.staff_id);
