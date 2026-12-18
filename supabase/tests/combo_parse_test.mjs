@@ -21,4 +21,10 @@ eq(by.H, undefined, "không hiểu");
 const u = r.understood.find((x) => x.text.includes("lung tung"));
 if (!u) { console.error("FAIL thiếu cảnh báo không hiểu"); process.exit(1); }
 if (!r.understood.find((x) => x.text.startsWith("🧩 gộp vào 🌙 Cuối ca (Không phát sinh"))) { console.error("FAIL chữ Tool hiểu"); process.exit(1); }
+// D123: "Vệ sinh cuối ngày" → thẻ riêng vscn (không nhầm Vệ sinh tuần) · "200 +50" → pen_late 200, pen_step 50
+const vrow = row("VS", "Vệ sinh cuối ngày"); vrow[14] = "200 +50"; vrow[15] = "Ảnh chụp màn hình + tick"; vrow[16] = "1 ảnh; Quét sàn; Đổ rác"; vrow[13] = "Khoá cuối ngày";
+const v = parseSheet2([H, vrow]).rows[0].rule;
+eq(v.combo, [{ k: "vscn" }], "vệ sinh cuối ngày"); eq([v.pen_late, v.pen_step, v.proof, v.photo_min, v.checklist.length, v.late], [200, 50, "check", 1, 2, { eod: true }], "trừ sao tăng dần");
+const v2 = (() => { const x = row("P", ""); x[14] = "5"; return parseSheet2([H, x]).rows[0].rule; })();
+eq([v2.pen_late, v2.pen_step], [5, undefined], "trừ sao cũ giữ nguyên");
 console.log("combo_parse_test OK");

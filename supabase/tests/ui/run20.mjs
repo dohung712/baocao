@@ -29,13 +29,14 @@ T("cc", 4, "CV Cuối Ca", { who: "at", kind: "each", times: [{ hm: "14:45" }, {
 T("8n", 5, "Chấm hình Ảnh 8NTTT", { who: "at", kind: "group", times: [{ hm: "14:45" }, { hm: "21:45" }], proof: "photo", photo_min: 1, detail: "📷 Báo cáo: Chấm hình ảnh trên tool MWG", combo: [{ k: "cuoi" }] });
 T("live", 6, "Live Tiktok hàng ngày", { who: "rotate", kind: "each", times: [{ hm: "12:00" }, { hm: "18:00" }], proof: "check", checklist: ["Ảnh"], photo_min: 1, combo: [{ k: "tt" }] });
 T("tt", 7, "Báo Cáo truyền thông hàng ngày", { who: "all", kind: "each", times: [{ hm: "11:00" }], proof: "photo", photo_min: 1, detail: "📷 Báo cáo: Ảnh chụp màn hình đã báo cáo LINE TRUYỀN THÔNG", combo: [{ k: "tt" }] });
+T("vscn", 8, "Vệ sinh cuối ngày và báo cáo hình ảnh lên LINE", { who: "slots", kind: "group", times: [{ hm: "22:00", slot: 6 }], proof: "check", photo_min: 1, checklist: ["Quét sàn, lau sàn nhà", "Đổ rác", "Dọn khu vực bán hàng, bàn thu ngân", "Hàng chuyển kho để gọn gàng"], pen_late: 200, pen_step: 50, late: { eod: true }, open: { before: 60 }, combo: [{ k: "vscn" }] });
 psql(`select public.rt_generate('${tmr}')`);
 // 🖼️ ảnh tổng kết hôm nay của 2 siêu thị — NV Topzone chỉ thấy ảnh Topzone
 psql(`insert into public.day_shots(d, store, url, info) values (public.vn_today(), 'TOPZONE', '/v2/icons/icon-512.png', '{"bad":1}'), (public.vn_today(), 'TGDD', '/v2/icons/icon-192.png', '{}')
   on conflict (d, store) do update set url = excluded.url, info = excluded.info`);
 // đưa về hôm nay (giả lập 20:50): Đầu ca đã quá hạn, Cuối ca đang mở nộp
 psql(`update public.jobs set due_at = due_at - interval '1 day', start_at = start_at - interval '1 day' where staff_id in ${IDS} and combo is not null;
-  update public.jobs set start_at = now() - interval '5 minutes' where staff_id in ${IDS} and combo ->> 'k' = 'cuoi';
+  update public.jobs set start_at = now() - interval '5 minutes' where staff_id in ${IDS} and combo ->> 'k' in ('cuoi', 'vscn');
   update public.jobs set due_at = public._vn_ts(public.vn_today(), '21:45') where staff_id in ${IDS} and combo ->> 'k' = 'cuoi'`);
 // Minh (ca tối) đã tick Xuất chuyển kho "Không phát sinh" cho cả ca
 psql(`update public.jobs set status = 'done', done_at = now() - interval '3 minutes', done_staff = 'cbx2', done_by = 'x', note = 'Trần Văn Minh đã làm cho cả ca · Không phát sinh', combo = combo || '{"v":"none"}'
@@ -45,7 +46,7 @@ psql(`insert into public.jobs(title, detail, staff_id, due_at, proof, photo_min,
   ('🏃 Chạy RS · Laptop: 2 suất 17h', 'x', '1001', now() + interval '1 hour', 'photo', 1, 6, 0, 'x', '{"k":"td","m":"photo"}'),
   ('🎬 Quay video · Điện thoại OPPO', 'x', '1001', now() + interval '1 hour', 'photo', 1, 6, 1, 'x', '{"k":"td","m":"photo"}')`);
 const nCard = Number(psql(`select count(distinct combo ->> 'k') from public.jobs where staff_id = '1001' and combo is not null`));
-assert.equal(nCard, 4, "NV có 4 loại thẻ (đầu ca, truyền thông, cuối ca, thi đua)");
+assert.equal(nCard, 5, "NV có 5 loại thẻ (đầu ca, truyền thông, cuối ca, vệ sinh cuối ngày, thi đua)");
 
 let b;
 try {
@@ -98,6 +99,18 @@ try {
   await p.check("#cbBox [data-tk] >> nth=0"); await p.click("#cbSend"); await p.waitForTimeout(300);
   assert.match(await p.textContent("#cbBox .cb-msg"), /1 ảnh chung/);
   await p.click(".modal [data-v=cancel]"); await p.waitForTimeout(300);
+  // D123 🧽 Vệ sinh cuối ngày: tick rõ 4 mục + ảnh báo cáo LINE; 1 người nộp là xong cho cả ca
+  await p.locator(".cb-card", { hasText: "Vệ sinh cuối ngày" }).first().click();
+  await p.waitForSelector("#cbBox [data-ck]"); await p.waitForTimeout(300);
+  assert.equal(await p.locator("#cbBox [data-ck]").count(), 4, "4 mục tick");
+  for (let k = 0; k < 4; k++) await p.check(`#cbBox [data-ck] >> nth=${k}`);
+  await p.click("#cbSend"); await p.waitForTimeout(300);
+  assert.match(await p.textContent("#cbBox .cb-msg"), /cần thêm 1 ảnh/);
+  await p.setInputFiles("#cbBox [data-pick]", new URL("../../../v2/icons/icon-192.png", import.meta.url).pathname); await p.waitForTimeout(600);
+  await p.screenshot({ path: OUT + "/combo-vscn.png", fullPage: false });
+  await p.click("#cbSend");
+  await p.waitForSelector("#cbBox", { state: "detached", timeout: 10000 }); await p.waitForTimeout(800);
+  assert.equal(psql(`select string_agg(status, ',' order by staff_id) from public.jobs where staff_id in ('1001','cbx2') and combo ->> 'k' = 'vscn'`), "done,done", "1 người nộp → xong cả ca");
   // 📝 Báo cáo cuối ngày: bước 1 = thẻ Cuối ca (còn 8NTTT cần ảnh) · 📣 tự điền khi đã nộp thẻ Truyền thông
   psql(`update public.jobs set status = 'done', done_at = now(), done_staff = '1001', photos = '[{"id":"x"},{"id":"y"}]'::jsonb, links = '{https://tiktok.com/x}' where staff_id = '1001' and title = 'Báo Cáo truyền thông hàng ngày'`);
   await p.evaluate(() => { location.hash = "#report"; });

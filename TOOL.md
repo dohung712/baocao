@@ -212,6 +212,7 @@ tErrAlert báo cả dòng tự sửa. |
 | D120 | **Xếp ca đều theo loại ngày** (18/12, chủ quản duyệt): `kindOf` ☀️ S sáng (liền, không Ca 5/6) · 🌙 T tối (liền, có 5/6, không 1/2) · 🔁 D dài (liền, có 1/2 và 5/6) · ✂️ G gãy (không liền); "đúp" = D + G. Bộ xếp ca: số ngày S / T / đúp mỗi NV theo tỉ lệ ngày đi làm, lệch > 1 phạt nặng (`fair_kinds`, thay D36 `fair_morning`/`fair_double`) · 2 ngày liền cùng loại (`no_consec`, W_K.consec 300, tính cả CN tuần trước qua `prev`) · Ca 6 → Ca 1 hôm sau (`late_early`, 200) · tổng giờ tuần chênh > `hour_gap` (4h) · ngày < 4.5h khi tuần có ngày ≥ 13h (`short_long`) · NV thích sáng / tối (`nv_pref` QL chọn > `learnPrefs` tự học 4 tuần, 80/ngày trái ý). Báo cáo: `per[].s/t/d/g/off/minDay/maxDay/pref`, `consec`, `lateEarly`, `shortLong`. Giao diện: ô viền cam, bảng 📊 Thống kê từng NV, ⚙️ chọn sở thích từng NV; AI đọc rule hiểu các thông số mới | 🗓️ Ca làm việc → 🤖 Xếp ca & sửa ca | `lib-xepca.js`, `pages/jobs-xepca.js`, edge `tasks/xepca-rules.ts` | settings `XEPCA_CFG` (migration 1960) |
 | D121 | **Xếp ca: OFF = ngày sáng + xếp lại nguyên ngày** (18/12): công bằng `fair_kinds` đếm ☀️ = ngày sáng + ngày OFF, ☀️ / 🌙 / đúp so với trung bình (không còn theo tỉ lệ ngày làm). Bộ xếp ca thêm `dayOpt`: với 4 lịch tốt nhất, từng ngày thử mọi cách chia khối cho NV đủ người không dư (≤ 2500 cách / ngày, không có thì cho dư 1), chọn cách rẻ nhất, lặp tới khi hết cải thiện. Bảng 📊: cột ☀️ ghi (sáng + OFF) | 🗓️ Ca làm việc → 🤖 Xếp ca & sửa ca | `lib-xepca.js`, `pages/jobs-xepca.js` | settings `XEPCA_CFG` rule 6 (migration 1970) |
 | D122 | **Gom việc NV thành thẻ + ảnh tổng kết 22:00** (18/12, áp dụng từ `COMBO_FROM` = 21/12): cột "Gộp vào" (sheet Việc lặp lại mẫu mới) → `rule.combo` (`rtask2.ts`); `rt_generate` tạo mỗi dòng 1 việc có `jobs.combo {k,m,sh,b,pen,v}` (k: dau · tt · cuoi · vs · td · nhac; m: tick · check · photo · yn · att), hạn thẻ: Đầu ca = vào ca + 30', Cuối ca = tan ca − 15' (mở trước 60'), Truyền thông = giữa ca (`_rt_span`); dòng chung (`sh`) 1 người tick là xong cả ca; trễ phạt 1 lần / thẻ; "Bỏ" = không tạo. `combo_submit` nộp cả thẻ. Thi đua: `_commit_job` → thẻ 🎯 (1 ảnh chung). `_late_auto` bỏ "Lần 2" cho thẻ. Giao diện `combo.js` (trang Ca, 📝 Báo cáo bước 1 Cuối ca + ô 📣 tự điền). Thông báo gom theo thẻ (`cardify`), Telegram jobday có bảng thẻ, jobdue chỉ thẻ quá 30'. Ảnh tổng kết 22:00 mỗi siêu thị (NV + PG; PG theo `DAYSHOT_PG_STORE`, mặc định TGDD): `_shared/dayshot.ts` (SVG → PNG resvg) → kho `dayshot/` + bảng `day_shots` → Telegram ảnh + thông báo QL / NV; xem qua `day_shot_list` (`dayshot.js`, trang Ca + 🏠 Hôm nay QL) | 📋 Giao việc → Việc lặp lại · 🏠 Ca của tôi · 📝 Báo cáo · 🏠 Hôm nay | `combo.js`, `dayshot.js`, `pages/emp.js`, `pages/report.js`, edge `notify/jobs.ts`, `_shared/rtask2.ts`, `_shared/dayshot*.ts` | `rt_generate`, `combo_submit`, `_commit_job`, `_late_auto`, `day_shot_list` (migration 1980, 1990) |
+| D123 | **🧽 Vệ sinh cuối ngày** (18/12): thẻ gộp riêng k `vscn` (cột "Gộp vào" = "Vệ sinh cuối ngày"): dòng chung ca cuối theo siêu thị (1 người nộp là xong cả ca), tick đủ từng mục checklist + ảnh báo cáo LINE (`photo_min`), hạn giờ sheet (22:00), mở theo cột Mở nộp, khoá theo cột Quá hạn ("Khoá cuối ngày" 23:59). Cột "Trừ sao khi trễ" nhận "200 +50" → `pen_late` 200 (trần 1000) + `pen_step` 50: người nộp trễ −200⭐ lần đầu trong tháng, mỗi lần sau +50 (`_combo_pen`); qua giờ khoá không ai nộp → `job_tick` trừ cả ca cùng thang. Ảnh 22:00 thêm cột "VS cuối ngày" | 📋 Giao việc → Việc lặp lại · 🏠 Ca của tôi | `combo.js`, `_shared/rtask2.ts`, `_shared/dayshot-svg.ts`, `notify/jobs.ts` | `rt_generate`, `combo_submit`, `job_tick`, `_combo_pen`, `_combo_name` (migration 2000) |
 | D79 | **📣 Truyền thông / kế hoạch MTK theo cụm dân cư** (05/12): mỗi nhân sự 1 khu vực (QL giao); ghi phát tờ rơi / chạy loa / truyền thông MXH / treo phướn; nộp tờ rơi bắt buộc khung giờ + số tờ thực phát (kết quả tuỳ chọn); NV ghi kết quả tuần, QL đánh giá điểm tốt / cần cải thiện; QL copy bảng đúng mẫu 18 cột (chỉ dữ liệu hoặc cả tiêu đề), xem thiếu thông tin + copy tin nhắc; xem theo tuần / tháng. NV chỉ thấy phần của mình | 📋 Giao việc → 🗂️ CV → 📣 Truyền thông · NV: 🏠 → ▦ Tất cả chức năng · `v2/js/pages/cv-mtk.js`, `v2/js/lib-mtk.js`, migration `20261115001650_v2_mtk.sql` |
 | D80 | **🗺️ Truyền thông khớp file kế hoạch** (05/12): QL lưu danh sách cụm dân cư theo thứ tự mẫu; bảng MTK mỗi cụm đúng 1 dòng (nhiều hoạt động xuống dòng trong ô, loại không làm ghi "-", việc ngày sau ghi "(kế hoạch)") → dán thẳng ô A5; NV khảo sát từng tuyến đường của cụm mình (11 cột như file), QL xem / sửa / copy vào sheet khảo sát. Tên cụm là dữ liệu, không ghi trong mã | 📋 Giao việc → 🗂️ CV → 📣 Truyền thông · migration `20261115001700_v2_mtk_map.sql` |
 | D81 | **🎯 Kế hoạch triển khai** (05/12, chỉ quản lý): bảng việc có hạn (1 lần / hằng ngày / theo thứ), ⚡ Cần làm · theo nhóm · lịch · 📌 thông tin quan trọng · 📤 báo cáo (8 ô 4 yếu tố dán vào sheet vùng, tin Zalo, bảng Excel); nhắc quản lý bằng thông báo đẩy + Telegram chủ quản (MPLAN_REMIND_TIMES 07:45/14:00/20:00, trước hạn 2 giờ, khi quá hạn). Nội dung kế hoạch là dữ liệu, không ghi trong mã | 🎯 Kế hoạch · `v2/js/pages/plan.js`, `v2/js/lib-plan.js`, `_shared/mplan.ts` · migration `20261115001710_v2_mplan.sql` |
@@ -360,7 +361,8 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `_bot_ticker_save` | function | 001180_tgbot.sql:29 |
 | `_busy_reset_off` | function | 001250_off_bcnb.sql:13 |
 | `_busy_thu` | function | 001590_busy_thursday.sql:12 |
-| `_combo_name` | function | 001980_combo_jobs.sql:295 |
+| `_combo_name` | function | 002000_vs_cuoi_ngay.sql:264 |
+| `_combo_pen` | function | 002000_vs_cuoi_ngay.sql:9 |
 | `_commit_achieve` | function | 001610_commit_track.sql:81 |
 | `_commit_autograde` | function | 001910_commit_autograde.sql:46 |
 | `_commit_check` | function | 001890_commit_min.sql:9 |
@@ -474,7 +476,7 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `clean_reassign` | function | 000810_zone_staff_map.sql:26 |
 | `clean_register` | function | 000600_modules.sql:206 |
 | `clean_report` | function | 000600_modules.sql:218 |
-| `combo_submit` | function | 001980_combo_jobs.sql:229 |
+| `combo_submit` | function | 002000_vs_cuoi_ngay.sql:195 |
 | `commit_board` | function | 001840_staff_board.sql:55 |
 | `commit_delete` | function | 001600_commit_edit.sql:3 |
 | `commit_report` | function | 001830_commit_open_time.sql:87 |
@@ -533,7 +535,7 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `job_seen` | function | 001020_push_track.sql:35 |
 | `job_shot_flag` | function | 001100_shot_check.sql:5 |
 | `job_submit` | function | 001230_rs_gap_jobs.sql:314 |
-| `job_tick` | function | 001830_commit_open_time.sql:49 |
+| `job_tick` | function | 002000_vs_cuoi_ngay.sql:268 |
 | `job_type_delete` | function | 000940_jobs.sql:170 |
 | `job_type_save` | function | 000940_jobs.sql:150 |
 | `job_update` | function | 000940_jobs.sql:226 |
@@ -592,7 +594,7 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `rs_register` | function | 001230_rs_gap_jobs.sql:28 |
 | `rs_report` | function | 001150_info_ticker_rs.sql:59 |
 | `rs_valid_time` | function | 001230_rs_gap_jobs.sql:10 |
-| `rt_generate` | function | 001980_combo_jobs.sql:52 |
+| `rt_generate` | function | 002000_vs_cuoi_ngay.sql:19 |
 | `save_media` | function | 000840_report_todo_media.sql:26 |
 | `save_monthly_target` | function | 000720_report_items_from_contest.sql:75 |
 | `save_notify_items` | function | 000800_clean_zones_notify.sql:97 |
