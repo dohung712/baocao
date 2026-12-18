@@ -40,7 +40,7 @@ export async function render(view) {
     <div class="card"><h2>6. Công việc (CV)</h2>
       <ul><li><b>TikTok</b>: hạn Thứ 3 & Thứ 6, cần link TikTok + link Facebook cá nhân, link phải mới (không trùng của mình và người khác). Nộp <b>trước</b> ngày hạn <b class="pos">+${n("TIKTOK_REWARD", 100)}⭐</b>; nộp đúng ngày hạn không thưởng, không trừ; quá hạn chưa nộp trừ <b class="neg">−${n("TIKTOK_PENALTY", 300)}⭐/ngày</b> vào báo cáo cuối ngày.</li>
       <li><b>Vệ sinh</b>: mỗi ngày 1 người đăng ký, nộp đúng 3 ảnh.</li>
-      <li><b>Lịch bận/OFF</b>: Thứ 2–6 tối đa ${n("BUSY_MAX_WEEKDAY", 3)} người/ngày; Thứ 7, CN không giới hạn.</li>
+      <li><b>Lịch bận/OFF</b>: mỗi siêu thị tối đa ${n("BUSY_MAX_STORE", 2)} người bận / OFF mỗi ngày (cả T7, CN); bận phải chọn ca; hạn đăng ký tuần sau ${esc(String(setting("BUSY_DEADLINE_HM", "12:00")))} thứ 5.</li>
       <li><b>Roadshow</b>: khung sáng 6h–10h30, chiều 15h–18h; mỗi lượt ≥ ${n("RS_MIN_KM", 5)} km, ≥ ${n("RS_MIN_MIN", 30)} phút, 3–6 ảnh.</li>
       <li>Đã đăng ký thì nhân viên không tự xoá được, chỉ quản lý xoá.</li></ul></div>
   </div>

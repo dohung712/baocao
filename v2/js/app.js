@@ -56,7 +56,7 @@ const selfrev = lazy(() => import("./pages/selfrev.js"));
 const NUM_SEGS = [["store", "📊 BI chính thức", "Doanh thu và thi đua tháng theo ảnh BI — số chính thức · úp ảnh BI, xem lịch sử, môn cần đẩy"], ["selfrev", "👥 NV tự báo", "Doanh thu NV tự nhập từng ngày (số tạm): ai chưa báo, lệch BI ngày bao nhiêu"]];
 const numbers = (seg) => ({ render: (v, p, c) => import("./pages/hub.js").then((m) => m.render(v, p, c, { title: "📊 Số liệu", key: "thidua-v2-num", segs: NUM_SEGS, mods: { store, selfrev }, seg })) });
 // D117 🗓️ Ca làm việc (chỉ QL): Lịch bận / OFF · Lịch ca · Xếp ca & sửa ca — NV vẫn đăng ký bận + xem ca ở 🏠 Hôm nay
-const CA_SEGS = [["busy", "📅 Lịch bận / OFF", "NV đăng ký bận / OFF (hạn 22:00 thứ 5) · QL duyệt OFF ngoài top"], ["lichca", "🗓️ Lịch ca", "Lịch ca tuần NV đang thấy · nạp file Drive (tự động sáng T6–CN trước 9h) · trùng lịch bận"], ["xepca", "🤖 Xếp ca & sửa ca", "Tool xếp ca tự động → sửa từng ô → 🚀 Lưu & chạy ca lên HRM (NV thấy sau khi chạy)"]];
+const CA_SEGS = [["busy", "📅 Lịch bận / OFF", "NV đăng ký bận (chọn ca) / OFF — hạn 12:00 thứ 5, mỗi siêu thị tối đa 2 người / ngày · QL duyệt OFF ngoài top"], ["lichca", "🗓️ Lịch ca", "Lịch ca tuần NV đang thấy · nạp file Drive (tự động sáng T6–CN trước 9h) · trùng lịch bận"], ["xepca", "🤖 Xếp ca & sửa ca", "Tool xếp ca tự động → sửa từng ô → 🚀 Lưu & chạy ca lên HRM (NV thấy sau khi chạy)"]];
 const caReset = (v) => { v.onclick = v.onchange = v.oninput = v.onkeydown = null; return v; };
 const CA_MODS = {
   busy: { render: (v) => import("./pages/cv.js").then((m) => m.renderTab(caReset(v), "busy")) },

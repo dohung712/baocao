@@ -86,7 +86,7 @@ export async function xepTab(body, alive) {
   body.innerHTML = `<div class="card" style="margin-bottom:14px"><div class="card-h"><h3>🤖 Xếp ca tự động</h3>
       <button class="btn small" type="button" data-wk="-7">‹</button><b>Tuần ${dm(days[0])} – ${dm(days[6])}</b><button class="btn small" type="button" data-wk="7">›</button>
       <div class="chips">${stores.map((s) => `<button type="button" class="chip ${s.code === X.store ? "on" : ""}" data-store="${esc(s.code)}">${esc(s.code)} · ${esc(s.name || "")}</button>`).join("")}</div></div>
-    <p class="small muted">Ưu tiên: <b>1 OFF</b> → <b>2 lịch bận</b> NV đăng ký (📅 Lịch bận / OFF) → <b>3 rule quản lý</b> (⚙️ bên dưới). Chỉ đếm người bộ phận <b>${esc((cfg.count_pos || []).join(", "))}</b> vào số người mỗi ca; ${store?.learned && cfg.use_learned !== false ? "xếp giống <b>lịch cũ đã học</b> (📚 bên dưới), rule chỉ để hạn chế" : `mỗi ngày 1 khối ca liền ${esc(cfg.min_day_h ?? 4)}–${esc(cfg.max_day_h)}h, ít nhất ${esc(cfg.min_off)} ngày OFF / tuần`}, chia đều giờ. Bấm ô để sửa tay.</p>
+    <p class="small muted">Ưu tiên: <b>1 OFF</b> → <b>2 lịch bận</b> NV đăng ký (📅 Lịch bận / OFF)${cfg.off_registered_only === true ? " · NV không đăng ký OFF thì luôn đi làm" : ""} → <b>3 rule quản lý</b> (⚙️ bên dưới). Chỉ đếm người bộ phận <b>${esc((cfg.count_pos || []).join(", "))}</b> vào số người mỗi ca; ${store?.learned && cfg.use_learned !== false ? "xếp giống <b>lịch cũ đã học</b> (📚 bên dưới), rule chỉ để hạn chế" : `mỗi ngày ${cfg.gap_ok === true ? "1 khối ca (được ca gãy)" : "1 khối ca liền"} ${esc(cfg.min_day_h ?? 4)}–${esc(cfg.max_day_h)}h${cfg.off_registered_only === true ? "" : `, ít nhất ${esc(cfg.min_off)} ngày OFF / tuần`}`}, chia đều giờ. Bấm ô để sửa tay.</p>
     ${!store ? `<div class="banner warn"><div>Chưa cấu hình siêu thị — mở ⚙️ Rule xếp ca bên dưới.</div></div>` : !staffAll.length ? `<div class="banner warn"><div>Không có NV nào thuộc bộ phận <b>${esc(store.dept || "(trống)")}</b> — chọn đúng bộ phận cho siêu thị trong ⚙️ Rule xếp ca.</div></div>` : `
     <div class="row" style="margin-bottom:8px">
       <button class="btn ${hasGrid ? "" : "primary"}" type="button" id="xpRun">${hasGrid ? "🔁 Xếp lại (lịch khác)" : "🤖 Xếp tự động"}</button>
@@ -95,7 +95,10 @@ export async function xepTab(body, alive) {
     ${X.fromFile ? `<div class="banner warn"><div>📥 Bảng đang theo <b>lịch ca từ file ${esc(X.fromFile.source || "")}</b> (nạp ${esc(dmy(X.fromFile.at.slice(0, 10)))}, sau bản tool xếp). Sửa ô rồi 🚀 để đưa bản sửa lên HRM.</div></div>` : ""}
     ${rep && hasGrid ? `<div class="banner ${rep.short.length || rep.busyHits.length ? "warn" : "ok"}"><div>
       ${rep.busyHits.length ? `<b>⛔ ${rep.busyHits.length} chỗ trùng OFF / bận</b>: ${rep.busyHits.map((h) => `${dow(h.d)} ${esc(nm(h.id))}`).join(", ")}<br>` : ""}
-      ${rep.short.length ? `<b>⚠️ Thiếu ${rep.missingHours} giờ-người</b> (${rep.short.length} ô đỏ dưới bảng) — không đủ NV cho rule; có thể tăng giờ tối đa / ngày, giảm ngày OFF tối thiểu hoặc giảm số người ca.` : "✅ Đủ người mọi ca."}
+      ${rep.short.length ? `<b>⚠️ Thiếu ${rep.missingHours} giờ-người</b> (${rep.short.length} ô đỏ dưới bảng) — ${cfg.no_short === true ? "không đủ NV dù đã xếp hết người còn lại (do OFF / bận đã đăng ký hoặc giờ tối đa / ngày): duyệt bớt OFF, nhờ NV đổi giờ bận hoặc sửa tay" : "không đủ NV cho rule; có thể tăng giờ tối đa / ngày, giảm ngày OFF tối thiểu hoặc giảm số người ca"}.` : "✅ Đủ người mọi ca."}
+      ${cfg.off_registered_only === true && rep.over.length ? `<br>➕ Dư ${rep.over.length} lượt-ca (ô cam dưới bảng) — NV không đăng ký OFF nên vẫn xếp đi làm.` : ""}
+      ${rep.unregOff?.length ? `<br>🛌 OFF chưa đăng ký: ${rep.unregOff.map((x) => `${dow(x.d)} ${esc(nm(x.id))}`).join(", ")}` : ""}
+      ${rep.avoided?.length ? `<br>🚫 Khối hạn chế ${esc(patTxt(cfg.avoid))}: ${rep.avoided.map((x) => `${dow(x.d)} ${esc(nm(x.id))}`).join(", ")}` : ""}
       ${rep.pairHits.length ? `<br>👥 ${rep.pairHits.length} ngày cặp “trái ca” vẫn làm chung: ${rep.pairHits.map((h) => `${dow(h.d)} ${esc(nm(h.a))} + ${esc(nm(h.b))} (ca ${h.slots.join(",")})`).join(", ")}` : ""}
       ${rep.longDays.length ? `<br>⏱️ Quá ${esc(cfg.max_day_h)}h/ngày: ${rep.longDays.map((x) => `${dow(x.d)} ${esc(nm(x.id))} ${x.h}h`).join(", ")}` : ""}
       ${rep.fewSlots.length ? `<br>⛔ Ngày làm ít hơn ${esc(cfg.min_slots ?? 2)} ca:${rep.fewSlots.map((x) => `${dow(x.d)} ${esc(nm(x.id))}`).join(", ")}` : ""}
@@ -103,7 +106,7 @@ export async function xepTab(body, alive) {
       ${rep.shortDays.length ? `<br>⏳ Dưới ${esc(cfg.min_day_h ?? 4)}h/ngày: ${rep.shortDays.map((x) => `${dow(x.d)} ${esc(nm(x.id))} ${x.h}h`).join(", ")}` : ""}
       ${rep.noOff.length ? `<br>😴 Thiếu ngày OFF: ${rep.noOff.map((x) => esc(nm(x.id))).join(", ")}` : ""}
       ${rep.fair && (cfg.fair_morning !== false || cfg.fair_double !== false) ? `<br>⚖️ Công bằng: ${cfg.fair_morning !== false ? `ngày làm sáng ☀️ chênh ${rep.fair.morningGap} ngày${rep.fair.morningGap > 1 ? " ⚠️" : " ✅"}` : ""}${cfg.fair_double !== false ? `${cfg.fair_morning !== false ? " · " : ""}ca gãy ✂️ chênh ${rep.fair.doubleGap} ngày${rep.fair.doubleGap > 1 ? " ⚠️" : " ✅"}` : ""}` : ""}
-      ${rep.gaps.length ? `<br>✂️ Ca không liền: ${rep.gaps.map((x) => `${dow(x.d)} ${esc(nm(x.id))}`).join(", ")}` : ""}</div></div>` : ""}
+      ${rep.gaps.length && cfg.gap_ok !== true ? `<br>✂️ Ca không liền: ${rep.gaps.map((x) => `${dow(x.d)} ${esc(nm(x.id))}`).join(", ")}` : ""}</div></div>` : ""}
     <div class="tbl-wrap"><table class="nosort jb-grid"><thead><tr><th>NV</th><th class="num">Giờ</th>${days.map((d) => `<th class="num">${dow(d)}<br>${dm(d)}</th>`).join("")}</tr></thead><tbody>
     ${X.rows.map((r, i) => { const counted = i < team.length; const tot = days.reduce((t, d) => t + (X.grid[r.id + "|" + d] || []).reduce((s, x) => s + hours[x - 1], 0), 0);
       return `${i === team.length && others.length ? `<tr><td colspan="9" class="tiny muted">Không đếm vào số người (QL / Trưởng ca / bộ phận khác) — vẫn ghi vào file để nhập HRM</td></tr>` : ""}
@@ -122,7 +125,7 @@ export async function xepTab(body, alive) {
     <p class="tiny muted">Duyệt / không duyệt xong bấm 🔁 Xếp lại để lịch cập nhật. NV chưa gửi BCNB thì tool không xếp OFF (QL muốn cho nghỉ thì bấm ô để sửa tay).</p></div>` : ""}
   ${store ? learnCard(store, cfg) : ""}
   <div class="card"><div class="card-h"><h3>⚙️ Rule xếp ca</h3><button class="btn small" type="button" id="xpCfgT">${X.showCfg ? "Thu gọn" : "Mở"}</button></div>
-    ${X.showCfg ? cfgForm(cfg, slots) : `<p class="small muted">Giờ ${esc(cfg.min_day_h ?? 4)}–${esc(cfg.max_day_h)}h/ngày · ≥ ${esc(cfg.min_slots ?? 2)} ca/ngày làm · ưu tiên ${esc(patTxt(cfg.prefer) || "—")} · OFF ≥ ${esc(cfg.min_off)} ngày/tuần · dư tối đa ${esc(cfg.max_over ?? 0)} người/ca (${({ chat: "chặt", vua: "vừa", mem: "mềm" })[cfg.over_level || "chat"]}) · công bằng ☀️ ${cfg.fair_morning !== false ? "bật" : "tắt"} / ✂️ ${cfg.fair_double !== false ? "bật" : "tắt"} · ${(cfg.pairs || []).length} cặp trái ca · ${stores.length} siêu thị. Bấm Mở để gõ rule bằng chữ (AI tự hiểu) hoặc sửa thông số.</p>${(cfg.rule_notes || []).length ? `<p class="small" style="margin-bottom:0"><b>📝 Rule đang dùng:</b></p>${ruleNotes(cfg)}` : ""}`}
+    ${X.showCfg ? cfgForm(cfg, slots) : `<p class="small muted">Giờ ${esc(cfg.min_day_h ?? 4)}–${esc(cfg.max_day_h)}h/ngày · ≥ ${esc(cfg.min_slots ?? 2)} ca/ngày làm · ưu tiên ${esc(patTxt(cfg.prefer) || "—")}${(cfg.avoid || []).length ? ` · hạn chế ${esc(patTxt(cfg.avoid))}` : ""} · ca gãy ${cfg.gap_ok === true ? "được" : "không"} · ${cfg.off_registered_only === true ? "chỉ OFF khi NV đăng ký" : `OFF ≥ ${esc(cfg.min_off)} ngày/tuần`}${cfg.no_short === true ? " · tuyệt đối đủ người" : ""} · dư tối đa ${esc(cfg.max_over ?? 0)} người/ca (${({ chat: "chặt", vua: "vừa", mem: "mềm" })[cfg.over_level || "chat"]}) · công bằng ☀️ ${cfg.fair_morning !== false ? "bật" : "tắt"} / ✂️ ${cfg.fair_double !== false ? "bật" : "tắt"} · ${(cfg.pairs || []).length} cặp trái ca · ${stores.length} siêu thị. Bấm Mở để gõ rule bằng chữ (AI tự hiểu) hoặc sửa thông số.</p>${(cfg.rule_notes || []).length ? `<p class="small" style="margin-bottom:0"><b>📝 Rule đang dùng:</b></p>${ruleNotes(cfg)}` : ""}`}
   </div>`;
 
   const save = async () => {
@@ -277,7 +280,7 @@ function previewBox(p, cfg) {
 function cfgForm(cfg, slots) {
   const staff = visibleStaff(), opt = (v) => `<option value="">— chọn NV —</option>${staff.map((s) => `<option value="${esc(s.id)}" ${String(v) === s.id ? "selected" : ""}>${esc(s.name)} (${esc(s.id)})</option>`).join("")}`;
   if (!X.rules) X.rules = ruleItems(cfg);
-  return `<div class="banner info" style="margin-bottom:10px"><div><b>Thứ tự ưu tiên khi xếp:</b> 1. OFF hợp lệ (BCNB + top / QL duyệt) · 2. Lịch bận · 3. <b>Đủ người mỗi ca</b> · 4. <b>Không dư người</b> (theo mức bên dưới) · 5. 📚 Giống lịch cũ (nếu bật) · 6. Rule bên dưới — chỉ để <b>hạn chế</b>, không bắt buộc · 7. Công bằng ngày sáng / ca gãy, chia đều giờ.</div></div>
+  return `<div class="banner info" style="margin-bottom:10px"><div><b>Thứ tự ưu tiên khi xếp:</b> 1. OFF hợp lệ (BCNB + top / QL duyệt)${cfg.off_registered_only === true ? " — không đăng ký OFF thì luôn đi làm" : ""} · 2. Lịch bận (theo ca) · 3. <b>Đủ người mỗi ca</b>${cfg.no_short === true ? " (tuyệt đối)" : ""} · 4. <b>Không dư người</b> (theo mức bên dưới${cfg.off_registered_only === true ? "; dư vì không ai đăng ký OFF thì để dư" : ""}) · 5. 📚 Giống lịch cũ (nếu bật) · 6. Rule bên dưới — chỉ để <b>hạn chế</b>, không bắt buộc · 7. Công bằng ngày sáng / ca gãy, chia đều giờ.</div></div>
     <h4 style="margin:0 0 4px">📝 Rule bằng chữ</h4>
     <p class="small muted">Mỗi dòng 1 rule. Tick ☑ để dùng, bỏ tick để tạm tắt, sửa chữ trực tiếp, ✕ để xoá, ô cuối hoặc nút ＋ gợi ý để thêm rule. Sửa xong bấm 🤖 AI đọc lại → xem AI hiểu đúng chưa → ✅ Áp dụng.</p>
     <div id="xcRules">${X.rules.map((r, i) => `<div class="row xc-rule" style="margin-bottom:4px;flex-wrap:nowrap"><input type="checkbox" data-ron="${i}" ${r.on ? "checked" : ""} title="Bật / tắt rule"><input class="grow" data-rtx="${i}" value="${esc(r.t)}" style="width:auto;${r.on ? "" : "opacity:.5;text-decoration:line-through"}"><button class="btn small ghost" type="button" data-rdel="${i}" title="Xoá rule">✕</button></div>`).join("")}</div>
@@ -291,7 +294,11 @@ function cfgForm(cfg, slots) {
       <label>Giờ tối thiểu / ngày làm<input id="xcMin" type="number" min="0" max="15" step="0.5" value="${esc(cfg.min_day_h ?? 4)}"></label>
       <label>Số ca tối thiểu / ngày làm<input id="xcSlots" type="number" min="1" max="6" value="${esc(cfg.min_slots ?? 2)}"></label>
       <label>Khối ca ưu tiên (VD 1-3, 4-6)<input id="xcPref" value="${esc(patTxt(cfg.prefer))}"></label>
+      <label>Khối ca hạn chế (dùng khi cần, VD 1-2, 3-6)<input id="xcAvoid" value="${esc(patTxt(cfg.avoid))}"></label>
       <label>Khối ca cấm (VD 1-2)<input id="xcForbid" value="${esc(patTxt(cfg.forbid))}"></label>
+      <label>Ca gãy (làm sáng, về, chiều lên lại)<select id="xcGap"><option value="1" ${cfg.gap_ok === true ? "selected" : ""}>Cho phép (vẫn ưu tiên khối liền)</option><option value="0" ${cfg.gap_ok !== true ? "selected" : ""}>Không — mỗi ngày 1 khối ca liền</option></select></label>
+      <label>OFF khi NV không đăng ký<select id="xcOffReg"><option value="1" ${cfg.off_registered_only === true ? "selected" : ""}>Không xếp OFF (dư người vẫn để dư)</option><option value="0" ${cfg.off_registered_only !== true ? "selected" : ""}>Tool được tự xếp OFF</option></select></label>
+      <label>Thiếu người<select id="xcNoShort"><option value="1" ${cfg.no_short === true ? "selected" : ""}>Tuyệt đối không thiếu (nặng nhất)</option><option value="0" ${cfg.no_short !== true ? "selected" : ""}>Cố gắng đủ người</option></select></label>
       <label>Ngày OFF tối thiểu / tuần<input id="xcOff" type="number" min="0" max="6" value="${esc(cfg.min_off)}"></label>
       <label>Dư tối đa mỗi ca (người)<input id="xcOverMax" type="number" min="0" max="5" value="${esc(cfg.max_over ?? 0)}"></label>
       <label>Mức giữ đúng số người<select id="xcOverLv">${[["chat", "Chặt — không dư (ưu tiên hơn khối ca)"], ["vua", "Vừa"], ["mem", "Mềm — cho dư thoải mái"]].map(([v, l]) => `<option value="${v}" ${(cfg.over_level || "chat") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
@@ -315,6 +322,7 @@ function readCfg(cfg) {
   c.min_slots = Math.max(1, Math.min(6, Number($("#xcSlots").value) || 1));
   const pats = (s) => s.split(/[,;\s]+/).map((x) => parsePat(x)).filter(Boolean).map((p) => `${p[0]}-${p[p.length - 1]}`);
   c.prefer = pats($("#xcPref").value); c.forbid = pats($("#xcForbid").value);
+  if ($("#xcAvoid")) { c.avoid = pats($("#xcAvoid").value); c.gap_ok = $("#xcGap").value === "1"; c.off_registered_only = $("#xcOffReg").value === "1"; c.no_short = $("#xcNoShort").value === "1"; }
   if (X.rules) { c.rule_items = X.rules.filter((r) => r.t.trim()); c.text_rules = c.rule_items.filter((r) => r.on).map((r) => r.t.trim()).join("\n"); }
   c.max_over = Math.max(0, Math.min(5, Number($("#xcOverMax")?.value) || 0)); c.over_level = $("#xcOverLv")?.value || "chat";
   if ($("#xcFairM")) { c.fair_morning = $("#xcFairM").value === "1"; c.fair_double = $("#xcFairD").value === "1"; }

@@ -4,9 +4,12 @@
 //   2. Lịch bận  → cứng: không xếp ca trùng ca bận (bận chưa ghi ca = bận cả ngày)
 //   3. Rule QL   → mềm theo trọng số: tối thiểu ngày OFF / tuần > đủ người mỗi ca (chỉ đếm bộ phận trong count_pos)
 //                  > cặp NV "trái ca" (không làm chung giờ nếu có thể) > chia đều giờ công > ít ca thừa
-// Mỗi ngày NV làm 1 khối ca liền mạch (VD Ca 1–3), min_day_h (mặc định 4) ≤ tổng giờ ≤ max_day_h.
+// Mỗi ngày NV làm 1 khối ca liền mạch (VD Ca 1–3), min_day_h (mặc định 4) ≤ tổng giờ ≤ max_day_h. D119: gap_ok → được ca gãy (12+56…).
 
-export const W = { short: 1000, off: 50000, pair: 80, over: 30, day: 15, bal: 25, pref: 300 };
+export const W = { short: 1000, off: 50000, pair: 80, over: 30, day: 15, bal: 25, pref: 300, avoid: 450, gap: 350 };
+// D119 (18/12, chủ quản): no_short = tuyệt đối không thiếu người (nặng hơn mọi rule mềm) · avoid = khối hạn chế (VD 1-2, 3-6), nặng hơn khối không ưu tiên
+// · gap_ok = cho ca gãy (khối không liền, VD 12+56) · off_registered_only = NV không đăng ký OFF hợp lệ thì không xếp OFF (dư người vẫn để dư)
+const W_NOSHORT = 1e6;
 // D35: dư người vượt mức cho phép (cfg.max_over) — "Chặt" nặng hơn luật khối ưu tiên (pref), vẫn nhẹ hơn thiếu người (short)
 export const OVER_LEVEL = { chat: 700, vua: 250, mem: 30 };
 // D36 công bằng (chủ quản 29/11): ngày "sáng" = khối ca không có Ca 5 / Ca 6 (xong trước 18h) · "tối" = có Ca 5 hoặc 6
@@ -16,7 +19,7 @@ export const isDouble = (p) => p.length === 4 && p.join("") !== "1234";
 const W_FAIR = { morning: 150, double: 600, doubleVar: 40 };
 // D37 học theo lịch cũ (store.learned, lib-xepca-learn.js): khối ca hay dùng rẻ hơn, khối hiếm / chưa từng dùng đắt hơn (vẫn được dùng khi thiếu người).
 // Bật học thì rule chỉ còn là "hạn chế": khối đã học vượt giờ tối đa / dưới giờ tối thiểu chỉ bị trừ điểm, OFF tối thiểu thành mềm.
-const W_LEARN = { pat: 110, rule: 80, off: 400, pref: 0.25 };
+const W_LEARN = { pat: 110, rule: 2500, off: 400, pref: 0.25 };   // D119: rule (quá giờ tối đa / dưới tối thiểu) nặng lên — khối đã học vượt 14h chỉ dùng khi không còn cách đủ người
 
 // Khối ca "1-3" / "123" / [1,2,3] → [1,2,3] (liền mạch, 1..6); sai → null
 export function parsePat(x) {
@@ -40,8 +43,15 @@ export function slotHours(slots) {
 }
 
 // Các khối ca liền mạch [a..b] có minH ≤ tổng giờ ≤ maxH, ≥ minSlots ca, không thuộc khối cấm (kèm khối rỗng = nghỉ)
-export function patterns(hours, maxH, minH = 0, minSlots = 1, forbid = []) {
+export function patterns(hours, maxH, minH = 0, minSlots = 1, forbid = [], gap = false) {
   const out = [[]], ban = new Set(forbid.map(parsePat).filter(Boolean).map(patKey));
+  if (gap) {   // D119: mọi tổ hợp ca (kể cả ca gãy), vẫn theo giờ tối thiểu / tối đa và số ca tối thiểu
+    for (let m = 1; m < 64; m++) {
+      const p = [1, 2, 3, 4, 5, 6].filter((x) => m & (1 << (x - 1))), h = p.reduce((t, x) => t + hours[x - 1], 0);
+      if (h <= maxH + 1e-9 && h >= minH - 1e-9 && p.length >= minSlots && !ban.has(patKey(p))) out.push(p);
+    }
+    return out;
+  }
   for (let a = 1; a <= 6; a++) for (let b = a; b <= 6; b++) {
     const p = []; let h = 0;
     for (let x = a; x <= b; x++) { p.push(x); h += hours[x - 1]; }
@@ -67,10 +77,13 @@ const isoDow = (d) => { const x = new Date(d + "T00:00:00Z").getUTCDay(); return
 export function solve({ days, staff, busy, cfg, store, slots, fixed = {}, seed = 1, restarts = 24 }) {
   const hours = slotHours(slots), maxH = Number(cfg?.max_day_h) || 9, minOff = Math.max(0, Math.min(7, Number(cfg?.min_off ?? 1)));
   const minH = Math.min(maxH, Math.max(0, Number(cfg?.min_day_h ?? 4))), minSlots = Math.max(1, Math.min(6, Number(cfg?.min_slots ?? 2)));
-  const P = patterns(hours, maxH, minH, minSlots, cfg?.forbid || []), PH = P.map((p) => p.reduce((s, x) => s + hours[x - 1], 0));
+  const gapOk = cfg?.gap_ok === true, offReg = cfg?.off_registered_only === true, wShort = cfg?.no_short === true ? W_NOSHORT : W.short;
+  const avoidSet = new Set((cfg?.avoid || []).map(parsePat).filter(Boolean).map(patKey));
+  const P = patterns(hours, maxH, minH, minSlots, cfg?.forbid || [], gapOk), PH = P.map((p) => p.reduce((s, x) => s + hours[x - 1], 0));
   // Khối ưu tiên (VD 1-3 / 4-6): ngày làm khối khác bị trừ điểm W.pref (vẫn dùng khi cần cho đủ người)
   const prefSet = new Set((cfg?.prefer || []).map(parsePat).filter(Boolean).map(patKey));
   const PP = () => P.map((p) => (p.length && prefSet.size && !prefSet.has(patKey(p)) ? W.pref : 0));
+  const AV = () => P.map((p) => (p.length && avoidSet.has(patKey(p)) ? W.avoid : 0) + (p.some((x, t) => t && x !== p[t - 1] + 1) ? W.gap : 0));   // + ca gãy: chỉ dùng khi cần   // khối hạn chế: không giảm khi bật học lịch cũ
   let PPen = PP();
   const need = days.map((d) => needOf(store, isoDow(d)));
   const maxOver = Math.max(0, Math.min(5, Number(cfg?.max_over ?? 0) || 0)), wEx = OVER_LEVEL[cfg?.over_level] ?? OVER_LEVEL.chat;
@@ -116,18 +129,20 @@ export function solve({ days, staff, busy, cfg, store, slots, fixed = {}, seed =
         const sh = Array.isArray(b.shifts) ? b.shifts.map(Number) : [];
         ok = b.type === "OFF" || !sh.length ? [0] : ok.filter((k) => !P[k].some((x) => sh.includes(x)));
       }
+      if (offReg && ok.length > 1) ok = ok.filter((k) => P[k].length > 0);   // D119: không đăng ký OFF → phải đi làm
       allowed[i].push(ok); locked[i].push(false);
     }
   }
 
+  const AVP = AV();
   // Chi phí của cả lịch (đủ nhỏ để tính lại toàn bộ mỗi lần thử)
   function cost(g) {
     let c = 0;
     const tot = new Array(S).fill(0);
     for (let j = 0; j < D; j++) {
       const cnt = [0, 0, 0, 0, 0, 0];
-      for (let i = 0; i < S; i++) { const k = g[i][j]; for (const x of P[k]) cnt[x - 1]++; tot[i] += PH[k]; if (k) c += W.day + PPen[k] + RP[k]; if (LC) c += LC[j][k]; }
-      for (let x = 0; x < 6; x++) { const d = need[j][x] - cnt[x]; if (d > 0) c += d * W.short * hours[x]; else if (d < 0) { const ex = -d; c += Math.min(ex, maxOver) * W.over * hours[x] + Math.max(0, ex - maxOver) * wEx * hours[x]; } }
+      for (let i = 0; i < S; i++) { const k = g[i][j]; for (const x of P[k]) cnt[x - 1]++; tot[i] += PH[k]; if (k) c += W.day + PPen[k] + RP[k] + AVP[k]; if (LC) c += LC[j][k]; }
+      for (let x = 0; x < 6; x++) { const d = need[j][x] - cnt[x]; if (d > 0) c += d * wShort * hours[x]; else if (d < 0) { const ex = -d; c += Math.min(ex, maxOver) * W.over * hours[x] + Math.max(0, ex - maxOver) * wEx * hours[x]; } }
       for (const [a, b] of pairs) { const pa = P[g[a][j]]; for (const x of P[g[b][j]]) if (pa.includes(x)) c += W.pair * hours[x - 1]; }
     }
     for (let i = 0; i < S; i++) { let w = 0; for (let j = 0; j < D; j++) if (g[i][j]) w++; const ex = w - (D - minOff); if (ex > 0) c += ex * wOff; }
@@ -183,7 +198,8 @@ export function solve({ days, staff, busy, cfg, store, slots, fixed = {}, seed =
 export function report({ days, staff, grid, cfg, store, slots, busy }) {
   const hours = slotHours(slots), maxH = Number(cfg?.max_day_h) || 9, minOff = Number(cfg?.min_off ?? 1), minH = Math.min(maxH, Number(cfg?.min_day_h ?? 4));
   const ids = new Set(staff.map((s) => String(s.id)));
-  const short = [], over = [], pairHits = [], busyHits = [], longDays = [], shortDays = [], noOff = [], gaps = [], fewSlots = [], nonPref = [];
+  const short = [], over = [], pairHits = [], busyHits = [], longDays = [], shortDays = [], noOff = [], gaps = [], fewSlots = [], nonPref = [], unregOff = [], avoided = [];
+  const avoidSet = new Set((cfg?.avoid || []).map(parsePat).filter(Boolean).map(patKey)), offReg = cfg?.off_registered_only === true;
   const minSlots = Math.max(1, Number(cfg?.min_slots ?? 2)), prefSet = new Set((cfg?.prefer || []).map(parsePat).filter(Boolean).map(patKey));
   const cover = {};
   days.forEach((d) => {
@@ -208,7 +224,9 @@ export function report({ days, staff, grid, cfg, store, slots, busy }) {
       if (g.length && g.length < minSlots) fewSlots.push({ id: String(s.id), d, n: g.length });
       if (g.length && prefSet.size && !prefSet.has(patKey([...g].sort((a, b) => a - b)))) nonPref.push({ id: String(s.id), d, slots: [...g].sort((a, b) => a - b) });
       const so = [...g].sort((a, b) => a - b); if (so.some((x, t) => t && x !== so[t - 1] + 1)) gaps.push({ id: String(s.id), d });
+      if (g.length && avoidSet.has(patKey(so))) avoided.push({ id: String(s.id), d, slots: so });
       const b = (busy || []).find((x) => String(x.staff_id) === String(s.id) && x.busy_date === d);
+      if (offReg && !g.length && !b) unregOff.push({ id: String(s.id), d });
       if (b && g.length) {
         const sh = Array.isArray(b.shifts) ? b.shifts.map(Number) : [];
         const hit = b.type === "OFF" || !sh.length ? g : g.filter((x) => sh.includes(x));
@@ -221,7 +239,7 @@ export function report({ days, staff, grid, cfg, store, slots, busy }) {
   const rng = (k) => { const v = per.map((p) => p[k]); return v.length ? Math.max(...v) - Math.min(...v) : 0; };
   const fair = { morningGap: rng("morning"), doubleGap: rng("double") };
   const missing = short.reduce((t, x) => t + (x.need - x.have) * hours[x.slot - 1], 0);
-  return { cover, short, over, pairHits, busyHits, longDays, shortDays, fewSlots, nonPref, noOff, gaps, per, fair, missingHours: Math.round(missing * 10) / 10 };
+  return { cover, short, over, pairHits, busyHits, longDays, shortDays, fewSlots, nonPref, noOff, gaps, unregOff, avoided, per, fair, missingHours: Math.round(missing * 10) / 10 };
 }
 
 // Bảng Excel cùng dạng "CA LÀM VIỆC.xlsx" (tool khác & baocao v2 đều đọc được):
