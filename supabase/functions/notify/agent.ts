@@ -84,7 +84,7 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
       // gộp việc của cả ca
       const groups = new Map<string, any[]>();
       // D122 thẻ gộp: các dòng còn thiếu của 1 thẻ (NV + loại + ngày) → 1 mục "🌙 Cuối ca — còn 2 mục: …"; không báo việc nhắc đăng ký vệ sinh
-      const CBN: Record<string, string> = { dau: "🌅 Đầu ca", tt: "📣 Truyền thông", td: "🎯 Thi đua", vs: "🧹 Vệ sinh tuần", cuoi: "🌙 Cuối ca" };
+      const CBN: Record<string, string> = { dau: "🌅 Đầu ca", tt: "📣 Truyền thông", td: "🎯 Thi đua", vs: "🧹 Vệ sinh tuần", cuoi: "🌙 Cuối ca", vscn: "🧽 Vệ sinh cuối ngày" };
       for (const j of hit) {
         if (j.combo?.k === "nhac") continue;
         const k = j.combo?.k && CBN[j.combo.k] ? `c:${j.staff_id}:${j.combo.k}:${vn.date}` : j.group_key || "j" + j.id;

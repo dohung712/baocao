@@ -37,7 +37,7 @@ export async function loadJobs(from: string, to: string) {
 }
 
 // ---------- D122 thẻ gộp ----------
-export const CB: Record<string, string> = { dau: "🌅 Đầu ca", tt: "📣 Truyền thông", td: "🎯 Thi đua", vs: "🧹 Vệ sinh tuần", cuoi: "🌙 Cuối ca" };
+export const CB: Record<string, string> = { dau: "🌅 Đầu ca", tt: "📣 Truyền thông", td: "🎯 Thi đua", vs: "🧹 Vệ sinh tuần", cuoi: "🌙 Cuối ca", vscn: "🧽 Vệ sinh cuối ngày" };
 const CB_ORDER = Object.keys(CB);
 const cbLine = (j: any) => String(j.combo?.m === "check" ? (j.checklist || []).join(" · ") || j.title : j.title).replace(/\s+/g, " ").trim().slice(0, 50);
 // gộp các dòng thẻ gộp của cùng NV + loại + ngày thành 1 mục ("🌙 Cuối ca (3 mục)"); việc khác giữ nguyên

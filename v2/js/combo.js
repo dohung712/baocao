@@ -6,7 +6,7 @@ import { $$, esc, toast, modal, vnToday, shortName } from "./ui.js";
 import { S, rpc, errMsg, staffById, isManager } from "./store.js";
 import { vnAt, whenTxt, minsTxt, stateOf, STATE, prepPhoto, uploadPhoto, thumb } from "./jobs-common.js";
 
-export const CARDS = { dau: ["🌅", "Đầu ca"], tt: ["📣", "Truyền thông"], td: ["🎯", "Thi đua"], vs: ["🧹", "Vệ sinh tuần"], cuoi: ["🌙", "Cuối ca"] };
+export const CARDS = { dau: ["🌅", "Đầu ca"], tt: ["📣", "Truyền thông"], td: ["🎯", "Thi đua"], vs: ["🧹", "Vệ sinh tuần"], cuoi: ["🌙", "Cuối ca"], vscn: ["🧽", "Vệ sinh cuối ngày"] };
 const ORDER = Object.keys(CARDS);
 export const isCombo = (j) => !!(j && j.combo && CARDS[j.combo.k]);
 const nm = (id) => shortName(staffById(id)?.name || id);
@@ -76,7 +76,7 @@ export function mountCombo(el, c) {
     if (!isOpen(j)) return `<div class="cb-it lock">${head}<div class="small cb-st">🔒 Mở lúc ${whenTxt(j.start_at)}</div></div>`;
     if (td) return `<div class="cb-it">${`<label class="cb-tk"><input type="checkbox" data-tk="${i}"><span><b>${esc(j.title)}</b></span></label>`}${j.links_min > 0 ? `<input class="cb-link" data-ln="${i}" placeholder="🔗 Dán link video (https://…)">` : ""}</div>`;
     if (m === "tick") return `<div class="cb-it"><label class="cb-tk"><input type="checkbox" data-tk="${i}"><span><b>${esc(j.title)}</b>${sh}${det ? `<br><span class="tiny muted">${esc(short(det, 110))}</span>` : ""}</span></label></div>`;
-    if (m === "check") return `<div class="cb-it">${head}<div class="jb-checks">${(j.checklist || []).map((x, n) => `<label><input type="checkbox" data-ck="${i}" data-n="${n}"> ${esc(x)}</label>`).join("")}</div></div>`;
+    if (m === "check") return `<div class="cb-it">${head}<div class="jb-checks">${(j.checklist || []).map((x, n) => `<label><input type="checkbox" data-ck="${i}" data-n="${n}"> ${esc(x)}</label>`).join("")}</div>${j.photo_min > 0 ? photoBox(i, `tick đủ rồi chụp ${j.photo_min} ảnh báo cáo LINE`) : ""}</div>`;   // D123: checklist + ảnh
     if (m === "yn") return `<div class="cb-it">${head}<div class="cb-yn"><label><input type="radio" name="cbyn${i}" value="none" data-yn="${i}"> Không phát sinh</label><label><input type="radio" name="cbyn${i}" value="has" data-yn="${i}"> Có → chụp ảnh</label></div>
       <div data-ynph="${i}" hidden>${photoBox(i, "cần 1 ảnh")}</div></div>`;
     if (m === "att") return `<div class="cb-it">${head}${photoBox(i, "1 ảnh hoặc 1 link")}<input class="cb-link" data-ln="${i}" placeholder="🔗 hoặc dán link (https://…)"></div>`;
@@ -122,8 +122,11 @@ export function mountCombo(el, c) {
       if (m === "tick") { if (el.querySelector(`[data-tk="${i}"]`)?.checked) out.push({ j, v: "ok", blobs: [], links: [], checks: [] }); else miss.push(j.title); return; }
       if (m === "check") {
         const ck = $$(`[data-ck="${i}"]`, el).filter((x) => x.checked).map((x) => Number(x.dataset.n));
-        if (ck.length === (j.checklist || []).length) out.push({ j, v: "ok", blobs: [], links: [], checks: ck });
-        else if (ck.length) throw new Error(`Tick đủ: ${(j.checklist || []).join(", ")}.`); else miss.push(label(j));
+        const need = Number(j.photo_min) || 0;
+        if (ck.length === (j.checklist || []).length) {
+          if (ph.length < need) throw new Error(`"${short(j.title, 40)}": tick đủ rồi, cần thêm ${need} ảnh báo cáo.`);
+          out.push({ j, v: "ok", blobs: need ? ph : [], links: [], checks: ck });
+        } else if (ck.length || ph.length) throw new Error(`Tick đủ từng mục: ${(j.checklist || []).join(", ")}.`); else miss.push(label(j));
         return;
       }
       if (m === "yn") {

@@ -109,7 +109,11 @@ export function parseRow2(c: string[], rowNo: number, col: Record<string, number
   else if (/khoa cuoi ngay/.test(lateT)) late = { eod: true };
   else if (/khoa ngay/.test(lateT)) late = { after: 0 };
   else if (lateT && !/van nop/.test(lateT)) fixes.push(`Quá hạn "${g("qua han")}" chưa hiểu → trễ vẫn nộp`);
-  const pen_late = Math.max(0, Math.min(20, Number(g("tru sao khi tre").replace(",", ".")) || 0));
+  // D123: "200" hoặc "200 +50" = trễ lần 1 trong tháng −200⭐, mỗi lần trễ sau trong tháng thêm −50⭐ (−250, −300…)
+  const penT = nv(g("tru sao khi tre")).replace(",", ".");
+  const pen_late = Math.max(0, Math.min(1000, Math.round(Number((penT.match(/^\s*(\d+(?:\.\d+)?)/) || [])[1]) || 0)));
+  const pen_step = Math.max(0, Math.min(500, Number((penT.match(/(?:\+|them)\s*(\d+)/) || [])[1]) || 0));
+  if (penT && !/^\s*\d/.test(penT)) fixes.push(`Trừ sao khi trễ "${g("tru sao khi tre")}" chưa hiểu → không trừ`);
   // Cách xác nhận
   const pT = nv(g("cach xac nhan")), detT = g("chi tiet xac nhan"), detN = nv(detT);
   const nIn = (re: RegExp, d: number) => Number((detN.match(re) || [])[1] || d);
@@ -145,7 +149,8 @@ export function parseRow2(c: string[], rowNo: number, col: Record<string, number
   if (gT && !/^rieng/.test(gT)) {
     if (/^(bo|khong giao|ngung)\b/.test(gT)) combo = [{ k: "off" }];
     else {
-      const ks = [/dau ca/.test(gT) && "dau", /cuoi ca/.test(gT) && "cuoi", /truyen thong/.test(gT) && "tt", /ve sinh/.test(gT) && "vs"].filter(Boolean) as string[];
+      const vscn = /ve sinh cuoi ngay/.test(gT), g2 = gT.replace(/ve sinh cuoi ngay/g, "");   // D123: thẻ riêng 🧽 Vệ sinh cuối ngày (tick từng mục + ảnh)
+      const ks = [/dau ca/.test(g2) && "dau", /cuoi ca/.test(g2) && "cuoi", /truyen thong/.test(g2) && "tt", /ve sinh/.test(g2) && "vs", vscn && "vscn"].filter(Boolean) as string[];
       const m = /khi co|phat sinh/.test(gT) ? "yn" : /\btick\b/.test(gT) ? "tick" : /\banh\b/.test(gT) ? "photo" : undefined;
       if (ks.length) combo = ks.map((k) => ({ k, ...(m ? { m } : {}) }));
       else fixes.push(`Gộp vào "${g("gop vao")}" chưa hiểu → giao thẻ riêng`);
@@ -155,7 +160,7 @@ export function parseRow2(c: string[], rowNo: number, col: Record<string, number
   const rule: Record<string, unknown> = {
     stores, days, ...(dom ? { dom } : {}), ...(once ? { once } : {}), ...(skip.length ? { skip } : {}),
     who, kind, need_shift, ...(staff_ids ? { staff_ids } : {}), early_days, times, shift_end,
-    ...(open ? { open } : {}), ...(late ? { late } : {}), pen_late, proof, photo_min, photo_max, links_min, checklist, info, screenshot,
+    ...(open ? { open } : {}), ...(late ? { late } : {}), pen_late, ...(pen_step ? { pen_step } : {}), proof, photo_min, photo_max, links_min, checklist, info, screenshot,
     links_opt: proof === "photo" && !screenshot, ...(event ? { event } : {}), tg, tg_mode: g("bao telegram"), scope,
     ...(combo ? { combo } : {}),
     detail: [report && `📷 Báo cáo: ${report}`, photo_min > 1 && detT && !checklist.length ? `Đủ ${photo_min} ảnh: ${detT}` : ""].filter(Boolean).join("\n"),
@@ -167,7 +172,7 @@ export function parseRow2(c: string[], rowNo: number, col: Record<string, number
 }
 
 // D122 chữ "Gộp vào" cho cột Tool hiểu
-export const COMBO_NAME: Record<string, string> = { dau: "🌅 Đầu ca", cuoi: "🌙 Cuối ca", tt: "📣 Truyền thông", vs: "🧹 Vệ sinh tuần", td: "🎯 Thi đua" };
+export const COMBO_NAME: Record<string, string> = { dau: "🌅 Đầu ca", cuoi: "🌙 Cuối ca", tt: "📣 Truyền thông", vs: "🧹 Vệ sinh tuần", td: "🎯 Thi đua", vscn: "🧽 Vệ sinh cuối ngày" };
 const COMBO_MODE: Record<string, string> = { yn: "Không phát sinh / Có + ảnh", tick: "chỉ tick", photo: "cần ảnh" };
 export function comboTxt(c: { k: string; m?: string }[]) {
   if (c.some((x) => x.k === "off")) return "⛔ BỎ — không giao nữa (từ ngày áp dụng thẻ gộp)";
@@ -190,7 +195,7 @@ export function describe2(r: Record<string, any>) {
   const op = r.open?.before ? `mở nộp trước hạn ${r.open.before} phút` : r.open?.fixed ? `mở nộp từ ${r.open.fixed}` : r.open?.days ? `nộp trước được ${r.open.days} ngày` : "nộp ngay khi giao";
   const lt = r.late ? (r.late.eod ? "khoá cuối ngày" : r.late.after ? `khoá sau hạn ${r.late.after >= 60 && r.late.after % 60 === 0 ? r.late.after / 60 + " giờ" : r.late.after + " phút"}` : "khoá ngay khi hết hạn") : "trễ vẫn nộp";
   const ev = r.event ? ` · diễn ra ${r.event.hm}${r.event.day === "last" ? " ngày cuối tháng" : r.event.day !== "same" ? ` ngày ${r.event.day}` : ""}` : "";
-  const base = `${st} · ${day} · ${tm} · ${whoTxt} · ${pf} · ${op} · ${lt}${r.pen_late ? ` (−${r.pen_late}⭐)` : ""}${ev}${r.skip?.length ? ` · trừ ${r.skip.length} ngày nghỉ` : ""}`;
+  const base = `${st} · ${day} · ${tm} · ${whoTxt} · ${pf} · ${op} · ${lt}${r.pen_late ? ` (−${r.pen_late}⭐${r.pen_step ? `, mỗi lần trễ sau trong tháng thêm −${r.pen_step}⭐` : ""})` : ""}${ev}${r.skip?.length ? ` · trừ ${r.skip.length} ngày nghỉ` : ""}`;
   return r.combo?.length ? `${comboTxt(r.combo)} · ${base}` : base;
 }
 

@@ -10,7 +10,7 @@ export type ShotData = {
   rank: { pos: number; name: string; total: number; delta: number | null; me?: boolean }[]; month: string;
 };
 
-export const CARD_COLS: [string, string][] = [["dau", "Đầu ca"], ["tt", "Truyền thông"], ["cuoi", "Cuối ca"], ["td", "Thi đua"], ["vs", "Vệ sinh"]];
+export const CARD_COLS: [string, string][] = [["dau", "Đầu ca"], ["tt", "Truyền thông"], ["cuoi", "Cuối ca"], ["vscn", "VS cuối ngày"], ["td", "Thi đua"], ["vs", "VS tuần"]];
 const ST: Record<string, { bg: string; fg: string; t: string }> = {
   ok: { bg: "#d9f2e0", fg: "#14672f", t: "Xong" }, late: { bg: "#fff1c2", fg: "#7a5600", t: "Xong trễ" },
   bad: { bg: "#ffd9d3", fg: "#a3170b", t: "Thiếu" }, open: { bg: "#e8edf3", fg: "#4a5868", t: "Chưa tới hạn" },
