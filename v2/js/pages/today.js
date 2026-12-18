@@ -22,7 +22,7 @@ import { goalOf, revGoal, gapTo, aim, goalNote, goalRevLine } from "../goal.js";
 const APPS = [
   ["report", "📝", "Báo cáo ngày"], ["cv:clean", "🧹", "Đăng ký vệ sinh"], ["cv:flyer", "📄", "Tờ rơi"], ["cv:mtk", "📣", "Truyền thông"],
   ["cv:busy", "🗓️", "Lịch bận / OFF"], ["cv:rs", "🏍️", "Roadshow"], ["score", "🏅", "Xếp hạng"],
-  ["history", "🕒", "Báo cáo đã nộp"], ["cv:vio", "📋", "Biên bản"],
+  ["history", "🕒", "Báo cáo đã nộp"], ["cv:vio", "📋", "Biên bản"], ["inpopup", "🏷️", "In Popup giá"],
   ["cv:fund", "💵", "Quỹ"], ["store", "🏢", "Siêu thị"], ["assistant", "🤖", "Trợ lý"], ["rules", "📖", "Rule"],
 ];
 const appOk = (k) => k.startsWith("cv:") ? !isHidden("cv") && !isHidden("cv." + k.slice(3)) : !isHidden(k);
@@ -136,6 +136,7 @@ function draw() {
     ${shifts.length ? weekStrip(shifts, SP, today) : ""}
     <button type="button" class="btn small sf-btn" data-fix>✏️ Sửa ca / đổi ca</button>
     ${isManager() ? `<div class="card td-mgr"><div><b>📋 Điều hành công việc</b><span class="small muted">Giao việc, xem ảnh từng NV, thống kê, lịch ca</span></div><button class="btn primary small" type="button" data-page="jobs">Mở Giao việc ›</button></div>` : ""}
+    ${appOk("inpopup") ? `<div class="card td-mgr"><div><b>🏷️ In Popup giá</b><span class="small muted">Quét mã sản phẩm → in popup giá (máy in A4 / máy in nhiệt)</span></div><a class="btn primary small" href="inpopup.html">Mở ›</a></div>` : ""}
     <details class="td-allapps"><summary><h3 class="td-sec" style="display:inline">▦ Tất cả chức năng</h3></summary>
       <div class="td-apps">${APPS.filter(([k]) => appOk(k)).map(([k, i, l]) => { const b = legacy.filter((x) => x.go === k && x.lv !== "info").length; return `<button type="button" class="td-app" data-go="${k}"><span>${i}</span>${esc(l)}${b ? `<i class="badge">${b}</i>` : ""}</button>`; }).join("")}</div></details>`;
   drawPush();
@@ -247,6 +248,7 @@ async function onClick(e) {
     const k = g.dataset.go;
     if (!k) return;
     if (k === "cum") return openCum(S.me.staff_id);
+    if (k === "inpopup") { location.href = "inpopup.html"; return; }   // D118 trang riêng
     if (k.startsWith("cv:")) return openCv(goFn, k.slice(3));
     return goFn(k);
   }
