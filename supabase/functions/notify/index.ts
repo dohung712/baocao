@@ -6,6 +6,7 @@ import { revenueMsg, scoreMsg, tiktokMsg, cleanMsg, cleanRemindMsg, cumMsg, busy
 import { jobDayMsg, jobWeekMsg, jobDueMsg, loadJobs, loadPush, weekRange, jobMaintenance, shiftConflictMsg, comboStatus } from "./jobs.ts";
 import { dayShotRun } from "../_shared/dayshot.ts";
 import { morningMail } from "../_shared/morning.ts";
+import { exportImages } from "../_shared/exports.ts";   // D132
 
 const URL_BASE = Deno.env.get("SUPABASE_URL")!;
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -291,6 +292,7 @@ async function tick() {
   const jobs = await jobMaintenance(cfg).catch((e) => ({ error: String((e as Error).message) }));
   await heartbeat(jobs as Record<string, any>).catch(() => {});
   const mail = await morningMail(cfg).catch((e) => ({ err: String((e as Error).message).slice(0, 200) })); if (mail) (jobs as any).mail = mail;   // D127 bản tin Gmail sáng
+  const pics = await exportImages(cfg).catch((e) => ({ err: String((e as Error).message).slice(0, 200) })); if (pics) (jobs as any).pics = pics;   // D132 5 ảnh vào Dropbox
   if (cfg.NOTIFY_ENABLED !== true) return { skipped: "off", jobs };
   const now = vnParts(); const done: string[] = [];
   // D12d: file lịch ca mới xếp trùng lịch bận / OFF → báo nhóm ngay (mỗi file 1 lần)
@@ -404,6 +406,12 @@ Deno.serve(async (req) => {
       if (!r) throw new Error("Apps Script đang là bản cũ. Cần cập nhật bản 8 (supabase/apps-script/drive-upload.gs) rồi bấm lại.");
       if (r.err) throw new Error("Chưa gửi được: " + r.err);
       return json({ status: "success", message: "Đã gửi bản tin tới Gmail của bạn." + (r.missing ? ` Thiếu ${r.missing} ảnh BI của hôm qua.` : "") });
+    }
+    if (mode === "export_now") {   // D132: xuất lại 5 ảnh ngay
+      const r: any = await exportImages(cfg, true);
+      if (!r) throw new Error("Chưa có ảnh BI nào gần đây nên chưa xuất được.");
+      if (r.err) throw new Error("Chưa xuất được: " + r.err);
+      return json({ status: "success", message: "Đã xuất 5 ảnh, khoảng 5 phút nữa có trong thư mục Doanh Thu Hàng Ngày." + (r.missing ? ` Đang thiếu ${r.missing} số của hôm qua.` : "") });
     }
     if (mode === "test") {
       const n = await sendAll("✅ Kết nối Telegram thành công.\nBot sẽ gửi tóm tắt thi đua theo lịch đã cài.", cfg);

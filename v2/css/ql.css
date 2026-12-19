@@ -287,3 +287,14 @@ button.hs-br{width:100%;font:inherit;color:inherit;background:none;border:0;text
 .dcr-act{display:block;margin-top:12px}.dcr-act>span{font-weight:700}.dcr-act textarea{width:100%;font-size:16px;line-height:1.5}.dcr-act small{color:var(--muted)}
 .bw-ok{margin:8px 0 0;padding:8px 10px;border-radius:8px;border:1px solid var(--line2);background:var(--card);font-size:14px;line-height:1.45}
 .bw-ok.wait{border-color:#ffc53d;border-width:2px}.bw-ok.bad{border-color:#d3261c}.bw-ok.ok{border-color:#2a83e9}
+/* D132 Mốc thứ 2 */
+.wk-note{margin-top:-6px!important}
+.wk-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.wk-t{border-radius:16px;padding:14px 16px;min-width:0;background:color-mix(in srgb,var(--ink) 7%,var(--card))}
+.wk-t.g{background:var(--hb);color:#fff}.wk-t.y{background:var(--hy);color:#3a2300}.wk-t.r{background:var(--hr);color:#fff}
+.wk-t p{font-size:13.5px;font-weight:600}.wk-t strong{display:block;font-size:46px;font-weight:800;line-height:1.15;letter-spacing:-.04em}
+.wk-t strong small{font-size:17px;font-weight:700;letter-spacing:0;margin-left:4px}.wk-t b{display:block;font-size:16px;font-weight:800}.wk-t span{display:block;font-size:13px;font-weight:600;line-height:1.4;margin-top:2px}
+.wk-h{margin-top:14px}.hn-card .wk-h h4{margin:0!important;font-size:14.5px;color:var(--ink)}.wk-h+.hn-row{border-top:0}
+.hl label.hn-row.wk-m{display:flex;flex-direction:row;align-items:center;gap:12px;margin:0;text-align:left;color:var(--ink);font-size:15px;font-weight:400;cursor:pointer}.hl .wk-m input[type=checkbox]{flex:none;width:22px;height:22px;margin:0;accent-color:var(--hb)}
+.wk-b{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.wk-b .btn{min-height:44px;flex:1 1 150px}
+@container hl (max-width:420px){.wk-2{gap:8px}.wk-t{padding:12px}.wk-t strong{font-size:36px}}

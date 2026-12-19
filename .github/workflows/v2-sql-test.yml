@@ -27,12 +27,13 @@ jobs:
         run: |
           P="psql -h /tmp -p 5433 -U postgres -d t1 -q -v ON_ERROR_STOP=1"
           bad=0
-          for t in commit_gate_test busy_test combo_test commit_test todo_test; do
-            if $P -f supabase/tests/$t.sql > /tmp/$t.out 2>&1; then echo "OK   $t"; else echo "HONG $t"; tail -5 /tmp/$t.out; [ $t = commit_gate_test ] && bad=1; fi
+          for t in commit_gate_test week_goal_test busy_test combo_test commit_test todo_test; do
+            if $P -f supabase/tests/$t.sql > /tmp/$t.out 2>&1; then echo "OK   $t"; else echo "HONG $t"; tail -5 /tmp/$t.out; case $t in commit_gate_test|week_goal_test) bad=1;; esac; fi
           done
           exit $bad
       - name: Kiểm mã
         run: |
           for f in v2/js/*.js v2/js/pages/*.js; do node --check "$f"; done
           node --experimental-strip-types --no-warnings supabase/tests/day_plan_test.mjs
-          for f in supabase/functions/notify/jobs.ts supabase/functions/_shared/dayplan.ts supabase/functions/notify/agent.ts; do node --experimental-strip-types --check "$f"; done
+          node --experimental-strip-types --no-warnings supabase/tests/week_test.mjs
+          for f in supabase/functions/notify/jobs.ts supabase/functions/_shared/dayplan.ts supabase/functions/_shared/exports.ts supabase/functions/notify/index.ts supabase/functions/notify/agent.ts; do node --experimental-strip-types --check "$f"; done

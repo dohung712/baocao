@@ -42,6 +42,7 @@ export async function render(view) {
       <li><b>Vệ sinh</b>: mỗi ngày 1 người đăng ký, nộp đúng 3 ảnh.</li>
       <li><b>Lịch bận/OFF</b>: mỗi siêu thị tối đa ${n("BUSY_MAX_STORE", 2)} người bận / OFF mỗi ngày (cả T7, CN); bận phải chọn ca; hạn đăng ký tuần sau ${esc(String(setting("BUSY_DEADLINE_HM", "12:00")))} thứ 5. Siêu thị dự kiến dưới đích thì đăng ký phải chờ quản lý duyệt, trừ bạn có doanh thu cá nhân dự kiến đạt đích.</li>
       <li><b>Cam kết đầu ca</b>: nhận trong 30 phút đầu ca rồi gửi ảnh lên nhóm LINE; chưa nhận thì chưa hoàn tất được việc khác. Trễ trong tháng: lần 1 nhắc, lần 2 trừ 100 sao, từ lần 3 khoá đăng ký bận / OFF tuần tiếp theo. Cuối ngày báo cáo % hoàn thành và hành động đã làm.</li>
+      <li><b>Mốc thứ 2</b>: sáng thứ 2 siêu thị phải có số môn dự kiến từ 100% bằng nửa số môn cộng 1 và doanh thu dự kiến đạt đích tháng. Phần còn thiếu chia theo ca và sức bán của từng bạn, cộng vào cam kết mỗi sáng; bạn tự chỉnh sức bán được, không dưới mức min.</li>
       <li><b>Roadshow</b>: khung sáng 6h–10h30, chiều 15h–18h; mỗi lượt ≥ ${n("RS_MIN_KM", 5)} km, ≥ ${n("RS_MIN_MIN", 30)} phút, 3–6 ảnh.</li>
       <li>Đã đăng ký thì nhân viên không tự xoá được, chỉ quản lý xoá.</li></ul></div>
   </div>

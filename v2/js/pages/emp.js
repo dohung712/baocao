@@ -23,6 +23,7 @@ import { monBars } from "../mon-bars.js";   // D130
 import { cardItems, rank } from "../lib-health.js";   // D128
 import { sameProg } from "../prog-match.js";
 import { loadPeople, conStore, rankHtml, storeHero, shell, bindNav } from "./health.js";
+import { loadWeek, weekHtml, bindWeek } from "../week.js";   // D132
 import { splitCombo, comboCard, openCombo } from "../combo.js";   // D122 thẻ gộp
 
 const APPS = [
@@ -62,6 +63,7 @@ function load() {
       showStore ? sb.from("bi_files").select("data,data_through,processed_at").eq("kind", "staff_card").eq("status", "ok").eq("staff_id", me).eq("month", today.slice(0, 7)).order("data_through", { ascending: false }).limit(1) : { data: [] },
       pendingFix(me),
       showStore ? loadMyDays(me).catch(() => []) : [],   // D126
+      loadWeek(false).catch(() => null),   // D132
     ]);
     if (jr.error) throw jr.error;
     const mine = (Array.isArray(full) ? full : []).find((r) => r.staff_id === me) || null;
@@ -213,20 +215,22 @@ function myContest() {
     return { sub: it.target === null ? `Đang ${pct(p)}` : `Đã ${two(it.actual)} / ${two(it.target)}`, act: ok ? ["Đủ", "cả tháng"] : it.target === null ? [pct(100 - p), "còn thiếu"] : [two(Math.max(0.01, (it.target - it.actual) / Math.max(1, D.m.left))), "cần mỗi ngày"] }; };
   return `<section class="hn-card"><div class="hl-top"><div class="hn-t"><h3>Môn của bạn</h3><span>Số BI tới hết ${dm(g.through)}</span></div><div class="hn-n hl-n"><b>${g.ok}/${g.total}</b><small>môn từ 100%</small></div></div>${monBars(g.all, need)}</section>`;
 }
+const myPerson = () => (D?.people || []).find((x) => x.id === String(S.me.staff_id)) || null;
 function drawHealth(box) {
   const nv = myChs().length === 1, chs = ["TGD", "AAR"].sort((a, b) => Number(myChs().includes(b)) - Number(myChs().includes(a))), can = !isHidden("store");
   const rev = `${nv ? myNumber(myDay(D.card, D.dc)) : ""}${D.card ? `<button type="button" class="hn-approve" data-insight="${esc(S.me.staff_id)}"><span>Xem đầy đủ số của bạn</span><i aria-hidden="true">›</i></button>` : ""}
     ${can ? `<div class="hs-two">${chs.map((c) => storeHero(c, D.bi || {}, revGoal())).join("")}</div>` : ""}`;
   const con = `${nv ? myContest() : ""}${can ? `<div class="hn-2">${chs.map((c) => conStore(c, D.bi || {}, `Siêu thị ${CHN[c]}`)).join("")}</div>` : ""}${isHidden("score") ? "" : '<div class="hl-links"><button type="button" class="hn-link" data-go="score">Điểm thưởng tháng</button></div>'}`;
   const rk = isHidden("score") ? '<section class="hn-card"><p class="hn-none">Bảng xếp hạng đang tạm ẩn.</p></section>' : rankHtml(D.people, String(S.me.staff_id));
-  box.innerHTML = `<div class="hn hl"><div class="hl-body">${shell({ rev, con, rk })}</div></div>`;
+  box.innerHTML = `<div class="hn hl"><div class="hl-body">${shell({ wk: weekHtml(D.bi, { me: nv ? myPerson() : null, rows: D.dc, store: can }), rev, con, rk })}</div></div>`;
 }
 
 export const home = { render: (view, _p, ctx = {}) => { const off = page(view, ctx, drawHome, "Hôm nay"); import("../guide-track.js").then((m) => { const el = document.createElement("div"); view.querySelector(".emp")?.after(el); m.todayBanner(el, ctx.go); }).catch(() => {}); return off; } };
 export const health = (sec) => ({ render: (view, _p, ctx = {}) => {
   let nav = null; const draw = (box) => { drawHealth(box); nav?.painted(); };
   nav = bindNav(view, () => { const b = view.querySelector(".emp"); if (b && D) { const op = new Map([...b.querySelectorAll("details[data-k]")].map((d) => [d.dataset.k, d.open])); draw(b); b.querySelectorAll("details[data-k]").forEach((d) => { if (op.has(d.dataset.k)) d.open = op.get(d.dataset.k); }); } }, sec);
-  const off = page(view, ctx, draw, "Sức khỏe"); return () => { off?.(); nav.stop(); };
+  const repaint = () => { const b = view.querySelector(".emp"); if (b && D) draw(b); }, unWeek = bindWeek(view, { bi: () => D?.bi, paint: repaint, mgr: false, me: myPerson });
+  const off = page(view, ctx, draw, "Sức khỏe"); return () => { off?.(); unWeek(); nav.stop(); };
 } });
 
 // ---------- ➕ Làm nhanh ----------

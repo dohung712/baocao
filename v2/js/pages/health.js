@@ -10,9 +10,10 @@ import { tr } from "../bi-brief.js";
 import { CHN, pct, num, hm, storePlan, monOf, lateNote } from "../hn.js";
 import { monBars, monDots } from "../mon-bars.js";
 import { person, rank, split } from "../lib-health.js";
+import { loadWeek, weekHtml, bindWeek } from "../week.js";   // D132
 
 const CHS = ["TGD", "AAR"], DEPT = { TGD: "TGDĐ", AAR: "Topzone" };
-const SECS = [["rev", "Doanh thu"], ["rk", "Xếp hạng"], ["con", "Thi đua"]];
+const SECS = [["wk", "Mốc thứ 2"], ["rev", "Doanh thu"], ["rk", "Xếp hạng"], ["con", "Thi đua"]];
 
 // Số từng bạn từ thẻ BI (staff_board: cả siêu thị cùng xem được), chỉ bạn đang làm và đúng tháng này
 export async function loadPeople() {
@@ -82,19 +83,19 @@ export function rankHtml(people, me = null) {
 }
 
 // ---------- khung 3 phần + thanh chọn phần ----------
-export const shell = ({ rev, rk, con }) => `<nav class="wk-seg hl-nav" aria-label="Chọn phần">${SECS.map(([k, l]) => `<button type="button" data-sec="${k}">${l}</button>`).join("")}</nav>
-  ${[["rev", rev], ["rk", rk], ["con", con]].map(([k, h]) => `<section class="hl-sec" id="hl-${k}"><h2>${SECS.find(([x]) => x === k)[1]}</h2>${h}</section>`).join("")}`;
+export const shell = ({ wk, rev, rk, con }) => `<nav class="wk-seg hl-nav" aria-label="Chọn phần">${SECS.map(([k, l]) => `<button type="button" data-sec="${k}">${l}</button>`).join("")}</nav>
+  ${[["wk", wk], ["rev", rev], ["rk", rk], ["con", con]].map(([k, h]) => `<section class="hl-sec" id="hl-${k}"><h2>${SECS.find(([x]) => x === k)[1]}</h2>${h}</section>`).join("")}`;
 
 // Gắn 1 lần cho mỗi lần mở trang; gọi painted() sau mỗi lần vẽ. sec = phần cần nhảy tới (mở từ trang Hôm nay / địa chỉ cũ)
 export function bindNav(view, repaint, sec = "") {
-  let want = sec, lock = 0, cur = "rev";
+  let want = sec, lock = 0, cur = "wk";
   const head = () => document.querySelector("header.top")?.offsetHeight || 0, get = (k) => view.querySelector("#hl-" + k);
   const mark = (k) => { cur = k; view.querySelectorAll("[data-sec]").forEach((b) => { const on = b.dataset.sec === k; b.classList.toggle("on", on); if (on) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); }); };
   const size = () => view.style.setProperty("--hl-top", head() + "px");
   const spy = () => {
     if (Date.now() < lock) return;
     const line = head() + 90, end = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4 && window.scrollY > 0;
-    mark(end ? "con" : SECS.map(([k]) => k).filter((k) => (get(k)?.getBoundingClientRect().top ?? 1e9) <= line).pop() || "rev");
+    mark(end ? "con" : SECS.map(([k]) => k).filter((k) => (get(k)?.getBoundingClientRect().top ?? 1e9) <= line).pop() || "wk");
   };
   const jump = (k, smooth) => { const el = get(k); if (!el) return; lock = Date.now() + 700; mark(k); el.scrollIntoView({ block: "start", behavior: smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto" }); };
   const click = (e) => {
@@ -131,6 +132,7 @@ export const make = (sec) => ({
       view.querySelector('[data-k="src"]').textContent = bi?.through ? `Số BI tới hết ${dm(bi.through)}${bi.days?.left != null ? `, còn ${bi.days.left} ngày bán` : ""}` : err || "Chưa có số BI tháng này";
       const cols = (f) => `<div class="hn-2">${CHS.map((c) => `<div class="hl-col">${f(c)}</div>`).join("")}</div>`;
       repaintKeep(box, (err ? `<div class="banner bad"><div>${esc(err)}</div></div>` : "") + shell({
+        wk: weekHtml(bi, { mgr: true, people }),
         rev: `<div class="hs-two">${CHS.map((c) => storeHero(c, bi || {}, goal)).join("")}</div>` + links([["minset", "Đặt mức min"], ["store", "Số BI đầy đủ, xem lại từng ngày"]]),
         rk: rankHtml(people),
         con: cols((c) => conStore(c, bi || {}) + conPeople(c, people)) + links([["nvtrack", "Bảng nhân viên × môn"]]),
@@ -139,14 +141,15 @@ export const make = (sec) => ({
     };
     const nav = bindNav(view, paint, sec);
     const load = async () => {
-      const [b, p] = await Promise.allSettled([loadBi(today, Number(today.slice(8)) + 1), loadPeople()]); if (!alive()) return;
+      const [b, p] = await Promise.allSettled([loadBi(today, Number(today.slice(8)) + 1), loadPeople(), loadWeek(true)]); if (!alive()) return;
       if (b.status === "fulfilled") bi = b.value; if (p.status === "fulfilled") people = p.value;
       const bad = [b, p].find((x) => x.status === "rejected"); err = bad ? errMsg(bad.reason) : ""; paint();
     };
+    const unWeek = bindWeek(view, { bi: () => bi, paint, mgr: true });
     const insight = async (e) => { const b = e.target.closest("[data-insight]"); if (b) (await import("../staff-insight.js")).openStaffInsight(b.dataset.insight); };
     view.addEventListener("click", insight);
     const off = onChange((w) => { if (w === "contest") load(); if (w === "settings") paint(); });
     await load();
-    return () => { dead = true; off(); nav.stop(); view.removeEventListener("click", insight); };
+    return () => { dead = true; off(); unWeek(); nav.stop(); view.removeEventListener("click", insight); };
   },
 });

@@ -54,6 +54,19 @@ export function planOf(card: any, min: any, needs: any = new Map()) {
     items: pick.map(({ n, q, sl, p, b, g }) => ({ n, q, sl, p, b, g })) };
 }
 
+// D132 cộng phần chia mốc thứ 2 vào đề xuất: số nào cao hơn thì lấy. w = { end, rev (phần chia hôm nay), power, items: [{ n, sl, q, p, b }] }
+export function withWeek(plan: any, w: any) {
+  if (!plan || !w) return plan;
+  const rev = up(w.rev || 0), moc: any[] = [];
+  for (const x of w.items || []) {
+    if (!x.b || (!x.sl && x.q < 0.05)) continue;
+    const old = plan.items.find((i: any) => i.n === x.n);
+    moc.push({ n: x.n, q: Math.max(old?.q || 0, up(x.q, x.sl)), sl: !!x.sl, p: x.p ?? null, b: x.b, g: "moc" });
+  }
+  const items = [...moc, ...plan.items.filter((i: any) => !moc.some((x) => x.n === i.n))].slice(0, Math.max(4, moc.length));
+  return { ...plan, rev_need: Math.max(plan.rev_need, rev), items, wk: { end: w.end, rev, base: plan.rev_need, power: Math.round((w.power || 0) * 10) / 10 } };
+}
+
 // Chấm 1 ngày: c1 = thẻ BI đầu tiên có số tới hết ngày đó, c0 = thẻ ngay trước (không có = đầu tháng). BI thiếu ngày thì chia đều; quá 3 ngày không chấm.
 export function gradeOf(row: any, c0: any, c1: any) {
   const days = Math.max(1, dayNo(c1.through) - (c0 ? dayNo(c0.through) : 0)), r1 = (x: any) => Math.round(x * 100) / 100;
