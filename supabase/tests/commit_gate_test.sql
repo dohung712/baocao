@@ -4,6 +4,7 @@ begin;
 create or replace function pg_temp.as_user(e text) returns void language sql as $$ select set_config('request.jwt.claims', json_build_object('email', e)::text, true) $$;
 create or replace function pg_temp.ok(c boolean, t text) returns void language plpgsql as $$ begin if c is not true then raise exception 'FAIL: %', t; end if; end $$;
 insert into public.staff(id, name, dept) values ('cg1', 'Cg Một', 'TGDĐ'), ('cg2', 'Cg Hai', 'TGDĐ'), ('cg3', 'Cg Ba', 'Topzone'), ('cg4', 'Cg Bốn', 'Quản Lý');
+select set_config('app.claim_admin', '1', true) \g /dev/null
 insert into public.memberships(email, role, staff_id, stores, active) values
   ('cg1@x.vn', 'employee', 'cg1', '{TGDĐ}', true), ('cg2@x.vn', 'employee', 'cg2', '{TGDĐ}', true), ('cg3@x.vn', 'employee', 'cg3', '{Topzone}', true), ('cgq@x.vn', 'owner', 'cg4', '{}', true);
 insert into public.settings(key, value) values ('BUSY_LOCK_ENABLED', 'false'::jsonb), ('SHIFT_SLOTS', '["00:00-00:01","00:01-00:02","12:00-15:00","15:00-18:00","18:00-21:00","23:58-23:59"]'::jsonb),
