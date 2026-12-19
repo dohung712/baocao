@@ -29,7 +29,7 @@ export async function dayPlanTick(cfg: Record<string, any>) {
   const now = new Map(rows.filter((r) => r.d === today).map((r) => [String(r.staff_id), r]));
   const todo = nv.map((s) => ({ s, h: newest(String(s.id)) })).filter(({ s, h }) => {
     const r = now.get(String(s.id)); if (off.has(String(s.id)) && !r) return false;
-    return !r || (!r.accepted_at && h && h.data_through > (r.through || ""));
+    return !r || (!r.accepted_at && h && (h.data_through > (r.through || "") || !(r.items || []).length));   // chưa có môn (bảng thi đua siêu thị thiếu số) → tính lại
   });
   // ngày đã qua chưa chấm: c1 = thẻ đầu tiên có số tới hết ngày đó (cùng tháng), c0 = thẻ ngay trước
   const judge = rows.filter((r) => r.d < today && !r.graded_at).map((r) => {
@@ -64,7 +64,7 @@ export async function dayPlanTick(cfg: Record<string, any>) {
       const id = String(s.id), t = n(mt.find((x) => String(x.staff_id) === id)?.revenue_target);
       const card = h ? byId.get(h.id) : t && Number(today.slice(8)) <= 3 ? { through: null, el: 0, tot: daysIn(today), sold: 0, target: t, progs: [] } : null;   // đầu tháng chưa có thẻ: chia đều target tháng
       const p = card ? planOf(card, minOf(cfg.STAFF_MIN, id, ym), needs.get(CH[s.dept])) : null;
-      return p ? { d: today, staff_id: id, ...p, updated_at: new Date().toISOString() } : null;
+      return p && (p.items.length || !now.has(id) || now.get(id).through !== p.through) ? { d: today, staff_id: id, ...p, updated_at: new Date().toISOString() } : null;
     }).filter(Boolean);
     if (ups.length) await rest("day_commits?on_conflict=d,staff_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(ups) });
     if (ups.length) out.plan = ups.length;
