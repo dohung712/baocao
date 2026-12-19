@@ -1,0 +1,111 @@
+// D126 Cam kết hằng ngày — phần đọc / ghi dữ liệu (gọi từ notify mỗi 5 phút, cách tính ở dayplan-lib.ts)
+//  • dayPlanTick: có thẻ BI mới → tính lại đề xuất hôm nay cho NV chưa nhận · có số BI của ngày đã qua → tự chấm
+//  • shiftDigests: 3 tin mỗi ca (đầu, giữa, cuối)
+import { rest, vnParts, addDays } from "./common.ts";
+import { biAlias, matchAll } from "./bi.ts";
+import type { PushData } from "./webpush.ts";
+import { blocksOf, daysIn, digestText, gradeOf, minOf, phaseAt, planOf, storeNeeds, toMin } from "./dayplan-lib.ts";
+
+const APP = "https://dohung712.github.io/baocao/v2/";
+const CH: Record<string, string> = { "TGDĐ": "TGD", "Topzone": "AAR" };
+// dòng tổng cả siêu thị trên thẻ BI ("Topzone", "TGDĐ") trùng với doanh thu, không phải môn
+const STORE_TOTAL = /^(topzone|tgdđ|tgdd|thế giới di động)$/i;
+const inIds = (l: string[]) => l.map((x) => encodeURIComponent(`"${String(x).replace(/"/g, "")}"`)).join(",");
+const n = (v: unknown) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+
+export async function dayPlanTick(cfg: Record<string, any>) {
+  if (cfg.DAY_PLAN === false) return null;
+  const vn = vnParts(), today = vn.date, ym = today.slice(0, 7);
+  if (vn.hm < "06:00" || vn.hm >= "22:00") return null;
+  const [staff, rows, heads, shifts] = await Promise.all([
+    rest("staff?select=id,dept&hidden=eq.false") as Promise<any[]>,
+    rest(`day_commits?select=*&d=gte.${addDays(today, -6)}`) as Promise<any[]>,
+    rest(`bi_files?select=id,staff_id,month,data_through,hold:data->_check->hold&kind=eq.staff_card&status=eq.ok&staff_id=not.is.null&data_through=gte.${addDays(today, -14)}&order=data_through.desc,processed_at.desc&limit=500`) as Promise<any[]>,
+    rest(`shifts?select=staff_id,slots,ranges&d=eq.${today}`) as Promise<any[]>,
+  ]);
+  const ok = heads.filter((h) => h.hold !== true && h.data_through), nv = staff.filter((s) => CH[s.dept]);
+  const off = new Set(shifts.filter((s) => !s.slots?.length && !s.ranges?.length).map((s) => String(s.staff_id)));
+  const newest = (id: string) => ok.find((h) => String(h.staff_id) === id && h.month === ym);
+  const now = new Map(rows.filter((r) => r.d === today).map((r) => [String(r.staff_id), r]));
+  const todo = nv.map((s) => ({ s, h: newest(String(s.id)) })).filter(({ s, h }) => {
+    const r = now.get(String(s.id)); if (off.has(String(s.id)) && !r) return false;
+    return !r || (!r.accepted_at && h && h.data_through > (r.through || ""));
+  });
+  // ngày đã qua chưa chấm: c1 = thẻ đầu tiên có số tới hết ngày đó (cùng tháng), c0 = thẻ ngay trước
+  const judge = rows.filter((r) => r.d < today && !r.graded_at).map((r) => {
+    const my = ok.filter((h) => String(h.staff_id) === String(r.staff_id) && h.month === r.d.slice(0, 7)), after = my.filter((h) => h.data_through >= r.d);
+    return { r, c1: after[after.length - 1] ? my.find((h) => h.data_through === after[after.length - 1].data_through) : null, c0: my.find((h) => h.data_through < r.d) || null };
+  });
+  const ready = judge.filter((x) => x.c1), lost = judge.filter((x) => !x.c1 && x.r.d < addDays(today, -4));
+  if (!todo.length && !ready.length && !lost.length) return null;
+
+  const ids = [...new Set([...todo.map((x) => x.h?.id), ...ready.flatMap((x) => [x.c1!.id, x.c0?.id])].filter(Boolean))];
+  const [cards, alias, sc, mt] = await Promise.all([
+    ids.length ? rest(`bi_files?select=id,staff_id,channel,month,data_through,data&id=in.(${ids.join(",")})`) as Promise<any[]> : Promise.resolve([] as any[]),
+    biAlias(),
+    rest("store_contest?select=name,type,target,actual,forecast,branch&branch=in.(TGD,AAR)") as Promise<any[]>,
+    rest(`monthly_targets?select=staff_id,revenue_target&month=eq.${ym}-01`) as Promise<any[]>,
+  ]);
+  const split = cfg.CONTEST_BI_SPLIT || {}, deptOf = new Map(staff.map((s) => [String(s.id), String(s.dept || "")]));
+  // thẻ BI → { through, el, tot, sold, target, progs } với tên môn và target môn theo bảng thi đua siêu thị (target NV = target siêu thị ÷ số NV, đúng cách BI chia)
+  const shape = (c: any) => {
+    const dept = deptOf.get(String(c.staff_id)) || "", ch = CH[dept] || c.channel, st = sc.filter((r) => r.branch === ch && Number(r.target) > 0), d = c.data || {}, s = d.staff || {}, k = Number(split[dept]) || 0;
+    const names = [...(d.programs || []).map((p: any) => [String(p.name), n(p.pct)]), ...(d.nodata_programs || []).map((x: any) => [String(x), 0])].filter((x) => x[1] !== null && (x[1] as number) <= 2000) as [string, number][];
+    const hit = matchAll(names.map((x) => alias(x[0])), st), progs: any[] = [];
+    names.forEach(([, p], i) => { const it: any = hit[i]; if (it && k && !STORE_TOTAL.test(it.name.trim()) && !progs.some((x) => x.n === it.name)) progs.push({ n: it.name, p, b: Math.round((Number(it.target) / k) * 1000) / 1000, sl: it.type === "SỐ LƯỢNG" }); });
+    return { through: c.data_through, el: n(d.days_elapsed) ?? Number(c.data_through.slice(8)), tot: n(d.days_total) ?? daysIn(c.data_through), sold: n(s.revenue_qd) ?? 0, target: n(s.revenue_target), progs };
+  };
+  const byId = new Map(cards.map((c) => [c.id, shape(c)])), out: Record<string, number> = {};
+
+  if (todo.length) {
+    const f: any[] = await rest("bi_files?select=channel,data_through&kind=eq.store_contest&status=eq.ok&month=eq." + ym + "&order=data_through.desc&limit=20").catch(() => []);
+    const needs = new Map(["TGD", "AAR"].map((ch) => [ch, storeNeeds(sc.filter((r) => r.branch === ch), f.find((x) => x.channel === ch)?.data_through || addDays(today, -1))]));
+    const ups = todo.map(({ s, h }) => {
+      const id = String(s.id), t = n(mt.find((x) => String(x.staff_id) === id)?.revenue_target);
+      const card = h ? byId.get(h.id) : t && Number(today.slice(8)) <= 3 ? { through: null, el: 0, tot: daysIn(today), sold: 0, target: t, progs: [] } : null;   // đầu tháng chưa có thẻ: chia đều target tháng
+      const p = card ? planOf(card, minOf(cfg.STAFF_MIN, id, ym), needs.get(CH[s.dept])) : null;
+      return p ? { d: today, staff_id: id, ...p, updated_at: new Date().toISOString() } : null;
+    }).filter(Boolean);
+    if (ups.length) await rest("day_commits?on_conflict=d,staff_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(ups) });
+    if (ups.length) out.plan = ups.length;
+  }
+  const patch = (r: any, v: unknown) => rest(`day_commits?d=eq.${r.d}&staff_id=eq.${encodeURIComponent(r.staff_id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(v) });
+  for (const { r, c0, c1 } of ready) { await patch(r, { ...gradeOf(r, c0 ? byId.get(c0.id) : null, byId.get(c1!.id)), graded_at: new Date().toISOString() }); out.graded = (out.graded || 0) + 1; }
+  for (const { r } of lost) await patch(r, { graded_at: new Date().toISOString() });   // quá 4 ngày không có ảnh BI → thôi chờ
+  return Object.keys(out).length ? out : null;
+}
+
+// 3 tin mỗi ca. cardify: gộp các dòng của thẻ việc thành 1 mục (notify/jobs.ts). Mỗi tin 1 lần / NV / ngày (job_nudges)
+export async function shiftDigests(vn: { date: string; hm: string }, cardify: (l: any[]) => any[]) {
+  const [slots, shifts, pg, mem] = await Promise.all([
+    rest("settings?select=value&key=eq.SHIFT_SLOTS").then((r: any[]) => (r[0]?.value || []).map(String)),
+    rest(`shifts?select=staff_id,slots,ranges&d=eq.${vn.date}`) as Promise<any[]>,
+    rest(`pg_schedule?select=staff_id,off,ranges&d=eq.${vn.date}`).catch(() => []) as Promise<any[]>,
+    rest("memberships?select=staff_id,role&active=eq.true&staff_id=not.is.null") as Promise<any[]>,
+  ]);
+  const pgBy = new Map(pg.map((p) => [String(p.staff_id), p])), role = new Map(mem.map((m) => [String(m.staff_id), m.role])), now = toMin(vn.hm);
+  const shBy = new Map(shifts.map((s) => [String(s.staff_id), s]));
+  // PG theo giờ đăng ký, NV theo lịch ca; chưa có lịch thì tính 09:00–21:00 (tin chỉ gửi khi có việc hoặc có cam kết)
+  const blocks = (id: string) => { const p = pgBy.get(id), s = shBy.get(id); return p ? (p.off ? [] : blocksOf([], p.ranges, slots)) : s ? blocksOf(s.slots, s.ranges, slots) : role.get(id) === "employee" ? [[540, 1260]] : []; };
+  const due = [...role.keys()].map((id) => ({ id, ph: phaseAt(blocks(id), now) }))
+    .filter((x) => x.ph && (x.ph.k === "shift" || role.get(x.id) === "employee"));   // QL chỉ nhận tin đầu ca như cũ
+  if (!due.length) return [];
+  const ids = inIds(due.map((x) => x.id));
+  const sent = new Set(((await rest(`job_nudges?select=staff_id,kind&d=eq.${vn.date}&staff_id=in.(${ids})`)) as any[]).map((x) => x.staff_id + "|" + x.kind));
+  const todo = due.filter((x) => !sent.has(x.id + "|" + x.ph!.k));
+  if (!todo.length) return [];
+  const t0 = encodeURIComponent(`${vn.date}T00:00:00+07:00`), t1 = encodeURIComponent(`${addDays(vn.date, 1)}T00:00:00+07:00`), my = inIds(todo.map((x) => x.id));
+  const [jobs, plans, logs] = await Promise.all([
+    rest(`jobs?select=id,staff_id,title,due_at,combo,checklist&status=eq.todo&excused=eq.false&staff_id=in.(${my})&due_at=gte.${t0}&due_at=lt.${t1}&order=due_at&limit=1000`) as Promise<any[]>,
+    rest(`day_commits?select=*&staff_id=in.(${my})&d=gte.${addDays(vn.date, -4)}&order=d.desc`) as Promise<any[]>,
+    rest(`push_log?select=staff_id&held=eq.true&read_at=is.null&staff_id=in.(${my})&at=gte.${encodeURIComponent(new Date(Date.now() - 864e5).toISOString())}&limit=1000`).catch(() => []) as Promise<any[]>,
+  ]);
+  await rest("job_nudges?on_conflict=staff_id,d,kind", { method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=minimal" }, body: JSON.stringify(todo.map((x) => ({ staff_id: x.id, d: vn.date, kind: x.ph!.k }))) });
+  return todo.map(({ id, ph }) => {
+    const raw = jobs.filter((j) => String(j.staff_id) === id), mine = plans.filter((p) => String(p.staff_id) === id);
+    const l = cardify(raw.filter((j) => j.combo?.k !== "nhac")).map((j) => ({ title: j.title, hm: vnParts(new Date(j.due_at)).hm, over: Date.parse(j.due_at) < Date.now() }));
+    const t = digestText({ k: ph!.k, end: ph!.end, plan: mine.find((p) => p.d === vn.date) || null, prev: mine.find((p) => p.d < vn.date && p.verdict) || null, jobs: l,
+      remind: raw.filter((j) => j.combo?.k === "nhac").map((j) => String(j.title).replace(/^🧹\s*/, "")), held: logs.filter((x) => String(x.staff_id) === id).length });
+    return t ? { staff_id: id, data: { ...t, url: APP + "#today", tag: "shift-" + ph!.k, kind: "shift", jobs: raw.map((j) => Number(j.id)) } as PushData } : null;
+  }).filter(Boolean) as { staff_id: string; data: PushData }[];
+}

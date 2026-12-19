@@ -46,13 +46,13 @@ export async function receiptAuto() {
     if (!jobs.length) { await rest(`job_receipts?batch=eq.${rc.batch}`, { method: "PATCH", body: JSON.stringify({ reported_at: new Date().toISOString(), result: { empty: true } }) }); continue; }
     const first = new Map<string, any>(); for (const j of jobs) if (!first.has(j.staff_id)) first.set(j.staff_id, j);
     const ids = [...first.values()].map((j) => j.id);
-    const log: any[] = await rest(`push_log?select=staff_id,devices,delivered_at,clicked_at,job_ids&job_ids=ov.{${ids.join(",")}}&limit=1000`).catch(() => []);
+    const log: any[] = await rest(`push_log?select=staff_id,devices,delivered_at,clicked_at,job_ids,held&job_ids=ov.{${ids.join(",")}}&limit=1000`).catch(() => []);
     const ack = jobs[0].ack_req, info = jobs[0].info;
-    const groups: Record<string, string[]> = { done: [], ack: [], seen: [], got: [], nopush: [], none: [] };
+    const groups: Record<string, string[]> = { done: [], ack: [], seen: [], got: [], wait: [], nopush: [], none: [] };
     for (const [sid, j] of first) {
       const pl = log.filter((x) => x.staff_id === sid && (x.job_ids || []).includes(j.id));
       const k = j.status === "done" ? "done" : ack && j.ack_at ? "ack" : j.seen_at ? "seen"
-        : pl.some((x) => x.delivered_at || x.clicked_at) ? "got" : pl.length && pl.every((x) => !x.devices) ? "nopush" : "none";
+        : pl.some((x) => x.delivered_at || x.clicked_at) ? "got" : pl.length && pl.every((x) => !x.devices) ? "nopush" : pl.length && pl.every((x) => x.held) ? "wait" : "none";
       groups[k].push(nm(sid));
     }
     const total = first.size, okN = groups.done.length + groups.ack.length + (ack ? 0 : groups.seen.length);
@@ -62,6 +62,7 @@ export async function receiptAuto() {
       L("👍", "Đã bấm Đã nhận việc", groups.ack),
       L("👀", ack ? "Đã xem nhưng CHƯA bấm Đã nhận" : "Đã mở xem việc", groups.seen),
       L("📲", "Thông báo đã tới máy, chưa mở xem", groups.got),
+      L("⏳", "Sẽ nhận trong tin ca kế tiếp, chưa mở xem", groups.wait),
       L("🔕", "CHƯA BẬT THÔNG BÁO trên máy — chưa chắc biết việc", groups.nopush),
       L("⚪", "Chưa thấy dấu hiệu nhận", groups.none),
     ].filter(Boolean);

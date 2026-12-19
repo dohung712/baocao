@@ -1,6 +1,7 @@
 // Thông báo đẩy (Web Push) lên điện thoại / máy tính: mã hoá aes128gcm (RFC 8291) + VAPID (RFC 8292), chỉ dùng WebCrypto.
 // Khoá VAPID tự tạo lần đầu, lưu ở private_settings (PUSH_VAPID_JWK); khoá công khai trả cho trình duyệt khi đăng ký.
 import { rest } from "./common.ts";
+import { pushRule } from "./dayplan-lib.ts";
 
 const enc = new TextEncoder();
 const APP_URL = "https://dohung712.github.io/baocao/v2/";
@@ -67,7 +68,7 @@ async function encrypt(p256dh: string, auth: string, payload: Uint8Array) {
 
 export type Sub = { endpoint: string; p256dh: string; auth: string; staff_id?: string | null };
 // kind / jobs chỉ để ghi nhật ký push_log (không gửi xuống máy); ack = mã để máy báo lại đã nhận / bấm / gạt tắt
-export type PushData = { title: string; body: string; url?: string; tag?: string; kind?: string; jobs?: number[]; ack?: { u: string; t: string } };
+export type PushData = { title: string; body: string; url?: string; tag?: string; kind?: string; jobs?: number[]; now?: boolean; ack?: { u: string; t: string } };
 
 // D13b: mã báo lại = id dòng push_log + HMAC (khoá suy ra từ khoá riêng VAPID, không lộ ra ngoài)
 const ackKey = async () => enc.encode("push-ack:" + String((await vapidKeys()).jwk.d || ""));
@@ -81,7 +82,7 @@ const jobOfTag = (tag?: string) => { const m = /^job-(\d+)$/.exec(tag || ""); re
 
 // Gửi 1 thông báo tới 1 máy. Trả về mã HTTP của dịch vụ đẩy (201 = đã nhận); 404/410 = máy đã huỷ đăng ký → xoá.
 export async function sendOne(sub: Sub, data: PushData, keys: Vapid) {
-  const { kind: _k, jobs: _j, ...wire } = data;
+  const { kind: _k, jobs: _j, now: _n, ...wire } = data;
   const body = await encrypt(sub.p256dh, sub.auth, enc.encode(JSON.stringify({ ...wire, url: data.url || APP_URL })));
   const r = await fetch(sub.endpoint, {
     method: "POST", body,
@@ -104,26 +105,40 @@ export async function sendToSubs(subs: Sub[], data: PushData) {
 
 // Gửi theo NV: mỗi phần tử {staff_id, data}; mọi máy NV đó đã bật thông báo đều nhận.
 // D13b: mỗi phần tử ghi 1 dòng push_log (NV chưa bật thông báo: devices = 0) để QL biết đã gửi / máy nhận / bấm / gạt tắt.
+// D126 NV chỉ nhận 3 tin mỗi ca + tin gấp (pushRule): tin không gấp ghi vào chuông 🔔 (held), không đẩy. Quản lý như cũ. Tắt: NOTIFY_3 = false.
+async function holdRule(list: { staff_id: string; data: PushData }[]) {
+  const rule = list.map((x) => pushRule(x.data, true));
+  if (rule.every((r) => r === "now")) return rule;
+  try {
+    const [cfg, mg] = await Promise.all([rest("settings?select=value&key=eq.NOTIFY_3"), rest("memberships?select=staff_id&active=eq.true&role=in.(owner,manager)&staff_id=not.is.null")]);
+    if (cfg[0]?.value === false) return list.map(() => "now");
+    const ql = new Set((mg as any[]).map((m) => String(m.staff_id)));
+    return rule.map((r, i) => (ql.has(String(list[i].staff_id)) ? "now" : r));
+  } catch { return list.map(() => "now"); }   // không đọc được vai trò → gửi như cũ, không để mất tin
+}
 export async function pushMany(list: { staff_id: string; data: PushData }[]) {
   list = list.filter((x) => x.staff_id);
+  const rule = await holdRule(list), keep = list.map((x, i) => ({ x, r: rule[i] })).filter((k) => k.r !== "drop"), held = keep.map((k) => k.r === "hold");
+  const heldN = new Set(keep.filter((k) => k.r === "hold").map((k) => k.x.staff_id)).size;
+  list = keep.map((k) => k.x);
   const ids = [...new Set(list.map((x) => x.staff_id))];
-  if (!ids.length) return { sent: 0, failed: 0, staff: 0 };
+  if (!ids.length) return { sent: 0, failed: 0, staff: 0, held: 0 };
   const subs: Sub[] = await rest(`push_subs?select=endpoint,p256dh,auth,staff_id&staff_id=in.(${ids.map((x) => encodeURIComponent('"' + String(x).replace(/"/g, "") + '"')).join(",")})`);
   const mine = (id: string) => subs.filter((x) => x.staff_id === id);
   let logs: { id: number }[] = [];
   try {
-    logs = await rest("push_log?select=id", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(list.map((it) => ({
+    logs = await rest("push_log?select=id", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(list.map((it, i) => ({
       staff_id: it.staff_id, kind: String(it.data.kind || "other").slice(0, 20), title: String(it.data.title || "").slice(0, 200),
       body: String(it.data.body || "").slice(0, 2000) || null, url: String(it.data.url || "").slice(0, 500) || null,   // D50 🔔 hộp thông báo xem lại được
-      job_ids: (it.data.jobs?.length ? it.data.jobs : jobOfTag(it.data.tag)).filter((n) => Number.isFinite(n)).slice(0, 100), devices: mine(it.staff_id).length,
+      job_ids: (it.data.jobs?.length ? it.data.jobs : jobOfTag(it.data.tag)).filter((n) => Number.isFinite(n)).slice(0, 100), devices: mine(it.staff_id).length, held: held[i],
     }))) });
   } catch { logs = []; }   // nhật ký lỗi không chặn thông báo
-  if (!subs.length) return { sent: 0, failed: 0, staff: 0 };
+  if (!subs.length) return { sent: 0, failed: 0, staff: 0, held: heldN };
   const keys = await vapidKeys();
   let sent = 0, failed = 0;
   const reached = new Set<string>();
   for (const [i, it] of list.entries()) {
-    const my = mine(it.staff_id); if (!my.length) continue;
+    const my = mine(it.staff_id); if (!my.length || held[i]) continue;
     const logId = logs[i]?.id, base = logId ? { ...it.data, nid: logId } : it.data;   // nid: bấm thông báo → tool mở lại đúng thông báo trong 🔔
     const data = logId && ACK_URL.startsWith("http") ? { ...base, ack: { u: ACK_URL, t: await ackSign(logId) } } : base;
     let ok = 0, bad = 0;
@@ -133,5 +148,5 @@ export async function pushMany(list: { staff_id: string; data: PushData }[]) {
     sent += ok; failed += bad;
     if (logId) await rest(`push_log?id=eq.${logId}`, { method: "PATCH", body: JSON.stringify({ sent: ok, failed: bad }) }).catch(() => {});
   }
-  return { sent, failed, staff: reached.size };
+  return { sent, failed, staff: reached.size, held: heldN };
 }

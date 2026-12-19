@@ -144,7 +144,7 @@ export async function top1Run(opts: { d?: string; limit?: number; only?: string;
       body: JSON.stringify({ staff_id: s.id, d, data: f, text, summary, created_at: new Date().toISOString() }) });
     if (opts.push !== false) {
       const r = await pushMany([{ staff_id: s.id, data: { title: "🏆 Trợ Lý top 1 · tổng kết ngày", body: summary.slice(0, 180), url: APP + "#top1", tag: "top1-" + d, kind: "manual" } as any }]).catch(() => ({ staff: 0 }));
-      if ((r as any).staff) await rest(`top1_reports?staff_id=eq.${encodeURIComponent(s.id)}&d=eq.${d}`, { method: "PATCH", body: JSON.stringify({ pushed_at: new Date().toISOString() }) });
+      if ((r as any).staff || (r as any).held) await rest(`top1_reports?staff_id=eq.${encodeURIComponent(s.id)}&d=eq.${d}`, { method: "PATCH", body: JSON.stringify({ pushed_at: new Date().toISOString() }) });
     }
     done.push(s.id);
   }
