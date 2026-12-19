@@ -3,6 +3,7 @@ import { $, $$, esc, toast, modal, confirmBox, vnToday, addDays, dm, dow, dmy, s
 import { sb, S, rpc, callFn, onChange, setting, staffById, visibleStaff, errMsg, depts, loadSettings, isHidden } from "../store.js";
 import { loadTypes, typeOf, typeLabel, stateOf, xState, STATE, vnAt, whenTxt, nPhotos, thumb, openManage, minsTxt } from "../jobs-common.js";
 import { rtTab } from "./jobs-rt.js";
+import { toolOn } from "../tools.js";
 import { xepTab } from "./jobs-xepca.js";
 import { KIND, KW_CHIPS, byKind, kwFilter, drillPanel, drillAi } from "../jobs-drill.js";
 import { statsAiCard, bindStatsAi } from "../jobs-statsai.js";
@@ -50,7 +51,7 @@ export async function render(view) {
 async function draw(quiet = false) {
   const g = groupOf(tab);
   $("#jGroups").innerHTML = GROUPS.map(([k, l]) => `<button type="button" data-g="${k}" class="${k === g[0] ? "on" : ""}">${l}</button>`).join("");
-  $("#jTabs").innerHTML = g[2].filter(([k]) => !k.startsWith("cv:") || (!isHidden("cv") && !isHidden("cv." + k.slice(3)))).map(([k, l]) => `<button type="button" data-t="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("");
+  $("#jTabs").innerHTML = g[2].filter(([k]) => !k.startsWith("cv:") || (!isHidden("cv") && !isHidden("cv." + k.slice(3)) && toolOn(k.slice(3)))).map(([k, l]) => `<button type="button" data-t="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("");
   const go = (t, opt = {}) => { tab = t; tabOpt = opt; try { localStorage.setItem("thidua-v2-jobs", tab); } catch { /* bỏ qua */ } draw(); };
   const body = $("#jBody"), t = ++busyDraw;
   if (!quiet) body.innerHTML = `<div class="empty">Đang tải…</div>`;
