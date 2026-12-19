@@ -95,3 +95,38 @@
 .hn-sheet-a{margin-top:16px}
 .mg-off{margin-top:8px}.mg-off summary{cursor:pointer;color:var(--muted);font-size:14px;min-height:40px;display:flex;align-items:center}
 .mg-offrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line)}
+
+/* D126 Trang Hôm nay của NV + cam kết hằng ngày */
+.hn-goals.one{grid-template-columns:minmax(0,1fr)}
+.hn .btn.primary.block{min-height:50px;font-size:16px;border-radius:14px}
+.hn .btn.primary:disabled{opacity:.45}
+.dc-go{margin-top:12px}
+.dc .hn-foot{justify-content:space-between;align-items:center;border-top:0;padding-top:0}
+.dc-prev{margin:8px 0 4px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.dc-prev small,.dc-last{display:block;font-size:13px;color:var(--muted);line-height:1.45;margin-top:2px}
+.dc-prev+.hn-row{border-top:0}
+.dc-last .hn-st{font-size:12.5px}
+.dc-step{display:flex;align-items:center;gap:4px;flex:none}
+.dc-step b{min-width:70px;text-align:center;font-size:17px;font-weight:800;letter-spacing:-.3px;white-space:nowrap}
+.dc-step button{font:inherit;font-size:22px;font-weight:700;line-height:1;width:44px;height:44px;border:1px solid var(--line2);border-radius:12px;background:transparent;color:var(--brand);cursor:pointer}
+.dc-step button:disabled{color:var(--muted);opacity:.35;cursor:default}
+.dc-team{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:4px;font-size:14px}
+.hn-jobs{padding:0}
+.hn-jobs>summary{display:flex;align-items:center;gap:12px;padding:16px 18px;min-height:64px;cursor:pointer;list-style:none}
+.hn-jobs>summary::-webkit-details-marker{display:none}
+.hn-jobs>summary b{font-size:17px;font-weight:800}
+.hn-jobs>summary .hn-n b{font-size:24px}
+.hn-jobs>summary small{display:block;font-size:13px;color:var(--muted);line-height:1.4}
+.hn-jobs>summary em{font-style:normal;font-weight:700;color:var(--bad)}
+.hn-jobs>summary i,.hn-nav i{font-style:normal;font-size:22px;color:var(--muted);transition:transform .15s}
+.hn-jobs[open]>summary i{transform:rotate(90deg)}
+.hn-jobs>.jb-list,.hn-jobs>.td-apps,.hn-jobs>.e-more{margin:0 14px 14px}
+.hn-jobs>.jb-list:empty{display:none}
+.hn-navs{padding-top:6px;padding-bottom:6px}
+.hn-navs>.hn-row:first-child{border-top:0}
+.hn-nav{width:100%;font:inherit;color:var(--ink);background:none;border:0;border-top:1px solid var(--line);text-align:left;cursor:pointer;min-height:56px}
+.hn-nav .hn-n b{font-size:15.5px}
+.hn .seg{margin:0}
+#empCommit:empty,#empPush:empty,#cmToday:empty{display:none}
+#cmToday{margin-bottom:14px}
+@media (max-width:380px){.hn-big{font-size:46px}.dc-step b{min-width:60px;font-size:16px}.dc-step button{width:40px}}

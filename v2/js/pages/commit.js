@@ -8,6 +8,7 @@ import { sb, S, rpc, callFn, setting, loadSettings, isManager, visibleStaff, err
 import { trackHtml, needInfo, waiting } from "../commit-card.js";
 import { goalOf, goalCfg } from "../goal.js";   // D75
 import { dayTab } from "../commit-day.js";   // D77
+import { teamCard, myHistory } from "../day-commit.js";   // D126
 import { loadBi } from "../bi.js";
 import { sameProg } from "../prog-match.js";
 import { tableHtml, bindTable } from "../commit-table.js";   // 11/12: bảng gọn để chụp gửi LINE
@@ -49,12 +50,17 @@ async function focusSkip(fmonth) {
   return out;
 }
 const skipOf = (EX, ch, n) => (EX?.[ch] || []).find((x) => sameProg(x.name, n)) || null;
+const roundOpen = async () => { const { data } = await sb.from("commit_rounds").select("id").gte("report_at", new Date().toISOString()).limit(1); return !!data?.length; };
 let tab = "day", Q = { date: null, sel: null, ch: null, dl: null, rp: null }, VIEW = null;
 
 export async function render(view) {
   VIEW = view;
-  view.innerHTML = `<div class="page-h"><div><h1>🎯 Cam kết</h1><p>${isManager() ? "Chọn môn trọng tâm + NV cần push · theo dõi cam kết, hành động, kết quả" : "Môn đang yếu so với tiến độ: cam kết mục tiêu + hành động, kỳ sau báo cáo kết quả"}</p></div></div><div id="cmBody"><div class="empty">Đang tải…</div></div>`;
-  if (!isManager()) return mine($("#cmBody"));
+  // D126: cam kết hằng ngày (tool đề xuất, BI tự chấm) đứng trước; vòng T2 / T5 kiểu cũ gập lại, tự mở khi còn vòng đang chạy
+  view.innerHTML = `<div class="page-h"><div><h1>Cam kết</h1><p>${isManager() ? "Mỗi sáng tool đề xuất số và môn cho từng bạn, BI hôm sau tự chấm" : "Số bạn nhận mỗi ngày và kết quả BI chấm"}</p></div></div><div id="cmToday"></div>
+    <details class="hn-det" id="cmOld"><summary>Vòng cam kết thứ 2, thứ 5 (kiểu cũ)</summary><div id="cmBody"><div class="empty">Đang tải…</div></div></details>`;
+  roundOpen().then((on) => { const d = $("#cmOld"); if (d && on) d.open = true; }).catch(() => {});
+  if (!isManager()) { myHistory($("#cmToday")); return mine($("#cmBody")); }
+  teamCard($("#cmToday"));
   const draw = async () => {
     const b = $("#cmBody"); if (!b) return;
     b.innerHTML = `<div id="cmReq"></div><div class="seg" style="margin-bottom:10px"><button type="button" data-tab="day" class="${tab === "day" ? "on" : ""}">📅 Theo ngày</button><button type="button" data-tab="open" class="${tab === "open" ? "on" : ""}">🚀 Mở vòng</button><button type="button" data-tab="track" class="${tab === "track" ? "on" : ""}">📋 Theo dõi</button>${S.me?.staff_id ? `<button type="button" data-tab="mine" class="${tab === "mine" ? "on" : ""}">🙋 Của tôi</button>` : ""}</div><div id="cmTab"></div>`;

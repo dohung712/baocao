@@ -44,11 +44,11 @@ Deno.serve(async (req) => {
         const data = titles.length === 1
           ? { title: "📌 Việc mới: " + titles[0], body: l.length === 1 ? `Hạn ${when(l[0].due_at)} · bấm để xem và sắp xếp thời gian làm` : `Lặp ${l.length} ngày · hạn đầu ${when(l[0].due_at)} · cuối ${vnFmt(l[l.length - 1].due_at).dm}` }
           : { title: `📌 Bạn có ${l.length} việc mới`, body: l.slice(0, 4).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n") };
-        return { staff_id, data: { ...data, url: APP_URL + "#today", tag: "jobs-new-" + batch.slice(0, 8), kind: "new", jobs: l.map((j) => j.id) } };
+        return { staff_id, data: { ...data, url: APP_URL + "#today", tag: "jobs-new-" + batch.slice(0, 8), kind: "new", now: l.some((j) => Date.parse(j.due_at) <= Date.now() + 3 * 3600e3), jobs: l.map((j) => j.id) } };   // D126 hạn trong 3 giờ → báo ngay
       }));
       for (let i = 0; i < jobs.length; i += 150) await rest(`jobs?id=in.(${jobs.slice(i, i + 150).map((j) => j.id).join(",")})`, { method: "PATCH", body: JSON.stringify({ pushed_at: new Date().toISOString() }) });
-      const off = [...by.keys()].length - r.staff;
-      return json({ status: "success", ...r, message: `Đã báo ngay ${r.staff} NV${off > 0 ? ` · ${off} NV chưa bật thông báo (sẽ thấy khi mở tool)` : ""}` });
+      const off = [...by.keys()].length - r.staff - r.held;
+      return json({ status: "success", ...r, message: `${r.staff || !r.held ? `Đã báo ngay ${r.staff} NV` : ""}${r.staff && r.held ? " · " : ""}${r.held ? `${r.held} NV nhận trong tin ca kế tiếp` : ""}${off > 0 ? ` · ${off} NV chưa bật thông báo (sẽ thấy khi mở tool)` : ""}` });
     }
     if (body.mode === "send") {
       if (!["owner", "manager"].includes(m.role)) throw new Error("Chỉ quản lý được gửi nhắc.");

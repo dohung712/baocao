@@ -4,6 +4,8 @@
 //   sau  Để sau  : chac = không bán hôm nay mai vẫn ≥ 100% · xa = dự kiến dưới 70%
 // Chỉ tính toán, KHÔNG dùng giao diện → kiểm thử riêng được, dùng lại cho bản tin.
 export const PULL_MIN = 70;
+// Dòng "Topzone" / "TGDĐ" trên ảnh BI là TỔNG siêu thị, không phải môn thi đua
+const STORE_TOTAL = /^(topzone|tgdđ|tgdd|thế giới di động)$/i;
 const num = (v) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 const dayNo = (d) => Number(String(d || "").slice(8, 10)) || null;
 export const daysIn = (d) => new Date(Date.UTC(Number(String(d).slice(0, 4)), Number(String(d).slice(5, 7)), 0)).getUTCDate();
@@ -26,7 +28,7 @@ export function elapsed(rows, through, tot) {
  *   fc = dự kiến hiện tại · zero = dự kiến sáng mai nếu không bán thêm · need = cần thêm tới hết hôm nay để mai ≥ 100% · per = cần mỗi ngày để cuối tháng đủ 100%
  */
 export function groupMon(rows, through, today) {
-  const list = (rows || []).filter((r) => num(r.target) > 0);
+  const list = (rows || []).filter((r) => num(r.target) > 0 && !STORE_TOTAL.test(String(r.name || "").normalize("NFC").trim()));
   const out = { giu: [], keo: [], chac: [], xa: [], all: [], ok: 0, total: list.length, through };
   if (!list.length || !dayNo(through)) return out;
   const tot = daysIn(through), d = dayNo(through), el = elapsed(list, through, tot);

@@ -261,9 +261,10 @@ async function pushNew(batch: string) {   // giống push mode job_new (D22)
   if (!jobs.length) return "";
   const by = new Map<string, any[]>(); for (const j of jobs) by.set(j.staff_id, [...(by.get(j.staff_id) || []), j]);
   const when = (iso: string) => { const d = new Date(Date.parse(iso) + 7 * 3600e3).toISOString(); return `${d.slice(11, 16)} ${d.slice(8, 10)}/${d.slice(5, 7)}`; };
-  const r = await pushMany([...by.entries()].map(([staff_id, l]) => ({ staff_id, data: { title: (l[0].info ? "📢 Thông báo: " : "📌 Việc mới: ") + l[0].title, body: `Hạn ${when(l[0].due_at)} · bấm để xem`, url: APP_URL + "#today", tag: "jobs-new-" + batch.slice(0, 8), kind: "new", jobs: l.map((j) => j.id) } })));
+  const r = await pushMany([...by.entries()].map(([staff_id, l]) => ({ staff_id, data: { title: (l[0].info ? "📢 Thông báo: " : "📌 Việc mới: ") + l[0].title, body: `Hạn ${when(l[0].due_at)} · bấm để xem`, url: APP_URL + "#today", tag: "jobs-new-" + batch.slice(0, 8), kind: "new", now: l.some((j) => Date.parse(j.due_at) <= Date.now() + 3 * 3600e3), jobs: l.map((j) => j.id) } })));
   for (let i = 0; i < jobs.length; i += 150) await rest(`jobs?id=in.(${jobs.slice(i, i + 150).map((j) => j.id).join(",")})`, { method: "PATCH", body: JSON.stringify({ pushed_at: new Date().toISOString() }) });
-  return `Đã báo ngay ${r.staff} NV${by.size - r.staff > 0 ? ` · ${by.size - r.staff} NV chưa bật thông báo` : ""}`;
+  const off = by.size - r.staff - r.held;
+  return `Đã báo ngay ${r.staff} NV${r.held ? ` · ${r.held} NV nhận trong tin ca kế tiếp` : ""}${off > 0 ? ` · ${off} NV chưa bật thông báo` : ""}`;
 }
 
 const HELP = `🤖 Bot nhắc việc — nhắn bằng lời, mình soạn bản xem trước, anh bấm ✅ Lưu mới ghi:

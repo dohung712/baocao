@@ -16,6 +16,7 @@ for t in rls_test.sql modules_test.sql scoring_test.sql x3_test.sql hot_test.sql
   if $P -f $t > /tmp/$t.out 2>&1; then echo "  ✓ $t"; else echo "  ✗ $t"; tail -5 /tmp/$t.out; exit 1; fi
 done
 echo "▶ Khuôn tóm tắt công việc (AI)"; node --experimental-strip-types --no-warnings ai_summary_test.mjs
+echo "▶ Cam kết hằng ngày + 3 tin mỗi ca (D126)"; node --experimental-strip-types --no-warnings day_plan_test.mjs
 echo "▶ Cột Gộp vào (D122)"; node combo_parse_test.mjs | tail -1
 echo "▶ Bản tin nhanh số BI (Agent Số liệu trực tiếp)"; node bi_brief_test.mjs | tail -1
 echo "▶ Chép quỹ cũ (dữ liệu giả)"; node import_quy_test.mjs | head -1
