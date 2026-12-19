@@ -5,6 +5,7 @@ import { dailySummary, weeklySummary, splitMessage, type Ctx } from "./summary.t
 import { revenueMsg, scoreMsg, tiktokMsg, cleanMsg, cleanRemindMsg, cumMsg, busyDeadlineMsg, flyerMsg, flyerNewMsg, busyMsg, rsMsg, serviceMsg, fundMsg } from "./summary2.ts";
 import { jobDayMsg, jobWeekMsg, jobDueMsg, loadJobs, loadPush, weekRange, jobMaintenance, shiftConflictMsg, comboStatus } from "./jobs.ts";
 import { dayShotRun } from "../_shared/dayshot.ts";
+import { morningMail } from "../_shared/morning.ts";
 
 const URL_BASE = Deno.env.get("SUPABASE_URL")!;
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -289,6 +290,7 @@ async function tick() {
   // Bảng việc (D12): bỏ lỡ + trừ sao, thông báo đẩy, đọc lịch ca từ Drive — chạy cả khi tắt Telegram
   const jobs = await jobMaintenance(cfg).catch((e) => ({ error: String((e as Error).message) }));
   await heartbeat(jobs as Record<string, any>).catch(() => {});
+  const mail = await morningMail(cfg).catch((e) => ({ err: String((e as Error).message).slice(0, 200) })); if (mail) (jobs as any).mail = mail;   // D127 bản tin Gmail sáng
   if (cfg.NOTIFY_ENABLED !== true) return { skipped: "off", jobs };
   const now = vnParts(); const done: string[] = [];
   // D12d: file lịch ca mới xếp trùng lịch bận / OFF → báo nhóm ngay (mỗi file 1 lần)
@@ -397,6 +399,12 @@ Deno.serve(async (req) => {
       return json({ status: "success", message: `Đã gửi tới ${n} nơi nhận.` });
     }
     if (m.role !== "owner") throw new Error("Chỉ chủ quản được dùng chức năng này.");
+    if (mode === "mail_test") {   // D127: gửi ngay bản tin sáng tới Gmail chủ quản để xem thử
+      const r: any = await morningMail({ ...cfg, MORNING_MAIL: true }, true);
+      if (!r) throw new Error("Apps Script đang là bản cũ. Cần cập nhật bản 8 (supabase/apps-script/drive-upload.gs) rồi bấm lại.");
+      if (r.err) throw new Error("Chưa gửi được: " + r.err);
+      return json({ status: "success", message: "Đã gửi bản tin tới Gmail của bạn." + (r.missing ? ` Thiếu ${r.missing} ảnh BI của hôm qua.` : "") });
+    }
     if (mode === "test") {
       const n = await sendAll("✅ Kết nối Telegram thành công.\nBot sẽ gửi tóm tắt thi đua theo lịch đã cài.", cfg);
       return json({ status: "success", message: `Đã gửi tin thử tới ${n} nơi nhận.` });
