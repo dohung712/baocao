@@ -20,7 +20,7 @@ export function storeNeed(d: any, goal: any) {
   const a = num(d?.revenue?.dt_qd), t = num(d?.revenue?.target), el = num(d?.days_elapsed), tot = num(d?.days_total);
   if (a === null || !t || !el || !tot) return null;
   const to = (t * goal) / 100, gap = Math.max(0, to - a), left = Math.max(1, tot - el);
-  return { need: gap / left, pace: a / el, gap, goal, fc: ((a / el) * tot * 100) / t };
+  return { need: gap / left, pace: a / el, gap, goal, fc: ((num(d?.revenue?.forecast) ?? (a / el) * tot) * 100) / t };   // dự kiến: lấy số BI ghi trên ảnh (như trang Sức khỏe), không có mới tự tính
 }
 // Môn Giữ (hôm nay không bán thì mai rớt dưới 100%) và Kéo lên (70–99%) — cùng cách với v2/js/lib-mon.js
 export function monNeed(programs: any, through: any, today: any) {
