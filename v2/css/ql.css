@@ -24,7 +24,7 @@
 .hn-gh b{font-size:17px;font-weight:800}
 .hn-st{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--ink);white-space:nowrap}
 .hn-st::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--muted)}
-.hn-st.ok::before{background:var(--ok)}.hn-st.warn::before{background:var(--warn)}.hn-st.bad::before{background:var(--bad)}
+.hn-st.ok::before{background:#2a83e9}.hn-st.warn::before{background:#ffc53d}.hn-st.bad::before{background:#d3261c}   /* xanh Điện Máy Xanh, vàng, đỏ: chung cho Hôm nay và Sức khỏe */
 .hn-cap{font-size:13.5px;color:var(--muted);margin-top:12px!important}
 .hn-big{font-size:52px;font-weight:800;letter-spacing:-1.8px;line-height:1.08}
 .hn-big small{font-size:20px;font-weight:700;letter-spacing:0;margin-left:6px;color:var(--muted)}
@@ -154,7 +154,7 @@
 
 /* D129 Màu số liệu: xanh Điện Máy Xanh = vượt trội, vàng = trung bình, đỏ = cảnh báo. Chữ trộn với --ink nên đọc được cả nền tối */
 .hl{--hb:#2a83e9;--hb2:#1256a8;--hy:#ffc53d;--hr:#d3261c;--ok:var(--hb);--warn:#b87400;--bad:var(--hr);--tb:color-mix(in srgb,#1467c8 82%,var(--ink));--ty:color-mix(in srgb,#9a6000 55%,var(--ink));--trd:color-mix(in srgb,#d3261c 86%,var(--ink))}
-.hl .hn-st.warn::before,.hl .hn-goal.warn .hn-bar i,.hl .hl-p li.warn::before{background:var(--hy)}
+.hl .hn-goal.warn .hn-bar i,.hl .hl-p li.warn::before{background:var(--hy)}
 .hl .hn-goal.ok .hn-bar i{background:var(--hb)}.hl .hn-goal.bad .hn-bar i{background:var(--hr)}
 .hl ol,.hl h3{margin:0}
 .hl-body{container:hl/inline-size}   /* co theo bề rộng khung, không theo màn hình: trang NV trên máy tính hẹp hơn trang QL */
