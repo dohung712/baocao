@@ -368,7 +368,7 @@ export async function applyContest(actor: string) {
   const rows: any[] = await rest("bi_files?select=channel,month,data_through,captured_at,data&kind=eq.store_contest&status=eq.ok&channel=not.is.null&order=month.desc.nullslast,data_through.desc.nullslast,captured_at.desc.nullslast&limit=40");
   if (!rows.length) return null;
   const month = rows[0].month, latest = new Map<string, any>();
-  for (const r of rows) if (r.month === month && !latest.has(r.channel) && !r.data?._check?.hold) latest.set(r.channel, r);   // bỏ qua ảnh số nghi sai
+  for (const r of rows) if (r.month === month && !latest.has(r.channel) && !r.data?._check?.hold && (r.data?.programs || []).length) latest.set(r.channel, r);   // bỏ qua ảnh số nghi sai và ảnh đọc ra 0 môn (không để xoá mất số ngày trước)
   const rev: any[] = await rest(`bi_files?select=data&kind=eq.store_revenue&channel=not.is.null&status=eq.ok${month ? `&month=eq.${month}` : ""}&order=data_through.desc.nullslast&limit=1`);
   const el = num(rev[0]?.data?.days_elapsed), tot = num(rev[0]?.data?.days_total);
   const alias = await biAlias(), sync: any[] = [];
