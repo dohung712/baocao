@@ -1,0 +1,38 @@
+name: V2 SQL test
+# Thử migration trên CSDL tạm (dữ liệu giả) trước khi gộp vào main. Không dùng secret, không đụng Supabase thật.
+on:
+  pull_request:
+    paths: ["supabase/**", ".github/workflows/v2-sql-test.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sql:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Dựng Postgres tạm + áp mọi migration
+        run: |
+          sudo systemctl stop postgresql || true
+          D=/var/lib/postgresql/pgtest
+          sudo mkdir -p $D/data && sudo chown -R postgres $D
+          sudo -u postgres /usr/lib/postgresql/16/bin/initdb -D $D/data -A trust -U postgres > /dev/null
+          sudo bash supabase/tests/reset_local.sh 2>&1 | tee /tmp/reset.log
+          grep -q "local db ready" /tmp/reset.log
+      - name: Bài thử SQL
+        run: |
+          P="psql -h /tmp -p 5433 -U postgres -d t1 -q -v ON_ERROR_STOP=1"
+          bad=0
+          for t in commit_gate_test busy_test combo_test commit_test todo_test; do
+            if $P -f supabase/tests/$t.sql > /tmp/$t.out 2>&1; then echo "OK   $t"; else echo "HONG $t"; tail -5 /tmp/$t.out; [ $t = commit_gate_test ] && bad=1; fi
+          done
+          exit $bad
+      - name: Kiểm mã
+        run: |
+          for f in v2/js/*.js v2/js/pages/*.js; do node --check "$f"; done
+          node --experimental-strip-types --no-warnings supabase/tests/day_plan_test.mjs
+          for f in supabase/functions/notify/jobs.ts supabase/functions/_shared/dayplan.ts supabase/functions/notify/agent.ts; do node --experimental-strip-types --check "$f"; done
