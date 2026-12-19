@@ -606,7 +606,7 @@ async function telegram(body) {
       <div class="row"><select id="tgKind" style="width:auto">${items.map((it) => `<option value="${it.id}">${esc(it.label)}</option>`).join("")}</select>
         <label class="inline small" id="tgFromWrap" hidden title="Bỏ trống = từ lần gửi báo cáo quỹ trước">Từ ngày <input type="date" id="tgFrom" max="${vnToday()}" style="width:auto"></label>
         <span class="small muted" id="tgToLbl" hidden>đến</span><input type="date" id="tgDate" value="${vnToday()}" max="${vnToday()}" style="width:auto">
-        <button class="btn" id="tgPreview" type="button">Xem trước</button><button class="btn primary" id="tgSend" type="button">📤 Gửi ngay</button>${own ? `<button class="btn" id="tgTest" type="button">Gửi tin thử</button>` : ""}</div>
+        <button class="btn" id="tgPreview" type="button">Xem trước</button><button class="btn primary" id="tgSend" type="button">📤 Gửi ngay</button>${own ? `<button class="btn" id="tgTest" type="button">Gửi tin thử</button><button class="btn" id="gmTest" type="button">Gửi thử bản tin Gmail</button>` : ""}</div>
       <div id="tgOut" style="margin-top:10px"></div></div>
     <div class="card"><div class="card-h"><h3>Nhật ký gửi</h3></div>${logs?.length ? `<div class="tbl-wrap"><table><tbody>${logs.map((l) => `<tr><td class="small">${new Date(l.sent_at).toLocaleString("vi-VN")}</td><td>${esc(l.kind)}</td><td>${esc(l.period)}</td><td>${l.ok ? '<span class="pill ok">OK</span>' : '<span class="pill bad">Lỗi</span>'}</td><td class="small muted">${esc(l.detail || "")}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">Chưa gửi lần nào.</p>`}</div>`;
   if ($("#tgBotBox")) import("../tgbot-ui.js").then((m) => m.tgBotBox($("#tgBotBox"))).catch(() => {});
@@ -650,6 +650,7 @@ async function telegram(body) {
     if (pv) run(pv, async () => { const r = await notify({ mode: "preview", kind: pv.dataset.pv, date: vnToday() }); $("#tgOut").innerHTML = `<pre class="preview">${esc(html2text(r.text))}</pre>`; $("#tgOut").scrollIntoView({ behavior: "smooth", block: "center" }); });
     if (sd) run(sd, async () => { if (!(await confirmBox("Gửi ngay?", "Gửi đầu mục này tới các nơi nhận đã cài.", "Gửi"))) return; const r = await notify({ mode: "send", kind: sd.dataset.sd, date: vnToday() }); toast(r.message); });
   });
+  $("#gmTest")?.addEventListener("click", (e) => run(e.target, async () => { const r = await notify({ mode: "mail_test" }); toast(r.message, 5000); }));   // D127
   $("#tgTest")?.addEventListener("click", (e) => run(e.target, async () => { const r = await notify({ mode: "test" }); toast(r.message); }));
 }
 

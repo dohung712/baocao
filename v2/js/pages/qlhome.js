@@ -92,7 +92,7 @@ export async function render(view, _p, ctx = {}) {
     box.innerHTML = `<div class="hn-h"><h2>Nhân viên dưới mức min</h2><span>${low.length}/${all.length} bạn</span></div>
       ${low.slice(0, 5).map((x) => `<div class="hn-row"><div class="hn-t"><b>${esc(shortName(x.name))}</b><small>${x.dept ? esc(x.dept) + ", " : ""}dự kiến ${pct(x.fc)}, min ${pct(x.min)}${x.through && x.through < yesterday ? `, số tới ${dm(x.through)}` : ""}</small></div><div class="hn-n"><b>${tr(x.need)}</b><small>cần mỗi ngày</small></div></div>`).join("") || '<p class="hn-none">Tất cả đang đạt mức min.</p>'}
       ${teamLine(team)}
-      <div class="hn-foot"><button type="button" class="hn-link" data-page="nvtrack">Xem từng người</button><button type="button" class="hn-link" data-page="minset">Đặt mức min</button></div>`;
+      <div class="hn-foot"><button type="button" class="hn-link" data-page="dt">Xem tất cả</button><button type="button" class="hn-link" data-page="minset">Đặt mức min</button></div>`;
   }
 
   async function peek() {   // true = có ảnh BI mới từ lần xem trước
