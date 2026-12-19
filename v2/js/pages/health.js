@@ -7,7 +7,8 @@ import { rpc, errMsg, onChange, rankFilter, staffById } from "../store.js";
 import { loadBi } from "../bi.js";
 import { revGoal, minOf } from "../goal.js";
 import { tr } from "../bi-brief.js";
-import { CHN, pct, num, hm, storePlan, monRow, monOf, lateNote } from "../hn.js";
+import { CHN, pct, num, hm, storePlan, monOf, lateNote } from "../hn.js";
+import { monBars, monDots } from "../mon-bars.js";
 import { person, rank, split } from "../lib-health.js";
 
 const CHS = ["TGD", "AAR"], DEPT = { TGD: "TGDĐ", AAR: "Topzone" };
@@ -21,15 +22,13 @@ export async function loadPeople() {
 
 // ---------- khối dùng chung ----------
 const conNote = (m, y) => `<span${m.through < y ? ' class="warn"' : ""}>${lateNote(m.through, y)}</span>`;
-const ratio = (ok, total) => `<b>${ok}/${total}</b><small>môn từ 100%</small>`;
+const amt = (x, v) => (x.qty ? String(v).replace(".", ",") : tr(v));
+// D130: mỗi môn 1 thanh màu, cột phải = số cần bán
+const need = (x) => ({ sub: `Đã ${amt(x, x.actual)} / ${amt(x, x.target)}`, act: x.g === "chac" ? ["Đủ", "giữ nhịp"] : x.g === "giu" ? [amt(x, x.need), "giữ hôm nay"] : [amt(x, x.per), "cần mỗi ngày"] });
 export function conStore(c, bi, title = CHN[c]) {
   const today = vnToday(), y = addDays(today, -1), m = monOf(bi, c, today);
   if (!m) return `<section class="hn-card"><div class="hn-h"><h3>${title}</h3></div><p class="hn-none">Chưa đọc được ảnh Thi đua ${CHN[c]} tháng này.</p></section>`;
-  const rest = m.xa.length + m.chac.length, block = (t, s, l, k = "") => (l.length ? `<h4 class="hs-m ${k}">${t}<small>${s}</small></h4>${l.map(monRow).join("")}` : "");
-  return `<section class="hn-card"><div class="hl-top"><div class="hn-t"><h3>${title}</h3>${conNote(m, y)}</div><div class="hn-n hl-n">${ratio(m.ok, m.total)}</div></div>
-    ${block("Giữ trên 100%", "Số tối thiểu hôm nay để mai không rớt", m.giu, "g")}${block("Kéo lên 100%", "Dự kiến 70–99%, số cần bán mỗi ngày", m.keo, "y")}
-    ${m.giu.length + m.keo.length ? "" : '<p class="hn-none">Không có môn nào sát mốc 100%.</p>'}
-    ${rest ? `<details class="hn-det" data-k="st-${c}"><summary>Để sau: ${rest} môn</summary>${block("Còn xa", "Dự kiến dưới 70%", m.xa, "r")}${block("Chắc đạt", "Hôm nay không bán vẫn trên 100%", m.chac, "g")}</details>` : ""}</section>`;
+  return `<section class="hn-card"><div class="hl-top"><div class="hn-t"><h3>${title}</h3>${conNote(m, y)}</div><div class="hn-n hl-n"><b>${m.ok}/${m.total}</b><small>môn từ 100%</small></div></div>${monBars(m.all, need)}</section>`;
 }
 
 // ---------- D129 màu + khối lớn ----------
@@ -54,24 +53,24 @@ const needOf = (x) => Math.max(0, (x.t * minOf(x.id)) / 100 - x.a) / x.left;
 const val = (x) => (BY === "rev" ? pct(x.fc) : `${x.ok}/${x.total}`);
 const nm = (x, me) => `${esc(shortName(x.name))}${x.id === me ? " (bạn)" : ""}`;
 function podium(l, me) {
-  const col = (x) => `<li class="p${x.pos}"><span class="hs-av" aria-hidden="true">${esc(ini(x.name))}</span><b>${nm(x, me)}</b><small>${esc(x.dept)}</small><div class="hs-blk${BY === "rev" && zone(x.fc, minOf(x.id)) !== "g" ? " mid" : ""}">${val(x)}<small>Hạng ${x.pos}</small></div></li>`;
+  const col = (x) => `<li class="p${x.pos}"><button type="button" data-insight="${esc(x.id)}"><span class="hs-av" aria-hidden="true">${esc(ini(x.name))}</span><b>${nm(x, me)}</b><small>${esc(x.dept)}</small><div class="hs-blk${BY === "rev" && zone(x.fc, minOf(x.id)) !== "g" ? " mid" : ""}">${val(x)}<small>Hạng ${x.pos}</small></div></button></li>`;
   return `<section class="hs-top"><h3>Top ${l.length} dẫn đầu</h3><ol class="n${l.length}">${l.map(col).join("")}</ol></section>`;
 }
 function bottom(l, me) {
   const tip = (x) => { if (BY !== "rev") return x.total - x.ok ? `Còn <b>${x.total - x.ok} môn</b> dưới 100%` : "Đủ hết các môn"; const n = needOf(x); return n ? `Cần <b>${tr(n)}</b> mỗi ngày` : "Đã đủ mức min"; };
-  return `<section class="hs-bot"><h3>Bottom ${l.length} cần kèm</h3>${[...l].reverse().map((x) => `<div class="hs-br"><span class="hs-av" aria-hidden="true">${esc(ini(x.name))}</span><div><b>${nm(x, me)}</b> <small>${esc(x.dept)}</small><p>${tip(x)}</p></div><strong>${val(x)}</strong></div>`).join("")}</section>`;
+  return `<section class="hs-bot"><h3>Bottom ${l.length} cần kèm</h3>${[...l].reverse().map((x) => `<button type="button" class="hs-br" data-insight="${esc(x.id)}"><span class="hs-av" aria-hidden="true">${esc(ini(x.name))}</span><div><b>${nm(x, me)}</b> <small>${esc(x.dept)}</small><p>${tip(x)}</p></div><strong>${val(x)}</strong></button>`).join("")}</section>`;
 }
 function table(l, me) {
   const mins = [...new Set(l.map((x) => minOf(x.id)))], one = mins.length === 1 ? mins[0] : null, top = Math.max(140, Math.min(220, ...[Math.max(...l.map((x) => x.fc || 0))])), w = (v) => Math.max(0, Math.min(100, (v * 100) / top)).toFixed(1);
   const dots = (x) => `<span class="hs-dots" aria-hidden="true">${Array.from({ length: x.total }, (_, i) => `<i${i < x.ok ? ' class="on"' : ""}></i>`).join("")}</span>`;
-  const row = (x) => { const k = BY === "rev" ? zone(x.fc, minOf(x.id)) : "", n = needOf(x), tag = me ? "div" : "button";
-    return `<${tag} class="hs-row ${k}${x.id === me ? " me" : ""}"${me ? "" : ` type="button" data-insight="${esc(x.id)}"`}><span class="rk">${x.pos}</span><span class="nm"><b>${nm(x, me)}</b><small>${esc(x.dept)}</small></span>${BY === "rev"
+  const row = (x) => { const k = BY === "rev" ? zone(x.fc, minOf(x.id)) : "", n = needOf(x);
+    return `<button type="button" class="hs-row ${k}${x.id === me ? " me" : ""}" data-insight="${esc(x.id)}"><span class="rk">${x.pos}</span><span class="nm"><b>${nm(x, me)}</b><small>${esc(x.dept)}</small></span>${BY === "rev"
       ? `<span class="ln" aria-hidden="true"><i style="width:${w(x.fc)}%"></i><u style="left:${w(minOf(x.id))}%"></u></span><span class="pc">${pct(x.fc)}</span><span class="nd">${n ? tr(n) : "Đã đạt"}</span><span class="md">${x.total ? `${dots(x)}${x.ok}/${x.total}` : "—"}</span>`
-      : `<span class="nr">${x.near ? `${esc(x.near.name)} ${pct(x.near.fc)}` : "Đủ hết các môn"}</span><span class="dt">${dots(x)}</span><span class="pc">${x.ok}/${x.total}</span>`}</${tag}>`; };
+      : `<span class="nr">${x.near ? `${esc(x.near.name)} ${pct(x.near.fc)}` : "Đủ hết các môn"}</span><span class="dt">${dots(x)}</span><span class="pc">${x.ok}/${x.total}</span>`}</button>`; };
   const body = BY === "rev" ? ["g", "y", "r"].map((k) => { const z = l.filter((x) => zone(x.fc, minOf(x.id)) === k); if (!z.length) return "";
     return `<h4 class="hs-z ${k}"><span>${ZN[k]}, ${k === "g" ? (one ? `từ ${pct(one)}` : "từ mức min") : k === "y" ? (one ? `100–${Math.ceil(one) - 1}%` : "từ 100% tới mức min") : "dưới 100%"}</span><span>${z.length} bạn</span></h4>${z.map(row).join("")}`; }).join("") : l.map(row).join("");
   const head = BY === "rev" ? '<span></span><span>Nhân viên</span><span class="ln0">Dự kiến cuối tháng</span><span class="r">Dự kiến</span><span class="r">Cần/ngày</span><span class="r md0">Môn đạt</span>' : '<span></span><span>Nhân viên</span><span class="nr0">Môn gần đạt nhất</span><span class="dt0"></span><span class="r">Môn đạt</span>';
-  return `<div class="hs-th"><h3>Tất cả nhân viên</h3><span>${BY === "rev" ? `Vạch đậm: ${one ? `đích ${pct(one)}` : "mức min từng bạn"}` : "Số môn dự kiến từ 100%"}${me ? "" : ". Bấm tên xem chi tiết"}</span></div><section class="hs-tb ${BY}"><div class="hs-row hs-hd" aria-hidden="true">${head}</div>${body}</section>`;
+  return `<div class="hs-th"><h3>Tất cả nhân viên</h3><span>${BY === "rev" ? `Vạch đậm: ${one ? `đích ${pct(one)}` : "mức min từng bạn"}` : "Số môn dự kiến từ 100%"}. Bấm tên xem đầy đủ</span></div><section class="hs-tb ${BY}"><div class="hs-row hs-hd" aria-hidden="true">${head}</div>${body}</section>`;
 }
 export function rankHtml(people, me = null) {
   if (!people.length) return `<section class="hn-card"><p class="hn-none">Chưa có thẻ BI nhân viên tháng này nên chưa xếp hạng được.</p></section>`;
@@ -118,9 +117,8 @@ export function repaintKeep(box, html) {
 // ---------- trang của quản lý ----------
 function conPeople(c, people) {
   const l = rank(people.filter((x) => x.dept === DEPT[c]), "con"); if (!l.length) return "";
-  return `<section class="hn-card"><div class="hn-h"><h3>Nhân viên ${CHN[c]}</h3><span>Bấm tên để xem từng môn</span></div>
-    ${l.map((x) => `<details class="hl-p" data-k="nv-${esc(x.id)}"><summary class="hn-row"><span class="hn-t"><b>${esc(shortName(x.name))}</b><small>${x.near ? `Gần nhất: ${esc(x.near.name)} ${pct(x.near.fc)}` : "Đủ hết các môn"}</small></span><span class="hn-n">${ratio(x.ok, x.total)}</span><i aria-hidden="true">›</i></summary>
-      <ul>${x.items.map((m) => `<li class="${m.fc >= 100 ? "ok" : m.fc >= 70 ? "warn" : "bad"}"><span>${esc(m.name)}</span><b>${pct(m.fc)}</b></li>`).join("")}</ul></details>`).join("")}</section>`;
+  return `<section class="hn-card"><div class="hn-h"><h3>Nhân viên ${CHN[c]}</h3><span>Mỗi ô là 1 môn. Bấm tên xem đầy đủ</span></div>
+    ${l.map((x) => `<button type="button" class="hn-row hn-nav hl-e" data-insight="${esc(x.id)}"><span class="hn-t"><b>${esc(shortName(x.name))}</b>${monDots(x.items)}</span><span class="hn-n"><b>${x.ok}/${x.total}</b></span><i aria-hidden="true">›</i></button>`).join("")}</section>`;
 }
 export const make = (sec) => ({
   async render(view) {
