@@ -98,7 +98,7 @@ export function digestText(x: any) {
     if (mon) L.push(`Đẩy: ${mon}`);
     if (n) L.push(`${n} việc trong ca${over ? `, ${over} việc quá hạn` : ""}:`, ...list(3));
     for (const r of remind.slice(0, 1)) L.push(`Nhớ: ${r}`);
-    if (plan && !plan.accepted_at) L.push("Bấm để nhận cam kết hôm nay");
+    if (plan && !plan.accepted_at) L.push("Bấm để nhận cam kết hôm nay, trong 30 phút đầu ca");
     if (held) L.push(`${held} tin khác trong chuông thông báo`);
     return { title: need ? `Hôm nay bạn cần bán ${money(need)}` : n ? `Vào ca: ${n} việc hôm nay` : "Vào ca: môn cần đẩy hôm nay", body: L.join("\n") };
   }
@@ -110,6 +110,13 @@ export function digestText(x: any) {
   if (held) L.push(`${held} tin khác trong chuông thông báo`);
   const head = k === "shift2" ? "Giữa ca" : `Sắp hết ca ${end}`;
   return { title: n ? `${head}: còn ${n} việc` : `${head}: đã xong hết việc`, body: L.join("\n") };
+}
+// D131 tin nhắc nhận cam kết. x = { n, star, lock_week, done } do máy chủ ghi trễ
+export function lateText(x: any) {
+  const dm = (d: any) => `${String(d).slice(8, 10)}/${String(d).slice(5, 7)}`, more = x.done ? "" : " Mở tool nhận ngay, chưa nhận thì chưa hoàn tất được việc khác.";
+  if (x.lock_week) return { title: `Nhận cam kết trễ lần ${x.n} trong tháng`, body: `Tuần bắt đầu ${dm(x.lock_week)} bạn không đăng ký bận / OFF được.${more}` };
+  if (x.star > 0) return { title: `Nhận cam kết trễ lần ${x.n}: trừ ${x.star} sao`, body: `Trễ thêm lần nữa trong tháng sẽ khoá đăng ký bận / OFF tuần tiếp theo.${more}` };
+  return { title: "Bạn nhận cam kết trễ (lần 1, nhắc nhở)", body: `Lần 2 trong tháng trừ sao, lần 3 khoá đăng ký bận / OFF tuần tiếp theo.${more}` };
 }
 // Tin cho NV: now = đẩy ngay · hold = chỉ vào chuông, tin ca sau nhắc lại · drop = tin ca đã nói rồi, không ghi thêm
 //   Đẩy ngay: 3 tin ca, việc quá hạn, sự kiện (họp / học), QL bấm nhắc, việc mới giao có hạn trong 3 giờ (data.now)

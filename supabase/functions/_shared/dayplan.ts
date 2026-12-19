@@ -1,10 +1,10 @@
 // D126 Cam kết hằng ngày — phần đọc / ghi dữ liệu (gọi từ notify mỗi 5 phút, cách tính ở dayplan-lib.ts)
 //  • dayPlanTick: có thẻ BI mới → tính lại đề xuất hôm nay cho NV chưa nhận · có số BI của ngày đã qua → tự chấm
 //  • shiftDigests: 3 tin mỗi ca (đầu, giữa, cuối)
-import { rest, vnParts, addDays } from "./common.ts";
+import { rest, rpc, vnParts, addDays } from "./common.ts";
 import { biAlias, matchAll } from "./bi.ts";
 import type { PushData } from "./webpush.ts";
-import { blocksOf, daysIn, digestText, gradeOf, minOf, phaseAt, planOf, storeNeeds, toMin } from "./dayplan-lib.ts";
+import { blocksOf, daysIn, digestText, gradeOf, lateText, minOf, phaseAt, planOf, storeNeeds, toMin } from "./dayplan-lib.ts";
 
 const APP = "https://dohung712.github.io/baocao/v2/";
 const CH: Record<string, string> = { "TGDĐ": "TGD", "Topzone": "AAR" };
@@ -73,6 +73,14 @@ export async function dayPlanTick(cfg: Record<string, any>) {
   for (const { r, c0, c1 } of ready) { await patch(r, { ...gradeOf(r, c0 ? byId.get(c0.id) : null, byId.get(c1!.id)), graded_at: new Date().toISOString() }); out.graded = (out.graded || 0) + 1; }
   for (const { r } of lost) await patch(r, { graded_at: new Date().toISOString() });   // quá 4 ngày không có ảnh BI → thôi chờ
   return Object.keys(out).length ? out : null;
+}
+
+// D131: nhắc trước khi hết hạn nhận cam kết 15 phút · báo khi đã ghi trễ (SQL commit_late_tick tự đếm lần, trừ sao, khoá tuần)
+export async function commitLate() {
+  const r = (await rpc("commit_late_tick")) || {}, out: { staff_id: string; data: PushData }[] = [];
+  for (const x of r.warn || []) out.push({ staff_id: String(x.staff_id), data: { title: `Nhận cam kết trước ${x.due}`, body: "Mở tool, bấm Nhận cam kết rồi gửi ảnh lên nhóm LINE. Quá giờ sẽ ghi là trễ.", url: APP + "#today", tag: "dc-due", kind: "manual" } as PushData });
+  for (const x of r.late || []) out.push({ staff_id: String(x.staff_id), data: { ...lateText(x), url: APP + "#today", tag: "dc-late", kind: "manual" } as PushData });
+  return out;
 }
 
 // 3 tin mỗi ca. cardify: gộp các dòng của thẻ việc thành 1 mục (notify/jobs.ts). Mỗi tin 1 lần / NV / ngày (job_nudges)
