@@ -70,7 +70,7 @@ export function staffGaps(bi, ym) {
     const s = r.data?.staff || {}, a = num(s.revenue_qd) || 0, t = num(s.revenue_target), el = num(r.data?.days_elapsed) ?? bi.days.el, tot = num(r.data?.days_total) ?? bi.days.tot;
     if (!t || !el || !tot) return null;
     const min = minOf(r.staff_id, ym), fc = (((a * 100) / t) * tot) / el, need = Math.max(0, (t * min) / 100 - a) / Math.max(1, tot - el);
-    return { id: r.staff_id, name: staffById(r.staff_id)?.name || s.name || r.staff_id, dept: staffById(r.staff_id)?.dept || "", min, fc, need, pace: a / el, through: r.data_through, low: fc < min };
+    return { id: r.staff_id, name: staffById(r.staff_id)?.name || s.name || r.staff_id, dept: staffById(r.staff_id)?.dept || "", min, fc, need, pace: a / el, actual: a, target: t, left: tot - el, through: r.data_through, low: fc < min };
   }).filter(Boolean).sort((a, b) => a.fc / a.min - b.fc / b.min);
 }
 
@@ -128,7 +128,7 @@ export async function render(view, _p, ctx = {}) {
     box.hidden = !all.length;
     box.innerHTML = `<div class="hn-h"><h2>Nhân viên dưới mức min</h2><span>${low.length}/${all.length} bạn</span></div>
       ${low.slice(0, 5).map((x) => `<div class="hn-row"><div class="hn-t"><b>${esc(shortName(x.name))}</b><small>${x.dept ? esc(x.dept) + ", " : ""}dự kiến ${pct(x.fc)}, min ${pct(x.min)}${x.through && x.through < yesterday ? `, số tới ${dm(x.through)}` : ""}</small></div><div class="hn-n"><b>${tr(x.need)}</b><small>cần mỗi ngày</small></div></div>`).join("") || '<p class="hn-none">Tất cả đang đạt mức min.</p>'}
-      <div class="hn-foot"><button type="button" class="hn-link" data-page="nvtrack">Xem từng người</button></div>`;
+      <div class="hn-foot"><button type="button" class="hn-link" data-page="nvtrack">Xem từng người</button><button type="button" class="hn-link" data-page="minset">Đặt mức min</button></div>`;
   }
 
   async function peek() {   // true = có ảnh BI mới từ lần xem trước

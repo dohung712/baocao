@@ -60,6 +60,13 @@
 .hn-foot{display:flex;flex-wrap:wrap;gap:0 18px;border-top:1px solid var(--line);padding-top:4px;margin-top:2px}
 .hn-det{margin-top:12px}.hn-det summary{cursor:pointer;font-weight:700;font-size:14px;min-height:36px;display:flex;align-items:center}
 
+/* Ô nhập % ở trang Mức min */
+.hn-seg{margin:12px 0 4px}
+.hn-in{display:flex;align-items:center;gap:6px;flex:none}.hn-in i{font-style:normal;color:var(--muted)}
+.hn .hn-in input{width:76px;min-height:44px;text-align:right;font-size:17px;font-weight:700;margin:0}
+.hn .hn-in input[aria-invalid="true"]{outline:2px solid var(--bad)}
+.hn-set .hn-n b{font-size:13.5px;font-weight:600;letter-spacing:0;color:var(--muted)}
+
 /* Việc trong ngày: 4 ô đếm là nút chọn */
 .hn .qlsum{margin:10px 0}
 .hn-chip{font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line2);border-radius:12px;padding:8px 4px;min-height:58px;cursor:pointer;text-align:center}

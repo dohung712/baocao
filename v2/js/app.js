@@ -84,7 +84,8 @@ const PAGES = [
   { id: "xepca", icon: "🤖", label: "Xếp ca & sửa ca", mod: caHub("xepca"), manager: true, ok: () => true, alias: true },
   { id: "duyet", icon: "📥", label: "Duyệt", mod: duyet, manager: true, tab: true },
   { id: "advisor", icon: "🧠", label: "Cố vấn", mod: advisor, manager: true, tab: true },
-  { id: "score", icon: "🏅", label: "Xếp hạng", mod: { render: rankhub.make("score") }, tab: true, ok: hubOk, group: ["ranking", "me", "commit", "race", "nvtrack", "selfrev"] },
+  { id: "score", icon: "🏅", label: "Xếp hạng", mod: { render: rankhub.make("score") }, tab: true, ok: hubOk, group: ["ranking", "me", "commit", "race", "nvtrack", "selfrev", "minset"] },
+  { id: "minset", icon: "🎚️", label: "Mức min", mod: { render: rankhub.make("minset") }, manager: true, ok: () => true, alias: true },   // D125
   { id: "num", icon: "🏁", label: "Thi đua", mod: numbers(null), manager: true, ok: () => true, group: ["mon", "store", "qlrev"] },   // D101 · D124
   { id: "mon", icon: "🏁", label: "Môn cần chạy", mod: numbers("mon"), manager: true, ok: () => true, alias: true },
   { id: "store", icon: "🏢", label: "Siêu thị", mod: { render: (...a) => (isManager() ? numbers("store") : store).render(...a) } },
