@@ -270,3 +270,20 @@ button.hs-br{width:100%;font:inherit;color:inherit;background:none;border:0;text
 .nv-s li::before{content:"";position:absolute;left:0;top:14px;width:10px;height:10px;border-radius:50%;background:var(--muted)}.nv-s li.ok::before{background:var(--hb)}.nv-s li.warn::before{background:var(--hy)}.nv-s li.bad::before{background:var(--hr)}
 .nv-c{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px;margin-top:12px}.nv-c>div{background:color-mix(in srgb,var(--ink) 5%,transparent);border-radius:12px;padding:8px 10px}.nv-c b{display:block;font-size:15px;font-weight:700}.nv-c small{font-size:12.5px;color:var(--muted)}.nv-c .off b{color:var(--muted)}
 @container hl (max-width:700px){.nv-top{grid-template-columns:minmax(0,1fr)}.nv-g{columns:1}}
+/* D131 cam kết đầu ca + báo cáo cuối ngày + duyệt bận / OFF */
+.hn .dc-due{display:block;margin:10px 0 6px;padding:10px 12px;border-radius:10px;border:1px solid var(--line2);font-size:14px;line-height:1.5;color:var(--ink)}
+.hn .dc-due.bad{border-color:#d3261c;border-width:2px;font-weight:600}
+.hn small.dc-due{padding:0;border:0;margin:2px 0 0;font-size:13px;color:#d3261c}
+.dc-img{display:block;width:100%;max-width:420px;max-height:56vh;object-fit:contain;margin:10px auto;border:1px solid var(--line)}
+.dc-gate h3{margin:0 0 8px}.dc-gate .hn-card{border:0;padding:0;box-shadow:none}
+.dcr.miss{box-shadow:0 0 0 2px #d3261c}
+.dcr-all{font-size:26px;font-weight:800}
+.dcr-row{display:grid;grid-template-columns:minmax(0,1fr) 112px 70px;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.dcr-row small{display:block;color:var(--muted);font-size:13px}
+.dcr-row input{width:100%;min-height:44px;text-align:right;font-size:17px;font-weight:700}
+.dcr-row output{font-size:18px;font-weight:800;text-align:right}
+.dcr-in{display:block}.dcr-in small{text-align:right}
+.dcr-row .hn-st{justify-content:flex-end;font-size:15px}
+.dcr-act{display:block;margin-top:12px}.dcr-act>span{font-weight:700}.dcr-act textarea{width:100%;font-size:16px;line-height:1.5}.dcr-act small{color:var(--muted)}
+.bw-ok{margin:8px 0 0;padding:8px 10px;border-radius:8px;border:1px solid var(--line2);background:var(--card);font-size:14px;line-height:1.45}
+.bw-ok.wait{border-color:#ffc53d;border-width:2px}.bw-ok.bad{border-color:#d3261c}.bw-ok.ok{border-color:#2a83e9}
