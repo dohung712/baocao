@@ -14,7 +14,7 @@ import { tgPlain } from "../_shared/advisor.ts";
 import { agentTick } from "./agent.ts";
 import { receiptAuto, rtErrAlert, rtZeroAlert } from "../_shared/receipt.ts";
 import { sbBack } from "../_shared/sbback.ts";
-import { dayPlanTick, shiftDigests } from "../_shared/dayplan.ts";
+import { commitLate, dayPlanTick, shiftDigests } from "../_shared/dayplan.ts";
 
 const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const dm = (d: string) => d.slice(8, 10) + "/" + d.slice(5, 7);
@@ -306,6 +306,7 @@ export async function jobMaintenance(cfg: Record<string, any>) {
     );
     // D126: 3 tin mỗi ca (đầu, giữa, cuối) thay tin 🕑 Vào ca; NOTIFY_3 = false → về tin cũ
     try { msgs.push(...(cfg.NOTIFY_3 === false ? await shiftStartNudges(vn) : await shiftDigests(vn, cardify))); } catch (e) { out.nudgeError = String((e as Error).message).slice(0, 120); }
+    try { msgs.push(...(await commitLate())); } catch (e) { out.commitLateError = String((e as Error).message).slice(0, 120); }   // D131
     // D23 việc thông báo (họp, học…): nhắc trước giờ diễn ra 60 và 15 phút — cả người đã bấm Đã nhận
     try {
       const evSel = "jobs?select=id,staff_id,title,event_at&info=eq.true&event_at=not.is.null&status=neq.missed";

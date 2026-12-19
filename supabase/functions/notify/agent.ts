@@ -148,11 +148,11 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
 
   // ---------- 1c. D32: NV xin dời Roadshow / dời hạn / miễn việc → báo ngay trưởng ca / QL vào 📥 Duyệt ----------
   if (!quiet) try {
-    const rq: any[] = await rest("agent_items?select=id,staff_id,kind,title,detail&kind=in.(rs_move,req_delay,req_excuse,shift_fix)&status=eq.open&alerted_at=is.null&limit=50");
+    const rq: any[] = await rest("agent_items?select=id,staff_id,kind,title,detail&kind=in.(rs_move,req_delay,req_excuse,shift_fix,busy_ok)&status=eq.open&alerted_at=is.null&limit=50");
     if (rq.length) {
       const by = new Map<string, any[]>(), slot = curSlot(slots, vn.hm);
       for (const x of rq) for (const b of await bosses(vn.date, [x.staff_id], slot)) by.set(b, [...(by.get(b) || []), x]);
-      const KN: Record<string, string> = { rs_move: "xin dời Roadshow", req_delay: "xin dời hạn", req_excuse: "xin miễn", shift_fix: "xin sửa ca" };
+      const KN: Record<string, string> = { rs_move: "xin dời Roadshow", req_delay: "xin dời hạn", req_excuse: "xin miễn", shift_fix: "xin sửa ca", busy_ok: "xin bận / OFF" };
       await pushMany([...by.entries()].map(([staff_id, l]) => ({ staff_id, data: { title: `🙋 ${l.length} yêu cầu chờ duyệt`, body: l.slice(0, 4).map((x) => `• ${name(x.staff_id)} ${KN[x.kind] || ""}: ${x.detail || x.title}`.slice(0, 120)).join("\n"), url: APP + "#duyet", tag: "agent-req", kind: "escalate" } as PushData })));
       await rest(`agent_items?id=in.(${rq.map((x) => x.id).join(",")})`, { method: "PATCH", body: JSON.stringify({ alerted_at: nowIso }) });
       out.requests = rq.length;
