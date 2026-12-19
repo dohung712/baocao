@@ -21,7 +21,7 @@ import { loadMyDays, myDay, myNumber, commitHtml, commitClick } from "../day-com
 import { toolOn } from "../tools.js";
 import { cardItems, rank } from "../lib-health.js";   // D128
 import { sameProg } from "../prog-match.js";
-import { loadPeople, conStore, rankHtml, shell, bindNav } from "./health.js";
+import { loadPeople, conStore, rankHtml, storeHero, shell, bindNav } from "./health.js";
 import { splitCombo, comboCard, openCombo } from "../combo.js";   // D122 thẻ gộp
 
 const APPS = [
@@ -210,24 +210,24 @@ function myContest() {
   const has = new Map(myItems().map((x) => [x.name, x]));
   const row = (x) => { const it = has.get(x.name), p = it.pct, ok = x.g === "chac";
     return `<div class="hn-row"><div class="hn-t"><b>${esc(x.name)}</b><small>Đang ${pct(p)}, dự kiến ${pct(x.fc)}${it.target === null ? "" : `. Đã ${two(it.actual)} / ${two(it.target)}`}</small></div><div class="hn-n"><b>${ok ? pct(p) : it.target === null ? `${pct(Math.max(0, 100 - p))}` : two(Math.max(0.01, (it.target - it.actual) / Math.max(1, D.m.left)))}</b><small>${ok ? "đang có" : it.target === null ? "còn thiếu" : "mỗi ngày"}</small></div></div>`; };
-  const block = (title, note, l) => (l.length ? `<h4>${title}<small>${note}</small></h4>${l.map(row).join("")}` : ""), rest = g.xa.length + g.chac.length;
+  const block = (title, note, l, k) => (l.length ? `<h4 class="hs-m ${k}">${title}<small>${note}</small></h4>${l.map(row).join("")}` : ""), rest = g.xa.length + g.chac.length;
   return `<section class="hn-card"><div class="hl-top"><div class="hn-t"><h3>Môn của bạn</h3><span>Số BI tới hết ${dm(g.through)}</span></div><div class="hn-n hl-n"><b>${g.ok}/${g.total}</b><small>môn từ 100%</small></div></div>
-    ${block("Giữ trên 100%", "Đang đủ nhịp, hôm nay không bán là rớt", g.giu)}${block("Kéo lên 100%", "Còn một chút là đủ nhịp", g.keo)}
-    ${rest ? `<details class="hn-det" data-k="mine"${g.giu.length + g.keo.length ? "" : " open"}><summary>Môn khác: ${rest}</summary>${block("Cần đẩy mạnh", "Dự kiến dưới 70%", g.xa)}${block("Đã đủ nhịp", "Bán thêm để bù cho môn khác", g.chac)}</details>` : ""}</section>`;
+    ${block("Giữ trên 100%", "Đang đủ nhịp, hôm nay không bán là rớt", g.giu, "g")}${block("Kéo lên 100%", "Còn một chút là đủ nhịp", g.keo, "y")}
+    ${rest ? `<details class="hn-det" data-k="mine"${g.giu.length + g.keo.length ? "" : " open"}><summary>Môn khác: ${rest}</summary>${block("Cần đẩy mạnh", "Dự kiến dưới 70%", g.xa, "r")}${block("Đã đủ nhịp", "Bán thêm để bù cho môn khác", g.chac, "g")}</details>` : ""}</section>`;
 }
 function drawHealth(box) {
   const nv = myChs().length === 1, chs = ["TGD", "AAR"].sort((a, b) => Number(myChs().includes(b)) - Number(myChs().includes(a))), can = !isHidden("store");
   const rev = `${nv ? myNumber(myDay(D.card, D.dc)) : ""}${D.card ? `<button type="button" class="hn-approve" data-insight="${esc(S.me.staff_id)}"><span>Phân tích chi tiết của bạn</span><i aria-hidden="true">›</i></button>` : ""}
-    ${can ? `<div class="hn-goals">${chs.map((c) => storeCard(c, D.bi || {}, revGoal())).join("")}</div>` : ""}`;
-  const con = `${nv ? myContest() : ""}${can ? `<div class="hn-2">${chs.map((c) => conStore(c, D.bi || {}, `Siêu thị ${CHN[c]}`)).join("")}</div>` : ""}`;
-  const rk = isHidden("score") ? '<section class="hn-card"><p class="hn-none">Bảng xếp hạng đang tạm ẩn.</p></section>' : `${rankHtml(D.people, String(S.me.staff_id))}<div class="hl-links"><button type="button" class="hn-link" data-go="score">Điểm thưởng tháng</button></div>`;
+    ${can ? `<div class="hs-two">${chs.map((c) => storeHero(c, D.bi || {}, revGoal())).join("")}</div>` : ""}`;
+  const con = `${nv ? myContest() : ""}${can ? `<div class="hn-2">${chs.map((c) => conStore(c, D.bi || {}, `Siêu thị ${CHN[c]}`)).join("")}</div>` : ""}${isHidden("score") ? "" : '<div class="hl-links"><button type="button" class="hn-link" data-go="score">Điểm thưởng tháng</button></div>'}`;
+  const rk = isHidden("score") ? '<section class="hn-card"><p class="hn-none">Bảng xếp hạng đang tạm ẩn.</p></section>' : rankHtml(D.people, String(S.me.staff_id));
   box.innerHTML = `<div class="hn hl"><div class="hl-body">${shell({ rev, con, rk })}</div></div>`;
 }
 
 export const home = { render: (view, _p, ctx = {}) => { const off = page(view, ctx, drawHome, "Hôm nay"); import("../guide-track.js").then((m) => { const el = document.createElement("div"); view.querySelector(".emp")?.after(el); m.todayBanner(el, ctx.go); }).catch(() => {}); return off; } };
 export const health = (sec) => ({ render: (view, _p, ctx = {}) => {
   let nav = null; const draw = (box) => { drawHealth(box); nav?.painted(); };
-  nav = bindNav(view, () => { const b = view.querySelector(".emp"); if (b && D) { const op = new Map([...b.querySelectorAll("details[data-k]")].map((d) => [d.dataset.k, d.open])); draw(b); b.querySelectorAll("details[data-k]").forEach((d) => { if (op.has(d.dataset.k) && !d.dataset.k.startsWith("mid-")) d.open = op.get(d.dataset.k); }); } }, sec);
+  nav = bindNav(view, () => { const b = view.querySelector(".emp"); if (b && D) { const op = new Map([...b.querySelectorAll("details[data-k]")].map((d) => [d.dataset.k, d.open])); draw(b); b.querySelectorAll("details[data-k]").forEach((d) => { if (op.has(d.dataset.k)) d.open = op.get(d.dataset.k); }); } }, sec);
   const off = page(view, ctx, draw, "Sức khỏe"); return () => { off?.(); nav.stop(); };
 } });
 

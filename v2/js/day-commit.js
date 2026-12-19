@@ -20,7 +20,7 @@ export function myDay(card, rows) {
   const min = num(r?.min_pct) ?? minOf(S.me.staff_id), fc = el ? (((a * 100) / t) * tot) / el : null, good = fc !== null && fc >= min, goal = num(r?.goal_pct) ?? (good ? min + 5 : min);
   const left = Math.max(1, tot - el), to = (t * goal) / 100, gap = Math.max(0, to - a), pace = el ? a / el : null;
   const need = num(r?.rev_need) ?? (good ? Math.max(gap / left, pace * 1.05) : gap / left);
-  return { a, t, el, tot, left, min, goal, fc, good, to, gap, pace, need, through: card?.data_through || r?.through || null, st: a >= (t * min) / 100 ? "done" : fc === null ? "" : good ? "ok" : fc >= min * 0.9 ? "warn" : "bad" };
+  return { a, t, el, tot, left, min, goal, fc, good, to, gap, pace, need, through: card?.data_through || r?.through || null, st: a >= (t * min) / 100 ? "done" : fc === null ? "" : good ? "ok" : fc >= Math.min(100, min) ? "warn" : "bad" };
 }
 export function myNumber(x, off = false) {
   if (!x) return `<article class="hn-goal"><div class="hn-gh"><b>Doanh thu của bạn</b></div><p class="hn-none">Chưa có số BI của bạn tháng này. Quản lý úp thẻ nhân viên là số hiện ở đây.</p></article>`;

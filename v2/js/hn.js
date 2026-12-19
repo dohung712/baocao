@@ -15,7 +15,7 @@ export const hm = (iso) => new Date(Date.parse(iso) + 7 * 36e5).toISOString().sl
 export function storePlan(p, goal) {
   if (!p?.target) return null;
   const to = aim(p.target, goal), gap = Math.max(0, to - p.actual), need = p.left ? gap / p.left : gap;
-  const st = !gap ? "done" : p.fcPct === null ? "" : p.fcPct >= goal ? "ok" : p.fcPct >= goal * 0.9 ? "warn" : "bad";
+  const st = !gap ? "done" : p.fcPct === null ? "" : p.fcPct >= goal ? "ok" : p.fcPct >= 100 ? "warn" : "bad";
   return { to, gap, need, st };
 }
 export const ST = { done: ["ok", "Đã về đích"], ok: ["ok", "Đủ nhịp"], warn: ["warn", "Cần đẩy thêm"], bad: ["bad", "Đang chậm"], "": ["", ""] };
