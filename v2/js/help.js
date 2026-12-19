@@ -21,6 +21,8 @@ const H = [
   ["#stTabs", "👥 Chi tiết NV", "3 mẫu: ma trận NV × môn thi đua (ai bán môn nào), phiếu 1 NV theo ngày, cam kết + hành động. Cả siêu thị cùng xem.", true],
   ["#cdDate", "📅 Cam kết theo ngày", "Chọn ngày để xem NV nào đã xong, gần xong, chưa xong, chưa cam kết. Bấm ô trong bảng tuần để nhảy sang ngày đó, bấm nhãn trạng thái để lọc.", true],
 ["#rcGo", "🏁 Agent Thi Đua", "Chọn kỳ (từ ngày → đến ngày) rồi bấm Phân tích: so số đầu kỳ / cuối kỳ từng môn, cam kết và các hành động phải báo cáo trên LINE + nộp ảnh chụp màn hình vào thẻ việc."],
+["#hl-rk", "Xếp hạng", "Doanh thu: xếp theo % target dự kiến cuối tháng. Thi đua: số môn dự kiến từ 100% / tổng số môn trên thẻ BI; bằng nhau thì bạn gần đủ hơn đứng trên. Top và Bottom mỗi bên tối đa 3 bạn."],
+["#hl-con", "Thi đua", "Giữ: đang dự kiến từ 100%, hôm nay không bán đủ là mai rớt. Kéo lên: dự kiến 70–99%. Số 5/12 = 5 môn dự kiến từ 100% trong 12 môn."],
 [".dc", "Cam kết hôm nay", "Tool đề xuất số cần bán và môn cần đẩy theo mức min của bạn. Bấm + nếu làm được hơn, rồi bấm Nhận cam kết. Đã nhận thì chỉ tăng được, không giảm. Sáng mai số BI tự chấm đạt hay chưa."],
   [".hn-jobs", "Việc trong ca", "Bấm vào để mở danh sách việc, chạm từng thẻ để nộp. Việc quá hạn hiện chữ đỏ ngay bên ngoài."],
   [".td-hero", "🏠 Hôm nay", "Vòng tròn = số việc đã nộp / việc hôm nay. Ca làm lấy từ lịch ca của tool sắp ca. Chạm vào từng thẻ việc để chụp / chọn ảnh rồi nộp — ảnh lưu vào thư mục của bạn trên Google Drive."],

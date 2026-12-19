@@ -69,8 +69,10 @@ export async function loadBi(asOf = null, recent = 0) {   // recent: chỉ lấy
   const maxOf = (rows, k) => rows.map((r) => r[k]).filter(Boolean).sort().pop() || null;
   // 30/11/2026: ảnh số nghi sai (giữ lại, chờ QL xem) · ảnh 3 ngày gần đây chưa so Tesseract
   const held = ok.filter((r) => r.data?._check?.hold);
+  // D127: ảnh thi đua đọc ra 0 môn mà chưa có ảnh nào mới hơn thay → đưa vào danh sách lỗi để có nút Đọc lại
+  const blank = inM.filter((r) => r.kind === "store_contest" && r.channel && !(r.data?.programs || []).length && (!contest[r.channel] || newer(r, contest[r.channel]))).map((r) => ({ ...r, error: "Chưa đọc được môn nào, bấm Đọc lại" }));
   const since = Date.now() - 3 * 864e5, toVerify = ok.filter((r) => ["store_revenue", "store_contest", "staff_card"].includes(r.kind) && !r.data?._check?.ocr && Date.parse(r.processed_at) > since);
-  return { asOf, dates, day: dayFrom(ok, asOf || vd(new Date().toISOString())), contestRows: contestRowsFrom(contest, days), month, rev: P, total, contest, cards: [...cards.values()], errors: (data || []).filter((r) => r.status === "error"), count: (data || []).length, days, through, held, toVerify,
+  return { asOf, dates, day: dayFrom(ok, asOf || vd(new Date().toISOString())), contestRows: contestRowsFrom(contest, days), month, rev: P, total, contest, cards: [...cards.values()], errors: [...(data || []).filter((r) => r.status === "error"), ...blank], count: (data || []).length, days, through, held, toVerify,
     last: (data || [])[0]?.processed_at || null,
     // thời gian cập nhật: tool đọc ảnh lúc (processed_at) · BI chụp / cập nhật lúc (captured_at)
     revAt: maxOf(Object.values(rev), "processed_at"), revCap: maxOf(Object.values(rev), "captured_at"),
