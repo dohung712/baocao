@@ -27,7 +27,7 @@ eq("trước 6h", mailDue("05:55", true), false);
 const G = { pct: 130, rev: null, items: {}, months: { "2026-12": { pct: 115 } } };
 eq("đích 12/2026", goalRev(G, "2026-12"), 115); eq("đích 01/2027", goalRev(G, "2027-01"), 130); eq("chưa đặt", goalRev(null, "2026-12"), 120);
 const D = { days_elapsed: 18, days_total: 31, revenue: { dt_qd: 1800, target: 3000 } }, need = storeNeed(D, 115);
-eq("(3450 − 1800) / 13", r1(need.need), 126.9); eq("dự kiến", r1(need.fc), 103.3); eq("thiếu target", storeNeed({ ...D, revenue: { dt_qd: 1 } }, 115), null);
+eq("(3450 − 1800) / 13", r1(need.need), 126.9); eq("dự kiến", r1(need.fc), 103.3); eq("dự kiến theo số BI", r1(storeNeed({ ...D, revenue: { ...D.revenue, forecast: 3300 } }, 115).fc), 110); eq("thiếu target", storeNeed({ ...D, revenue: { dt_qd: 1 } }, 115), null);
 
 // Môn: 18/31 ngày, hết hôm nay cần 19/31 = 61,3%
 const P = [{ name: "Giữ A", unit: "DT", target: 100, actual: 60, forecast: 103.3 }, { name: "Kéo B", unit: "SL", target: 31, actual: 15, forecast: 83.3 }, { name: "Chắc C", unit: "DT", target: 10, actual: 9, forecast: 155 },

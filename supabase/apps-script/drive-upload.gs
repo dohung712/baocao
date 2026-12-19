@@ -8,7 +8,7 @@
 // BẢN 8 (D127, 19/12/2026): gửi bản tin sáng tới Gmail của CHÍNH người cài (mail), không nhận địa chỉ người khác.
 //
 // Cài đặt / cập nhật:
-//   1. Mở dự án Apps Script đang dùng (địa chỉ = DRIVE_UPLOAD_URL), dán đè toàn bộ file này, bấm Lưu.
+//   1. Mở dự án Apps Script đang dùng (địa chỉ = DRIVE_UPLOAD_URL), dán đè file này nhưng GIỮ NGUYÊN 2 dòng const SECRET và const FOLDER_ID đang có (mã thật có thể nằm ở đó), bấm Lưu.
 //   2. Script properties (Project Settings → Script properties): SECRET (trùng DRIVE_UPLOAD_SECRET trong tool), FOLDER_ID (thư mục gốc).
 //   3. Deploy → Manage deployments → bút chì (Edit) → Version: New version → Deploy (GIỮ NGUYÊN địa chỉ web app).
 //      Lần đầu chạy bản 2, Google hỏi cấp quyền mới (Drive + Google Sheets): chọn tài khoản → Advanced → Go to … → Allow.
