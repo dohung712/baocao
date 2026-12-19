@@ -40,6 +40,7 @@ const LIST = [
   ["score", "🏅", "Xếp hạng điểm", 1, "xep hang diem bxh", P("score")],
   ["ranking", "⭐", "BXH sao", 1, "bang xep hang sao", P("ranking")],
   ["targets", "📌", "Target tháng NV", 1, "target thang chi tieu giao mon so ngay lam", A("score", "targets"), true],
+  ["minset", "🎚️", "Mức min nhân viên", 1, "muc min toi thieu nhan vien tung nguoi tung thang 115", P("minset")],
   ["goal", "🚩", "Mục tiêu siêu thị", 1, "muc tieu sieu thi chung 120 vuot dich", { act: "goal" }, true],
   ["revenue", "💹", "Doanh thu lũy kế", 1, "doanh thu quy doi luy ke dieu chinh", A("score", "revenue")],
   ["cum", "📶", "Lũy kế tuần", 1, "luy ke tuan thu 2", A("score", "cum")],
