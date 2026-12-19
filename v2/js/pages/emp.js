@@ -19,6 +19,7 @@ import { tr } from "../bi-brief.js";
 import { CHN, pct, storeCard, monRow, monOf, lateNote } from "../hn.js";
 import { loadMyDays, myDay, myNumber, commitHtml, commitClick } from "../day-commit.js";   // D126
 import { toolOn } from "../tools.js";
+import { monBars } from "../mon-bars.js";   // D130
 import { cardItems, rank } from "../lib-health.js";   // D128
 import { sameProg } from "../prog-match.js";
 import { loadPeople, conStore, rankHtml, storeHero, shell, bindNav } from "./health.js";
@@ -208,16 +209,13 @@ function markSeen() {
 function myContest() {
   const g = myGroups(); if (!g.total) return `<section class="hn-card"><p class="hn-none">Chưa có số thi đua của bạn tháng này.</p></section>`;
   const has = new Map(myItems().map((x) => [x.name, x]));
-  const row = (x) => { const it = has.get(x.name), p = it.pct, ok = x.g === "chac";
-    return `<div class="hn-row"><div class="hn-t"><b>${esc(x.name)}</b><small>Đang ${pct(p)}, dự kiến ${pct(x.fc)}${it.target === null ? "" : `. Đã ${two(it.actual)} / ${two(it.target)}`}</small></div><div class="hn-n"><b>${ok ? pct(p) : it.target === null ? `${pct(Math.max(0, 100 - p))}` : two(Math.max(0.01, (it.target - it.actual) / Math.max(1, D.m.left)))}</b><small>${ok ? "đang có" : it.target === null ? "còn thiếu" : "mỗi ngày"}</small></div></div>`; };
-  const block = (title, note, l, k) => (l.length ? `<h4 class="hs-m ${k}">${title}<small>${note}</small></h4>${l.map(row).join("")}` : ""), rest = g.xa.length + g.chac.length;
-  return `<section class="hn-card"><div class="hl-top"><div class="hn-t"><h3>Môn của bạn</h3><span>Số BI tới hết ${dm(g.through)}</span></div><div class="hn-n hl-n"><b>${g.ok}/${g.total}</b><small>môn từ 100%</small></div></div>
-    ${block("Giữ trên 100%", "Đang đủ nhịp, hôm nay không bán là rớt", g.giu, "g")}${block("Kéo lên 100%", "Còn một chút là đủ nhịp", g.keo, "y")}
-    ${rest ? `<details class="hn-det" data-k="mine"${g.giu.length + g.keo.length ? "" : " open"}><summary>Môn khác: ${rest}</summary>${block("Cần đẩy mạnh", "Dự kiến dưới 70%", g.xa, "r")}${block("Đã đủ nhịp", "Bán thêm để bù cho môn khác", g.chac, "g")}</details>` : ""}</section>`;
+  const need = (x) => { const it = has.get(x.name), p = it.pct, ok = p >= 100;
+    return { sub: it.target === null ? `Đang ${pct(p)}` : `Đã ${two(it.actual)} / ${two(it.target)}`, act: ok ? ["Đủ", "cả tháng"] : it.target === null ? [pct(100 - p), "còn thiếu"] : [two(Math.max(0.01, (it.target - it.actual) / Math.max(1, D.m.left))), "cần mỗi ngày"] }; };
+  return `<section class="hn-card"><div class="hl-top"><div class="hn-t"><h3>Môn của bạn</h3><span>Số BI tới hết ${dm(g.through)}</span></div><div class="hn-n hl-n"><b>${g.ok}/${g.total}</b><small>môn từ 100%</small></div></div>${monBars(g.all, need)}</section>`;
 }
 function drawHealth(box) {
   const nv = myChs().length === 1, chs = ["TGD", "AAR"].sort((a, b) => Number(myChs().includes(b)) - Number(myChs().includes(a))), can = !isHidden("store");
-  const rev = `${nv ? myNumber(myDay(D.card, D.dc)) : ""}${D.card ? `<button type="button" class="hn-approve" data-insight="${esc(S.me.staff_id)}"><span>Phân tích chi tiết của bạn</span><i aria-hidden="true">›</i></button>` : ""}
+  const rev = `${nv ? myNumber(myDay(D.card, D.dc)) : ""}${D.card ? `<button type="button" class="hn-approve" data-insight="${esc(S.me.staff_id)}"><span>Xem đầy đủ số của bạn</span><i aria-hidden="true">›</i></button>` : ""}
     ${can ? `<div class="hs-two">${chs.map((c) => storeHero(c, D.bi || {}, revGoal())).join("")}</div>` : ""}`;
   const con = `${nv ? myContest() : ""}${can ? `<div class="hn-2">${chs.map((c) => conStore(c, D.bi || {}, `Siêu thị ${CHN[c]}`)).join("")}</div>` : ""}${isHidden("score") ? "" : '<div class="hl-links"><button type="button" class="hn-link" data-go="score">Điểm thưởng tháng</button></div>'}`;
   const rk = isHidden("score") ? '<section class="hn-card"><p class="hn-none">Bảng xếp hạng đang tạm ẩn.</p></section>' : rankHtml(D.people, String(S.me.staff_id));
