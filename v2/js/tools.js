@@ -32,6 +32,7 @@ const LIST = [
   ["mine", "🙋", "Việc của tôi", 0, "viec cua toi ca nhan nop anh lich ca", P("mine")],
   ["selfrev", "👥", "NV tự báo doanh thu (số tạm)", 1, "doanh thu nhan vien tu bao cuoi ngay so tam chua bao lech bi", P("selfrev")],
   ["live", "📸", "Agent Số liệu trực tiếp (úp ảnh BI)", 1, "agent so lieu truc tiep up anh bi doanh thu thi dua realtime ban tin nhanh chep gui nhom luot ai", P("today")],
+  ["health", "💚", "Sức khỏe: doanh thu, thi đua, xếp hạng", 1, "suc khoe doanh thu nhan vien sieu thi thi dua xep hang top bottom", P("health")],
   ["mon", "🏁", "Môn thi đua cần chạy", 1, "mon thi dua can chay keo len giu tren 100 hom nay", P("mon")],
   ["store", "📊", "Số liệu BI: doanh thu & thi đua", 1, "doanh thu bi anh up sieu thi so lieu", P("store")],
   ["commit", "🎯", "Cam kết", 1, "cam ket vong mon yeu mo vong yeu cau sua", P("commit")],

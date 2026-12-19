@@ -1,8 +1,8 @@
 // D126 (19/12/2026, chủ quản chốt) Giao diện NHÂN VIÊN. Trang đầu: số của tôi → cam kết → số siêu thị + môn cần đẩy → việc trong ca (gập) → lịch ca, mục khác.
-//   today = Hôm nay · dt = 💰 Doanh thu (Của tôi | Siêu thị) · td = 🏁 Thi đua (Của tôi | Siêu thị) · quick = nút ➕ giữa thanh dưới.
+//   today = Hôm nay · health = Sức khỏe (D128: doanh thu, thi đua, xếp hạng chung 1 trang, số của mình trước) · quick = nút ➕ giữa thanh dưới.
 //   Quản lý vẫn dùng pages/today.js như cũ.
 import { $, esc, fmt, toast, modal, vnToday, addDays, dm, dow, dmy } from "../ui.js";
-import { sb, S, rpc, rankFilter, onChange, isHidden, setting, staffById, errMsg } from "../store.js";
+import { sb, S, rpc, onChange, isHidden, setting, staffById, errMsg } from "../store.js";
 import { loadTypes, jobCard, openSubmit, stateOf, vnAt, openCv } from "../jobs-common.js";
 import { slotText } from "../lib-shift.js";
 import { pushState, enablePush, disablePush, isIOS } from "../push.js";
@@ -19,6 +19,9 @@ import { tr } from "../bi-brief.js";
 import { CHN, pct, storeCard, monRow, monOf, lateNote } from "../hn.js";
 import { loadMyDays, myDay, myNumber, commitHtml, commitClick } from "../day-commit.js";   // D126
 import { toolOn } from "../tools.js";
+import { cardItems, rank } from "../lib-health.js";   // D128
+import { sameProg } from "../prog-match.js";
+import { loadPeople, conStore, rankHtml, shell, bindNav } from "./health.js";
 import { splitCombo, comboCard, openCombo } from "../combo.js";   // D122 thẻ gộp
 
 const APPS = [
@@ -46,14 +49,14 @@ function load() {
   loading = (async () => {
     await loadTypes();
     const showStore = !isHidden("store"), showScore = !isHidden("score");
-    const [jr, sr, td, fl, bi, full, board, mt, card, pend, dc] = await Promise.all([
+    const [jr, sr, td, fl, bi, full, people, mt, card, pend, dc] = await Promise.all([
       sb.from("jobs").select("*").eq("staff_id", me).gte("due_at", new Date(Date.now() - 3 * 864e5).toISOString()).lte("due_at", new Date(Date.now() + 8 * 864e5).toISOString()).order("due_at"),
       sb.from("shifts").select("d,slots,hours,ranges,fixed_at").eq("staff_id", me).gte("d", today).lte("d", addDays(today, 6)).order("d"),
       rpc("todo_list", { p_staff: me, p_date: today }).catch(() => []),
       rpc("flyer_todo", { p_staff: me, p_date: today }).catch(() => []),
       showStore ? loadBi(null, 35).catch(() => null) : null,
       showScore ? rpc("score_board", { p_from: monthFrom(), p_to: today, p_full: true }).catch(() => []) : [],   // target CẢ THÁNG của mình
-      showScore ? rpc("score_board", { p_from: monthFrom(), p_to: today, p_full: false }).then(rankFilter).catch(() => []) : [],   // hạng (so tiến độ)
+      showScore ? loadPeople().catch(() => []) : [],   // D128 số từng bạn để xếp hạng
       sb.from("monthly_targets").select("work_days,month").eq("staff_id", me).order("month", { ascending: false }).limit(3),
       showStore ? sb.from("bi_files").select("data,data_through,processed_at").eq("kind", "staff_card").eq("status", "ok").eq("staff_id", me).eq("month", today.slice(0, 7)).order("data_through", { ascending: false }).limit(1) : { data: [] },
       pendingFix(me),
@@ -63,7 +66,7 @@ function load() {
     const mine = (Array.isArray(full) ? full : []).find((r) => r.staff_id === me) || null;
     const wd = (mt?.data || []).find((r) => String(r.month).slice(0, 7) === today.slice(0, 7))?.work_days;
     D = { jobs: jr.data || [], shifts: sr.data || [], legacy: keepTodo((Array.isArray(td) ? td : []).filter((x) => !["cv:rs", "cv:flyer"].includes(x.go))), flyer: fl,
-      bi, dc, pend, mine, board: Array.isArray(board) ? board : [], m: month(wd), card: card?.data?.[0] || null };
+      bi, dc, pend, mine, people, m: month(wd), card: card?.data?.[0] || null };
     DFOR = me + today;
   })().finally(() => { loading = null; });
   return loading;
@@ -76,7 +79,7 @@ function page(view, ctx, draw, title) {
   if (DFOR !== S.me.staff_id + vnToday()) D = null;
   view.innerHTML = `<div class="page-h td-head e-ph"><div><h1>${title}</h1><p>${dow(vnToday())} ${dmy(vnToday())}</p></div></div><div class="emp"><div class="empty">Đang tải…</div></div>`;
   const box = view.querySelector(".emp"), alive = () => box.isConnected;
-  const paint = () => { if (!alive() || !D) return; const key = (d, i) => d.dataset.k || i, op = new Map([...box.querySelectorAll("details")].map((d, i) => [key(d, i), d.open])); draw(box); box.querySelectorAll("details").forEach((d, i) => { d.open = !!op.get(key(d, i)); }); };   // vẽ lại mỗi phút: giữ mục đang mở
+  const paint = () => { if (!alive() || !D) return; const key = (d, i) => d.dataset.k || i, op = new Map([...box.querySelectorAll("details")].map((d, i) => [key(d, i), d.open])); draw(box); box.querySelectorAll("details").forEach((d, i) => { if (op.has(key(d, i))) d.open = op.get(key(d, i)); }); };   // vẽ lại mỗi phút: giữ mục đang mở
   const refresh = () => load().then(paint).catch((e) => { if (alive() && !D) box.innerHTML = `<div class="banner bad"><div>${esc(errMsg(e))}</div></div>`; else if (alive()) toast(errMsg(e), 4000); });
   paint(); refresh();
   view.onclick = (e) => onClick(e, go, paint, refresh);
@@ -84,9 +87,6 @@ function page(view, ctx, draw, title) {
   const timer = setInterval(paint, 60000);
   return () => { off(); clearInterval(timer); };
 }
-const seg = (key, cur, list) => `<div class="seg eseg">${list.map(([v, l]) => `<button type="button" data-seg="${key}|${v}" class="${v === cur ? "on" : ""}">${l}</button>`).join("")}</div>`;
-const T = { dt: "me", td: "me" };   // nút gạt Của tôi | Siêu thị đang chọn
-
 // Bấm + / − chỉ vẽ lại khối cam kết, giữ chỗ đang bấm (không tải lại cả trang)
 function redrawDc() {
   const a = document.activeElement?.closest?.("[data-dc]"), box = $(".hn .dc"); if (!box) return;
@@ -99,7 +99,6 @@ async function onClick(e, go, paint, refresh) {
   if (cb) { const c = splitCombo(D?.jobs || []).cards.find((x) => x.key === cb.dataset.combo); if (c && (await openCombo(c))) refresh(); return; }
   const j = e.target.closest("[data-job]");
   if (j) { const job = D?.jobs.find((x) => String(x.id) === j.dataset.job); if (job && (await openSubmit(job))) refresh(); return; }
-  const s = e.target.closest("[data-seg]"); if (s) { const [k, v] = s.dataset.seg.split("|"); T[k] = v; if (!s.dataset.go) return paint(); }
   if (e.target.closest("[data-team]")) return openTeamShift();
   if (e.target.closest("[data-fix]")) return openShiftFix(S.me.staff_id, refresh);
   const ins = e.target.closest("[data-insight]"); if (ins) return openStaffInsight(ins.dataset.insight);
@@ -126,21 +125,21 @@ async function drawPush(force = false) {
 }
 
 // ---------- môn thi đua của tôi ----------
+// D128: đếm theo thẻ BI (đủ mọi môn) để khớp bảng xếp hạng; môn nào QL có giao target thì hiện thêm số cần bán
 function myItems() {
-  const l = (D.mine?.items_detail || []).filter((x) => Number(x.target) > 0).map((x) => ({ name: x.name, pct: Number(x.pct) || 0, actual: Number(x.actual) || 0, target: Number(x.target) }));
-  if (l.length) return l;
-  return (D.card?.data ? [...(D.card.data.programs || []), ...(D.card.data.nodata_programs || []).map((name) => ({ name, pct: 0 }))] : []).filter((x) => x.pct !== null && x.pct !== undefined).map((x) => ({ name: x.name, pct: Number(x.pct) || 0, actual: null, target: null }));
+  const own = (D.mine?.items_detail || []).filter((x) => Number(x.target) > 0), c = D.card?.data;
+  if (!c) return own.map((x) => ({ name: x.name, pct: Number(x.pct) || 0, actual: Number(x.actual) || 0, target: Number(x.target) }));
+  return cardItems(c.programs, c.nodata_programs, c.staff?.contest_total).map((x) => { const t = Number(own.find((y) => sameProg(y.name, x.name))?.target) || null; return { ...x, target: t, actual: t ? (t * x.pct) / 100 : null }; });
 }
 // chia nhóm Giữ / Kéo lên / Cần đẩy / Đã đủ như trang Môn của QL, mốc 100%
 function myGroups() {
   const items = myItems(), through = D.card?.data_through || addDays(vnToday(), -1);
-  return groupMon(items.map((x) => ({ name: x.name, actual: x.target === null ? x.pct : x.actual, target: x.target === null ? 100 : x.target, forecast: null })), through, vnToday());
+  return groupMon(items.map((x) => ({ name: x.name, actual: x.pct, target: 100, forecast: null })), through, vnToday());
 }
 const two = (v) => fmt(v, v >= 100 ? 0 : v >= 10 ? 1 : 2);
 function rankInfo() {
-  const me = S.me.staff_id, mine = D.board.find((r) => r.staff_id === me); if (!mine) return null;
-  const list = D.board.filter((r) => r.dept === mine.dept).sort((a, b) => a.rank - b.rank), i = list.findIndex((r) => r.staff_id === me);
-  return { pos: i + 1, n: list.length, dept: mine.dept, total: Number(mine.total) || 0, up: i > 0 ? Math.max(0.1, (Number(list[i - 1].total) || 0) - (Number(mine.total) || 0)) : null };
+  const at = (by) => { const l = rank(D.people, by), i = l.findIndex((x) => x.id === String(S.me.staff_id)); return i < 0 ? null : `${i + 1}/${l.length}`; };
+  const rev = at("rev"), con = at("con"); return rev || con ? { rev, con } : null;
 }
 // Siêu thị của mình; PG / Quản lý thấy cả 2
 const myChs = () => { const d = staffById(S.me.staff_id)?.dept; return d === "TGDĐ" ? ["TGD"] : d === "Topzone" ? ["AAR"] : ["TGD", "AAR"]; };
@@ -154,7 +153,7 @@ function storeBlock() {
   const mon = (c) => { const m = monOf(D.bi, c, today); if (!m || !(m.giu.length + m.keo.length)) return "";
     return `<section class="hn-card"><div class="hn-h"><h2>Môn ${CHN[c]} cần đẩy</h2><span${m.through < yesterday ? ' class="warn"' : ""}>${lateNote(m.through, yesterday)}</span></div>
       ${m.giu.length ? `<h4>Giữ trên 100%</h4>${m.giu.slice(0, 2).map(monRow).join("")}` : ""}${m.keo.length ? `<h4>Kéo lên 100%</h4>${m.keo.slice(0, 3).map(monRow).join("")}` : ""}
-      <div class="hn-foot"><button type="button" class="hn-link" data-seg="td|st" data-go="td">Xem tất cả môn</button></div></section>`; };
+      <div class="hn-foot"><button type="button" class="hn-link" data-go="td">Xem tất cả môn</button></div></section>`; };
   return `<div class="hn-goals${chs.length < 2 ? " one" : ""}">${chs.map((c) => storeCard(c, D.bi, goal)).join("")}</div>${chs.map(mon).join("")}`;
 }
 function drawHome(box) {
@@ -187,7 +186,7 @@ function drawHome(box) {
       ${next.length || done.length ? `<details class="e-more" data-k="jobs2"><summary>Sắp tới ${next.length}, đã xong ${done.length}</summary><div class="jb-list">${next.map(card).join("")}${done.map(card).join("")}</div></details>` : ""}</details>
     ${closing ? `<button type="button" class="btn primary block hn-cta" data-go="report">Sắp tan ca ${esc(end)}: làm báo cáo cuối ca</button>` : ""}
     <div id="empCommit"></div>
-    <section class="hn-card hn-navs">${nv && g.total ? navRow("td", "Thi đua của tôi", `${g.ok}/${g.total} môn dự kiến từ 100%`, `${g.giu.length + g.keo.length + g.xa.length} môn cần đẩy`) : ""}${rk ? navRow("score", "Xếp hạng", rk.up === null ? "Đang dẫn đầu nhóm" : `Thêm ${fmt(rk.up, 1)} điểm là lên hạng ${rk.pos - 1}`, `${rk.pos}/${rk.n}`) : ""}</section>
+    <section class="hn-card hn-navs">${nv && g.total ? navRow("td", "Thi đua của tôi", `${g.ok}/${g.total} môn dự kiến từ 100%`, `${g.giu.length + g.keo.length + g.xa.length} môn cần đẩy`) : ""}${rk ? navRow("rk", "Xếp hạng", `Doanh thu ${rk.rev || "chưa có"}, thi đua ${rk.con || "chưa có"}`, rk.rev || rk.con) : ""}</section>
     <section class="hn-card"><div class="hn-h"><h2>Lịch ca 7 ngày</h2><button class="hn-link" type="button" data-team>Ca cả nhóm</button></div>
       ${D.shifts.length ? weekStrip(D.shifts, D.pend, today) : `<p class="hn-none">Chưa có lịch ca.</p>`}
       <div class="hn-foot"><button type="button" class="hn-link" data-fix>Ca chưa đúng hoặc vừa đổi ca? Gửi quản lý duyệt</button></div></section>
@@ -205,38 +204,32 @@ function markSeen() {
   D.jobs.forEach((j) => { j.seen_at ||= new Date().toISOString(); }); rpc("job_seen", { p_ids: unseen }).catch(() => {});
 }
 
-// ---------- 2. Doanh thu ----------
-function drawRevenue(box) {
-  const st = D.card?.data?.staff, nv = myChs().length === 1;
-  const mine = () => `${myNumber(myDay(D.card, D.dc))}
-    ${D.card ? `<section class="hn-card hn-navs">${st?.group_rank ? `<div class="hn-row"><div class="hn-t"><b>Hạng trong nhóm trên BI</b><small>Cập nhật ${upd(D.card.processed_at)}</small></div><div class="hn-n"><b>${st.group_rank}/${st.group_size ?? "?"}</b></div></div>` : ""}
-      <button type="button" class="hn-row hn-nav" data-insight="${esc(S.me.staff_id)}"><span class="hn-t"><b>Phân tích chi tiết của tôi</b><small>Số bill, giá trị bill, điểm ERP, bán kèm</small></span><i aria-hidden="true">›</i></button></section>` : ""}`;
-  const store = () => (D.bi?.total ? `<div class="hn-goals">${["TGD", "AAR"].map((c) => storeCard(c, D.bi, revGoal())).join("")}</div>` : `<div class="hn-card"><p class="hn-none">Chưa có số doanh thu siêu thị tháng này.</p></div>`);
-  box.innerHTML = `<div class="hn">${nv ? seg("dt", T.dt, [["me", "Của tôi"], ["st", "Siêu thị"]]) : ""}${nv && T.dt === "me" ? mine() : store()}</div>`;
+// ---------- 2. Sức khỏe: doanh thu, thi đua, xếp hạng; số của mình trước, siêu thị sau ----------
+function myContest() {
+  const g = myGroups(); if (!g.total) return `<section class="hn-card"><p class="hn-none">Chưa có số thi đua của bạn tháng này.</p></section>`;
+  const has = new Map(myItems().map((x) => [x.name, x]));
+  const row = (x) => { const it = has.get(x.name), p = it.pct, ok = x.g === "chac";
+    return `<div class="hn-row"><div class="hn-t"><b>${esc(x.name)}</b><small>Đang ${pct(p)}, dự kiến ${pct(x.fc)}${it.target === null ? "" : `. Đã ${two(it.actual)} / ${two(it.target)}`}</small></div><div class="hn-n"><b>${ok ? pct(p) : it.target === null ? `${pct(Math.max(0, 100 - p))}` : two(Math.max(0.01, (it.target - it.actual) / Math.max(1, D.m.left)))}</b><small>${ok ? "đang có" : it.target === null ? "còn thiếu" : "mỗi ngày"}</small></div></div>`; };
+  const block = (title, note, l) => (l.length ? `<h4>${title}<small>${note}</small></h4>${l.map(row).join("")}` : ""), rest = g.xa.length + g.chac.length;
+  return `<section class="hn-card"><div class="hl-top"><div class="hn-t"><h3>Môn của bạn</h3><span>Số BI tới hết ${dm(g.through)}</span></div><div class="hn-n hl-n"><b>${g.ok}/${g.total}</b><small>môn từ 100%</small></div></div>
+    ${block("Giữ trên 100%", "Đang đủ nhịp, hôm nay không bán là rớt", g.giu)}${block("Kéo lên 100%", "Còn một chút là đủ nhịp", g.keo)}
+    ${rest ? `<details class="hn-det" data-k="mine"${g.giu.length + g.keo.length ? "" : " open"}><summary>Môn khác: ${rest}</summary>${block("Cần đẩy mạnh", "Dự kiến dưới 70%", g.xa)}${block("Đã đủ nhịp", "Bán thêm để bù cho môn khác", g.chac)}</details>` : ""}</section>`;
 }
-
-// ---------- 3. Thi đua ----------
-function drawContest(box) {
-  const today = vnToday(), yesterday = addDays(today, -1), nv = myChs().length === 1;
-  const block = (title, note, l, row) => (l.length ? `<h4>${title}<small>${note}</small></h4>${l.map(row).join("")}` : "");
-  const mine = () => {
-    const g = myGroups(); if (!g.total) return `<div class="hn-card"><p class="hn-none">Chưa có số thi đua của bạn tháng này.</p></div>`;
-    const has = new Map(myItems().map((x) => [x.name, x]));
-    const row = (x) => { const it = has.get(x.name), p = it.pct, ok = x.g === "chac";
-      return `<div class="hn-row"><div class="hn-t"><b>${esc(x.name)}</b><small>Đang ${pct(p)}, dự kiến ${pct(x.fc)}${it.target === null ? "" : `. Đã ${two(it.actual)} / ${two(it.target)}`}</small></div><div class="hn-n"><b>${ok ? pct(p) : it.target === null ? `${pct(Math.max(0, 100 - p))}` : two(Math.max(0.01, (it.target - it.actual) / Math.max(1, D.m.left)))}</b><small>${ok ? "đang có" : it.target === null ? "còn thiếu" : "mỗi ngày"}</small></div></div>`; };
-    return `<section class="hn-card"><div class="hn-h"><h2>Môn của tôi</h2><span>${g.ok}/${g.total} môn dự kiến từ 100%</span></div>
-      ${block("Giữ trên 100%", "Đang đủ nhịp, hôm nay không bán là rớt", g.giu, row)}${block("Kéo lên 100%", "Còn một chút là đủ nhịp", g.keo, row)}${block("Cần đẩy mạnh", "Dự kiến dưới 70%", g.xa, row)}${block("Đã đủ nhịp", "Bán thêm để bù cho môn khác", g.chac, row)}</section>`;
-  };
-  const store = () => ["TGD", "AAR"].sort((a, b) => Number(myChs().includes(b)) - Number(myChs().includes(a))).map((c) => { const m = monOf(D.bi, c, today); if (!m) return "";
-    return `<section class="hn-card"><div class="hn-h"><h2>${CHN[c]}</h2><span${m.through < yesterday ? ' class="warn"' : ""}>${lateNote(m.through, yesterday)}</span></div>
-      ${block("Giữ trên 100%", "Số tối thiểu hôm nay để mai không rớt", m.giu, monRow)}${block("Kéo lên 100%", "Dự kiến từ 70% tới 99%", m.keo, monRow)}${block("Để sau", "Dự kiến dưới 70%", m.xa, monRow)}${block("Đã chắc trên 100%", "", m.chac, monRow)}
-      <p class="hn-note">${m.ok}/${m.total} môn dự kiến từ 100%</p></section>`; }).join("") || `<div class="hn-card"><p class="hn-none">Chưa có số thi đua siêu thị tháng này.</p></div>`;
-  box.innerHTML = `<div class="hn">${nv ? seg("td", T.td, [["me", "Của tôi"], ["st", "Siêu thị"]]) : ""}${nv && T.td === "me" ? mine() : store()}</div>`;
+function drawHealth(box) {
+  const nv = myChs().length === 1, chs = ["TGD", "AAR"].sort((a, b) => Number(myChs().includes(b)) - Number(myChs().includes(a))), can = !isHidden("store");
+  const rev = `${nv ? myNumber(myDay(D.card, D.dc)) : ""}${D.card ? `<button type="button" class="hn-approve" data-insight="${esc(S.me.staff_id)}"><span>Phân tích chi tiết của bạn</span><i aria-hidden="true">›</i></button>` : ""}
+    ${can ? `<div class="hn-goals">${chs.map((c) => storeCard(c, D.bi || {}, revGoal())).join("")}</div>` : ""}`;
+  const con = `${nv ? myContest() : ""}${can ? `<div class="hn-2">${chs.map((c) => conStore(c, D.bi || {}, `Siêu thị ${CHN[c]}`)).join("")}</div>` : ""}`;
+  const rk = isHidden("score") ? '<section class="hn-card"><p class="hn-none">Bảng xếp hạng đang tạm ẩn.</p></section>' : `${rankHtml(D.people, String(S.me.staff_id))}<div class="hl-links"><button type="button" class="hn-link" data-go="score">Điểm thưởng tháng</button></div>`;
+  box.innerHTML = `<div class="hn hl"><div class="hl-body">${shell({ rev, con, rk })}</div></div>`;
 }
 
 export const home = { render: (view, _p, ctx = {}) => { const off = page(view, ctx, drawHome, "Hôm nay"); import("../guide-track.js").then((m) => { const el = document.createElement("div"); view.querySelector(".emp")?.after(el); m.todayBanner(el, ctx.go); }).catch(() => {}); return off; } };
-export const revenue = { render: (view, _p, ctx = {}) => page(view, ctx, drawRevenue, "Doanh thu") };
-export const contest = { render: (view, _p, ctx = {}) => page(view, ctx, drawContest, "Thi đua") };
+export const health = (sec) => ({ render: (view, _p, ctx = {}) => {
+  let nav = null; const draw = (box) => { drawHealth(box); nav?.painted(); };
+  nav = bindNav(view, () => { const b = view.querySelector(".emp"); if (b && D) { const op = new Map([...b.querySelectorAll("details[data-k]")].map((d) => [d.dataset.k, d.open])); draw(b); b.querySelectorAll("details[data-k]").forEach((d) => { if (op.has(d.dataset.k) && !d.dataset.k.startsWith("mid-")) d.open = op.get(d.dataset.k); }); } }, sec);
+  const off = page(view, ctx, draw, "Sức khỏe"); return () => { off?.(); nav.stop(); };
+} });
 
 // ---------- ➕ Làm nhanh ----------
 export async function quick(go) {

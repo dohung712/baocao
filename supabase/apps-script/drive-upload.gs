@@ -5,6 +5,7 @@
 // BẢN 5 (D24): ghi cột 'Tool hiểu' của tab việc lặp lại mẫu mới (sheet_col).
 // BẢN 6 (D27): bot Telegram ghi / sửa 1 dòng việc lặp lại (sheet_row).
 // BẢN 7 (30/11/2026): ảnh BI đọc xong → chuyển sang thư mục con "Đã úp lên tool/<ngày>" + đổi tên (move); get đọc được cả ảnh đã chuyển (path2).
+// BẢN 8 (D127, 19/12/2026): gửi bản tin sáng tới Gmail của CHÍNH người cài (mail), không nhận địa chỉ người khác.
 //
 // Cài đặt / cập nhật:
 //   1. Mở dự án Apps Script đang dùng (địa chỉ = DRIVE_UPLOAD_URL), dán đè toàn bộ file này, bấm Lưu.
@@ -14,7 +15,7 @@
 //   Web app: Execute as: Me · Who has access: Anyone.
 const SECRET = 'ĐẶT_MÃ_BÍ_MẬT';
 const FOLDER_ID = '176C0AxvgopmScYWcD1s_byyCzEgu2ArV';
-const VERSION = 7;
+const VERSION = 8;
 
 function doPost(e) {
   try {
@@ -121,6 +122,12 @@ function doPost(e) {
       return out({ ok: true, version: VERSION });
     }
 
+    // Bản 8: gửi mail cho chính chủ tài khoản này
+    if (d.action === 'mail') {
+      MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(), subject: String(d.subject || 'Bản tin siêu thị').slice(0, 200), htmlBody: String(d.html || '').slice(0, 200000), name: 'Thi Đua & BXH' });
+      return out({ ok: true, version: VERSION });
+    }
+
     // Tải file lên: path = ["Tool Báo Cáo", "01 - Ảnh minh chứng công việc", "<Mã - Tên NV>", "<Hạng mục>"] (bản 1: sub = 1 thư mục con)
     const w = walk(root, Array.isArray(d.path) ? d.path : (d.sub ? [d.sub] : []));
     const blob = Utilities.newBlob(Utilities.base64Decode(d.data), d.mime || 'application/octet-stream', d.name || 'file');
@@ -161,6 +168,10 @@ function capQuyenTrangTinh() {
   const ss = SpreadsheetApp.create('Kiểm tra quyền (xoá được)');   // dùng thật quyền Google Sheets → Google hỏi đúng quyền còn thiếu
   DriveApp.getFileById(ss.getId()).setTrashed(true);
   Logger.log('Đã cấp quyền Google Sheets + Drive');
+}
+// Bản 8: chạy 1 lần (chọn hàm này → ▶ Chạy → Cho phép) để cấp quyền gửi Gmail; có 1 thư thử gửi tới chính bạn
+function capQuyenGmail() {
+  MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(), subject: 'Tool siêu thị: đã bật gửi Gmail', body: 'Từ sáng mai bản tin sẽ gửi vào hộp thư này.' });
 }
 function doGet() { return out({ ok: true, service: 'thidua-drive-upload', version: VERSION }); }
 function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }

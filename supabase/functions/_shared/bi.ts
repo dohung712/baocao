@@ -4,6 +4,7 @@
 import { rest, rpc, gemini, vnParts, addDays } from "./common.ts";
 import { drive, driveVersion } from "./drive.ts";
 import { pushMany } from "./webpush.ts";
+import { parseSide, SIDE_EXT, waitSide } from "./biside.ts";
 
 const N = (desc: string) => ({ type: "NUMBER", nullable: true, description: desc });
 const I = (desc: string) => ({ type: "INTEGER", nullable: true, description: desc });
@@ -317,7 +318,7 @@ export async function saveExtraction(f: FileMeta, p: any, actor: string) {
   if (p.programs) p.programs = p.programs.filter((x: any) => (num(x.pct) ?? 0) <= 2000 && !(p.kind === "store_contest" && (num(x.target) ?? 0) < NO_TARGET)).map((x: any) => ({ ...x, name: nm(x.name) }));
   if (p.nodata_programs) { const has = new Set((p.programs || []).map((x: any) => x.name)); p.nodata_programs = [...new Set(p.nodata_programs.map(nm) as string[])].filter((x) => x && !has.has(x)); }
   if (p.kind === "store_contest") {
-    if (rawProgs && !p.programs.length) throw new Error("AI đọc sót cột TARGET bảng thi đua (không còn chương trình nào), tool sẽ tự đọc lại.");
+    if (!(p.programs || []).length) throw new Error(rawProgs ? "AI đọc sót cột TARGET bảng thi đua (không còn chương trình nào), tool sẽ tự đọc lại." : "AI chưa đọc được môn nào trên bảng thi đua, tool sẽ tự đọc lại.");
     // D63: môn chạy thi đua chưa bán (ảnh để trống) = 0%
     p.programs = (p.programs || []).map((x: any) => ((num(x.target) ?? 0) > 0 ? { ...x, actual: num(x.actual) ?? 0, pct: num(x.pct) ?? (num(x.actual) ? null : 0) } : x));
   }
@@ -502,6 +503,7 @@ export async function biSync(actor: string, limit = 4, force: string[] = [], bud
   const l = await drive({ action: "list", path, limit: 120 });
   const today = vnParts().date, forced = new Set(force.map(String));
   const files: any[] = (l.files || []).filter((f: any) => IMG.test(f.mime));
+  const side = new Map<string, any>(((l.files || []) as any[]).filter((f) => String(f.name).endsWith(SIDE_EXT)).map((f) => [String(f.name), f]));   // D127 số do Antigravity trên máy QL đọc sẵn
   // ảnh hôm nay + ảnh đang chờ AI có lượt lại (busy) dù úp từ hôm qua
   const busyIds = new Set(((await rest("bi_files?select=file_id&status=eq.error&data->>busy=gt.0&limit=200").catch(() => [])) as any[]).map((x) => x.file_id));
   const fresh = files.filter((f) => forced.has(f.id) || busyIds.has(f.id) || (f.updated && vnParts(new Date(f.updated)).date === today));
@@ -514,6 +516,7 @@ export async function biSync(actor: string, limit = 4, force: string[] = [], bud
   const now = Date.now();
   const todo = fresh.filter((f) => {
     const s = seen.get(f.id);
+    if (!s && !forced.has(f.id) && waitSide(f.name, f.updated, side.has(f.name + SIDE_EXT), now)) return false;
     if (!s || forced.has(f.id)) return true;
     if (s.status === "error" && Number(s.data?.busy)) return Number(s.data.busy) < BUSY_MAX && now - Date.parse(s.processed_at) >= BUSY_RETRY_MS;
     if (s.status === "error") return (Number(s.data?.tries) || 1) < BI_MAX_TRIES && now - Date.parse(s.processed_at) >= RETRY_AFTER_MS;
@@ -526,9 +529,17 @@ export async function biSync(actor: string, limit = 4, force: string[] = [], bud
     const prev = seen.get(f.id), prevBusy = prev?.status === "error" ? Number(prev.data?.busy) || 0 : 0;
     const tries = prev?.status === "error" ? (Number(prev.data?.tries) || 1) + (prevBusy ? 0 : 1) : 1;
     try {
-      const g = await getBiFile(f.id, path);
-      await saveExtraction({ id: f.id, name: f.name, updated: f.updated, url: f.url }, await readBi(g.file?.mime || f.mime, g.data, prev?.data?._ocr, prev?.data?._want || ""), actor);
+      // D127: có file số của Antigravity và số không tự mâu thuẫn → dùng luôn, không tốn lượt Gemini. QL bấm Đọc lại hoặc lần trước lỗi → Gemini đọc
+      const sd = !forced.has(f.id) && prev?.status !== "error" ? side.get(f.name + SIDE_EXT) : null;
+      let p: any = null, spare: any = null;
+      if (sd) try {
+        const t = await getBiFile(sd.id, path), q = parseSide(new TextDecoder().decode(Uint8Array.from(atob(t.data), (c) => c.charCodeAt(0))), Object.keys(BI_SCHEMA.properties));
+        if (q) { const iss = checkBi(q); q._check = { issues: iss, ocr: null, retried: false, hold: iss.length > 0, at: new Date().toISOString(), by: "antigravity" }; if (iss.length) spare = q; else p = q; }
+      } catch { /* không lấy được file số → Gemini đọc */ }
+      if (!p) try { const g = await getBiFile(f.id, path); p = await readBi(g.file?.mime || f.mime, g.data, prev?.data?._ocr, prev?.data?._want || ""); } catch (e) { if (!spare) throw e; p = spare; }
+      await saveExtraction({ id: f.id, name: f.name, updated: f.updated, url: f.url }, p, actor);
       ok++;
+      if (sd) await drive({ action: "move", id: sd.id, path, to: [...path, DONE_DIR, today] }).catch(() => null);
     } catch (e) {
       const msg = String((e as Error).message); errors++;
       // Đọc lại ảnh đã có số đúng mà lỗi → GIỮ số cũ, không ghi đè bằng lỗi
