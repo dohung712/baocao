@@ -166,6 +166,7 @@ export async function openSubmit(j) {
   await loadTypes();
   const own = S.me?.staff_id === j.staff_id, mgr = isManager();
   if (!own && !mgr) { toast("Đây không phải việc của bạn"); return false; }
+  if (own && !mgr && j.status === "todo" && !(await (await import("./day-commit.js")).commitGate())) return false;   // D131 nhận cam kết trước
   // D33: thẻ Roadshow / tờ rơi → nộp ở trang CV tương ứng (nộp xong thẻ tự xong)
   // D53: mỗi loại việc tự động mở đúng chỗ làm (moved: / late: là việc dời lịch, nộp bù → nộp ảnh bình thường)
   const kind = j.status !== "done" && j.status !== "missed" ? String(j.src || "").split(":")[0] : "";

@@ -1,5 +1,6 @@
 // Xuất ảnh "BÁO CÁO CHỐT THI ĐUA CA NGÀY" (PNG) đầy đủ như bản cũ: target, thực đạt, %, sao, hôm qua, chuỗi, bù/tăng ca, tổng kết
 import { fmt, sign, toast } from "./ui.js";
+import { lines as paras, val as cVal } from "./commit-image.js";   // D131
 
 const FONT = '"Be Vietnam Pro", "Segoe UI", Roboto, Arial, sans-serif';
 const C = { navy: "#141a33", navy2: "#1f2750", gold: "#f2c94c", goldSoft: "#fff6d6", ink: "#1b1f2a", muted: "#7a8091", line: "#e6e8ee",
@@ -31,7 +32,10 @@ export async function reportPng(d) {
   const rowH = d.rows.map((r) => (wrap(probe, r.name, COLS[1][1] - 16).length > 1 ? 74 : 58));
   const todo = (d.todo || []).slice(0, 8), todoH = todo.length ? 54 + todo.length * 40 + 12 : 0, mediaH = d.media ? 50 : 0;
   const headH = 190, thH = 58, lateH = (d.late?.length || 0) * 46, extraH = 64 + mediaH + todoH, footH = 128;
-  const H = PAD + headH + 20 + thH + rowH.reduce((a, b) => a + b, 0) + 12 + lateH + extraH + 16 + footH + PAD + 34;
+  // D131 hoàn thành cam kết + hành động đã làm: đặt ngay dưới đầu trang, chữ to, ghi đủ
+  const cm = d.commit, cmItems = cm ? [{ n: "Doanh thu", got: cm.rev, q: cm.rev_q, pct: cm.rev_pct }, ...(cm.items || [])] : []; probe.font = "600 25px " + FONT;
+  const cmActs = cm ? paras(probe, cm.acts, W - PAD * 2 - 72) : [], cmH = cm ? 74 + cmItems.length * 48 + 56 + cmActs.length * 36 + 24 : 0;
+  const H = PAD + headH + 20 + (cm ? cmH + 20 : 0) + thH + rowH.reduce((a, b) => a + b, 0) + 12 + lateH + extraH + 16 + footH + PAD + 34;
   const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
   const ctx = cv.getContext("2d");
   ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
@@ -55,6 +59,20 @@ export async function reportPng(d) {
 
   // ----- Bảng môn -----
   y += headH + 20;
+  if (cm) {
+    const col = (p) => (p >= 100 ? "#2a83e9" : p >= 70 ? "#ffc53d" : "#d3261c");
+    ctx.fillStyle = C.white; rr(ctx, PAD, y, W - PAD * 2, cmH, 16); ctx.fill(); ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.stroke();
+    txt(ctx, "HOÀN THÀNH CAM KẾT", PAD + 24, y + 46, "l", "800 24px " + FONT, C.ink); txt(ctx, `${cm.pct}%`, W - PAD - 24, y + 52, "r", "800 42px " + FONT, C.ink);
+    let cy = y + 74;
+    for (const r of cmItems) {
+      ctx.font = "700 24px " + FONT; txt(ctx, wrap(ctx, r.n, 500, 1)[0], PAD + 24, cy + 30, "l", "700 24px " + FONT, C.ink);
+      const bx = PAD + 560, bw = 270; ctx.fillStyle = C.line; rr(ctx, bx, cy + 14, bw, 16, 8); ctx.fill();
+      const w = (bw * Math.min(100, r.pct)) / 100; if (w >= 16) { ctx.fillStyle = col(r.pct); rr(ctx, bx, cy + 14, w, 16, 8); ctx.fill(); }
+      txt(ctx, `${cVal(r.got, r.sl)} / ${cVal(r.q, r.sl)}`, W - PAD - 130, cy + 30, "r", "600 23px " + FONT, C.ink); txt(ctx, `${r.pct}%`, W - PAD - 24, cy + 30, "r", "800 25px " + FONT, C.ink); cy += 48;
+    }
+    txt(ctx, "HÀNH ĐỘNG ĐÃ LÀM", PAD + 24, cy + 38, "l", "800 22px " + FONT, C.muted); cy += 56;
+    cmActs.forEach((l, i) => txt(ctx, l, PAD + 24, cy + 26 + i * 36, "l", "600 25px " + FONT, C.ink)); y += cmH + 20;
+  }
   const tx = PAD, tw = W - PAD * 2, bodyH = rowH.reduce((a, b) => a + b, 0);
   ctx.fillStyle = C.white; rr(ctx, tx, y, tw, thH + bodyH + 8, 16); ctx.fill(); ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.stroke();
   ctx.save(); rr(ctx, tx, y, tw, thH + bodyH + 8, 16); ctx.clip();

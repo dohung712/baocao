@@ -1,7 +1,8 @@
 // D126 (19/12/2026) Cam kết hằng ngày của NV — tool đề xuất sẵn, NV bấm nhận hoặc tăng, số BI sáng hôm sau tự chấm.
 //   Số đề xuất + chấm do máy chủ ghi vào bảng day_commits (supabase/functions/_shared/dayplan.ts); ở đây chỉ hiện và gửi "nhận".
-import { esc, vnToday, addDays, dm, shortName, toast } from "./ui.js";
-import { sb, S, rpc, callFn, errMsg, staffById, visibleStaff } from "./store.js";
+import { esc, vnToday, addDays, dm, shortName, toast, modal } from "./ui.js";
+import { sb, S, rpc, callFn, errMsg, staffById, visibleStaff, isManager } from "./store.js";
+import { openCommitImage } from "./commit-image.js";   // D131
 import { tr } from "./bi-brief.js";
 import { minOf } from "./goal.js";
 import { num, pct, big, hm, ST } from "./hn.js";
@@ -9,7 +10,19 @@ import { num, pct, big, hm, ST } from "./hn.js";
 const n1 = (v) => Math.round(Number(v) * 10) / 10;
 // 35,4 tr · 280k · môn tính theo cái: chỉ số
 const val = (v, sl) => (sl ? String(Math.round(v)) : v > 0 && v < 1 ? Math.round(v * 1000) + "k" : tr(v));
-export const loadMyDays = async (me) => { const { data, error } = await sb.from("day_commits").select("*").eq("staff_id", me).gte("d", addDays(vnToday(), -7)).order("d", { ascending: false }); if (error) throw error; return data || []; };
+export const loadMyDays = async (me) => {
+  const [{ data, error }, state] = await Promise.all([sb.from("day_commits").select("*").eq("staff_id", me).gte("d", addDays(vnToday(), -7)).order("d", { ascending: false }), rpc("commit_state").catch(() => null)]);
+  if (error) throw error; const l = data || []; l.state = state; return l;   // state = { wait, due, late, star } (D131)
+};
+// D131 hạn nhận và số lần trễ trong tháng
+const RULE = (s) => `Trễ lần 1 nhắc, lần 2 trừ ${s?.star ?? 100} sao, lần 3 khoá đăng ký bận / OFF tuần tiếp theo.`;
+export const lateTxt = (r) => (!r?.late_at ? "" : `Nhận trễ lần ${r.late_n} trong tháng${r.lock_week ? `, khoá đăng ký bận / OFF tuần ${dm(r.lock_week)}–${dm(addDays(r.lock_week, 6))}` : Number(r.late_star) > 0 ? `, trừ ${r.late_star} sao` : ", nhắc nhở"}`);
+function dueHtml(r, s) {
+  if (r.late_at) return `<p class="dc-due bad">${r.accepted_at ? "" : "Đã quá giờ nhận. "}${lateTxt(r)}.</p>`;
+  if (r.accepted_at || !s?.wait) return "";
+  const late = s.due && Date.parse(s.due) < Date.now();
+  return `<p class="dc-due ${late ? "bad" : ""}">${late ? `Đã quá giờ nhận (${hm(s.due)}).` : s.due ? `<b>Nhận trước ${hm(s.due)}.</b>` : "<b>Nhận cam kết trước khi làm việc khác.</b>"} Nhận xong mới hoàn tất được việc khác. ${RULE(s)}</p>`;
+}
 
 // ---------- Số của tôi: hôm nay cần bán bao nhiêu để đạt mức min ----------
 // card = thẻ BI mới nhất của mình · rows = day_commits 7 ngày. Chưa có số đề xuất (vd. OFF) thì tính từ thẻ, cùng công thức với máy chủ
@@ -59,16 +72,17 @@ export function commitHtml(rows) {
     ? `<div class="dc-step"><button type="button" data-dc="-" data-k="${esc(key)}" aria-label="Giảm ${esc(name)}" ${v <= floor ? "disabled" : ""}>−</button><b>${val(v, sl)}</b><button type="button" data-dc="+" data-k="${esc(key)}" aria-label="Tăng ${esc(name)}">+</button></div>`
     : `<div class="hn-n"><b>${val(v, sl)}</b></div>`}</div>`;
   return `<section class="hn-card dc"><div class="hn-h"><h2>Cam kết hôm nay</h2>${done ? `<span class="hn-st ok">Đã nhận ${hm(r.accepted_at)}</span>` : ""}</div>
-    ${prev}
+    ${dueHtml(r, rows.state)}${prev}
     ${row("", "Doanh thu", `Đủ để về ${pct(r.goal_pct)} target`, rev, b.rev, false)}
     ${b.items.map((it) => row(it.n, it.n, why(it), e.q[it.n] ?? Number(it.q), Number(it.q), it.sl)).join("")}
     ${open ? `<button type="button" class="btn primary block dc-go" data-dc="save" ${done && !up ? "disabled" : ""}>${done ? "Lưu mức mới" : up ? "Nhận mức cao hơn" : "Nhận cam kết"}</button>` : ""}
-    <div class="hn-foot"><p class="hn-note">${open ? "Làm được hơn thì bấm +. " : ""}Số BI sáng mai tự chấm.</p>${done && !e.open ? `<button type="button" class="hn-link" data-dc="more">Tăng thêm</button>` : ""}</div></section>`;
+    <div class="hn-foot"><p class="hn-note">${open ? "Làm được hơn thì bấm +. " : ""}Số BI sáng mai tự chấm.</p>${done && !e.open ? `<button type="button" class="hn-link" data-dc="more">Tăng thêm</button>` : ""}</div>${done && !e.open ? `<button type="button" class="btn block dc-go" data-dc="img">Ảnh cam kết gửi LINE</button>` : ""}</section>`;
 }
 // Bấm trong khối cam kết. rows = day_commits đang hiện · paint = vẽ lại · refresh = tải lại
 export async function commitClick(btn, rows, paint, refresh) {
   const r = (rows || []).find((x) => x.d === vnToday()); if (!r) return;
   const e = edit(r), act = btn.dataset.dc, k = btn.dataset.k;
+  if (act === "img") return openCommitImage(r);
   if (act === "more") { e.open = true; return paint(); }
   if (act === "+" || act === "-") {
     if (!k) e.rev = bump(e.rev ?? e.b.rev, e.b.rev, false, act === "+");
@@ -79,8 +93,29 @@ export async function commitClick(btn, rows, paint, refresh) {
   btn.disabled = true;
   try {
     const x = await rpc("day_commit_save", { p_rev: e.rev ?? e.b.rev, p_items: e.b.items.map((it) => ({ n: it.n, q: e.q[it.n] ?? Number(it.q) })) });
-    toast(x.message || "Đã nhận cam kết", 3000); E = null; await refresh();
+    const first = !r.accepted_at, l = x.late;
+    toast((x.message || "Đã nhận cam kết") + (l ? `. Nhận trễ lần ${l.n} trong tháng${l.lock_week ? ", khoá đăng ký bận / OFF tuần tiếp theo" : l.star ? `, trừ ${l.star} sao` : ", lần sau sẽ bị trừ sao"}` : ""), l ? 7000 : 3000); E = null;
+    await refresh(); if (first) await afterTake(r);
   } catch (err) { toast(errMsg(err), 5000); btn.disabled = false; }
+}
+
+async function afterTake(r) {   // nhận xong → ảnh gửi LINE
+  const { data } = await sb.from("day_commits").select("*").eq("staff_id", r.staff_id).eq("d", r.d).maybeSingle();
+  if (data?.accepted_at) await openCommitImage(data);
+}
+// D131: chưa nhận cam kết hôm nay thì mở hộp nhận trước, rồi mới nộp việc / gửi báo cáo. Trả true = được làm tiếp
+let passed = "";
+export async function commitGate() {
+  const me = S.me?.staff_id, key = me + vnToday(); if (!me || isManager() || S.me.viewAs || passed === key) return true;
+  let rows; try { rows = await loadMyDays(me); } catch { return true; }   // máy chủ vẫn chặn
+  if (!rows.state?.wait) { if (rows.some((r) => r.d === vnToday() && r.accepted_at)) passed = key; return true; }
+  let wait = null;
+  const v = await modal(`<div class="hn dc-gate"><h3>Nhận cam kết hôm nay trước</h3><div id="dcGate"></div></div><div class="modal-actions"><button type="button" class="btn" data-v="cancel">Để sau</button><button type="button" data-v="ok" id="dcGateOk" hidden></button></div>`, { onOpen: (b) => {
+    const box = b.querySelector("#dcGate"), paint = () => { box.innerHTML = commitHtml(rows); }; paint();
+    box.onclick = (e) => { const x = e.target.closest("[data-dc]"); if (x) wait = commitClick(x, rows, paint, async () => { b.querySelector("#dcGateOk").click(); }); };
+  } });
+  if (v === "ok") { passed = key; await wait; }   // chờ xem / gửi xong ảnh cam kết rồi mới làm tiếp
+  return v === "ok";
 }
 
 // ---------- Quản lý theo dõi ----------
@@ -96,7 +131,7 @@ export async function teamCard(el) {
   let x; try { x = await loadTeamDay(); } catch (e) { el.innerHTML = `<div class="hn"><section class="hn-card"><p class="hn-none">Chưa xem được cam kết hôm nay: ${esc(errMsg(e))}</p></section></div>`; return; }
   const nm = (id) => shortName(staffById(id)?.name || id), txt = (l) => (l || []).map((i) => `${i.n} ${val(i.q, i.sl)}`).join(", ");
   const row = (r) => { const p = lastGraded(x.all.filter((y) => y.staff_id === r.staff_id)), ok = !!r.accepted_at, up = ok && Number(r.rev) > Number(r.rev_need) + 0.05;
-    return `<div class="hn-row"><div class="hn-t"><b>${esc(nm(r.staff_id))}</b><small>${esc(txt(ok ? r.pick : r.items) || "không có môn")}</small>${p ? `<small class="dc-last"><span class="hn-st ${VD[p.verdict][0]}">${dm(p.d)}</span> ${esc(resultTxt(p))}</small>` : ""}</div><div class="hn-n"><b>${val(ok ? r.rev : r.rev_need)}</b><small>${ok ? (up ? "tự tăng thêm" : "đã nhận") : "tool đề xuất"}</small></div></div>`; };
+    return `<div class="hn-row"><div class="hn-t"><b>${esc(nm(r.staff_id))}</b><small>${esc(txt(ok ? r.pick : r.items) || "không có môn")}</small>${r.late_at ? `<small class="dc-due bad">${lateTxt(r)}</small>` : ""}${r.rep ? `<small class="dc-last"><b>Cuối ngày: hoàn thành ${r.rep.pct}%.</b> ${esc(r.rep.acts)}</small>` : ""}${p ? `<small class="dc-last"><span class="hn-st ${VD[p.verdict][0]}">${dm(p.d)}</span> ${esc(resultTxt(p))}</small>` : ""}</div><div class="hn-n"><b>${val(ok ? r.rev : r.rev_need)}</b><small>${ok ? (up ? "tự tăng thêm" : "đã nhận") : "tool đề xuất"}</small></div></div>`; };
   el.innerHTML = `<div class="hn"><section class="hn-card"><div class="hn-h"><h2>Cam kết hôm nay</h2><span>${x.yes.length}/${x.today.length} bạn đã nhận</span></div>
     ${x.today.length ? `${x.wait.length ? `<h4>Chưa nhận</h4>${x.wait.map(row).join("")}` : ""}${x.yes.length ? `<h4>Đã nhận</h4>${x.yes.map(row).join("")}` : ""}
     ${x.wait.length ? `<button type="button" class="btn block dc-go" data-dcnudge>Nhắc ${x.wait.length} bạn chưa nhận</button>` : ""}
@@ -112,5 +147,5 @@ export async function myHistory(el) {
   if (!el || !S.me?.staff_id) return;
   const rows = (await loadMyDays(S.me.staff_id).catch(() => [])).filter((r) => r.accepted_at || r.verdict);
   el.innerHTML = rows.length ? `<div class="hn"><section class="hn-card"><div class="hn-h"><h2>Cam kết 7 ngày qua</h2></div>${rows.map((r) => { const v = r.verdict ? VD[r.verdict] : ["", r.d === vnToday() ? "Đang chạy" : "Chờ số BI"];
-    return `<div class="hn-row"><div class="hn-t"><b>${dm(r.d)}</b><small>${esc(r.verdict ? resultTxt(r) : [`Doanh thu ${val(r.rev)}`, ...(r.pick || []).map((i) => `${i.n} ${val(i.q, i.sl)}`)].join(", "))}</small></div><span class="hn-st ${v[0]}">${v[1]}</span></div>`; }).join("")}</section></div>` : "";
+    return `<div class="hn-row"><div class="hn-t"><b>${dm(r.d)}</b><small>${esc(r.verdict ? resultTxt(r) : [`Doanh thu ${val(r.rev)}`, ...(r.pick || []).map((i) => `${i.n} ${val(i.q, i.sl)}`)].join(", "))}</small>${r.late_at ? `<small class="dc-due bad">${lateTxt(r)}</small>` : ""}${r.rep ? `<small class="dc-last">Tự báo cáo ${r.rep.pct}%: ${esc(r.rep.acts)}</small>` : ""}</div><span class="hn-st ${v[0]}">${v[1]}</span></div>`; }).join("")}</section></div>` : "";
 }
