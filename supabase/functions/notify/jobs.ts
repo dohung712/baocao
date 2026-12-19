@@ -14,6 +14,7 @@ import { tgPlain } from "../_shared/advisor.ts";
 import { agentTick } from "./agent.ts";
 import { receiptAuto, rtErrAlert, rtZeroAlert } from "../_shared/receipt.ts";
 import { sbBack } from "../_shared/sbback.ts";
+import { dayPlanTick, shiftDigests } from "../_shared/dayplan.ts";
 
 const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const dm = (d: string) => d.slice(8, 10) + "/" + d.slice(5, 7);
@@ -229,6 +230,8 @@ function groupPush(list: any[], one: (j: any) => PushData, many: (l: any[]) => P
   const by = new Map<string, any[]>(); for (const j of list) by.set(j.staff_id, [...(by.get(j.staff_id) || []), j]);
   return [...by.entries()].map(([staff_id, l]) => ({ staff_id, data: { ...(l.length === 1 ? one(l[0]) : many(l)), kind, jobs: l.flatMap((j) => j.ids || [Number(j.id)]) } }));
 }
+// D126: việc mới có hạn trong 3 giờ tới là gấp → báo ngay, còn lại chờ tin ca kế tiếp
+const URGENT_MS = 3 * 3600e3;
 const when = (iso: string) => { const p = vnHmDm(iso), today = vnParts().date; return p.date === today ? p.hm : `${p.hm} ${dow(p.date)} ${dm(p.date)}`; };
 // D115 nhắc thông minh: việc lặp lại mà NV đã tự nộp đúng hạn ≥ 3 lần trong 7 ngày qua, không lần nào trễ / bỏ lỡ → không cần nhắc trước hạn
 export async function habitOk(list: any[], date: string, minOk = 3) {
@@ -252,6 +255,8 @@ export async function jobMaintenance(cfg: Record<string, any>) {
   try { out.missed = (await rpc("job_tick"))?.missed ?? 0; } catch (e) { out.tickError = String((e as Error).message); }
   // D13 việc lặp lại: 30 phút 1 lần đọc lại trang tính; mỗi lượt giao việc hôm nay theo lịch ca (thêm người mới vào ca, bỏ người đã đổi ca)
   try { const r = await rtAuto(cfg); if (r) out.rt = r; } catch (e) { out.rtError = String((e as Error).message).slice(0, 200); }
+  // D126 cam kết hằng ngày: có thẻ BI mới → đề xuất số hôm nay; có số của ngày đã qua → tự chấm
+  try { const p = await dayPlanTick(cfg); if (p) out.dayPlan = p; } catch (e) { out.dayPlanError = String((e as Error).message).slice(0, 200); }
   // Không nhắc sau RT_NAG_UNTIL (22:15) tới 06:00 — việc quá hạn để trễ hẹn
   const vn = vnParts(), quiet = vn.hm >= String(cfg.RT_NAG_UNTIL || "22:15") || vn.hm < "06:00";
   if (quiet) {
@@ -282,7 +287,7 @@ export async function jobMaintenance(cfg: Record<string, any>) {
     if (lean) out.lean = { skipNew: fresh.length - freshPush.length, skipSoon: soonAll.length - soonPush.length };
     const msgs = [
       ...groupPush(freshPush, (j) => ({ title: "📌 Việc mới: " + j.title, body: `Hạn ${when(j.due_at)} · bấm để xem và nộp ảnh`, url: APP + "#today", tag: "job-" + j.id }),
-        (l) => ({ title: `📌 Bạn có ${l.length} việc mới`, body: l.slice(0, 4).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n"), url: APP + "#today", tag: "jobs-new" }), "new"),
+        (l) => ({ title: `📌 Bạn có ${l.length} việc mới`, body: l.slice(0, 4).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n"), url: APP + "#today", tag: "jobs-new" }), "new").map((m) => ({ ...m, data: { ...m.data, now: freshPush.some((j) => j.staff_id === m.staff_id && Date.parse(j.due_at) <= now + URGENT_MS) } })),
       ...groupPush(soonPush, (j) => ({ title: "⏰ Sắp tới hạn: " + j.title, body: `Hạn ${when(j.due_at)} · nộp ảnh trên tool`, url: APP + "#today", tag: "job-" + j.id }),
         (l) => ({ title: `⏰ ${l.length} việc sắp tới hạn`, body: l.slice(0, 4).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n"), url: APP + "#today", tag: "jobs-soon" }), "soon"),
       ...groupPush(cardify(over), (j) => ({ title: "⚠️ Quá hạn: " + j.title, body: `Hạn ${when(j.due_at)} · ${j.template_id ? "nộp ngay (trễ được ghi nhận)" : "nộp ngay để tránh bị trừ sao"}`, url: APP + "#today", tag: "job-" + j.id }),
@@ -299,7 +304,8 @@ export async function jobMaintenance(cfg: Record<string, any>) {
       ...groupPush(nag, (j) => ({ title: `⚠️ Quá hạn ${mins(Math.floor((now - Date.parse(j.due_at)) / 60000))}: ${j.title}`, body: `Hạn ${when(j.due_at)} · nộp ngay`, url: APP + "#today", tag: "job-" + j.id }),
         (l) => ({ title: `⚠️ Còn ${l.length} việc quá hạn chưa nộp`, body: l.slice(0, 4).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n"), url: APP + "#today", tag: "jobs-nag" }), "nag"),
     );
-    try { msgs.push(...(await shiftStartNudges(vn))); } catch (e) { out.nudgeError = String((e as Error).message).slice(0, 120); }
+    // D126: 3 tin mỗi ca (đầu, giữa, cuối) thay tin 🕑 Vào ca; NOTIFY_3 = false → về tin cũ
+    try { msgs.push(...(cfg.NOTIFY_3 === false ? await shiftStartNudges(vn) : await shiftDigests(vn, cardify))); } catch (e) { out.nudgeError = String((e as Error).message).slice(0, 120); }
     // D23 việc thông báo (họp, học…): nhắc trước giờ diễn ra 60 và 15 phút — cả người đã bấm Đã nhận
     try {
       const evSel = "jobs?select=id,staff_id,title,event_at&info=eq.true&event_at=not.is.null&status=neq.missed";
