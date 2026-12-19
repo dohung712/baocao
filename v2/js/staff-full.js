@@ -81,14 +81,17 @@ function commits(D) {
     const its = r.got_items?.length ? r.got_items.map((x) => `${x.n} ${x.got === null ? "chưa có số" : `${v(x.got, x.sl)} / ${v(x.q, x.sl)}`}`) : ((r.accepted_at ? r.pick : r.items) || []).map((x) => `${x.n} ${v(x.q, x.sl)}`);
     return `<div class="hn-row"><div class="hn-t"><b>${dow(r.d)} ${dm(r.d)}</b><small>${esc([`Doanh thu ${r.verdict ? `${v(Math.max(0, r.got_rev))} / ` : ""}${v(r.rev ?? r.rev_need)}`, ...its].join(", "))}</small></div><span class="hn-st ${k}">${t}</span></div>`; }), "cam", 5));
 }
+const stars = (v) => `${v > 0 ? "+" : "−"}${fmt(Math.abs(v))} sao`;
+// Chỉ nêu môn có bán; môn bằng 0 gom thành 1 số đếm
+function sold(res) { const on = res.filter((r) => Number(r.actual) > 0), z = res.length - on.length; return [...on.map((r) => `${r.item} ${f1(Number(r.actual))}${num(r.pct) === null ? "" : ` (${pct(r.pct)})`}`), z ? `${on.length ? `${z} môn` : `cả ${z} môn báo cáo`} chưa bán` : ""].filter(Boolean).join(", ").replace(/^c/, "C"); }
 function work(D) {
   const by = new Map(), get = (d) => by.get(d) || (by.set(d, { d, res: [], job: null }), by.get(d));
   for (const r of D.sheet.results || []) get(r.d).res.push(r);
   for (const j of D.sheet.jobs || []) get(j.d).job = j;
   const l = [...by.values()].sort((a, b) => (a.d < b.d ? 1 : -1)), star = (D.sheet.results || []).reduce((a, r) => a + (Number(r.star) || 0), 0);
   return card("Việc và báo cáo từng ngày", more(l.map((x) => { const j = x.job, s = x.res.reduce((a, r) => a + (Number(r.star) || 0), 0), k = !j ? "" : j.missed ? "bad" : j.late || j.open ? "warn" : "ok";
-    const t = [j ? [j.late ? `${j.late} trễ` : "", j.missed ? `${j.missed} bỏ lỡ` : "", j.open ? `${j.open} chưa làm` : ""].filter(Boolean).join(", ") : "", x.res.map((r) => `${r.item} ${f1(Number(r.actual) || 0)}${num(r.pct) === null ? "" : ` (${pct(r.pct)})`}`).join(", "), s ? `${s > 0 ? "+" : "−"}${Math.abs(s)} sao` : ""].filter(Boolean).join(". ");
-    return `<div class="hn-row"><div class="hn-t"><b>${dow(x.d)} ${dm(x.d)}</b>${t ? `<small>${esc(t)}</small>` : ""}</div>${j ? `<span class="hn-st ${k}">${j.done}/${j.total} việc</span>` : ""}</div>`; }), "viec", 5), star ? `Cả tháng ${star > 0 ? "+" : "−"}${Math.abs(star)} sao` : "");
+    const t = [j ? [j.late ? `${j.late} trễ` : "", j.missed ? `${j.missed} bỏ lỡ` : "", j.open ? `${j.open} chưa làm` : ""].filter(Boolean).join(", ") : "", sold(x.res), s ? stars(s) : ""].filter(Boolean).join(". ");
+    return `<div class="hn-row"><div class="hn-t"><b>${dow(x.d)} ${dm(x.d)}</b>${t ? `<small>${esc(t)}</small>` : ""}</div>${j ? `<span class="hn-st ${k}">${j.done}/${j.total} việc</span>` : ""}</div>`; }), "viec", 5), star ? `Sao báo cáo cả tháng: ${stars(star)}` : "");
 }
 const shifts = (D) => card("Ca 7 ngày tới", D.shifts.length ? `<div class="nv-c">${D.shifts.map((r) => { const off = !(r.slots || []).length && !(r.ranges || []).length, [a, b] = slotText(r.slots, setting("SHIFT_SLOTS", []), r.ranges).split(" · "); return `<div class="${off ? "off" : ""}"><small>${dow(r.d)} ${dm(r.d)}</small><b>${esc(off ? "Nghỉ" : a)}</b>${!off && b ? `<small>${esc(b)}</small>` : ""}</div>`; }).join("")}</div>` : "");
 function score(D, id, full) {
@@ -122,12 +125,14 @@ function html(D, id, full) {
 
 export async function openStaffFull(staffId) {
   const id = String(staffId), st = staffById(id), full = isManager() || id === String(S.me?.staff_id || ""), name = st?.name || id;
-  const ini = shortName(name).split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
-  await modal(`<div class="hn hl nv"><header class="nv-h"><span class="hs-av" aria-hidden="true">${esc(ini)}</span><div><h3>${esc(name)}</h3><p>${esc([st?.dept, id].filter(Boolean).join(" · "))}</p></div><button type="button" class="btn" data-v="ok">Đóng</button></header>
-    <div class="hl-body" data-k="body"><p class="hn-none">Đang gom số của ${esc(shortName(name))}…</p></div></div>`, {
+  const initials = (n) => shortName(n).split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase(), ini = st ? initials(name) : "";
+  await modal(`<div class="hn hl nv"><header class="nv-h"><span class="hs-av" aria-hidden="true">${esc(ini)}</span><div><h3>${esc(st ? name : "Nhân viên")}</h3><p>${esc([st?.dept, id].filter(Boolean).join(" · "))}</p></div><button type="button" class="btn" data-v="ok">Đóng</button></header>
+    <div class="hl-body" data-k="body"><p class="hn-none">Đang gom số${st ? ` của ${esc(shortName(name))}` : ""}…</p></div></div>`, {
     onOpen: async (box) => {
       const el = box.querySelector('[data-k="body"]'), D = await load(id, full);
       if (!el.isConnected) return;   // đã đóng
+      const p = D.people.find((x) => x.id === id);   // NV không đọc được danh sách nhân viên: lấy tên đồng đội từ bảng xếp hạng
+      if (!st && p) { box.querySelector(".nv-h h3").textContent = p.name; box.querySelector(".nv-h p").textContent = [p.dept, id].filter(Boolean).join(" · "); box.querySelector(".nv-h .hs-av").textContent = initials(p.name); }
       try { el.innerHTML = html(D, id, full); } catch (e) { console.error(e); el.innerHTML = `<div class="banner bad"><div>Chưa hiện được số của bạn này. Đóng rồi mở lại để thử.</div></div>`; }
     },
   });
