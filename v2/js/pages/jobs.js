@@ -146,9 +146,9 @@ async function assign(body, alive) {
     <div class="row"><button class="btn primary" type="submit">📌 Giao việc</button><span class="small muted" id="asMsg"></span></div></form>`;
   const f = $("#asForm");
   async function loadDay() {
-    const [sr, br] = await Promise.all([sb.from("shifts").select("staff_id,slots,ranges").eq("d", A.date), sb.from("busy").select("staff_id,type,shifts").eq("busy_date", A.date)]);
+    const [sr, br] = await Promise.all([sb.from("shifts").select("staff_id,slots,ranges").eq("d", A.date), sb.from("busy").select("staff_id,type,shifts,need_ok,off_ok").eq("busy_date", A.date)]);
     A.shifts = new Map((sr.data || []).map((x) => [x.staff_id, withR(x)]));
-    A.busy = new Map((br.data || []).map((x) => [x.staff_id, x]));
+    A.busy = new Map((br.data || []).filter((x) => !x.need_ok || x.off_ok === true).map((x) => [x.staff_id, x]));
   }
   const offTxt = (id) => { const b = A.busy.get(id), s = A.shifts.get(id); return s && !s.length ? "OFF" : b ? (b.type === "OFF" ? "đăng ký OFF" : "bận ca " + (b.shifts || []).join(",")) : ""; };
   function who() {

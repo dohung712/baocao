@@ -131,7 +131,7 @@ function actionHtml() {
       `<button type="button" class="btn small" data-nudge="${esc(sid)}">🔔 Nhắc</button>`, `data-over="${esc(sid)}"`));
   }
   if (over.length > 4) rows.push(item("👥", `Còn ${over.length - 4} người khác có việc quá hạn`, "", `<button type="button" class="btn small" data-tool="board">Xem</button>`));
-  if (D.agent.length) rows.push(item("📥", `${D.agent.length} mục Trợ lý chờ quyết`, esc(D.agent.slice(0, 2).map((a) => (a.kind === "shift_fix" && staffById(a.staff_id) ? shortName(staffById(a.staff_id).name) + ": " : "") + a.title).join(" · ")), `<button type="button" class="btn small" data-tool="duyet">Mở</button>`));
+  if (D.agent.length) rows.push(item("📥", `${D.agent.length} mục Trợ lý chờ quyết`, esc(D.agent.slice(0, 2).map((a) => ((a.kind === "shift_fix" || a.kind === "busy_ok") && staffById(a.staff_id) ? shortName(staffById(a.staff_id).name) + ": " : "") + a.title).join(" · ")), `<button type="button" class="btn small" data-tool="duyet">Mở</button>`));
   if (D.ql) rows.push(item("⭐", `${D.ql} thưởng / sửa báo cáo chờ duyệt`, "thưởng nóng · bán thêm · sửa sau giờ chốt", `<button type="button" class="btn small" data-tool="duyet">Mở</button>`));
   const nudgeAll = over.length > 1 ? `<button type="button" class="btn small primary" data-nudge="*">🔔 Nhắc cả ${over.length}</button>` : link("Duyệt", "duyet");
   return `${head("⚡ Cần xử lý ngay", nudgeAll)}<div class="card mh-card">${rows.join("") || `<div class="empty small">✅ Không có việc quá hạn hay mục chờ duyệt.</div>`}</div>`;

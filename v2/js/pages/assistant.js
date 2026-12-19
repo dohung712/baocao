@@ -69,16 +69,16 @@ async function answer(raw) {
       return `<b>${esc(staff.name)}</b> — tháng này (đến hôm qua) chưa báo cáo <b>${miss.length}</b> ngày${miss.length ? ":" : " ✅"}${ul(miss.map((d) => `${dow(d)} ${dmy(d)}`))}<div class="tiny muted" style="margin-top:6px">Đã bỏ qua ngày đăng ký OFF.</div>`;
     }
     const d = findDate(t);
-    const [res, busy] = await Promise.all([q(sb.from("daily_results").select("staff_id").eq("report_date", d)), q(sb.from("busy").select("staff_id,type").eq("busy_date", d))]);
-    const done = new Set(res.map((r) => r.staff_id)), off = new Map(busy.map((b) => [b.staff_id, b.type]));
+    const [res, busy] = await Promise.all([q(sb.from("daily_results").select("staff_id").eq("report_date", d)), q(sb.from("busy").select("staff_id,type,need_ok,off_ok").eq("busy_date", d))]);
+    const done = new Set(res.map((r) => r.staff_id)), off = new Map(busy.filter((b) => !b.need_ok || b.off_ok === true).map((b) => [b.staff_id, b.type]));
     const miss = visibleStaff().filter((s) => !done.has(s.id));
     return `${dow(d)} ${dmy(d)}: <b>${visibleStaff().length - miss.length}/${visibleStaff().length}</b> đã báo cáo.${miss.length ? " Chưa báo cáo:" : " ✅ Đủ cả."}${ul(miss.map((s) => `${esc(s.name)}${off.get(s.id) === "OFF" ? ' <span class="pill mute">OFF</span>' : off.get(s.id) ? ' <span class="pill warn">Bận</span>' : ""}`))}`;
   }
   if (/(\boff\b|nghi|\bban\b|lich ban)/.test(t) && !/bao cao/.test(t)) {
     const week = /7 ngay|tuan/.test(t), d = findDate(t), from = week ? today : d, to = week ? addDays(today, 6) : d;
-    const rows = await q(sb.from("busy").select("busy_date,staff_id,type,shifts").gte("busy_date", from).lte("busy_date", to).order("busy_date"));
+    const rows = await q(sb.from("busy").select("busy_date,staff_id,type,shifts,need_ok,off_ok").gte("busy_date", from).lte("busy_date", to).order("busy_date"));
     if (!rows.length) return `Không ai đăng ký bận/OFF ${week ? "7 ngày tới" : dmy(d)}.`;
-    return `Lịch bận / OFF ${week ? "7 ngày tới" : dow(d) + " " + dmy(d)}:${ul(rows.map((r) => `${week ? dow(r.busy_date) + " " + dm(r.busy_date) + ": " : ""}<b>${esc(staffById(r.staff_id)?.name || r.staff_id)}</b> — ${r.type === "OFF" ? "OFF" : "Bận" + (r.shifts?.length ? " ca " + r.shifts.join(", ") : "")}`))}`;
+    return `Lịch bận / OFF ${week ? "7 ngày tới" : dow(d) + " " + dmy(d)}:${ul(rows.map((r) => `${week ? dow(r.busy_date) + " " + dm(r.busy_date) + ": " : ""}<b>${esc(staffById(r.staff_id)?.name || r.staff_id)}</b> — ${r.type === "OFF" ? "OFF" : "Bận" + (r.shifts?.length ? " ca " + r.shifts.join(", ") : "")}${r.need_ok && r.off_ok !== true ? (r.off_ok === false ? " (không duyệt)" : " (chưa duyệt)") : ""}`))}`;
   }
   if (/ve sinh/.test(t)) {
     const week = /7 ngay|tuan/.test(t), d = findDate(t);

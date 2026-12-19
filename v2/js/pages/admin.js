@@ -189,7 +189,7 @@ async function profile(s, o, edit) {
   const [board, vio, busy] = await Promise.all([
     rpc("score_board", { p_from: month, p_to: today, p_full: false }).then(rankFilter).catch(() => []),
     sb.from("violations").select("v_date,v_time,type,note,points,photos").eq("staff_id", s.id).gte("v_date", month).order("v_date", { ascending: false }),
-    sb.from("busy").select("busy_date,type,shifts").eq("staff_id", s.id).gte("busy_date", today).lte("busy_date", in7).order("busy_date"),
+    sb.from("busy").select("busy_date,type,shifts,need_ok,off_ok").eq("staff_id", s.id).gte("busy_date", today).lte("busy_date", in7).order("busy_date"),
   ]);
   const r = (board || []).find((x) => x.staff_id === s.id), vl = vio.data || [], bl = busy.data || [];
   const tile = (l, v, sub = "") => `<div class="kpi-tile"><small>${l}</small><b>${v}</b>${sub ? `<span class="tiny muted">${sub}</span>` : ""}</div>`;
@@ -204,7 +204,7 @@ async function profile(s, o, edit) {
     <h4 style="margin:14px 0 6px">⚠️ Vi phạm tháng này (${vl.length})</h4>
     ${vl.length ? `<ul class="prof-list">${vl.slice(0, 5).map((x) => `<li><b>${dmy(x.v_date).slice(0, 5)}${x.v_time ? " " + String(x.v_time).slice(0, 5) : ""}</b> · ${esc(x.type)}${x.note ? ` <span class="muted">: ${esc(x.note)}</span>` : ""}${(x.photos || []).length ? " 📷" : ""}</li>`).join("")}</ul>` : `<p class="small muted">✅ Không có vi phạm.</p>`}
     <h4 style="margin:14px 0 6px">📅 Bận / OFF 7 ngày tới (${bl.length})</h4>
-    ${bl.length ? `<ul class="prof-list">${bl.map((x) => `<li><b>${dmy(x.busy_date).slice(0, 5)}</b> · ${x.type === "OFF" ? "OFF" : "Bận ca " + (x.shifts || []).join(",")}</li>`).join("")}</ul>` : `<p class="small muted">Không đăng ký.</p>`}
+    ${bl.length ? `<ul class="prof-list">${bl.map((x) => `<li><b>${dmy(x.busy_date).slice(0, 5)}</b> · ${x.type === "OFF" ? "OFF" : "Bận ca " + (x.shifts || []).join(",")}${x.need_ok && x.off_ok !== true ? (x.off_ok === false ? " (không duyệt)" : " (chưa duyệt)") : ""}</li>`).join("")}</ul>` : `<p class="small muted">Không đăng ký.</p>`}
     <p class="tiny muted" style="margin:10px 0 0">Môn: ${s.assigned_items?.length ? esc(s.assigned_items.join(", ")) : "theo bộ phận"} · Reset chuỗi: ${s.reset_date ? dmy(s.reset_date) : "—"}</p>
     <div class="modal-actions wrap"><button class="btn" data-v="me">📈 Trang cá nhân</button><button class="btn" data-v="report">📝 Báo cáo</button><button class="btn" data-v="vio">📄 Biên bản</button><button class="btn" data-v="edit">✏️ Sửa</button><span class="grow"></span><button class="btn" data-v="cancel">Đóng</button></div>`);
   const go = (page) => document.querySelector(`#nav [data-page="${page}"]`)?.click();

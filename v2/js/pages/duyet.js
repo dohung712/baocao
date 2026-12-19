@@ -9,7 +9,9 @@ const LABEL = {
   late: ["⏰", "Việc trễ chưa nộp", "Trợ lý TỰ báo NV lần 2 sau vài phút (hạn +2 giờ, NV không làm được phải xin miễn và ghi rõ lý do); lần 2 vẫn không làm → TỰ lập biên bản. Muốn xử lý khác thì bấm trước: nộp bù, ghi trễ hoặc 🆓 Miễn"],
   vio2: ["📄", "Biên bản tự động (lần 2 không làm)", ""],
   req_delay: ["🙋", "NV xin dời hạn", ""], req_excuse: ["🙋", "NV xin miễn việc", ""], rs_move: ["🏃", "NV xin dời Roadshow", "Đồng ý thì lượt Roadshow dời sang giờ mới (ghi ↔ đã dời), NV nhận thông báo kết quả"],
-  shift_fix: ["🔁", "NV xin sửa ca / đổi ca", "Đồng ý thì lịch ca đổi theo (ghi ↔), việc giao theo ca tự cập nhật sau vài phút. Đổi ca giữa 2 người: kiểm tra đủ yêu cầu của cả hai"],
+  busy_ok: ["🛌", "NV xin bận / OFF khi siêu thị dưới đích", "Chưa duyệt thì chưa tính là đăng ký, tool xếp ca vẫn xếp bạn này đi làm"],
+  shift_self: ["↔", "NV tự sửa ca", ""], commit_late: ["🎯", "Nhận cam kết trễ", ""],
+  shift_fix: ["🔁", "NV xin sửa ca thành OFF", "Đồng ý thì lịch ca đổi theo (ghi ↔), việc giao theo ca tự cập nhật sau vài phút. Đổi ca giữa 2 người: kiểm tra đủ yêu cầu của cả hai"],
   shot_check: ["📱", "Ảnh báo cáo cần kiểm tra", "Tool nghi không phải ảnh chụp màn hình, NV đã cam kết ĐÃ BÁO CÁO LINE + ĐÚNG. Bấm ảnh để xem, rồi chọn ✅ Ảnh đúng hoặc ↩️ Bắt nộp lại"],
   clean_late: ["🧹", "Báo cáo vệ sinh trễ", "Qua hôm sau NV vẫn chưa có ảnh vệ sinh (hoặc nộp sang hôm sau). Tool đã bắt NV đăng ký bổ sung 2 ngày. ✅ Bắt bù = giữ 2 việc bù · 🆓 Miễn bù = huỷ cả 2"],
   photo_flag: ["🚩", "Ảnh báo cáo bị gắn cờ", "Tool / AI thấy ảnh trùng ảnh cũ, chụp từ nhiều ngày trước hoặc không khớp việc. Bấm ảnh để xem, rồi chọn ✅ Ảnh đạt hoặc ↩️ Bắt nộp lại"],
@@ -17,7 +19,7 @@ const LABEL = {
   no_push: ["🔕", "Chưa bật thông báo", ""], pg_week: ["🗓️", "Lịch làm việc PG", ""], guide: ["📖", "Hướng dẫn & nhập môn", ""], shift_conflict: ["⚠️", "Lịch ca trùng lịch bận", ""], sys: ["🛠️", "Lỗi chạy tự động", ""], weekly: ["📈", "Phân tích tuần", ""],
 };
 const LINK = { vio2: ["cv", "📄 Mở Biên bản"], pg_week: ["lichca", "🗓️ Mở Lịch ca"], guide: ["guide", "👥 Mở Theo dõi"], no_shift: ["lichca", "🗓️ Mở Lịch ca"], shift_conflict: ["lichca", "🗓️ Mở Lịch ca"], bi: ["store", "📊 Mở Siêu thị"], bi_stuck: ["admin", "📊 Mở Quản lý"], rt: ["jobs", "🔁 Mở Lặp lại"] };
-const ORDER = ["vio2", "clean_late", "photo_flag", "shot_check", "req_delay", "shift_fix", "rs_move", "req_excuse", "late", "no_shift", "rt", "sys", "shift_conflict", "bi", "bi_stuck", "no_push", "weekly"];
+const ORDER = ["vio2", "clean_late", "photo_flag", "shot_check", "req_delay", "busy_ok", "shift_fix", "rs_move", "req_excuse", "late", "no_shift", "rt", "sys", "shift_conflict", "commit_late", "shift_self", "bi", "bi_stuck", "no_push", "weekly"];
 let F = "need", goFn;
 const fmtVN = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const at = (iso) => { const p = Object.fromEntries(fmtVN.formatToParts(new Date(iso)).map((x) => [x.type, x.value])); return `${p.hour}:${p.minute} ${p.day}/${p.month}`; };
@@ -83,7 +85,7 @@ function healthBar(h) {
 }
 
 function card(x) {
-  const who = x.kind.startsWith("req_") || x.kind === "clean_late" || x.kind === "shot_check" || x.kind === "photo_flag" || x.kind === "rs_move" || x.kind === "shift_fix" ? nm(x.staff_id, x.data?.name) : "";
+  const who = x.kind.startsWith("req_") || x.kind === "clean_late" || x.kind === "shot_check" || x.kind === "photo_flag" || x.kind === "rs_move" || x.kind === "shift_fix" || x.kind === "busy_ok" || x.kind === "shift_self" || x.kind === "commit_late" ? nm(x.staff_id, x.data?.name) : "";
   const pics = (x.kind === "shot_check" || x.kind === "photo_flag") && Array.isArray(x.data?.photos) ? `<div class="jb-photos" style="margin-top:6px">${x.data.photos.map((f, i) => `<span class="jb-th"><a href="${esc(f.url)}" target="_blank" rel="noopener"><img src="${String(f.id || "").startsWith("sb:") ? esc(f.url) : `https://drive.google.com/thumbnail?id=${encodeURIComponent(f.id)}&sz=w400`}" alt="Ảnh ${i + 1}" loading="lazy"></a></span>`).join("")}</div>` : "";
   const due = x.kind === "req_delay" && x.data?.due_new ? ` · xin dời đến <b>${esc(at(x.data.due_new))}</b> (hạn cũ ${esc(at(x.data.due_old))})` : "";
   const st = x.status === "open" ? "" : `<span class="pill ${x.status === "rejected" ? "bad" : "ok"}">${{ approved: "✅ Đã duyệt", rejected: "❌ Từ chối", done: "✔️ Xong" }[x.status]}</span> <span class="tiny muted">${esc(x.note || "")}${x.decided_by ? " · " + esc(x.decided_by === "tro-ly" ? "Trợ lý tự đóng" : x.decided_by) : ""}${x.decided_at ? " · " + esc(at(x.decided_at)) : ""}</span>`;
@@ -95,6 +97,7 @@ function card(x) {
     else if (x.kind === "late") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}" data-ask="due">↩️ Cho nộp bù</button><button class="btn small" data-act="close" data-id="${x.id}">📝 Ghi trễ</button><button class="btn small" data-act="excuse" data-id="${x.id}" data-ask="excuse">🆓 Miễn</button>`;
     else if (x.kind === "req_delay") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Đồng ý dời</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">❌ Từ chối</button>`;
     else if (x.kind === "rs_move") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Đồng ý dời</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">❌ Từ chối</button>`;
+    else if (x.kind === "busy_ok") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Duyệt</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">❌ Không duyệt</button>`;
     else if (x.kind === "shift_fix") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Duyệt đổi ca</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">❌ Từ chối</button>`;
     else if (x.kind === "req_excuse") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Cho miễn</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">❌ Từ chối</button>`;
     else btn = `${LINK[x.kind] ? `<button class="btn small ghost" data-go="${LINK[x.kind][0]}">${LINK[x.kind][1]}</button>` : ""}<button class="btn small" data-act="close" data-id="${x.id}">✔️ Đã biết</button>`;
