@@ -11,15 +11,17 @@ const grp = (g) => (GROUPS.find((x) => x[0] === g) || [g, g])[1];
 const links = (s) => esc(s).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">🔗 ${u.replace(/^https?:\/\/(www\.)?/, "").slice(0, 40)}…</a>`);
 const diffDays = (a, b) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 864e5);
 // Tình trạng → màu: bad đỏ (quá hạn) · warn cam (hôm nay / sắp hạn) · info xanh dương (sắp tới) · ok xanh lá (xong) · mute xám
-const ST = { over: ["bad", "Quá hạn"], soon: ["warn", "Sắp hạn"], today: ["warn", "Hôm nay"], later: ["info", "Sắp tới"], done: ["ok", "Xong"], blocked: ["bad", "Vướng"], late: ["warn", "Nộp trễ"] };
+const ST = { over: ["bad", "Quá hạn"], soon: ["warn", "Sắp hạn"], today: ["warn", "Hôm nay"], later: ["info", "Sắp tới"], done: ["ok", "Xong"], blocked: ["bad", "Vướng"], late: ["warn", "Nộp trễ"], miss: ["mute", "Bỏ lỡ"] };
 
 // 08/12/2026: opt.embed = nhúng vào 🏠 Hôm nay (không có tiêu đề riêng)
+// D124: "Quá hạn" chỉ đếm việc CÒN LÀM ĐƯỢC; việc đã khoá (bỏ lỡ) vào mục lịch sử. opt.lite = bản gọn: 4 ô đếm làm nút chọn, hiện 5 việc đầu
 export async function render(view, _p, ctx = {}, opt = {}) {
   if (!isManager()) { view.textContent = "Chỉ quản lý được truy cập."; return; }
-  const today = vnToday(); let disposed = false, tab = "today", pick = addDays(today, 1), P = null, J = null, jobErr = false;
+  const today = vnToday(); let disposed = false, tab = "today", pick = addDays(today, 1), P = null, J = null, jobErr = false, full = false;
+  const LITE = opt.lite ? 5 : 0;
   view.innerHTML = `${opt.embed ? "" : `<div class="v3-masthead"><div><h1>Nhắc việc</h1><p>Việc trong ngày, nguồn và giờ hạn</p></div><div class="v3-actions"><button class="btn" type="button" data-page="plan">Kế hoạch đầy đủ</button><button class="btn" type="button" data-page="jobs">Giao việc</button></div></div>`}
     <div id="qdSum" class="qlsum"></div>
-    <div class="qlseg" id="qdSeg"><button type="button" class="btn on" data-m="today">Hôm nay</button><button type="button" class="btn" data-m="over">Quá hạn</button><button type="button" class="btn" data-m="next">Sắp tới</button></div>
+    <div class="qlseg" id="qdSeg"${LITE ? " hidden" : ""}><button type="button" class="btn on" data-m="today">Hôm nay</button><button type="button" class="btn" data-m="over">Quá hạn</button><button type="button" class="btn" data-m="next">Sắp tới</button></div>
     <div id="qdBody"><div class="empty">Đang tải…</div></div>`;
   const body = view.querySelector("#qdBody"), alive = () => !disposed && view.isConnected;
   const name = (id) => (S.allStaff || S.staff || []).find((s) => String(s.id) === String(id))?.name || id;
@@ -55,12 +57,12 @@ export async function render(view, _p, ctx = {}, opt = {}) {
     for (const j of J || []) {
       if (j.excused || !scope.has(String(j.staff_id))) continue;
       const at = Date.parse(j.due_at), d = dayOf(at); if (d < from || d > to) continue;
-      const s = stateOf(j, now), st = { done: "done", late: "late", missed: "over", over: "over", soon: "soon", todo: d === today ? "today" : "later" }[s] || "later";
+      const s = stateOf(j, now), st = { done: "done", late: "late", missed: "miss", over: "over", soon: "soon", todo: d === today ? "today" : "later" }[s] || "later";
       out.push({ kind: "job", j, at, d, st, title: j.title, tags: ["Nhân viên", "Giao việc NV"], who: name(j.staff_id), step: "" });
     }
     return out.sort((a, b) => a.at - b.at);
   }
-  const timeText = (x) => x.st === "done" || x.st === "late" ? "đã xong" : leftText(x.at);
+  const timeText = (x) => x.st === "done" || x.st === "late" ? "đã xong" : x.st === "miss" ? "đã khoá, không nộp được nữa" : leftText(x.at);
   const card = (x, withDate) => {
     const c = ST[x.st] || ["mute", ""];
     return `<div class="qlc ${c[0]}" data-open="${x.kind}|${x.kind === "plan" ? x.it.id : x.kind === "grp" ? encodeURIComponent(x.key) : x.j.id}|${x.d}"><div class="qlt"><b>${hm(x.at)}</b>${withDate ? `<small>${dow(x.d)} ${dm(x.d)}</small>` : ""}</div>
@@ -68,8 +70,8 @@ export async function render(view, _p, ctx = {}, opt = {}) {
       <div class="qls">${x.who ? esc(x.who) + " · " : ""}<b>${esc(timeText(x))}</b>${x.step ? " · " + esc(x.step) : ""}</div></div><span class="pill ${c[0]}">${esc(c[1])}</span></div>`;
   };
   // 08/12/2026: gộp việc giao NV cùng tên + cùng giờ thành 1 dòng ("5/7 người xong · còn: …"); việc đã xong xuống cuối, thu gọn
-  const RANK = { over: 0, blocked: 1, soon: 2, today: 3, later: 4, late: 5, done: 6 };
-  const isDone = (x) => x.st === "done" || x.st === "late";
+  const RANK = { over: 0, blocked: 1, soon: 2, today: 3, later: 4, miss: 5, late: 6, done: 7 };
+  const isDone = (x) => x.st === "done" || x.st === "late" || x.st === "miss";   // không còn gì để làm
   function group(list) {
     const out = [], m = new Map();
     for (const x of list) {
@@ -81,36 +83,53 @@ export async function render(view, _p, ctx = {}, opt = {}) {
     }
     for (const g of m.values()) {
       const open = g.list.filter((x) => !isDone(x));
-      g.st = open.length ? open.reduce((a, x) => (RANK[x.st] < RANK[a] ? x.st : a), "later") : (g.list.some((x) => x.st === "late") ? "late" : "done");
-      g.who = `${g.list.length - open.length}/${g.list.length} người xong` + (open.length ? " · còn: " + open.map((x) => x.who).join(", ") : "");
+      const miss = g.list.filter((x) => x.st === "miss");
+      g.st = open.length ? open.reduce((a, x) => (RANK[x.st] < RANK[a] ? x.st : a), "later") : miss.length ? "miss" : g.list.some((x) => x.st === "late") ? "late" : "done";
+      g.who = `${g.list.length - open.length - miss.length}/${g.list.length} người xong` + (open.length ? " · còn: " + open.map((x) => x.who).join(", ") : "") + (miss.length ? " · bỏ lỡ: " + miss.map((x) => x.who).join(", ") : "");
       if (g.list.length === 1) Object.assign(g, { who: g.list[0].who });
     }
     return out;
   }
   function listHtml(list, withDate) {
     const g = group(list), todo = g.filter((x) => !isDone(x)), done = g.filter(isDone);
+    if (LITE) {
+      const l = tab === "done" ? done : todo, show = full ? l : l.slice(0, LITE);
+      return `<div class="qllist">${show.map((x) => card(x, withDate)).join("") || `<div class="hn-none">${tab === "done" ? "Chưa có việc nào xong." : "Không còn việc chưa xong."}</div>`}</div>
+        ${l.length > LITE ? `<button type="button" class="hn-link" data-full>${full ? "Thu gọn" : `Xem thêm ${l.length - LITE} việc`}</button>` : ""}`;
+    }
     return `<div class="qllist">${todo.map((x) => card(x, withDate)).join("") || '<div class="empty">Không còn việc chưa xong.</div>'}</div>
       ${done.length ? `<details class="qldone"><summary>✅ Đã xong ${done.length} việc · bấm để xem</summary><div class="qllist" style="margin-top:8px">${done.map((x) => card(x, withDate)).join("")}</div></details>` : ""}`;
+  }
+  // D124: việc NV đã bỏ lỡ 3 ngày gần nhất (không nộp được nữa) — chỉ để xem lại
+  function missedHtml() {
+    const l = items(addDays(today, -2), today).filter((x) => x.st === "miss"); if (!l.length) return "";
+    const by = new Map(); for (const x of l) by.set(x.who, (by.get(x.who) || 0) + 1);
+    return `<details class="qldone"><summary>Đã bỏ lỡ 3 ngày qua: ${l.length} lượt việc (không nộp được nữa)</summary>${[...by].sort((a, b) => b[1] - a[1]).map(([n, k]) => `<div class="qlrow"><div class="t">${esc(n)}</div><span class="small muted">${k} lượt</span></div>`).join("")}</details>`;
   }
   function summary() {
     const l = group(items(today, today)), od = group(overdue()), n = (f) => l.filter(f).length;
     const nextN = group(items(addDays(today, 1), addDays(today, 7))).filter((x) => !isDone(x)).length;
+    if (LITE) {
+      view.querySelector("#qdSum").innerHTML = [["over", "Quá hạn", od.length, "bad"], ["today", "Hôm nay", n((x) => x.d === today && !isDone(x))], ["next", "7 ngày tới", nextN], ["done", "Đã xong", n((x) => x.d === today && (x.st === "done" || x.st === "late"))]]
+        .map(([k, t, v, c]) => `<button type="button" class="hn-chip${k === tab ? " on" : ""}${c && v ? " " + c : ""}" data-m="${k}"><b>${v}</b><span>${t}</span></button>`).join("");
+      return;
+    }
     view.querySelector("#qdSum").innerHTML = [["bad", "Quá hạn", od.length], ["warn", "Hôm nay còn", n((x) => x.d === today && !isDone(x))], ["ok", "Đã xong", n((x) => x.d === today && isDone(x))], ["info", "Sắp tới", nextN]]
       .map(([c, t, v]) => `<div class="qlchip ${c}"><b>${v}</b><span>${t}</span></div>`).join("");
   }
   function draw() {
     summary();
-    if (tab === "today") {
+    if (tab === "today" || tab === "done") {
       const l = items(today, today);
       body.innerHTML = (l.length ? listHtml(l) : '<div class="empty">Hôm nay không có việc.</div>') + notice();
     } else if (tab === "over") {
       const l = overdue();
       const miss = new Map(); for (const x of l.filter((x) => x.kind === "job")) miss.set(x.j.staff_id, (miss.get(x.j.staff_id) || 0) + 1);
-      body.innerHTML = `${l.length ? listHtml(l, true) : '<div class="empty">Không có việc quá hạn.</div>'}
-        ${miss.size ? `<section class="card"><div class="card-h"><h2>Ai chưa nộp việc</h2><span class="small muted">${miss.size} người</span></div>${[...miss].map(([id, k]) => `<div class="qlrow"><div class="t">${esc(name(id))}</div><span class="pill bad">${k} việc</span></div>`).join("")}</section>` : ""}${notice()}`;
+      body.innerHTML = `${l.length ? listHtml(l, true) : LITE ? '<div class="hn-none">Không có việc quá hạn.</div>' : '<div class="empty">Không có việc quá hạn.</div>'}${missedHtml()}
+        ${miss.size && !LITE ? `<section class="card"><div class="card-h"><h2>Ai chưa nộp việc</h2><span class="small muted">${miss.size} người</span></div>${[...miss].map(([id, k]) => `<div class="qlrow"><div class="t">${esc(name(id))}</div><span class="pill bad">${k} việc</span></div>`).join("")}</section>` : ""}${notice()}`;
     } else {
       const days = Array.from({ length: 7 }, (_, i) => addDays(today, i + 1));
-      const all = items(days[0], days[6]).filter((x) => x.st !== "done");
+      const all = items(days[0], days[6]).filter((x) => !isDone(x));
       const cnt = (d) => group(all.filter((x) => x.d === d)).length;
       const l = all.filter((x) => x.d === pick);
       body.innerHTML = `<div class="qldays">${days.map((d, i) => `<button type="button" class="qlday${d === pick ? " on" : ""}${cnt(d) ? "" : " zero"}" data-day="${d}"><small>${i === 0 ? "Mai" : dow(d)}</small><b>${dm(d)}</b><span>${cnt(d)}</span></button>`).join("")}</div>
@@ -168,7 +187,9 @@ export async function render(view, _p, ctx = {}, opt = {}) {
   }
 
   view.querySelector("#qdSeg").onclick = (e) => { const b = e.target.closest("[data-m]"); if (!b) return; tab = b.dataset.m; view.querySelectorAll("#qdSeg .btn").forEach((y) => y.classList.toggle("on", y === b)); draw(); };
+  if (LITE) view.querySelector("#qdSum").onclick = (e) => { const b = e.target.closest("[data-m]"); if (!b) return; tab = b.dataset.m; full = false; draw(); };
   body.onclick = (e) => {
+    if (e.target.closest("[data-full]")) { full = !full; return draw(); }
     const dy = e.target.closest("[data-day]"); if (dy) { pick = dy.dataset.day; return draw(); }
     const o = e.target.closest("[data-open]"); if (o) { const [k, id, d] = o.dataset.open.split("|"); open(k, id, d); }
   };
