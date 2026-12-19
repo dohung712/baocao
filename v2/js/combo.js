@@ -168,6 +168,7 @@ export function mountCombo(el, c) {
 export async function openCombo(c) {
   const own = S.me?.staff_id === c.staff_id, mgr = isManager();
   if (!own && !mgr) { toast("Đây không phải thẻ của bạn"); return false; }
+  if (own && !mgr && !(await (await import("./day-commit.js")).commitGate())) return false;   // D131 nhận cam kết trước
   const st = stateOf(c), [ic, lb, cls] = STATE[st];
   let F = null;
   const v = await modal(`<h3>${CARDS[c.k][0]} ${CARDS[c.k][1]}</h3>

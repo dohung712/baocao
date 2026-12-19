@@ -190,7 +190,7 @@ function drawHome(box) {
     <section class="hn-card hn-navs">${nv && g.total ? navRow("td", "Thi đua của tôi", `${g.ok}/${g.total} môn dự kiến từ 100%`, `${g.giu.length + g.keo.length + g.xa.length} môn cần đẩy`) : ""}${rk ? navRow("rk", "Xếp hạng", `Doanh thu ${rk.rev || "chưa có"}, thi đua ${rk.con || "chưa có"}`, rk.rev || rk.con) : ""}</section>
     <section class="hn-card"><div class="hn-h"><h2>Lịch ca 7 ngày</h2><button class="hn-link" type="button" data-team>Ca cả nhóm</button></div>
       ${D.shifts.length ? weekStrip(D.shifts, D.pend, today) : `<p class="hn-none">Chưa có lịch ca.</p>`}
-      <div class="hn-foot"><button type="button" class="hn-link" data-fix>Ca chưa đúng hoặc vừa đổi ca? Gửi quản lý duyệt</button></div></section>
+      <div class="hn-foot"><button type="button" class="hn-link" data-fix>Ca chưa đúng hoặc vừa đổi ca? Tự sửa lại</button></div></section>
     <section id="empShot" hidden></section>
     <details class="hn-card hn-jobs" data-k="apps"><summary><span class="hn-t"><b>Mục khác</b><small>Lịch bận, vệ sinh, báo cáo, hướng dẫn</small></span><i aria-hidden="true">›</i></summary>${appsHtml()}</details></div>`;
   const navs = box.querySelector(".hn-navs"); if (!navs.children.length) navs.remove();

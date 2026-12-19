@@ -6,6 +6,8 @@ import { multLabel } from "../star-rules.js";
 import { openCum } from "../cumulative.js";
 import { keepTodo } from "../simplify.js";
 import { pgReport, isPgStaff } from "./report-pg.js";
+import { commitGate } from "../day-commit.js";   // D131
+import { val as cVal } from "../commit-image.js";
 import { splitCombo, mountCombo } from "../combo.js";   // D122 bước 1 = thẻ 🌙 Cuối ca
 
 const LS_STAFF = "thidua-v2-staff";
@@ -95,13 +97,16 @@ async function load() {
   st.extra = p?.content || ""; st.extraStars = p ? String(p.stars) : "";
   const { data: rv } = await sb.from("revenue_entries").select("amount").eq("staff_id", st.staffId).eq("entry_date", st.date).eq("kind", "daily");
   st.revenueOld = rv?.[0]?.amount ?? null; st.revenue = st.revenueOld == null ? "" : String(+st.revenueOld);
-  const [md, td, cj] = await Promise.all([
+  const [md, td, cj, dcr] = await Promise.all([
     sb.from("media_reports").select("posts,line_reports").eq("staff_id", st.staffId).eq("report_date", st.date).then((r) => r.data || []).catch(() => []),
     todoAll(),
     // D122: thẻ gộp hôm nay của NV (🌙 Cuối ca → bước 1 của báo cáo; 📣 Truyền thông → tự điền ô truyền thông)
     sb.from("jobs").select("*").eq("staff_id", st.staffId).gte("due_at", new Date(`${st.date}T00:00:00+07:00`).toISOString()).lt("due_at", new Date(`${st.date}T23:59:59+07:00`).toISOString())
       .then((r) => (r.data || []).filter((j) => j.combo)).catch(() => []),
+    sb.from("day_commits").select("*").eq("staff_id", st.staffId).eq("d", st.date).maybeSingle().then((r) => r.data).catch(() => null),   // D131 cam kết của ngày
   ]);
+  st.dc = dcr?.accepted_at ? dcr : null; st.dcAct = dcr?.rep?.acts || "";
+  st.dcGot = Object.fromEntries((dcr?.rep?.items || []).map((x) => [x.n, String(x.got)]));
   const cards = splitCombo(cj).cards;
   st.cuoi = cards.find((c) => c.k === "cuoi" && c.items.some((j) => j.status === "todo" && !j.excused) && new Date(c.due_at).getUTCHours() + 7 >= 20) || null;   // ca đóng cửa (hạn ≥ 20:00)
   st.ttCard = cards.find((c) => c.k === "tt") || null;
@@ -168,6 +173,7 @@ function drawBody() {
     ${needRev() ? `<div class="card rev-card" style="margin-top:12px" id="revCard"><div class="card-h"><h3>💰 Doanh thu quy đổi trong ca <span class="req">* bắt buộc</span></h3></div>
       <label class="rev-in"><span>DT QĐ ngày ${dm(st.date)} <span class="muted">(${esc(setting("REVENUE_UNIT", ""))})</span></span><input id="xRev" type="number" step="any" min="0" inputmode="decimal" enterkeyhint="done" value="${esc(st.revenue)}" placeholder="Nhập số, không bán được ghi 0"></label>
       <p class="tiny muted" style="margin:6px 0 0">Tính vào điểm xếp hạng (lũy kế tháng).</p></div>` : ""}
+    ${dcCard()}
     ${needMedia() ? `<div class="card media-card" style="margin-top:12px" id="mediaCard"><div class="card-h"><h3>📣 Báo cáo truyền thông ngày</h3><span class="tiny muted">${st.mediaAuto ? "✨ tự điền từ thẻ 📣 Truyền thông — sửa nếu cần" : "chọn số, không có chọn 0"}</span></div>
       ${MEDIA.map(([k, l]) => `<div class="media-row"><span>${l}</span><div class="media-pick" data-mk="${k}">${[0, 1, 2, 3].map((n) => `<button type="button" data-mv="${n}" class="${st.media[k] === String(n) ? "on" : ""}">${n}</button>`).join("")}
         <input type="number" min="0" max="99" step="1" inputmode="numeric" data-mi="${k}" placeholder="Khác" value="${Number(st.media[k]) > 3 ? esc(st.media[k]) : ""}" class="${Number(st.media[k]) > 3 ? "on" : ""}"></div></div>`).join("")}</div>` : ""}
@@ -198,8 +204,13 @@ function drawBody() {
     // Enter → ô kế tiếp đang hiện (bỏ qua môn trong nhóm đang thu gọn)
     if (e.key === "Enter" && e.target.matches("input.actual")) { e.preventDefault(); const all = $$("input.actual", rows).filter((x) => x.offsetParent); const i = all.indexOf(e.target); (all[i + 1] || $("#btnSend"))?.focus(); }
   });
+  $("#dcRep")?.addEventListener("input", (e) => {
+    if (e.target.matches("[data-dcg]")) st.dcGot[e.target.dataset.dcg] = e.target.value; else if (e.target.id === "dcAct") st.dcAct = e.target.value;
+    $("#dcRep").classList.remove("miss"); drawDc();
+  });
+  drawDc();
   $("#xItem").oninput = (e) => { st.extra = e.target.value; };
-  $("#xRev")?.addEventListener("input", (e) => { st.revenue = e.target.value; $("#revCard")?.classList.remove("miss"); drawSum(); });
+  $("#xRev")?.addEventListener("input", (e) => { st.revenue = e.target.value; $("#revCard")?.classList.remove("miss"); drawSum(); drawDc(); });
   $("#xStars").oninput = (e) => { const mx = hotMax(); if (Number(e.target.value) > mx) e.target.value = String(mx); st.extraStars = e.target.value; };
   $("#xPicks")?.addEventListener("click", (e) => { const b = e.target.closest("[data-hp]"); if (!b) return; const h = hotPicks()[Number(b.dataset.hp)]; if (!h) return;
     st.extra = h.t; st.extraStars = String(Math.min(hotMax(), Number(h.s) || 0)); $("#xItem").value = st.extra; $("#xStars").value = st.extraStars;
@@ -213,6 +224,38 @@ function drawBody() {
     st.media[k] = i.value === "" ? "" : String(Math.max(0, Math.floor(Number(i.value) || 0))); drawMedia(k, true);
   });
 }
+// ---------- D131 Cam kết hôm nay: % hoàn thành + hành động đã làm ----------
+const ACT_MIN = 30;
+const dcPct = (got, q) => (Number(q) > 0 ? Math.round((Math.max(0, Number(got) || 0) * 100) / Number(q)) : 100);
+function dcNow() {   // số đang nhập → cùng cách tính với máy chủ (day_commit_report)
+  const it = (st.dc.pick || []).map((x) => { const got = Math.max(0, Number(st.dcGot[x.n] ?? "") || 0); return { n: x.n, q: Number(x.q), sl: !!x.sl, got, pct: dcPct(got, x.q) }; }), rev = Math.max(0, Number(needRev() ? st.revenue : st.dcGot[""]) || 0), rp = dcPct(rev, st.dc.rev);
+  return { rev, rev_q: Number(st.dc.rev), rev_pct: rp, items: it, pct: Math.round([rp, ...it.map((x) => x.pct)].reduce((a, v) => a + Math.min(100, v), 0) / (it.length + 1)), acts: st.dcAct.trim() };
+}
+const dcCls = (p) => (p >= 100 ? "ok" : p >= 70 ? "warn" : "bad");
+function dcCard() {
+  if (!st.dc) return "";
+  const row = (n, q, sl, input) => `<div class="dcr-row"><div><b>${esc(n)}</b><small>Cam kết ${cVal(q, sl)}</small></div>${input}<span class="hn-st" data-dcp="${esc(n)}"></span></div>`;
+  return `<div class="card dcr" style="margin-top:12px" id="dcRep"><div class="card-h"><h3>Hoàn thành cam kết <span class="req">* bắt buộc</span></h3><b class="dcr-all" id="dcAll"></b></div>
+    ${row("Doanh thu", st.dc.rev, false, needRev() ? `<output id="dcRev"></output>` : `<input type="number" min="0" step="any" inputmode="decimal" data-dcg="" value="${esc(st.dcGot[""] ?? "")}" placeholder="0" aria-label="Doanh thu đạt">`)}
+    ${(st.dc.pick || []).map((x) => row(x.n, x.q, x.sl, `<label class="dcr-in"><input type="number" min="0" step="any" inputmode="decimal" data-dcg="${esc(x.n)}" value="${esc(st.dcGot[x.n] ?? "")}" placeholder="0" aria-label="Đạt ${esc(x.n)}"><small>${x.sl ? "cái" : "triệu"}</small></label>`)).join("")}
+    <label class="dcr-act"><span>Hành động đã làm để đạt cam kết</span><textarea id="dcAct" rows="4" maxlength="800" placeholder="Ghi rõ đã làm gì, với bao nhiêu khách, kết quả ra sao. Mỗi việc 1 dòng.&#10;VD: Gọi 10 khách cũ, 2 khách hẹn chiều mai&#10;Tư vấn kèm laptop cho 3 khách mua máy, chốt 1">${esc(st.dcAct)}</textarea><small id="dcLen"></small></label></div>`;
+}
+function drawDc() {
+  const el = $("#dcRep"); if (!el) return; const r = dcNow(), n = r.acts.length;
+  const set = (name, p) => { const x = el.querySelector(`[data-dcp="${CSS.escape(name)}"]`); if (x) { x.className = "hn-st " + dcCls(p); x.textContent = p + "%"; } };
+  set("Doanh thu", r.rev_pct); r.items.forEach((x) => set(x.n, x.pct)); const o = $("#dcRev"); if (o) o.textContent = cVal(r.rev);
+  $("#dcAll").textContent = `${r.pct}%`; $("#dcLen").textContent = n >= ACT_MIN ? "" : `Cần thêm ít nhất ${ACT_MIN - n} ký tự, phần này hiện trong ảnh báo cáo.`;
+}
+async function saveDc() {   // trước khi gửi báo cáo: NV bắt buộc, QL nộp hộ thì có ghi mới lưu
+  if (!st.dc) return true; const r = dcNow();
+  if (r.acts.length < ACT_MIN) {
+    if (isManager()) return true;
+    const c = $("#dcRep"); c?.classList.add("miss"); c?.scrollIntoView({ block: "center", behavior: "smooth" }); $("#dcAct")?.focus(); toast("Ghi rõ hành động đã làm để đạt cam kết rồi mới gửi báo cáo", 4500); return false;
+  }
+  const x = await rpc("day_commit_report", { p_staff: st.staffId, p_date: st.date, p_rev: r.rev, p_items: r.items.map((i) => ({ n: i.n, got: i.got })), p_acts: r.acts }); st.dc.rep = x?.rep || r; return true;
+}
+const dcText = () => { const r = st.dc?.rep; return r ? [`Hoàn thành cam kết ${r.pct}%`, `- Doanh thu ${cVal(r.rev)}/${cVal(r.rev_q)} (${r.rev_pct}%)`, ...r.items.map((x) => `- ${x.n} ${cVal(x.got, x.sl)}/${cVal(x.q, x.sl)} (${x.pct}%)`), "Hành động đã làm:", r.acts] : []; };
+
 function drawMedia(k, typing = false) {
   const box = $(`#mediaCard [data-mk="${k}"]`); if (!box) return;
   box.querySelectorAll("[data-mv]").forEach((b) => b.classList.toggle("on", b.dataset.mv === st.media[k]));
@@ -323,7 +366,14 @@ function drawSum() {
 async function submit(reason = null) {
   if (!itemsFilled()) return toast("Số thực đạt không được âm");
   if (!revFilled()) { const c = $("#revCard"); c?.classList.add("miss"); c?.scrollIntoView({ block: "center", behavior: "smooth" }); $("#xRev")?.focus(); return toast("Nhập doanh thu QĐ trong ca (không bán được ghi 0)"); }
-  const btn = $("#btnSend"); btn.disabled = true; st.busy = true;
+  const btn = $("#btnSend");
+  if (st.date === vnToday() && !st.dc && !isManager()) {   // D131: chưa nhận cam kết thì nhận trước; nhận xong tải lại để điền % và hành động
+    const a = st.inputs, rv = st.revenue, md = st.media; if (!(await commitGate())) return;
+    const { data } = await sb.from("day_commits").select("*").eq("staff_id", st.staffId).eq("d", st.date).maybeSingle();
+    if (data?.accepted_at) { st.dc = data; st.inputs = a; st.revenue = rv; st.media = md; drawBody(); $("#dcRep")?.scrollIntoView({ block: "center" }); return toast("Điền kết quả cam kết và hành động đã làm rồi gửi lại", 4500); }
+  }
+  btn.disabled = true; st.busy = true;
+  try { if (!(await saveDc())) { st.busy = false; btn.disabled = false; return; } } catch (e) { st.busy = false; btn.disabled = false; return toast(errMsg(e), 5000); }
   // D122 bước 1: thẻ 🌙 Cuối ca phải xong hết các dòng đang mở rồi mới gửi báo cáo
   if (st.cb?.open && !st.cbDone) {
     try { const r = await st.cb.submit(true); st.cbDone = true; toast("🌙 Cuối ca: " + (r.message || "đã lưu"), 3000); }
@@ -374,6 +424,7 @@ async function showDone(res) {
   const ok = items.filter((r) => r.status === "Về số");
   const text = [
     `📝 BÁO CÁO THI ĐUA ${dmy(st.date)} – ${s.name || st.staffId}`,
+    ...dcText(),
     `✅ Về số ${ok.length}/${items.length} môn · Sao ca: ${sign(res.day_change)}⭐ · Tổng: ${fmt(res.total_star)}⭐`,
     ...items.map((r) => `${r.status === "Về số" ? "✅" : r.compensation === "TANG_CA" ? "⏰" : r.compensation === "GHI_NHAN" ? "▫️" : "❌"} ${r.itemName}: ${fmt(r.actual, 2)}/${fmt(r.target, 2)} (${r.rate}%)${r.starChange ? " " + sign(r.starChange) + "⭐" : ""}`),
     ...res.rows.filter((r) => ["PHAT_TRE", "TIKTOK_PHAT"].includes(r.compensation)).map((r) => `⚠️ ${r.itemName}: ${sign(r.starChange)}⭐`),
@@ -404,7 +455,7 @@ async function imageBlob(rows, late, dayChange, total, fresh = false) {
   const ex = st.form.existing?.find((r) => r.submitted_at);
   return reportPng({ store: setting("STORE_NAME", "") || "Thi Đua & BXH", name: s.name || st.staffId, id: st.staffId, dept: s.dept || "", date: st.date, dateLabel: `${dow(st.date)} ${dmy(st.date)}`,
     updatedAt: !fresh && ex ? new Date(ex.submitted_at) : new Date(), prevDay: lastDay || null,
-    rows, late, dayChange, total, totalBefore: total - dayChange, okCount: rows.filter((r) => r.status === "Về số").length,
+    rows, late, commit: st.dc?.rep || null, dayChange, total, totalBefore: total - dayChange, okCount: rows.filter((r) => r.status === "Về số").length,
     revenue: st.revenue !== "" ? Number(st.revenue) : null, unit: setting("REVENUE_UNIT", ""), extra: st.extra.trim(), extraStars: Number(st.extraStars) || 0,
     media: needMedia() && (st.media.posts !== "" || st.media.line !== "") ? { posts: Number(st.media.posts) || 0, line: Number(st.media.line) || 0 } : null,
     todo: (st.todo || []).slice().sort((a, b) => (LV[a.lv] ?? 3) - (LV[b.lv] ?? 3)) });

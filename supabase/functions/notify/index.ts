@@ -175,7 +175,7 @@ async function compose(kind: string, date: string, cfg: Record<string, any>, opt
   }
   if (kind === "busydl") {
     const mon = addDays(date, 8 - (new Date(date + "T00:00:00Z").getUTCDay() || 7));
-    const rows = await rest(`busy?select=busy_date,staff_id,type&busy_date=gte.${mon}&busy_date=lte.${addDays(mon, 6)}`);
+    const rows = await rest(`busy?select=busy_date,staff_id,type&or=(need_ok.is.false,off_ok.is.true)&busy_date=gte.${mon}&busy_date=lte.${addDays(mon, 6)}`);
     return { text: busyDeadlineMsg(store, date, mon, String(cfg.BUSY_DEADLINE_HM || "22:00"), rows, names), period: date };
   }
   if (kind === "cum") {
@@ -194,7 +194,7 @@ async function compose(kind: string, date: string, cfg: Record<string, any>, opt
   if (kind === "flyer") return { text: await flyerText(date, store, null), period: date };
   if (kind === "flyerpre") return { text: await flyerText(date, store, null, undefined, Number(cfg.FLYER_REMIND_BEFORE_MIN ?? 120) || 120), period: date };
   if (kind === "flyernew") return { text: await flyerNewText(store, false), period: date };
-  if (kind === "busy") return { text: busyMsg(store, date, await rest(`busy?select=busy_date,staff_id,type,shifts&busy_date=eq.${addDays(date, 1)}`), names), period: date };
+  if (kind === "busy") return { text: busyMsg(store, date, await rest(`busy?select=busy_date,staff_id,type,shifts&or=(need_ok.is.false,off_ok.is.true)&busy_date=eq.${addDays(date, 1)}`), names), period: date };
   if (kind === "rs") return { text: rsMsg(store, date, vnParts().hm, await rest(`roadshow?select=rs_date,rs_time,staff_id,photos,km,minutes&rs_date=gte.${addDays(date, -7)}&rs_date=lte.${addDays(date, 1)}`), names), period: date };
   if (kind === "service") {
     const to = addDays(wstart, -1), from = addDays(wstart, -7);

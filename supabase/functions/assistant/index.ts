@@ -10,7 +10,7 @@ async function context() {
     rest("staff_stars?select=id,name,dept,total_star&hidden=eq.false&order=sort,id"),
     rest(`daily_results?select=report_date,staff_id,item_name,actual,rate_pct,star_change,status,compensation&report_date=gte.${from30 < month ? from30 : month}&limit=20000`),
     rpc("current_streaks", {}),
-    rest(`busy?select=busy_date,staff_id,type,shifts&busy_date=gte.${addDays(today, -7)}&busy_date=lte.${in7}`),
+    rest(`busy?select=busy_date,staff_id,type,shifts&or=(need_ok.is.false,off_ok.is.true)&busy_date=gte.${addDays(today, -7)}&busy_date=lte.${in7}`),
     rest(`cleaning?select=clean_date,staff_id,photos&clean_date=gte.${addDays(today, -7)}&clean_date=lte.${in7}`),
     rest(`roadshow?select=rs_date,rs_time,staff_id,photos,km,minutes&rs_date=gte.${addDays(today, -7)}&rs_date=lte.${in7}`),
     rest(`tiktok_submissions?select=staff_id,due,status,reward,submit_date&due=gte.${from30}`),

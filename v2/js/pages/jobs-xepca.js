@@ -43,11 +43,13 @@ export async function xepTab(body, alive) {
   if (!alive()) return;
   const busyAll = br.data || [];
   // D37: OFF hợp lệ = đã gửi BCNB và (top thi đua HOẶC top doanh thu trong siêu thị — lũy kế tháng HOẶC T2–T5 tuần hiện tại) hoặc QL đã duyệt
-  const topN = Number(store?.off_top) || 2, offs = busyAll.filter((b) => b.type === "OFF");
+  const topN = Number(store?.off_top) || 2, offs = busyAll.filter((b) => b.type === "OFF" || b.need_ok);   // D131: siêu thị dưới đích thì cả lịch bận cũng phải duyệt
   let tops = null;
-  if (offs.some((b) => b.bcnb && b.off_ok == null)) tops = await offTops(staffAll.map((s) => s.id), topN);
+  if (offs.some((b) => !b.need_ok && b.bcnb && b.off_ok == null)) tops = await offTops(staffAll.map((s) => s.id), topN);
   if (!alive()) return;
-  const offSt = (b) => { if (b.type !== "OFF") return { ok: true };
+  const offSt = (b) => { const bn = b.type === "OFF" ? "OFF" : `bận ca ${(b.shifts || []).join(", ")}`;
+    if (b.need_ok) return b.off_ok === true ? { ok: true, k: "qlok", t: `✅ Đã duyệt ${bn}` } : b.off_ok === false ? { ok: false, k: "qlno", t: `⛔ Không duyệt ${bn}` } : { ok: false, k: "wait", t: `⏳ Xin ${bn}, siêu thị dưới đích, chờ quản lý duyệt${b.type === "OFF" && !b.bcnb ? " (chưa gửi BCNB)" : ""}` };
+    if (b.type !== "OFF") return { ok: true };
     if (!b.bcnb) return { ok: false, k: "nobcnb", t: "⛔ Chưa gửi BCNB — không xếp OFF" };
     if (b.off_ok === true) return { ok: true, k: "qlok", t: "✅ QL đã duyệt OFF" };
     if (b.off_ok === false) return { ok: false, k: "qlno", t: "⛔ QL không duyệt OFF" };
@@ -134,9 +136,9 @@ export async function xepTab(body, alive) {
     <p class="tiny muted">Dòng cuối: số người All In One đã xếp / cần (đỏ = thiếu, cam = dư). ✏️ viền cam = đã sửa, NV chưa thấy (🚀 để cập nhật) · 🛌 OFF hợp lệ · 🛌⏳ xin OFF chờ QL duyệt · 🛌✗ xin OFF không được xếp · ⏳ bận ca · 👥 cặp trái ca đang trùng giờ · ô đỏ = trùng lịch bận · 🟧 ô viền cam = 2 ngày liền cùng loại / tối → Ca 1 / ngày quá ngắn (rê chuột xem lý do). ☀️ / 🌙 / 🔁 / ✂️ dưới cột Giờ: số ngày sáng / tối / dài / gãy.</p>
     ${rep ? statsTable(rep, cfg) : ""}`}
   </div>
-  ${store && offRows.length ? `<div class="card" style="margin-bottom:14px"><div class="card-h"><h3>🛌 Xin OFF tuần này (${offRows.length})</h3><span class="small muted">Tự xếp OFF khi đã gửi BCNB + top ${topN} thi đua hoặc doanh thu (lũy kế tháng hoặc T2–T5 tuần hiện tại)</span></div>
+  ${store && offRows.length ? `<div class="card" style="margin-bottom:14px"><div class="card-h"><h3>🛌 Xin OFF / bận cần xét tuần này (${offRows.length})</h3><span class="small muted">Tự xếp OFF khi đã gửi BCNB + top ${topN} thi đua hoặc doanh thu (lũy kế tháng hoặc T2–T5 tuần hiện tại)</span></div>
     ${offRows.map(({ b, s }) => `<div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding:6px 0"><span><b>${dow(b.busy_date)} ${dm(b.busy_date)}</b> · ${esc(nm(b.staff_id))} — <span class="small">${esc(s.t)}</span></span>
-      <span class="row" style="gap:4px">${s.k === "wait" || s.k === "qlno" ? `<button class="btn small primary" type="button" data-offok="${esc(b.staff_id)}|${b.busy_date}|1">✅ Cho OFF</button>` : ""}${s.k === "wait" || s.k === "qlok" ? `<button class="btn small" type="button" data-offok="${esc(b.staff_id)}|${b.busy_date}|0">⛔ Không</button>` : ""}${s.k === "qlok" || s.k === "qlno" ? `<button class="btn small ghost" type="button" data-offok="${esc(b.staff_id)}|${b.busy_date}|">Xét lại</button>` : ""}</span></div>`).join("")}
+      <span class="row" style="gap:4px">${s.k === "wait" || s.k === "qlno" ? `<button class="btn small primary" type="button" data-offok="${esc(b.staff_id)}|${b.busy_date}|1">✅ Duyệt</button>` : ""}${s.k === "wait" || s.k === "qlok" ? `<button class="btn small" type="button" data-offok="${esc(b.staff_id)}|${b.busy_date}|0">⛔ Không</button>` : ""}${s.k === "qlok" || s.k === "qlno" ? `<button class="btn small ghost" type="button" data-offok="${esc(b.staff_id)}|${b.busy_date}|">Xét lại</button>` : ""}</span></div>`).join("")}
     ${tops?.err ? `<p class="tiny neg">Không đọc được xếp hạng: ${esc(tops.err)}</p>` : ""}
     <p class="tiny muted">Duyệt / không duyệt xong bấm 🔁 Xếp lại để lịch cập nhật. NV chưa gửi BCNB thì tool không xếp OFF (QL muốn cho nghỉ thì bấm ô để sửa tay).</p></div>` : ""}
   ${store ? learnCard(store, cfg) : ""}
@@ -177,7 +179,7 @@ export async function xepTab(body, alive) {
     const sc = e.target.closest("[data-store]"); if (sc) { X.store = sc.dataset.store; X.dirty = false; return redraw(); }
     if (e.target.closest("#xpHrmGo")) { await hrmGo(); return; }
     const oo = e.target.closest("[data-offok]");
-    if (oo) { const [sid, d, v] = oo.dataset.offok.split("|"); try { const r = await rpc("busy_off_decide", { p_staff: sid, p_date: d, p_ok: v === "" ? null : v === "1" }); toast(r.message + " — bấm 🔁 Xếp lại để cập nhật lịch", 4000); } catch (x) { err(x); } return redraw(); }
+    if (oo) { const [sid, d, v] = oo.dataset.offok.split("|"); try { const r = await rpc("busy_off_decide", { p_staff: sid, p_date: d, p_ok: v === "" ? null : v === "1" }); if (r.text) callFn("push", { mode: "send", ids: [sid], title: "📋 Kết quả duyệt", body: r.text, tag: "agent-res" }).catch(() => {}); toast(r.message + " — bấm 🔁 Xếp lại để cập nhật lịch", 4000); } catch (x) { err(x); } return redraw(); }
     // D37 📚 học theo lịch cũ
     if (e.target.closest("#xlDb")) {
       const b = e.target.closest("#xlDb"); b.disabled = true; b.textContent = "Đang học…";

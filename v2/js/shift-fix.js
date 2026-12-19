@@ -1,4 +1,4 @@
-// D76 ✏️ Sửa ca: NV đổi ca / thấy ca trong tool chưa đúng → nhập ca đúng, gửi QL duyệt (QL tự sửa thì đổi ngay).
+// D76 ✏️ Sửa ca: NV đổi ca / thấy ca trong tool chưa đúng → nhập ca đúng là đổi ngay (D131), từ hôm qua tới 2 tuần; riêng đổi thành OFF thì QL duyệt.
 // PG: mở lịch tuần PG — tự sửa tuần sau tới 22:00 Chủ nhật, quá hạn thì gửi QL duyệt. Ngày đã sửa mang dấu ↔.
 import { esc, toast, modal, vnToday, addDays, dm, dow } from "./ui.js";
 import { sb, rpc, setting, staffById, errMsg, isManager } from "./store.js";
@@ -25,8 +25,8 @@ export async function openShiftFix(staffId, done) {
       { onOpen: (b) => { import("./pg-week.js").then((m) => m.pgWeekCard(b.querySelector("#sfPg"), staffId)).catch((e) => toast(errMsg(e), 4000)); } });
     return done?.();
   }
-  const today = vnToday(), days = [...Array(14)].map((_, i) => addDays(today, i)), slots = setting("SHIFT_SLOTS", []) || [], mgr = isManager();
-  const [{ data, error }, pend] = await Promise.all([sb.from("shifts").select("d,slots,ranges,fixed_at").eq("staff_id", staffId).gte("d", today).lte("d", days[13]), pendingFix(staffId)]);
+  const today = vnToday(), days = [...Array(15)].map((_, i) => addDays(today, i - 1)), slots = setting("SHIFT_SLOTS", []) || [], mgr = isManager();
+  const [{ data, error }, pend] = await Promise.all([sb.from("shifts").select("d,slots,ranges,fixed_at").eq("staff_id", staffId).gte("d", days[0]).lte("d", days[14]), pendingFix(staffId)]);
   if (error) return toast(errMsg(error), 5000);
   const cur = new Map((data || []).map((x) => [x.d, x.slots || []])), edit = new Map();
   const txt = (l) => (l === undefined ? "chưa có lịch" : l.length ? slotText(l, slots) : "OFF");
@@ -41,11 +41,11 @@ export async function openShiftFix(staffId, done) {
       <p class="small" style="margin:8px 0 4px"><b>Ca đúng của ngày này</b></p>
       <div class="sf-slots">${[1, 2, 3, 4, 5, 6].map((i) => `<button type="button" data-sfs="${i}" class="${!v.off && v.list.includes(i) ? "on" : ""}" aria-pressed="${!v.off && v.list.includes(i)}">Ca ${i}<small>${esc(slots[i - 1] || "")}</small></button>`).join("")}
         <button type="button" data-sfs="off" class="off ${v.off ? "on" : ""}" aria-pressed="${v.off}">OFF<small>nghỉ</small></button></div>
-      ${ch.length ? `<ul class="sf-sum">${ch.map(([d, x]) => `<li><b>${dow(d)} ${dm(d)}</b>: ${esc(txt(cur.get(d)))} → <b>${esc(x.off ? "OFF" : slotText(x.list, slots))}</b></li>`).join("")}</ul>` : `<p class="tiny muted">Chọn ngày, bấm đúng các ca bạn làm. Đổi nhiều ngày thì chọn lần lượt rồi gửi 1 lần.</p>`}`;
+      ${ch.length ? `<ul class="sf-sum">${ch.map(([d, x]) => `<li><b>${dow(d)} ${dm(d)}</b>: ${esc(txt(cur.get(d)))} → <b>${esc(x.off ? "OFF" : slotText(x.list, slots))}</b></li>`).join("")}</ul>` : `<p class="tiny muted">Chọn ngày, bấm đúng các ca bạn làm. Đổi nhiều ngày thì chọn lần lượt rồi lưu 1 lần.</p>`}${!mgr && ch.some(([, x]) => x.off) ? `<p class="small neg">Ngày đổi thành OFF phải chờ quản lý duyệt, ca cũ giữ nguyên tới lúc đó.</p>` : ""}`;
   };
   const v = await modal(`<h3>✏️ Sửa ca ${mgr ? "" : "của tôi"}</h3><div id="sfBody">${body()}</div>
-    <label>Lý do ${mgr ? "(không bắt buộc)" : "(để QL duyệt nhanh)"}<input id="sfNote" maxlength="150" placeholder="VD: đổi ca với bạn cùng quầy"></label>
-    <div class="modal-actions"><button class="btn" data-v="cancel">Huỷ</button><button class="btn primary" data-v="ok" id="sfOk">${mgr ? "💾 Cập nhật" : "📨 Gửi QL duyệt"}</button></div>`,
+    <label>Lý do ${mgr ? "(không bắt buộc)" : "(quản lý xem được)"}<input id="sfNote" maxlength="150" placeholder="VD: đổi ca với bạn cùng quầy"></label>
+    <div class="modal-actions"><button class="btn" data-v="cancel">Huỷ</button><button class="btn primary" data-v="ok" id="sfOk">${mgr ? "💾 Cập nhật" : "Lưu ca đúng"}</button></div>`,
     { onOpen: (b) => {
       b.querySelector("#sfOk").addEventListener("click", () => { note = b.querySelector("#sfNote").value.trim(); }, true);
       b.querySelector("#sfBody").addEventListener("click", (e) => {

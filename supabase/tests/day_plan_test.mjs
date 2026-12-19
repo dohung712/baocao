@@ -42,7 +42,7 @@ eq("ca gãy 1-2 + 5-6: giữa ca = lúc vào lại", ["07:30", "13:00", "18:00",
 eq("nghỉ", at([], "09:00"), null);
 eq("giờ ghi tay", at([], "10:00", [["10:00", "14:00"]]), "shift");
 eq("tin đầu ca", digestText({ k: "shift", plan: { rev_need: 57.7, items: [{ n: "Laptop", q: 22.4 }] }, prev: { verdict: "gan", got_rev: 20, rev: 30 }, jobs: [{ title: "Cuối ca", hm: "21:30" }] }),
-  { title: "Hôm nay bạn cần bán 57,7 tr", body: "Hôm trước bán 20 tr, cam kết 30 tr: chưa đạt\nĐẩy: Laptop 22,4 tr\n1 việc trong ca:\n• Cuối ca (hạn 21:30)\nBấm để nhận cam kết hôm nay" });
+  { title: "Hôm nay bạn cần bán 57,7 tr", body: "Hôm trước bán 20 tr, cam kết 30 tr: chưa đạt\nĐẩy: Laptop 22,4 tr\n1 việc trong ca:\n• Cuối ca (hạn 21:30)\nBấm để nhận cam kết hôm nay, trong 30 phút đầu ca" });
 eq("không có gì để nói thì không gửi", [digestText({ k: "shift" }), digestText({ k: "shift2" }), digestText({ k: "shift3", end: "22:00" })], [null, null, null]);
 eq("cuối ca", digestText({ k: "shift3", end: "22:00", jobs: [{ title: "Vệ sinh", hm: "21:30" }] }).title, "Sắp hết ca 22:00: còn 1 việc");
 

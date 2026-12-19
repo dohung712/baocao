@@ -1,6 +1,6 @@
 // CV → 📅 Lịch bận (làm lại 23/11/2026, D12d): đăng ký bận / OFF theo tuần trên điện thoại (bận theo đúng Ca 1–6 của tool sắp ca),
 // nối với lịch ca: file ca mới đọc vào → so với lịch bận → báo chỗ xếp nhầm (Telegram "shiftcheck" + thông báo QL + tab Đối chiếu).
-import { $, esc, toast, vnToday, vnHM, addDays, weekStart, dmy, dm, dow, shortName } from "../ui.js";
+import { $, esc, toast, confirmBox, vnToday, vnHM, addDays, weekStart, dmy, dm, dow, shortName } from "../ui.js";
 import { sb, S, rpc, isManager, visibleStaff, staffById, setting, errMsg } from "../store.js";
 
 const SL = () => { const s = setting("SHIFT_SLOTS", []); return Array.isArray(s) ? s : []; };
@@ -20,11 +20,17 @@ export async function busyWeek(bz, redraw) {
   W.staff = staff;
   if (!staff) { bz.innerHTML = `<div class="empty">Tài khoản chưa gắn mã nhân viên.</div>`; return; }
   const days = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(W.wk, i)), max = Number(setting("BUSY_MAX_STORE", 2)), myDept = staffById(staff)?.dept || "";
-  const [bq, sq, cq] = await Promise.all([
+  const [bq, sq, cq, gate] = await Promise.all([
     sb.from("busy").select("*").gte("busy_date", days[0]).lte("busy_date", days[6]),
     sb.from("shifts").select("d,slots").eq("staff_id", staff).gte("d", days[0]).lte("d", days[6]),
     rpc("shift_conflicts", { p_from: days[0], p_to: days[6] }).catch(() => []),
+    rpc("busy_gate", { p_staff: staff }).catch(() => null),   // D131
   ]);
+  // D131: siêu thị dự kiến dưới đích thì NV đăng ký phải chờ quản lý duyệt; nhận cam kết trễ từ lần 3 thì khoá tuần
+  const mgr = isManager(), need = !mgr && !!gate?.need, weekLock = (gate?.locks || []).includes(W.wk), P0 = (v) => `${Math.round(v)}%`;
+  const okNote = (b) => (b.off_ok === true ? `<p class="bw-ok ok">Quản lý đã duyệt.</p>` : b.off_ok === false ? `<p class="bw-ok bad">Quản lý không duyệt. Ngày này bạn đi làm bình thường.</p>` : `<p class="bw-ok wait"><b>Quản lý CHƯA DUYỆT.</b> Chưa tính là đăng ký thành công.</p>`);
+  const gateHtml = weekLock ? `<div class="banner bad"><div><b>Tuần này bị khoá đăng ký bận / OFF</b>Nhận cam kết trễ từ 3 lần trong tháng. Cần nghỉ thì gặp quản lý.</div></div>`
+    : gate?.need ? `<div class="banner bad"><div><b>Siêu thị đang bottom, cần nỗ lực cải thiện doanh thu và hiệu quả để đăng ký OFF</b>Siêu thị dự kiến ${P0(gate.fc)}, đích ${P0(gate.goal)}. ${mgr ? "Bạn này" : "Bạn"} dự kiến ${gate.mine == null ? "chưa có số" : P0(gate.mine)}. Đăng ký bận / OFF phải chờ quản lý duyệt mới thành công${gate.mine == null ? "" : `; cá nhân dự kiến từ ${P0(gate.goal)} trở lên thì đăng ký như bình thường`}.</div></div>` : "";
   const all = (bq.data || []).filter((b) => !staffById(b.staff_id)?.hidden);
   const mine = new Map(all.filter((b) => b.staff_id === staff).map((b) => [b.busy_date, b]));
   const sh = new Map((sq.data || []).map((x) => [x.d, x.slots || []]));
@@ -34,24 +40,26 @@ export async function busyWeek(bz, redraw) {
   const offNote = (b) => !b.bcnb ? `<p class="tiny neg" style="margin:4px 0 0">⛔ Chưa gửi BCNB → tool <b>không xếp OFF</b> ngày này.</p>`
     : b.off_ok === true ? `<p class="tiny pos" style="margin:4px 0 0">✅ Quản lý đã duyệt OFF.</p>` : b.off_ok === false ? `<p class="tiny neg" style="margin:4px 0 0">⛔ Quản lý không duyệt OFF ngày này.</p>`
     : `<p class="tiny muted" style="margin:4px 0 0">⏳ Đang top ${topN} thi đua hoặc doanh thu → tự được xếp OFF; chưa top thì quản lý xét duyệt.</p>`;
-  const dl = deadline(W.wk), locked = !isManager() && lockOn() && dl.passed;
+  const dl = deadline(W.wk), late = !mgr && lockOn() && dl.passed, locked = late || (!mgr && weekLock);
   const wkBtn = (off, label) => { const w = addDays(thisWk, off); return `<button type="button" data-bw="${w}" class="${w === W.wk ? "on" : ""}">${label}<small>${dm(w)}–${dm(addDays(w, 6))}</small></button>`; };
   bz.innerHTML = `<div class="card bw">
     <div class="seg bw-weeks">${wkBtn(0, "Tuần này")}${wkBtn(7, "Tuần sau")}${wkBtn(14, "2 tuần nữa")}</div>
     ${isManager() ? `<label class="small" style="margin-top:8px">Nhân viên<select id="bwStaff">${visibleStaff().map((s) => `<option value="${esc(s.id)}" ${s.id === staff ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>` : ""}
-    ${lockOn() ? `<div class="banner ${locked ? "bad" : "warn"} bw-dl"><div>${locked ? `🔒 Đã quá hạn đăng ký tuần này (${esc(dl.hm)} ${dl.label} ${dm(dl.day)}) — nhờ quản lý đăng ký hộ.` : `⏰ Hạn đăng ký tuần ${dm(W.wk)}–${dm(days[6])}: <b>${esc(dl.hm)} ${dl.label} ${dm(dl.day)}</b>. Sau hạn chỉ quản lý sửa được.`}</div></div>` : ""}
+    ${lockOn() ? `<div class="banner ${late ? "bad" : "warn"} bw-dl"><div>${late ? `🔒 Đã quá hạn đăng ký tuần này (${esc(dl.hm)} ${dl.label} ${dm(dl.day)}) — nhờ quản lý đăng ký hộ.` : `⏰ Hạn đăng ký tuần ${dm(W.wk)}–${dm(days[6])}: <b>${esc(dl.hm)} ${dl.label} ${dm(dl.day)}</b>. Sau hạn chỉ quản lý sửa được.`}</div></div>` : ""}
+    ${gateHtml}
     <p class="tiny muted" style="margin:6px 0 2px">Chọn từng ngày: <b>Đi làm</b> · <b>OFF</b> (nghỉ cả ngày) · <b>Bận</b> (bắt buộc chọn ca bận, chưa chọn ca thì chưa lưu). Mỗi siêu thị mỗi ngày tối đa <b>${max} người</b> đăng ký bận / OFF. Tool sắp ca dựa vào đây; khi có lịch ca mới, tool tự báo nếu bị xếp vào giờ bận.</p>
     <p class="tiny" style="margin:2px 0">🛌 <b>Xin OFF:</b> phải viết <b>báo cáo nội bộ (BCNB)</b> xin OFF rồi tick “Đã gửi BCNB”. Đang <b>top ${topN}</b> thi đua hoặc doanh thu (lũy kế từ ngày 1, hoặc T2–T5 tuần này) → được xếp OFF; chưa top thì quản lý xét duyệt. Chưa gửi BCNB thì có đăng ký cũng không xếp OFF.</p>
     <div class="bw-days">${days.map((d) => {
       const b = mine.get(d) || {}, has = mine.has(d), st = W.pend.has(d) ? "BAN" : has ? (b.type === "OFF" ? "OFF" : "BAN") : "";
-      const n = all.filter((x) => x.busy_date === d && x.staff_id !== staff && (staffById(x.staff_id)?.dept || "") === myDept).length + (has ? 1 : 0), full = !isManager() && n >= max && !has;
+      const n = all.filter((x) => x.busy_date === d && x.staff_id !== staff && !(x.need_ok && x.off_ok === false) && (staffById(x.staff_id)?.dept || "") === myDept).length + (has ? 1 : 0), full = !isManager() && n >= max && !has;
       const ro = locked || (!isManager() && d < today), s = sh.get(d), c = conf.get(d);
       return `<div class="bw-day ${st ? "has-" + st.toLowerCase() : ""} ${c ? "conf" : ""}" data-bd="${d}">
         <div class="bw-h"><b>${dow(d)} ${dm(d)}</b><span class="tiny muted">${n}/${max} người ${esc(myDept)} đăng ký</span></div>
         <div class="seg bw-type">${[["", "Đi làm"], ["OFF", "OFF"], ["BAN", "Bận"]].map(([v, l]) => `<button type="button" data-bt="${v}" class="${st === v ? "on" : ""}" ${ro || (full && v) ? "disabled" : ""}>${l}</button>`).join("")}</div>
         ${st === "BAN" ? `<div class="bw-ca">${[1, 2, 3, 4, 5, 6].map((i) => `<label class="${(b.shifts || []).includes(i) ? "on" : ""}"><input type="checkbox" value="${i}" ${(b.shifts || []).includes(i) ? "checked" : ""} ${ro ? "disabled" : ""}><b>Ca ${i}</b><small>${esc(SL()[i - 1] || "")}</small></label>`).join("")}</div>
           ${!(b.shifts || []).length ? `<p class="tiny neg" style="margin:4px 0 0">⚠️ Chọn ít nhất 1 ca bận — chưa chọn ca thì <b>chưa đăng ký</b>.</p>` : ""}` : ""}
-        ${st === "OFF" ? `<label class="chk bw-bcnb" style="margin-top:6px"><input type="checkbox" data-bcnb="${d}" ${b.bcnb ? "checked" : ""} ${ro ? "disabled" : ""}> 📝 Đã gửi BCNB xin OFF</label>${offNote(b)}` : ""}
+        ${st === "OFF" ? `<label class="chk bw-bcnb" style="margin-top:6px"><input type="checkbox" data-bcnb="${d}" ${b.bcnb ? "checked" : ""} ${ro ? "disabled" : ""}> 📝 Đã gửi BCNB xin OFF</label>${b.need_ok ? "" : offNote(b)}` : ""}
+        ${has && b.need_ok ? okNote(b) : ""}
         ${full ? `<p class="tiny neg" style="margin:4px 0 0">🔒 Ngày này đã đủ ${max} người — liên hệ quản lý.</p>` : ""}
         ${s ? `<p class="tiny ${c ? "neg" : "muted"} bw-sh">🗓️ Lịch ca: ${s.length ? `Ca ${rng(s)} · ${tm(s)}` : "OFF"}${c ? ` — ⚠️ trùng ${c.kind === "off" ? "ngày OFF" : c.kind === "ban" ? `giờ bận (Ca ${rng(c.overlap)})` : "ngày bận"}` : ""}</p>` : ""}
       </div>`; }).join("")}</div></div>`;
@@ -77,7 +85,8 @@ export async function busyWeek(bz, redraw) {
     await save(d, "BAN", sel, redraw);
   };
   async function save(d, type, shifts, done) {
-    try { const r = await rpc("busy_set", { p_staff: staff, p_date: d, p_type: type, p_shifts: shifts }); toast((r.status === "full" ? "⛔ " : "✅ ") + r.message, 3000); }
+    if (need && type !== "NONE" && !(await confirmBox("Siêu thị đang bottom", `Cần nỗ lực cải thiện doanh thu và hiệu quả để đăng ký OFF. Ngày ${dm(d)} chỉ được tính khi <b>quản lý duyệt</b>. Gửi quản lý duyệt?`, "Gửi quản lý duyệt"))) return done();
+    try { const r = await rpc("busy_set", { p_staff: staff, p_date: d, p_type: type, p_shifts: shifts }); toast((r.status === "full" ? "⛔ " : r.pending ? "⏳ " : "✅ ") + r.message, r.pending ? 6000 : 3000); }
     catch (x) { toast(errMsg(x), 5000); }
     done();
   }
