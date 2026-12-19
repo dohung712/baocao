@@ -27,7 +27,7 @@ export async function fillPushTrack(el, j) {
       const dev = subs?.[r.staff_id] || 0;
       const head = `<b>${esc(shortName(staffById(r.staff_id)?.name || r.staff_id))}</b> · ${dev ? `🔔 ${dev} máy` : `<span class="c-bad">🔕 chưa bật thông báo</span>`} · ${r.seen_at ? `👀 đã xem ${esc(whenTxt(r.seen_at))}` : `<span class="c-bad">👀 chưa mở xem</span>`}${r.ack_req ? ` · ${r.ack_at ? `👍 đã nhận việc ${esc(whenTxt(r.ack_at))}` : `<span class="c-bad">👍 chưa bấm Đã nhận</span>`}` : ""}${r.status === "done" ? " · ✅ đã nộp" : ""}`;
       const lines = mine.map((x) => {
-        const st = !x.devices ? "🔕 không có máy nhận"
+        const st = x.held ? "⏳ nằm trong tin ca kế tiếp (không báo riêng)" : !x.devices ? "🔕 không có máy nhận"
           : !x.sent ? `<span class="c-bad">❗ gửi không tới (máy đã tắt quyền?)</span>`
           : [x.delivered_at ? `✅ tới máy ${esc(whenTxt(x.delivered_at))}` : "⚪ máy chưa báo nhận",
              x.clicked_at ? `👆 bấm mở ${esc(whenTxt(x.clicked_at))}` : x.closed_at ? `<span class="c-bad">✖️ gạt tắt ${esc(whenTxt(x.closed_at))}</span>` : ""].filter(Boolean).join(" · ");

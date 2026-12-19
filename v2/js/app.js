@@ -170,7 +170,7 @@ async function moreSheet() {
 }
 
 // D69: thanh dưới của NV theo thứ tự ưu tiên: Ca · Doanh thu · ➕ Làm nhanh · Thi đua · Hạng
-const EMP_TABS = [["today", "🏠", "Ca"], ["dt", "💰", "Doanh thu"], null, ["td", "🏁", "Thi đua"], ["score", "🏅", "Hạng"]];
+const EMP_TABS = [["today", "🏠", "Hôm nay"], ["dt", "💰", "Doanh thu"], null, ["td", "🏁", "Thi đua"], ["score", "🏅", "Hạng"]];
 function empTabbar(pages, on) {
   $("#tabbar").innerHTML = EMP_TABS.map((t) => { if (!t) return `<button type="button" class="e-fab" id="btnQuick" aria-label="Làm nhanh">＋</button>`;
     const p = pages.find((x) => x.id === t[0]); return p ? `<button type="button" data-page="${p.id}" class="${on(p) ? "on" : ""}"><span>${tabIcon(p.id) || t[1]}</span>${t[2]}</button>` : ""; }).join("");
