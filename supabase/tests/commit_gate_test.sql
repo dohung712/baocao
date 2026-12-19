@@ -16,11 +16,12 @@ insert into public.bi_files(file_id, kind, channel, staff_id, month, data_throug
   ('cgC', 'staff_card', 'TGD', 'cg1', to_char(public.vn_today(), 'YYYY-MM') || '-01', public.vn_today(), 'ok', '{"days_elapsed":10,"days_total":30,"staff":{"revenue_qd":200,"revenue_target":600}}'),
   ('cgD', 'staff_card', 'TGD', 'cg2', to_char(public.vn_today(), 'YYYY-MM'), public.vn_today(), 'ok', '{"days_elapsed":10,"days_total":30,"staff":{"revenue_qd":240,"revenue_target":600}}');
 do $$
+#variable_conflict use_column
 declare t date := public.vn_today(); d date := public.vn_today() + 3; r jsonb; b public.busy; c public.day_commits; ai public.agent_items; hit boolean; n int; v_job bigint; m1 date := date_trunc('month', public.vn_today())::date;
 begin
   -- 1. Siêu thị dự kiến 105% < 115%: cg1 (100%) phải duyệt, cg2 (120%) thì không, Topzone 120% thì không
   perform pg_temp.as_user('cg1@x.vn');
-  r := public.busy_gate('cg1'); perform pg_temp.ok((r ->> 'need')::boolean and (r ->> 'fc')::numeric = 105 and (r ->> 'goal')::numeric = 115 and (r ->> 'mine')::numeric = 100, 'gate cg1 ' || r);
+  r := public.busy_gate('cg1'); perform pg_temp.ok((r ->> 'need')::boolean and (r ->> 'fc')::numeric = 105 and (r ->> 'goal')::numeric = 115 and (r ->> 'mine')::numeric = 100, 'gate cg1 ' || r::text);
   r := public.busy_set('cg1', d, 'OFF', '{}'); perform pg_temp.ok((r ->> 'pending')::boolean, 'cg1 phải chờ duyệt');
   select * into b from public.busy where staff_id = 'cg1' and busy_date = d; perform pg_temp.ok(b.need_ok and b.off_ok is null, 'busy chờ duyệt');
   perform public.busy_bcnb('cg1', d, true);
@@ -54,31 +55,31 @@ begin
   hit := false; begin insert into public.daily_results(report_date, staff_id, item_name, actual, rate_pct, star_change, status, compensation) values (t, 'cg1', 'x', 1, 1, 0, 'Chưa về', 'DUNG_SAO'); exception when others then hit := sqlerrm like 'Nhận cam kết hôm nay trước%'; end; perform pg_temp.ok(hit, 'chưa nhận thì không gửi báo cáo');
   if (now() at time zone 'Asia/Ho_Chi_Minh')::time > '00:40' then
     perform set_config('request.jwt.claims', '', true);
-    r := public.commit_late_tick(); perform pg_temp.ok(r #>> '{late,0,staff_id}' = 'cg1' and (r #>> '{late,0,n}')::int = 1 and jsonb_array_length(r -> 'late') = 1, 'trễ lần 1 ' || r);
+    r := public.commit_late_tick(); perform pg_temp.ok(r #>> '{late,0,staff_id}' = 'cg1' and (r #>> '{late,0,n}')::int = 1 and jsonb_array_length(r -> 'late') = 1, 'trễ lần 1 ' || r::text);
     perform pg_temp.ok(not (public.commit_late_tick() ? 'late'), 'chỉ báo 1 lần');
     select * into c from public.day_commits where staff_id = 'cg1' and day_commits.d = t; perform pg_temp.ok(c.late_star = 0 and c.lock_week is null, 'lần 1 chỉ nhắc');
     -- sửa ca đúng (vào ca muộn hơn) → gỡ trễ
     perform pg_temp.as_user('cg1@x.vn');
-    r := public.shift_fix('cg1', jsonb_build_array(jsonb_build_object('d', t, 'slots', '[6]'::jsonb)), 'ca thật'); perform pg_temp.ok((r ->> 'applied')::int = 1 and (r ->> 'pending')::int = 0, 'NV tự sửa ca ngay ' || r);
+    r := public.shift_fix('cg1', jsonb_build_array(jsonb_build_object('d', t, 'slots', '[6]'::jsonb)), 'ca thật'); perform pg_temp.ok((r ->> 'applied')::int = 1 and (r ->> 'pending')::int = 0, 'NV tự sửa ca ngay ' || r::text);
     select * into c from public.day_commits where staff_id = 'cg1' and day_commits.d = t; perform pg_temp.ok(c.late_at is null, 'gỡ trễ theo ca đúng');
     perform public.shift_fix('cg1', jsonb_build_array(jsonb_build_object('d', t, 'slots', '[1]'::jsonb)), '');
     -- lần 2: trừ sao; lần 3: khoá tuần
     insert into public.day_commits(d, staff_id, late_at, late_n) values (case when t = m1 then m1 + 1 else m1 end, 'cg1', now(), 1);
-    r := public.day_commit_save(20, '[]'); perform pg_temp.ok((r #>> '{late,n}')::int = 2 and (r #>> '{late,star}')::int = 100, 'lần 2 trừ 100 sao ' || r);
+    r := public.day_commit_save(20, '[]'); perform pg_temp.ok((r #>> '{late,n}')::int = 2 and (r #>> '{late,star}')::int = 100, 'lần 2 trừ 100 sao ' || r::text);
     select count(*) into n from public.star_adjustments where staff_id = 'cg1' and delta = -100; perform pg_temp.ok(n = 1, 'có dòng trừ sao');
     update public.day_commits set late_at = null, late_n = null, late_star = 0 where staff_id = 'cg1' and day_commits.d = t;
     insert into public.day_commits(d, staff_id, late_at, late_n) values (case when t = m1 + 2 then m1 + 3 else m1 + 2 end, 'cg1', now(), 2);
-    r := public._commit_late('cg1', t); perform pg_temp.ok((r ->> 'n')::int = 3 and r ->> 'lock_week' is not null and (r ->> 'star')::int = 0, 'lần 3 khoá ' || r);
+    r := public._commit_late('cg1', t); perform pg_temp.ok((r ->> 'n')::int = 3 and r ->> 'lock_week' is not null and (r ->> 'star')::int = 0, 'lần 3 khoá ' || r::text);
     hit := false; begin perform public.busy_set('cg1', (r ->> 'lock_week')::date + 1, 'OFF', '{}'); exception when others then hit := sqlerrm like 'Bạn nhận cam kết trễ%'; end; perform pg_temp.ok(hit, 'tuần bị khoá thì không đăng ký được');
   else perform public.day_commit_save(20, '[]'); end if;
   update public.jobs set status = 'done' where id = v_job;   -- nhận rồi thì xong việc được
   -- 3. Cuối ngày: % hoàn thành + hành động
   hit := false; begin perform public.day_commit_report('cg1', t, 10, '[]', 'ngắn'); exception when others then hit := sqlerrm like 'Ghi rõ hành động%'; end; perform pg_temp.ok(hit, 'phải ghi hành động');
   r := public.day_commit_report('cg1', t, 10, '[{"n":"Laptop","got":12},{"n":"Sim","got":1}]', 'Gọi 10 khách cũ, tư vấn kèm laptop cho 3 khách, chốt 1 máy');
-  perform pg_temp.ok((r #>> '{rep,rev_pct}')::int = 50 and (r #>> '{rep,pct}')::int = 67 and (r #>> '{rep,items,0,pct}')::int = 120, 'tính % ' || r);
+  perform pg_temp.ok((r #>> '{rep,rev_pct}')::int = 50 and (r #>> '{rep,pct}')::int = 67 and (r #>> '{rep,items,0,pct}')::int = 120, 'tính % ' || r::text);
   -- 4. Sửa ca: hôm qua được, OFF vẫn duyệt, quá hôm qua thì không
   r := public.shift_fix('cg1', jsonb_build_array(jsonb_build_object('d', t - 1, 'slots', '[3,4]'::jsonb), jsonb_build_object('d', t + 5, 'off', true)), 'đổi ca');
-  perform pg_temp.ok((r ->> 'applied')::int = 1 and (r ->> 'pending')::int = 1, 'sửa hôm qua ngay, OFF chờ duyệt ' || r);
+  perform pg_temp.ok((r ->> 'applied')::int = 1 and (r ->> 'pending')::int = 1, 'sửa hôm qua ngay, OFF chờ duyệt ' || r::text);
   perform pg_temp.ok(exists (select 1 from public.agent_items where key = 'shiftself:cg1:' || (t - 1) and not needs_decision), 'quản lý có tin biết');
   hit := false; begin perform public.shift_fix('cg1', jsonb_build_array(jsonb_build_object('d', t - 2, 'slots', '[3]'::jsonb)), ''); exception when others then hit := true; end; perform pg_temp.ok(hit, 'không sửa quá hôm qua');
   -- NV khác không gọi được hàm nội bộ, hôm nghỉ không phải nhận
