@@ -6,9 +6,9 @@
 import { render as hub } from "./hub.js";
 
 const SEGS = [
-  ["plan", "🗂️ Việc của QL", "Việc, hạn, ghi chú, tài liệu, báo cáo sếp của quản lý"],
-  ["jobs", "👥 Việc nhân viên", "Giao việc, theo dõi hoàn thành, CV (vệ sinh, roadshow, tờ rơi…), lịch ca"],
-  ["performance", "📈 Hiệu quả", "Đúng hạn / trễ / bỏ lỡ theo nhân viên, hạng mục"],
+  ["jobs", "Việc nhân viên", "Giao việc, theo dõi ai đã nộp, vệ sinh, truyền thông, biên bản"],
+  ["plan", "Việc của QL", "Việc, hạn, ghi chú, tài liệu, báo cáo sếp của quản lý"],
+  ["performance", "Hiệu quả", "Đúng hạn, trễ, bỏ lỡ theo nhân viên và hạng mục"],
 ];
 // mods: { plan, jobs, performance } — module có render(view, params, ctx)
-export const render = (view, params, ctx, seg, mods) => hub(view, params, ctx, { title: "📋 Việc & Kế hoạch", key: "thidua-v2-work", segs: SEGS, mods, seg });
+export const render = (view, params, ctx, seg, mods) => hub(view, params, ctx, { title: "Việc", key: "thidua-v2-work", segs: SEGS, mods, seg });

@@ -5,6 +5,9 @@ import { setting, isManager } from "./store.js";
 
 // [selector, tiêu đề, nội dung, chỉ quản lý?] — selector khớp phần tử gần nhất (closest)
 const H = [
+  [".hn-goals", "Hôm nay cần bán", "Số cần bán mỗi ngày = (đích tháng − đã bán) ÷ số ngày còn lại. Đích = target BI × mức % của tháng (12/2026 là 115%, các tháng sau 130%). Vạch đậm trên thanh = mức cần có tới hết ngày có số BI. Đổi đích: nút + đầu trang → Tất cả công cụ → Mục tiêu siêu thị.", true],
+  ['[data-k="mon"]', "Môn thi đua cần chạy", "Giữ: đang dự kiến từ 100% nhưng hôm nay không bán đủ số này thì sáng mai rớt dưới 100%. Kéo lên: dự kiến 70–99%, số bên phải là cần bán mỗi ngày để cuối tháng đủ 100%. Môn khác để sau.", true],
+  ['[data-k="staff"]', "Nhân viên dưới mức min", "Mức min = 115% target BI khi bạn chưa đặt riêng. Xếp người thấp nhất trước, số bên phải là cần bán mỗi ngày để về min.", true],
   ["#cbBox", "🧽 Vệ sinh cuối ngày", "Ca cuối: tick rõ từng mục (quét lau sàn, đổ rác, dọn quầy, hàng chuyển kho gọn) rồi chụp ảnh đã báo cáo LINE, bấm 📤 Gửi. 1 bạn nộp là xong cho cả ca. Sau 22:00 người nộp bị trừ 200⭐ (lần sau trong tháng thêm 50⭐ mỗi lần); hết ngày không ai nộp thì cả ca bị trừ."],
   ["#qlShot", "🖼️ Ảnh tổng kết ngày", "22:00 mỗi ngày tool tự tạo 1 ảnh cho mỗi siêu thị (TGDĐ, Topzone; chỉ NV + PG): việc theo thẻ (Xong / Thiếu + dòng thiếu màu đỏ), tiến độ cam kết 3 màu, xếp hạng điểm thi đua tháng có lên / xuống so với hôm qua. Ảnh gửi Telegram cho QL; bấm 📤 để chia sẻ sang LINE. NV thấy ảnh siêu thị mình ở trang Ca."],
   ["#rpCombo", "🌙 Cuối ca trong báo cáo", "Ca cuối ngày: bước 1 của 📝 Báo cáo là checklist thẻ 🌙 Cuối ca (chấm công, nộp tiền giữ, 8NTTT, hàng hóa Không phát sinh / Có + ảnh). Bấm Gửi 1 lần là nộp cả checklist và báo cáo; ô 📣 truyền thông tự điền từ thẻ Truyền thông."],

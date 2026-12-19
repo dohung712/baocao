@@ -1,6 +1,11 @@
 // D74 🧰 Danh mục công cụ của Quản lý / Chủ quản: dùng chung cho 🏠 Điều hành (ghim), ▦ Tất cả và ô 🔎 tìm nhanh
 import { esc, modal } from "./ui.js";
-import { S, isHidden } from "./store.js";
+import { S, isHidden, setting } from "./store.js";
+
+// D124 (chủ quản chốt 19/12/2026): tạm cất các công cụ trùng / ít dùng cho menu gọn. Dữ liệu và trang vẫn còn;
+// bật lại từng cái ở ▦ Tất cả công cụ → "Đang cất" (cài đặt TOOLS_ON = [id]).
+const OFF = new Set(["rs", "flyer", "ks", "fanpage", "board0", "super", "month", "cum", "advisor", "ai", "top1", "race"]);
+export const toolOn = (id) => { if (!OFF.has(id)) return true; const on = setting("TOOLS_ON", []); return Array.isArray(on) && on.includes(id); };
 
 export const pendingCount = () => (S.pending.proposals || 0) + (S.pending.changes || 0) + (S.pending.hot || 0) + (S.pending.agent || 0);
 
@@ -27,6 +32,7 @@ const LIST = [
   ["mine", "🙋", "Việc của tôi", 0, "viec cua toi ca nhan nop anh lich ca", P("mine")],
   ["selfrev", "👥", "NV tự báo doanh thu (số tạm)", 1, "doanh thu nhan vien tu bao cuoi ngay so tam chua bao lech bi", P("selfrev")],
   ["live", "📸", "Agent Số liệu trực tiếp (úp ảnh BI)", 1, "agent so lieu truc tiep up anh bi doanh thu thi dua realtime ban tin nhanh chep gui nhom luot ai", P("today")],
+  ["mon", "🏁", "Môn thi đua cần chạy", 1, "mon thi dua can chay keo len giu tren 100 hom nay", P("mon")],
   ["store", "📊", "Số liệu BI: doanh thu & thi đua", 1, "doanh thu bi anh up sieu thi so lieu", P("store")],
   ["commit", "🎯", "Cam kết", 1, "cam ket vong mon yeu mo vong yeu cau sua", P("commit")],
   ["race", "🏁", "Agent thi đua", 1, "agent thi dua nhac so sanh ky", P("race")],
@@ -80,7 +86,8 @@ const LIST = [
 const ALL = LIST.map(([id, ic, name, g, kw, go, owner]) => ({ id, ic, name, group: GROUPS[g], kw, go, owner: !!owner }));
 
 export const plain = (s) => String(s || "").replace(/[Đđ]/g, "d").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-const ok = (t, pages) => {
+const ok = (t, pages, off = false) => {
+  if (toolOn(t.id) === off) return false;
   if (t.owner && S.me?.role !== "owner") return false;
   if (t.go.jobs?.startsWith("cv:") && (isHidden("cv") || isHidden("cv." + t.go.jobs.slice(3)))) return false;
   if (t.go.page && pages && !pages.has(t.go.page)) return false;
@@ -89,6 +96,7 @@ const ok = (t, pages) => {
 let pagesNow = () => null, goNow = () => {};
 export function initTools(pages, go) { pagesNow = () => new Set(pages().map((p) => p.id)); goNow = go; }
 export const tools = () => { const p = pagesNow(); return ALL.filter((t) => ok(t, p)); };
+export const toolsOff = () => ALL.filter((t) => ok(t, null, true));   // đang cất
 export function matchTools(q, list = tools()) {
   const words = plain(q).split(/\s+/).filter(Boolean);
   if (!words.length) return [];

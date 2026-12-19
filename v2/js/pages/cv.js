@@ -10,6 +10,7 @@ import { flyer } from "./cv-flyer.js";
 import { mtk } from "./cv-mtk.js";
 import { violationDocs } from "./cv-vio.js";
 import { CV_DROPPED } from "../simplify.js";
+import { toolOn } from "../tools.js";   // D124: QL cất Roadshow / Tờ rơi kiểu cũ
 import { busyWeek, busyCheck, deadline as busyDl } from "./cv-busy.js";
 
 const TABS = [["tasks", "📋 Việc"], ["tiktok", "📱 TikTok"], ["clean", "🧹 Vệ sinh"], ["busy", "📅 Lịch bận"], ["rs", "🏃 Roadshow"], ["flyer", "📄 Tờ rơi"], ["mtk", "📣 Truyền thông"], ["vio", "📄 Biên bản"], ["fund", "💵 Quỹ"], ["stats", "📊 Thống kê"]];
@@ -51,7 +52,7 @@ async function load(table, col, from, to) {
   if (error) throw error; return data;
 }
 async function draw(quiet = false) {
-  const tabs = TABS.filter(([id]) => !CV_DROPPED.has(id) && !isHidden("cv." + id));   // Việc + Thống kê đã bỏ (simplify.js)
+  const tabs = TABS.filter(([id]) => !CV_DROPPED.has(id) && !isHidden("cv." + id) && (!isManager() || toolOn(id)));   // Việc + Thống kê đã bỏ (simplify.js)
   if (!tabs.length) { $("#cvBody").innerHTML = `<div class="empty">Không có chức năng nào đang mở.</div>`; return; }
   if (!tabs.some(([id]) => id === tab)) tab = tabs[0][0];
   // NV khi tab CV ẩn trên menu (HIDE.employee có "cv.nav"): mở đúng 1 chức năng từ 🏠 Hôm nay, không hiện dải 8 tab

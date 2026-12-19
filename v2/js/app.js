@@ -18,7 +18,7 @@ import { setViewAs } from "./viewas.js";
 import { applyTheme, openThemes } from "./theme.js";
 import { tabIcon } from "./icons.js";
 import { initSearch } from "./search.js";   // D45 🔎 tìm kiếm
-import { initTools, runTool } from "./tools.js";   // D74 🧰
+import { initTools, runTool, toolOn, pins, tile, editPins } from "./tools.js";   // D74 🧰
 import { initQuick } from "./quick.js";
 import { initNotif } from "./notif.js";   // D50 🔔 hộp thông báo   // D46 📥 dán nhanh · 💵 quỹ nhập nhanh
 
@@ -48,22 +48,23 @@ const qlwork = lazy(() => import("./pages/qlwork.js"));
 const plan = lazy(() => import("./pages/plan.js"));
 // 08/12/2026 gộp v3 vào v2 (1 link duy nhất): các trang quản lý làm ở v3 nạp từ thư mục v3/js/pages
 const V3 = (f) => lazy(() => import("../../v3/js/pages/" + f));
-const qlHome = V3("qlhome.js"), qlDay = V3("qlday.js"), superApp = V3("super.js"), perf = V3("performance.js"), fanpage = V3("fanpage.js");
+const qlHome = lazy(() => import("./pages/qlhome.js")), qlDay = V3("qlday.js"), superApp = V3("super.js"), perf = V3("performance.js"), fanpage = V3("fanpage.js");
 // D100 📋 Việc & Kế hoạch: 1 tab gom Việc của QL (plan) · Việc nhân viên (jobs) · Hiệu quả (performance)
 const work = (seg) => ({ render: (v, p, c) => import("./pages/work.js").then((m) => m.render(v, p, c, seg, { plan, jobs, performance: perf })) });
 // D101 📊 Số liệu: BI là số chính thức (trang Siêu thị) · NV tự báo = số tạm theo ngày, so với BI ngày
-const selfrev = lazy(() => import("./pages/selfrev.js"));
-const NUM_SEGS = [["store", "📊 BI chính thức", "Doanh thu và thi đua tháng theo ảnh BI — số chính thức · úp ảnh BI, xem lịch sử, môn cần đẩy"], ["selfrev", "👥 NV tự báo", "Doanh thu NV tự nhập từng ngày (số tạm): ai chưa báo, lệch BI ngày bao nhiêu"]];
-const numbers = (seg) => ({ render: (v, p, c) => import("./pages/hub.js").then((m) => m.render(v, p, c, { title: "📊 Số liệu", key: "thidua-v2-num", segs: NUM_SEGS, mods: { store, selfrev }, seg })) });
+// D124: thành tab Thi đua — Môn cần chạy (3 nhóm) · Số BI đầy đủ; NV tự báo chuyển sang tab Nhân viên
+const mon = lazy(() => import("./pages/mon.js"));
+const NUM_SEGS = [["mon", "Môn cần chạy", "Hôm nay chạy môn nào để lên 100% và giữ môn nào không rớt"], ["store", "Số BI đầy đủ", "Doanh thu và thi đua tháng theo ảnh BI, xem lại từng ngày"]];
+const numbers = (seg) => ({ render: (v, p, c) => import("./pages/hub.js").then((m) => m.render(v, p, c, { title: "Thi đua", key: "thidua-v2-td", segs: NUM_SEGS, mods: { mon, store }, seg })) });
 // D117 🗓️ Ca làm việc (chỉ QL): Lịch bận / OFF · Lịch ca · Xếp ca & sửa ca — NV vẫn đăng ký bận + xem ca ở 🏠 Hôm nay
-const CA_SEGS = [["busy", "📅 Lịch bận / OFF", "NV đăng ký bận (chọn ca) / OFF — hạn 12:00 thứ 5, mỗi siêu thị tối đa 2 người / ngày · QL duyệt OFF ngoài top"], ["lichca", "🗓️ Lịch ca", "Lịch ca tuần NV đang thấy · nạp file Drive (tự động sáng T6–CN trước 9h) · trùng lịch bận"], ["xepca", "🤖 Xếp ca & sửa ca", "Tool xếp ca tự động → sửa từng ô → 🚀 Lưu & chạy ca lên HRM (NV thấy sau khi chạy)"]];
+const CA_SEGS = [["busy", "Lịch bận / OFF", "NV đăng ký bận (chọn ca) / OFF — hạn 12:00 thứ 5, mỗi siêu thị tối đa 2 người / ngày · QL duyệt OFF ngoài top"], ["lichca", "Lịch ca", "Lịch ca tuần NV đang thấy · nạp file Drive (tự động sáng T6–CN trước 9h) · trùng lịch bận"], ["xepca", "Xếp ca", "Tool xếp ca tự động → sửa từng ô → 🚀 Lưu & chạy ca lên HRM (NV thấy sau khi chạy)"]];
 const caReset = (v) => { v.onclick = v.onchange = v.oninput = v.onkeydown = null; return v; };
 const CA_MODS = {
   busy: { render: (v) => import("./pages/cv.js").then((m) => m.renderTab(caReset(v), "busy")) },
   lichca: { render: (v) => import("./pages/jobs.js").then((m) => m.shiftTab(caReset(v))) },
   xepca: { render: (v) => import("./pages/jobs-xepca.js").then((m) => m.xepTab(caReset(v), () => v.isConnected)) },
 };
-const caHub = (seg) => ({ render: (v, p, c) => import("./pages/hub.js").then((m) => m.render(v, p, c, { title: "🗓️ Ca làm việc", key: "thidua-v2-ca", segs: CA_SEGS, mods: CA_MODS, seg })) });
+const caHub = (seg) => ({ render: (v, p, c) => import("./pages/hub.js").then((m) => m.render(v, p, c, { title: "Ca làm việc", key: "thidua-v2-ca", segs: CA_SEGS, mods: CA_MODS, seg })) });
 
 // Menu gọn (23/11/2026): chức năng chính trên menu, phần còn lại trong "☰ Thêm".
 // tab: hiện ở thanh dưới (điện thoại) · more: chỉ nằm trong ☰ Thêm · nav: có liệt kê không (vẫn mở được bằng địa chỉ / nút)
@@ -83,10 +84,11 @@ const PAGES = [
   { id: "xepca", icon: "🤖", label: "Xếp ca & sửa ca", mod: caHub("xepca"), manager: true, ok: () => true, alias: true },
   { id: "duyet", icon: "📥", label: "Duyệt", mod: duyet, manager: true, tab: true },
   { id: "advisor", icon: "🧠", label: "Cố vấn", mod: advisor, manager: true, tab: true },
-  { id: "score", icon: "🏅", label: "Xếp hạng", mod: { render: rankhub.make("score") }, tab: true, ok: hubOk, group: ["ranking", "me", "commit", "race", "nvtrack"] },
-  { id: "num", icon: "📊", label: "Số liệu", mod: numbers(null), manager: true, ok: () => true, group: ["store", "selfrev", "qlrev"] },   // D101
+  { id: "score", icon: "🏅", label: "Xếp hạng", mod: { render: rankhub.make("score") }, tab: true, ok: hubOk, group: ["ranking", "me", "commit", "race", "nvtrack", "selfrev"] },
+  { id: "num", icon: "🏁", label: "Thi đua", mod: numbers(null), manager: true, ok: () => true, group: ["mon", "store", "qlrev"] },   // D101 · D124
+  { id: "mon", icon: "🏁", label: "Môn cần chạy", mod: numbers("mon"), manager: true, ok: () => true, alias: true },
   { id: "store", icon: "🏢", label: "Siêu thị", mod: { render: (...a) => (isManager() ? numbers("store") : store).render(...a) } },
-  { id: "selfrev", icon: "👥", label: "NV tự báo doanh thu", mod: numbers("selfrev"), manager: true, ok: () => true, alias: true },
+  { id: "selfrev", icon: "👥", label: "NV tự báo doanh thu", mod: { render: rankhub.make("selfrev") }, manager: true, ok: () => true, alias: true },
   { id: "admin", icon: "⚙️", label: "Quản lý", mod: admin, manager: true },
   { id: "cv", icon: "🗂️", label: "CV", mod: cv, more: true, nav: () => false },   // D46: bỏ khỏi menu (trùng) — QL dùng 📋 Giao việc → 🗂️ CV, NV dùng ô ở 🏠 Hôm nay
   { id: "history", icon: "🕒", label: "Báo cáo đã nộp", mod: historyPage, more: true, nav: () => isManager() },
@@ -95,8 +97,8 @@ const PAGES = [
   { id: "race", icon: "🏁", label: "Agent Thi Đua", mod: { render: rankhub.make("race") }, ok: hubOk, alias: true },
   { id: "nvtrack", icon: "👥", label: "Chi tiết NV", mod: { render: rankhub.make("nvtrack") }, ok: hubOk, alias: true },   // D90   // D43: nằm trong 🏅 Xếp hạng
   { id: "qlwork", icon: "🗂️", label: "Công việc", mod: qlwork, manager: true, more: true, ok: () => true },   // D44: link + file của QL → Drive "Tool Báo Cáo / Công việc"
-  { id: "ai", icon: "🤖", label: "Trợ lý AI", mod: aiHub, more: true, ok: () => true },
-  { id: "top1", icon: "🏆", label: "Trợ Lý top 1", mod: top1, more: true, ok: () => true },
+  { id: "ai", icon: "🤖", label: "Trợ lý AI", mod: aiHub, more: true, nav: () => toolOn("ai"), ok: () => true },
+  { id: "top1", icon: "🏆", label: "Trợ Lý top 1", mod: top1, more: true, nav: () => toolOn("top1"), ok: () => true },
   { id: "guide", icon: "📖", label: "Hướng dẫn", mod: guide, more: true, ok: () => true },
   { id: "rules", icon: "📜", label: "Rule", mod: rules, more: true },
   { id: "mine", icon: "🙋", label: "Việc của tôi", mod: todayMgr, manager: true, ok: () => true, alias: true },
@@ -141,22 +143,29 @@ function renderNav() {
   $("#btnMore")?.addEventListener("click", () => openSheet(sheet));
 }
 
-// D74: menu gọn cho Quản lý / Chủ quản — máy tính 6 mục · điện thoại Điều hành · Công việc · ➕ Tạo · Số liệu · Tất cả
-const MGR = { today: ["🏠", "Hôm nay"], work: ["📋", "Việc & Kế hoạch"], ca: ["🗓️", "Ca làm việc"], duyet: ["📥", "Duyệt"], num: ["📊", "Số liệu"], score: ["🏅", "Xếp hạng"], all: ["▦", "Tất cả"] };
+// D124 (19/12/2026): QL còn 5 tab, máy tính và điện thoại giống nhau; Duyệt nằm trong Hôm nay, công cụ khác ở nút ▦ đầu trang
+const MGR = { today: "Hôm nay", num: "Thi đua", score: "Nhân viên", work: "Việc", ca: "Ca" };
+const IN_TODAY = ["duyet", "mine", "qlday"];
 function mgrNav() {
   const ok = new Set(allowed().map((p) => p.id)), main = Object.keys(MGR).filter((id) => ok.has(id));
-  const cur = PAGES.find((p) => p.id === current), at = main.includes(current) ? current : main.find((id) => PAGES.find((p) => p.id === id)?.group?.includes(current)) || (current === "mine" ? "today" : "all");
-  const btn = (id, wrap) => { const n = id === (wrap ? "today" : "duyet") ? pendingCount() : 0; return `<button type="button" data-page="${id}" class="${at === id ? "on" : ""}"><span>${MGR[id][0]}</span>${wrap ? "" : " "}${MGR[id][1]}${n ? `<b class="badge">${n}</b>` : ""}</button>`; };
-  $("#nav").innerHTML = main.map((id) => btn(id)).join("");
-  const phone = ["today", "work", null, "duyet", "num", "all"];   // D100: Việc & Kế hoạch gom việc QL + việc NV + hiệu quả
-  $("#tabbar").innerHTML = phone.map((id) => (id === null ? `<button type="button" class="e-fab" id="btnNew" aria-label="Tạo mới">＋</button>` : ok.has(id) ? btn(id, true) : "")).join("");
-  $("#btnNew").onclick = createSheet;
-  document.body.dataset.title = MGR[at]?.[1] || MGR[current]?.[1] || cur?.label || "";
+  const cur = PAGES.find((p) => p.id === current), at = main.includes(current) ? current : main.find((id) => PAGES.find((p) => p.id === id)?.group?.includes(current)) || (IN_TODAY.includes(current) ? "today" : "");
+  const btn = (id) => { const n = id === "today" ? pendingCount() : 0; return `<button type="button" data-page="${id}" class="${at === id ? "on" : ""}"><span>${tabIcon("ql-" + id)}</span>${MGR[id]}${n ? `<b class="badge" title="Chờ duyệt">${n}</b>` : ""}</button>`; };
+  $("#nav").innerHTML = $("#tabbar").innerHTML = main.map(btn).join("");
+  const more = $("#btnMgr"); if (more) { more.hidden = false; more.onclick = moreSheet; }
+  document.body.dataset.title = (current === at && MGR[at]) || cur?.label || MGR[at] || "";
 }
-async function createSheet() {
+// ▦ Thêm: tạo nhanh + công cụ ghim + chụp ảnh trang + tất cả công cụ
+async function moreSheet() {
   const list = [["assign", "➕", "Giao việc"], ["paste", "📋", "Dán nhanh tin nhắn / triển khai"], ["fundq", "💸", "Nhập quỹ nhanh"], ["commit", "🎯", "Mở vòng cam kết"], ["ticker", "📢", "Đăng chữ chạy thông báo"], ["report", "📝", "Báo cáo ngày"]];
-  const v = await modal(`<h3>＋ Tạo nhanh</h3><div class="e-quick">${list.map(([id, i, l]) => `<button type="button" data-v="${id}"><span>${i}</span>${l}</button>`).join("")}</div>`);
-  if (v) runTool(v, go);
+  const made = new Set(list.map(([id]) => id)), pin = pins().filter((t) => !made.has(t.id));
+  const v = await modal(`<h3>Tạo nhanh</h3><div class="e-quick">${list.map(([id, i, l]) => `<button type="button" data-v="${id}"><span>${i}</span>${l}</button>`).join("")}</div>
+    ${pin.length ? `<h3 class="hn-sheet-h">Công cụ ghim <button type="button" class="hn-link" data-v="_pin">Sửa</button></h3><div class="mg-grid">${pin.map((t) => tile(t).replace("data-tool=", "data-v=")).join("")}</div>` : ""}
+    <div class="modal-actions hn-sheet-a">${$("#snapBtn") ? `<button type="button" class="btn" data-v="_snap">Chụp ảnh trang này</button>` : ""}<button type="button" class="btn primary" data-v="_all">Tất cả công cụ</button></div>`);
+  if (!v || typeof v !== "string" || v === "cancel") return;
+  if (v === "_pin") return editPins(moreSheet);
+  if (v === "_all") return go("all");
+  if (v === "_snap") return setTimeout(() => $("#snapBtn")?.click(), 250);
+  runTool(v, go);
 }
 
 // D69: thanh dưới của NV theo thứ tự ưu tiên: Ca · Doanh thu · ➕ Làm nhanh · Thi đua · Hạng
