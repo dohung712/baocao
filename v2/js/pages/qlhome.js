@@ -5,53 +5,16 @@
 import { esc, vnToday, addDays, dm, dow, shortName, toast, copyText } from "../ui.js";
 import { sb, S, callFn, errMsg, isManager, onChange, setting, staffById, visibleStaff } from "../store.js";
 import { loadBi } from "../bi.js";
-import { revGoal, aim, minOf } from "../goal.js";
-import { groupMon } from "../lib-mon.js";
+import { revGoal, minOf } from "../goal.js";
 import { briefParts, tr } from "../bi-brief.js";
+import { CHN, num, pct, hm, storePlan, storeCard, monRow, monOf, lateNote } from "../hn.js";
+import { loadTeamDay, teamLine } from "../day-commit.js";   // D126
 import { render as dayList } from "../../../v3/js/pages/qlday.js";
 
-export const CHN = { TGD: "TGDĐ", AAR: "Topzone" };
+export { CHN, storePlan, monRow, monOf, lateNote };
 const CHS = ["TGD", "AAR"], POLL_MS = 90000;
-const num = (v) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
-const pct = (v) => (num(v) === null ? "—" : Math.round(Number(v)) + "%");
-// "115 tr" / "1,49 tỷ" → tách số và đơn vị để số được in to
-const big = (v) => { const [n, u] = tr(v).split(" "); return `${n}${u ? `<small>${u}</small>` : ""}`; };
-const hm = (iso) => new Date(Date.parse(iso) + 7 * 36e5).toISOString().slice(11, 16);
-
-// ---------- 1. Doanh thu từng siêu thị ----------
-export function storePlan(p, goal) {
-  if (!p?.target) return null;
-  const to = aim(p.target, goal), gap = Math.max(0, to - p.actual), need = p.left ? gap / p.left : gap;
-  const st = !gap ? "done" : p.fcPct === null ? "" : p.fcPct >= goal ? "ok" : p.fcPct >= goal * 0.9 ? "warn" : "bad";
-  return { to, gap, need, st };
-}
-const ST = { done: ["ok", "Đã về đích"], ok: ["ok", "Đủ nhịp"], warn: ["warn", "Cần đẩy thêm"], bad: ["bad", "Đang chậm"], "": ["", ""] };
-function storeCard(ch, bi, goal) {
-  const p = bi.rev?.[ch], g = storePlan(p, goal);
-  if (!g) return `<article class="hn-goal"><div class="hn-gh"><b>${CHN[ch]}</b></div><p class="hn-none">Chưa có ảnh Doanh thu tháng này.</p></article>`;
-  const [cls, label] = ST[g.st], day = bi.day?.stores?.[ch], sold = num(day?.dt_qd), more = p.pace === null ? null : g.need - p.pace;
-  const sub = !g.gap ? `Vượt đích ${tr(p.actual - g.to)}, giữ nhịp ${tr(p.pace)}/ngày`
-    : more === null ? "" : more > 0 ? `Đang bán ${tr(p.pace)}/ngày, cần thêm ${tr(more)} mỗi ngày` : `Đang bán ${tr(p.pace)}/ngày, đủ nhịp về đích`;
-  return `<article class="hn-goal ${cls}"><div class="hn-gh"><b>${CHN[ch]}</b>${label ? `<span class="hn-st ${cls}">${label}</span>` : ""}</div>
-    <p class="hn-cap">Hôm nay cần bán</p><p class="hn-big">${g.gap ? big(g.need) : "0<small>tr</small>"}</p><p class="hn-sub">${sub}</p>
-    ${sold !== null ? `<div class="hn-day"><div class="hn-bar"><i style="width:${g.need ? Math.min(100, (sold * 100) / g.need) : 100}%"></i></div><p>Đã bán <b>${tr(sold)}</b>${day.at ? ` lúc ${hm(day.at)}` : ""}${g.need > sold ? `, còn <b>${tr(g.need - sold)}</b>` : ", đủ số hôm nay"}</p></div>` : ""}
-    <div class="hn-month"><div class="hn-bar" title="Vạch đậm: mức cần có tới hết ngày ${p.el}"><i style="width:${Math.min(100, (p.actual * 100) / g.to)}%"></i><u style="left:${Math.min(100, (p.el * 100) / p.tot)}%"></u></div>
-      <dl><div><dt>Đã bán</dt><dd>${tr(p.actual)}</dd></div><div><dt>Còn thiếu</dt><dd>${g.gap ? tr(g.gap) : "0"}</dd></div><div><dt>Đích ${pct(goal)}</dt><dd>${tr(g.to)}</dd></div><div><dt>Dự kiến</dt><dd>${pct(p.fcPct)}</dd></div></dl></div></article>`;
-}
 
 // ---------- 2. Môn thi đua ----------
-const amt = (x, v) => (x.qty ? String(v).replace(".", ",") : tr(v));
-export function monRow(x) {
-  if (x.g === "giu") return `<div class="hn-row"><div class="hn-t"><b>${esc(x.name)}</b><small>Dự kiến ${pct(x.fc)}, không bán thêm thì mai còn ${pct(x.zero)}</small></div><div class="hn-n"><b>${amt(x, x.need)}</b><small>tối thiểu hôm nay</small></div></div>`;
-  if (x.g === "keo") return `<div class="hn-row"><div class="hn-t"><b>${esc(x.name)}</b><small>Dự kiến ${pct(x.fc)}, còn thiếu ${amt(x, Math.max(0, x.target - x.actual))} để đủ tháng</small></div><div class="hn-n"><b>${amt(x, x.per)}</b><small>mỗi ngày</small></div></div>`;
-  return `<div class="hn-row"><div class="hn-t"><b>${esc(x.name)}</b><small>Đã ${amt(x, x.actual)} / ${amt(x, x.target)}</small></div><div class="hn-n"><b>${pct(x.fc)}</b><small>dự kiến</small></div></div>`;
-}
-// Nhóm môn của 1 siêu thị từ số BI đã tải; null = chưa có ảnh Thi đua đọc được
-export function monOf(bi, ch, today) {
-  const f = bi?.contest?.[ch]; if (!f) return null;
-  return groupMon((bi.contestRows || []).filter((r) => r.branch === ch), f.data_through, today);
-}
-export const lateNote = (through, yesterday) => (through && through < yesterday ? `Số tới hết ${dm(through)}, chưa có ${dm(yesterday)}` : `Số tới hết ${dm(through)}`);
 function monCard(ch, bi, today, yesterday) {
   const m = monOf(bi, ch, today);
   if (!m) return `<article class="hn-card"><div class="hn-h"><h3>${CHN[ch]}</h3></div><p class="hn-none">Chưa đọc được ảnh Thi đua ${CHN[ch]} tháng này.</p></article>`;
@@ -88,7 +51,7 @@ export function missing(bi, yesterday) {
 export async function render(view, _p, ctx = {}) {
   if (!isManager()) { view.textContent = "Chỉ quản lý được truy cập."; return; }
   const today = vnToday(), yesterday = addDays(today, -1), ym = today.slice(0, 7), dayN = Number(today.slice(8));
-  let dead = false, bi = null, err = "", busy = false, stamp = null, stopDay = null;
+  let dead = false, bi = null, err = "", busy = false, stamp = null, stopDay = null, team = null;
   const alive = () => !dead && view.isConnected;
   view.innerHTML = `<div class="hn">
     <header class="hn-top"><div><h1>${dow(today) === "CN" ? "Chủ nhật" : "Thứ " + dow(today).slice(1)}, ${dm(today)}</h1><p data-k="src">Đang đọc số BI…</p></div><button type="button" class="btn primary" data-act="up">Úp ảnh BI</button></header>
@@ -128,6 +91,7 @@ export async function render(view, _p, ctx = {}) {
     box.hidden = !all.length;
     box.innerHTML = `<div class="hn-h"><h2>Nhân viên dưới mức min</h2><span>${low.length}/${all.length} bạn</span></div>
       ${low.slice(0, 5).map((x) => `<div class="hn-row"><div class="hn-t"><b>${esc(shortName(x.name))}</b><small>${x.dept ? esc(x.dept) + ", " : ""}dự kiến ${pct(x.fc)}, min ${pct(x.min)}${x.through && x.through < yesterday ? `, số tới ${dm(x.through)}` : ""}</small></div><div class="hn-n"><b>${tr(x.need)}</b><small>cần mỗi ngày</small></div></div>`).join("") || '<p class="hn-none">Tất cả đang đạt mức min.</p>'}
+      ${teamLine(team)}
       <div class="hn-foot"><button type="button" class="hn-link" data-page="nvtrack">Xem từng người</button><button type="button" class="hn-link" data-page="minset">Đặt mức min</button></div>`;
   }
 
@@ -139,6 +103,7 @@ export async function render(view, _p, ctx = {}) {
     if (busy || !alive()) return; busy = true;
     try { bi = await loadBi(today, dayN + 1); err = ""; stamp = bi.last; } catch (e) { err = errMsg(e); }
     busy = false; draw();
+    loadTeamDay().then((x) => { team = x; draw(); }).catch(() => {});   // D126 ai đã nhận cam kết hôm nay
   }
   async function poll() { if (!alive()) return stop(); if (document.hidden || busy) return; try { if (await peek()) await load(); } catch { /* lần sau thử lại */ } }
 
