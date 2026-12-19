@@ -10,14 +10,14 @@ const nameOf = (id) => staffById(id)?.name || id;
 const vnStart = (d) => `${d}T00:00:00+07:00`;
 
 // ---------- 🔔 Nên nhắc ai ----------
-export async function remindCard(box, { go } = {}) {
+export async function remindCard(box, { go, lite = false, max = 6 } = {}) {   // lite (D124): bản gọn trong trang Hôm nay — không khung thẻ, chỉ tên + lý do + nút Nhắc
   if (!box) return;
-  box.innerHTML = `<div class="card-h"><h2>🔔 Nên nhắc ai</h2></div><div class="row" style="margin-bottom:6px"><button type="button" class="btn small" data-board>📊 Bảng việc NV · 📸 gửi LINE</button></div><div class="small muted">Đang tính…</div>`;
+  box.innerHTML = lite ? `<div class="hn-h"><h2>Nhắc việc</h2></div><div class="small muted">Đang tính…</div>` : `<div class="card-h"><h2>🔔 Nên nhắc ai</h2></div><div class="row" style="margin-bottom:6px"><button type="button" class="btn small" data-board>📊 Bảng việc NV · 📸 gửi LINE</button></div><div class="small muted">Đang tính…</div>`;
   box.onclick = (e) => { if (e.target.closest("[data-board]")) openBoard(); };
   let list = [];
   try { list = (await rpc("remind_suggest", {})) || []; } catch (e) { if (!box.isConnected) return; box.querySelector(".small.muted").textContent = "Không tải được: " + errMsg(e); return; }
   if (!box.isConnected) return;
-  const sent = new Set(), MAX = 6;
+  const sent = new Set(), MAX = max;
   let more = false;
   const pill = (n) => (n >= 8 ? "bad" : n >= 4 ? "warn" : "mute");
   const row = (r) => `<div class="qlrow"><div class="t"><b>${esc(shortName(r.name || nameOf(r.staff_id)))}</b> <span class="pill ${pill(r.score)}" title="Điểm cần nhắc">${r.score}</span><small>${(r.reasons || []).map(esc).join("<br>")}</small></div>
@@ -25,6 +25,12 @@ export async function remindCard(box, { go } = {}) {
   const draw = () => {
     if (!box.isConnected) return;
     const show = more ? list : list.slice(0, MAX), left = list.filter((r) => !sent.has(r.staff_id));
+    if (lite) {
+      box.innerHTML = `<div class="hn-h"><h2>Nhắc việc</h2><span>${list.length ? `${list.length} bạn còn việc chưa xong` : "Không ai cần nhắc lúc này"}</span></div>
+        ${show.map((r) => `<div class="hn-row"><div class="hn-t"><b>${esc(shortName(r.name || nameOf(r.staff_id)))}</b><small>${(r.reasons || []).map(esc).join(" · ")}</small></div><button type="button" class="btn small" data-nudge="${esc(r.staff_id)}" ${sent.has(r.staff_id) ? "disabled" : ""}>${sent.has(r.staff_id) ? "Đã nhắc" : "Nhắc"}</button></div>`).join("")}
+        <div class="hn-foot">${list.length > MAX ? `<button type="button" class="hn-link" data-more>${more ? "Thu gọn" : `Xem thêm ${list.length - MAX} bạn`}</button>` : ""}${left.length > 1 ? `<button type="button" class="hn-link" data-all>Nhắc cả ${left.length} bạn</button>` : ""}<button type="button" class="hn-link" data-board>Bảng việc gửi LINE</button></div>`;
+      return;
+    }
     box.innerHTML = `<div class="card-h"><h2>🔔 Nên nhắc ai</h2>${list.length ? `<span class="pill ${pill(list[0].score)}">${list.length} NV</span>` : ""}</div>
       <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px">${left.length > 1 ? `<button type="button" class="btn small" data-all>🔔 Nhắc tất cả (${left.length})</button>` : ""}<button type="button" class="btn small" data-board>📊 Bảng việc NV · 📸 gửi LINE</button></div>
       ${list.length ? show.map(row).join("") + (list.length > MAX ? `<button type="button" class="btn small ghost block" data-more>${more ? "Thu gọn" : `Xem thêm ${list.length - MAX} NV`}</button>` : "")

@@ -1,16 +1,25 @@
 // D75 🚩 Mục tiêu chung của siêu thị (cao hơn 100%), áp cho mọi NV × mọi môn thi đua + doanh thu.
 //   Giữ nguyên target và % theo BI; "Đạt" / điểm / sao / xếp hạng vẫn tính mốc 100%.
 //   Mức chung chỉ dùng để: đích cần bán, còn thiếu, cần/ngày, cảnh báo chậm và vòng cam kết.
-//   Cài đặt STORE_GOAL = { pct, rev, items: { "tên môn không dấu": pct } } — chưa lưu thì 120%.
+//   Cài đặt STORE_GOAL = { pct, rev, items: { "tên môn không dấu": pct }, months: { "2026-12": { pct, rev } } } — chưa lưu thì 120%.
+//   D124 (19/12/2026): đích đặt riêng từng tháng — có trong months thì dùng, không có thì theo pct chung (vd 12/2026 = 115%, các tháng sau 130%).
 import { sb, S, setting, loadSettings, errMsg } from "./store.js";
 import { esc, fmt, modal, toast } from "./ui.js";
 
 export const GOAL_DEFAULT = 120;
 const nk = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const clamp = (v, d) => { const x = Number(v); return v !== "" && v !== null && v !== undefined && Number.isFinite(x) && x >= 100 && x <= 300 ? x : d; };
-export function goalCfg() {
-  const g = setting("STORE_GOAL", {}) || {}, pct = clamp(g.pct, GOAL_DEFAULT);
-  return { pct, rev: clamp(g.rev, pct), items: g.items && typeof g.items === "object" ? g.items : {} };
+export const ymNow = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 7);   // tháng hiện tại, giờ VN
+export function goalCfg(ym = ymNow()) {
+  const g = setting("STORE_GOAL", {}) || {}, months = g.months && typeof g.months === "object" ? g.months : {}, m = months[ym] || {};
+  const base = clamp(g.pct, GOAL_DEFAULT), own = clamp(m.pct, null), pct = own ?? base;
+  return { pct, rev: clamp(m.rev, own ?? clamp(g.rev, base)), base, months, items: g.items && typeof g.items === "object" ? g.items : {} };
+}
+// D124 mức MIN của từng NV (% target BI): QL chưa đặt thì 115%. STAFF_MIN = { "2026-12": { all: 115, "<mã NV>": 120 } }
+export const MIN_DEFAULT = 115;
+export function minOf(id, ym = ymNow()) {
+  const m = (setting("STAFF_MIN", {}) || {})[ym] || {}, ok = (v) => { const x = Number(v); return v !== null && v !== undefined && v !== "" && x >= 50 && x <= 300 ? x : null; };
+  return ok(m[id]) ?? ok(m.all) ?? MIN_DEFAULT;
 }
 export const goalOf = (name) => { const c = goalCfg(); return clamp(c.items[nk(name)], c.pct); };
 export const revGoal = () => goalCfg().rev;
@@ -40,24 +49,25 @@ export function goalRevLine(p) {
 // Chủ quản chỉnh mức chung / doanh thu / riêng từng môn
 export async function editGoal() {
   if (S.me?.role !== "owner") { toast("Chỉ chủ quản được đổi mục tiêu siêu thị", 3500); return false; }
-  const c = goalCfg();
+  const ym = ymNow(), c = goalCfg(ym);
   const { data } = await sb.from("store_contest").select("name").eq("branch", "TỔNG").order("sort");
   const focus = Object.values(setting("PUSH_FOCUS", {}) || {}).flatMap((m) => (Array.isArray(m) ? m : Object.values(m || {}).flat()));
   const names = [...new Map([...(data || []).map((r) => r.name), ...(S.items || []).map((i) => i.name), ...focus].filter(Boolean).map((n) => [nk(n), n])).entries()];
   const v = await modal(`<h3>🚩 Mục tiêu chung của siêu thị</h3><form>
-    <div class="fields"><label>Mọi môn thi đua (%)<input name="pct" type="number" inputmode="numeric" min="100" max="300" step="1" required value="${c.pct}"></label>
-    <label>Doanh thu (%)<input name="rev" type="number" inputmode="numeric" min="100" max="300" step="1" value="${c.rev === c.pct ? "" : c.rev}" placeholder="theo mức chung"></label></div>
+    <div class="fields"><label>Tháng này ${ym.slice(5)}/${ym.slice(0, 4)} (%)<input name="pct" type="number" inputmode="numeric" min="100" max="300" step="1" required value="${c.pct}"></label>
+    <label>Các tháng sau (%)<input name="base" type="number" inputmode="numeric" min="100" max="300" step="1" required value="${c.base}"></label>
+    <label>Doanh thu tháng này nếu khác (%)<input name="rev" type="number" inputmode="numeric" min="100" max="300" step="1" value="${c.rev === c.pct ? "" : c.rev}" placeholder="theo mức chung"></label></div>
     <details class="goal-items"><summary>Đặt riêng cho từng môn (để trống = theo mức chung)</summary><div class="goal-list">${names.map(([k, n], i) => `<label><span>${esc(n)}</span><input name="g${i}" type="number" inputmode="numeric" min="100" max="300" step="1" value="${esc(c.items[k] ?? "")}" placeholder="—"></label>`).join("")}</div></details>
     <p class="small muted">Đặt 100% = tắt. % theo BI, điểm, sao, xếp hạng không đổi. Vòng cam kết mở từ bây giờ tính theo mục tiêu mới.</p></form>
     <div class="modal-actions"><button class="btn" data-v="cancel">Huỷ</button><button class="btn primary" data-v="submit">Lưu</button></div>`);
   if (!v) return false;
-  const pct = clamp(v.pct, null);
-  if (!pct) { toast("Mục tiêu phải từ 100% đến 300%", 4000); return false; }
+  const pct = clamp(v.pct, null), base = clamp(v.base, null), rev = clamp(v.rev, null);
+  if (!pct || !base) { toast("Mục tiêu phải từ 100% đến 300%", 4000); return false; }
   const items = {};
   names.forEach(([k], i) => { const x = clamp(v["g" + i], null); if (x) items[k] = x; });
-  const { error } = await sb.from("settings").upsert({ key: "STORE_GOAL", value: { pct, rev: clamp(v.rev, null), items }, updated_by: S.me.email, updated_at: new Date().toISOString() });
+  const { error } = await sb.from("settings").upsert({ key: "STORE_GOAL", value: { pct: base, rev: null, items, months: { ...c.months, [ym]: { pct, ...(rev ? { rev } : {}) } } }, updated_by: S.me.email, updated_at: new Date().toISOString() });
   if (error) { toast(errMsg(error), 5000); return false; }
   await loadSettings();
-  toast(`✅ Mục tiêu siêu thị: ${pct}%`, 3500);
+  toast(`✅ Tháng này ${pct}%, các tháng sau ${base}%`, 3500);
   return true;
 }

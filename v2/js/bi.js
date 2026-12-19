@@ -36,6 +36,7 @@ export async function loadBi(asOf = null, recent = 0) {   // recent: chỉ lấy
   if (recent) qy = qy.gte("processed_at", new Date(Date.now() - recent * 864e5).toISOString());
   const { data, error } = await qy.order("processed_at", { ascending: false }).limit(2000);
   if (error) throw error;
+  for (const r of data || []) if (r.month) r.month = String(r.month).slice(0, 7);   // D124: có dòng ghi "2026-12-01" thay vì "2026-12" → trước đây làm cả tháng bị lọc sạch
   const okAll = (data || []).filter((r) => r.status === "ok" && !r.data?._check?.hold);
   // ngày của số: "số tới hết ngày" → không có thì ngày chụp → ngày tool đọc (giờ VN)
   const vd = (iso) => (iso ? new Date(Date.parse(iso) + 7 * 36e5).toISOString().slice(0, 10) : null);
@@ -47,6 +48,9 @@ export async function loadBi(asOf = null, recent = 0) {   // recent: chỉ lấy
   const rev = {}, contest = {}, cards = new Map();
   for (const r of inM) {
     if (r.data?._check?.hold) continue;   // số nghi sai: chưa dùng tới khi QL bấm ✅ Số đúng
+    // D124: ảnh TRONG NGÀY không được thay số lũy kế · ảnh thi đua đọc ra 0 môn không được đè bản đã đọc đủ
+    if (r.kind === "store_revenue" && r.data?.view === "day") continue;
+    if (r.kind === "store_contest" && !(r.data?.programs || []).length) continue;
     if (r.kind === "store_revenue" && r.channel && (!rev[r.channel] || newer(r, rev[r.channel]))) rev[r.channel] = r;
     if (r.kind === "store_contest" && r.channel && (!contest[r.channel] || newer(r, contest[r.channel]))) contest[r.channel] = r;
     if (r.kind === "staff_card") { const k = r.staff_id || "?" + (r.data?.staff?.code || r.data?.staff?.name || r.file_id); if (!cards.has(k) || newer(r, cards.get(k))) cards.set(k, r); }

@@ -4,6 +4,7 @@ import { sb, S, setting, loadSettings, errMsg } from "./store.js";
 import { runFx, fxOn, setFx } from "./fx.js";
 
 export const THEMES = [
+  { id: "xanh", name: "Xanh lá", sw: ["#0d7a57", "#2cc28b", "#f59e0b"], meta: "#0d7a57", hi: "" },   // D124 màu gốc của tool (moi.css :root), dùng khi chưa chọn gì
   { id: "mwg", name: "Xanh MWG", sw: ["#1a4c95", "#3b82e6", "#f5b800"], meta: "#1d56a6", hi: "" },
   { id: "tgdd", name: "Thế Giới Di Động", sw: ["#ffd400", "#ffc400", "#111111"], meta: "#ffd400", hi: "" },
   { id: "topzone", name: "Topzone", sw: ["#000000", "#2c2c2e", "#0071e3"], meta: "#000000", hi: "" },
@@ -14,7 +15,7 @@ const KEY = "thidua-v2-theme", STORE = "thidua-v2-theme-store";
 const get = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
 const put = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* bỏ qua */ } };
 const find = (id) => THEMES.find((t) => t.id === id);
-const storeTheme = () => find(setting("UI_THEME", "") || get(STORE))?.id || "mwg";
+const storeTheme = () => find(setting("UI_THEME", "") || get(STORE))?.id || "xanh";
 export const currentTheme = () => find(get(KEY))?.id || storeTheme();
 
 export function applyTheme() {
