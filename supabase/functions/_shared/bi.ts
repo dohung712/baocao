@@ -4,7 +4,7 @@
 import { rest, rpc, gemini, vnParts, addDays } from "./common.ts";
 import { drive, driveVersion } from "./drive.ts";
 import { pushMany } from "./webpush.ts";
-import { parseSide, SIDE_EXT, waitSide } from "./biside.ts";
+import { parseSide, pool, retryWait, SIDE_EXT, waitSide } from "./biside.ts";
 
 const N = (desc: string) => ({ type: "NUMBER", nullable: true, description: desc });
 const I = (desc: string) => ({ type: "INTEGER", nullable: true, description: desc });
@@ -125,14 +125,14 @@ export function biAsk(want = "") {
   return { prompt: BI_PROMPT.slice(0, at[0]).replace("Có 3 loại màn hình:", "Người dùng cho biết ảnh thuộc loại màn hình sau (không đúng loại này thì kind=\"other\"):") + BI_PROMPT.slice(at[i], [...at, end][i + 1]) + BI_PROMPT.slice(end),
     schema: { type: "OBJECT", properties: { kind: { type: "STRING", enum: [want, "other"] }, ...Object.fromEntries(common) }, required: ["kind"] } };
 }
-export async function extract(mime: string, b64: string, hint = "", want = "", use: "bi" | "bi2" = "bi") {
+export async function extract(mime: string, b64: string, hint = "", want = "", use: "bi" | "bi2" = "bi", until = 0) {
   const k = await key(), ask = biAsk(want);
   if (!k) throw new Error("Chưa có khoá AI (GEMINI_API_KEY).");
   const out = await gemini(k, {
     contents: [{ role: "user", parts: [{ text: ask.prompt + hint }, { inline_data: { mime_type: mime || "image/jpeg", data: b64 } }] }],
     // thinkingLevel "low": model Gemini 3 bớt "suy nghĩ" → nhanh hơn, không bị cắt câu trả lời (model không hỗ trợ thì gemini() tự bỏ)
     generationConfig: { temperature: 0, maxOutputTokens: 32000, responseMimeType: "application/json", responseSchema: ask.schema, thinkingConfig: { thinkingLevel: "low" } },
-  }, use);
+  }, use, until);
   return parseJson(out);
 }
 // Model mới đôi khi bọc JSON trong ```json … ``` hoặc thêm chữ trước / sau → lấy đoạn { … } ngoài cùng
@@ -215,15 +215,16 @@ export function ocrCompare(p: any, ocr: number[]) {
   return { skip: false, total: L.length, matched: L.length - miss.length, miss: miss.slice(0, 12).map((x) => `${x.label} ${x.v}`), bad };
 }
 // Đọc 1 ảnh: AI đọc → kiểm tra logic (+ so Tesseract nếu có) → còn lỗi thì AI đọc lại 1 lần, chỉ rõ ô nghi sai → lấy lần ít lỗi hơn
-export async function readBi(mime: string, b64: string, ocr?: number[], want = "") {
+export async function readBi(mime: string, b64: string, ocr?: number[], want = "", until = 0) {
   const score = (q: any) => { const iss = checkBi(q), oc = ocr ? ocrCompare(q, ocr) : null; return { iss, oc, n: iss.length + (oc && !oc.skip ? (oc.miss?.length || 0) : 0) }; };
-  let p = await extract(mime, b64, "", want);
+  let p = await extract(mime, b64, "", want, "bi", until);
   const asked = want;
-  if (want && p?.kind !== want) { want = ""; p = await extract(mime, b64); }   // úp nhầm mục → đọc lại, tự nhận loại
+  if (want && p?.kind !== want) { want = ""; p = await extract(mime, b64, "", "", "bi", until); }   // úp nhầm mục → đọc lại, tự nhận loại
   let s = score(p), retried = false;
   if (s.n > 0) {
+    if (until && until - Date.now() < 12000) throw new Error("AI lỗi: số nghi sai mà lượt này hết giờ kiểm lại (AI chậm quá), lượt sau đọc tiếp");   // D133
     const hint = `\n\nLẦN ĐỌC TRƯỚC CÓ SỐ NGHI SAI — đọc lại thật kỹ từng chữ số các ô sau (không đoán): ${[...s.iss, ...(s.oc?.miss || []).map((m: string) => "ô " + m + " không thấy trên ảnh")].slice(0, 15).join("; ")}.`;
-    try { const p2 = await extract(mime, b64, hint, want, "bi2"), s2 = score(p2); retried = true; if (s2.n < s.n) { p = p2; s = s2; } } catch { /* giữ lần 1 */ }
+    try { const p2 = await extract(mime, b64, hint, want, "bi2", until), s2 = score(p2); retried = true; if (s2.n < s.n) { p = p2; s = s2; } } catch { /* giữ lần 1 */ }
   }
   const hold = s.iss.length > 0 || !!(s.oc && !s.oc.skip && s.oc.bad);
   p._check = { issues: s.iss, ocr: s.oc, retried, hold, at: new Date().toISOString() };
@@ -252,7 +253,7 @@ export async function moveDone(rows: any[], path?: string[], max = 15) {
   if (!todo.length) return { moved: 0 };
   const staff: any[] = await rest("staff?select=id,name").catch(() => []), nm = (id: string) => staff.find((s) => s.id === id)?.name || "";
   let moved = 0;
-  for (const r of todo) {
+  const mv1 = async (r: any) => {
     try {
       const name = doneName(r, nm), d = r.data_through || vnParts().date;
       const m = await drive({ action: "move", id: r.file_id, path: pth, path2: [...pth, DONE_DIR], to: [...pth, DONE_DIR, d], name });
@@ -260,7 +261,11 @@ export async function moveDone(rows: any[], path?: string[], max = 15) {
       await rest(`bi_files?file_id=eq.${encodeURIComponent(r.file_id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ name: m.name || name, url: m.url || r.url, data }) });
       moved++;
     } catch { /* file đã bị xoá / chuyển tay → bỏ qua */ }
-  }
+  };
+  // D133: ảnh đầu của mỗi ngày số liệu chuyển trước (tạo thư mục ngày 1 lần), còn lại chuyển 4 ảnh cùng lúc
+  const seenD = new Set<string>(), first = todo.filter((r) => { const d = String(r.data_through || ""); if (seenD.has(d)) return false; seenD.add(d); return true; });
+  for (const r of first) await mv1(r);
+  await pool(todo.filter((r) => !first.includes(r)), 4, mv1);
   return { moved };
 }
 const BI_ROW = "file_id,name,url,kind,channel,staff_id,captured_at,data_through,status,data,file_updated";
@@ -352,9 +357,9 @@ async function saveError(f: FileMeta, msg: string, actor: string, tries = 1, bus
   if ((await rest(`bi_files?select=status&file_id=eq.${encodeURIComponent(f.id)}`).catch(() => []))[0]?.status === "ok") return;
   await rest("bi_files?on_conflict=file_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
     body: JSON.stringify({ file_id: f.id, name: f.name || "", file_updated: f.updated || "", url: f.url || "", kind: "other", status: "error",
-      error: (busy ? "⏳ AI hết lượt miễn phí — tool tự đọc lại sau khoảng 20 phút. " : "") + msg.slice(0, 450), data: { tries, busy, ...(want ? { _want: want } : {}), ...(sha ? { _sha: sha } : {}) }, processed_at: new Date().toISOString(), processed_by: actor }) });
+      error: (busy ? "⏳ AI hết lượt miễn phí — tool tự đọc lại sau ít phút. " : "") + msg.slice(0, 450), data: { tries, busy, ...(busy && !/\b429\b|quota|RESOURCE_EXHAUSTED/i.test(msg) ? { slow: true } : {}), ...(want ? { _want: want } : {}), ...(sha ? { _sha: sha } : {}) }, processed_at: new Date().toISOString(), processed_by: actor }) });
 }
-const BI_MAX_TRIES = 4, RETRY_AFTER_MS = 10 * 60000, BUSY_RETRY_MS = 20 * 60000, BUSY_MAX = 72;
+const BI_MAX_TRIES = 4, BUSY_MAX = 72;
 const aiBusy = (msg: string) => /AI lỗi/.test(msg) && /\b(429|503|500)\b|quota|hết lượt|RESOURCE_EXHAUSTED|overload|UNAVAILABLE|chậm quá/i.test(msg);
 
 // D59: tên môn trên BI → tên môn trong tool (BI_ALIAS); môn target < 0,05 trên BI = chưa giao target → bỏ
@@ -492,10 +497,11 @@ export async function proposeFromCards(actor: string) {
 }
 
 // Đọc ảnh BI trong thư mục — CHỈ ảnh úp / sửa TRONG NGÀY (giờ VN), bỏ qua ảnh cũ cho nhanh (force = mã file QL bấm "Đọc lại").
-//   Ảnh mới hoặc vừa sửa → đọc; ảnh lỗi → tự đọc lại sau 10 phút, tối đa 4 lần. Mỗi lần tối đa `limit` ảnh để không quá giờ chạy.
+//   Ảnh mới hoặc vừa sửa → đọc; ảnh lỗi → tự đọc lại (retryWait), tối đa 4 lần. Mỗi lần tối đa `limit` ảnh để không quá giờ chạy.
 //   AI quá tải / hết hạn mức → dừng lượt này, lượt sau đọc tiếp.
-//   budgetMs: chỉ bắt đầu ảnh mới khi lượt này chạy chưa quá budgetMs (1 ảnh PNG lớn AI đọc 20–60 giây; Edge Function tối đa 150 giây / lần)
-export async function biSync(actor: string, limit = 4, force: string[] = [], budgetMs = 60000) {
+//   budgetMs: chỉ bắt đầu ảnh mới khi lượt này chạy chưa quá budgetMs (Edge Function tối đa 150 giây / lần)
+//   D133: đọc 4 ảnh cùng lúc; ảnh Antigravity đã đọc sẵn thì nhận hết trong lượt, không tính vào limit; mọi ảnh phải xong trước giây thứ 105
+export async function biSync(actor: string, limit = 8, force: string[] = [], budgetMs = 45000) {
   const t0 = Date.now();
   if ((await driveVersion()) < 3) throw new Error("Apps Script trên Google Drive cần bản 3 (supabase/apps-script/drive-upload.gs).");
   const p = await setting("BI_DRIVE_PATH");
@@ -518,25 +524,25 @@ export async function biSync(actor: string, limit = 4, force: string[] = [], bud
     const s = seen.get(f.id);
     if (!s && !forced.has(f.id) && waitSide(f.name, f.updated, side.has(f.name + SIDE_EXT), now)) return false;
     if (!s || forced.has(f.id)) return true;
-    if (s.status === "error" && Number(s.data?.busy)) return Number(s.data.busy) < BUSY_MAX && now - Date.parse(s.processed_at) >= BUSY_RETRY_MS;
-    if (s.status === "error") return (Number(s.data?.tries) || 1) < BI_MAX_TRIES && now - Date.parse(s.processed_at) >= RETRY_AFTER_MS;
+    if (s.status === "error" && Number(s.data?.busy)) return Number(s.data.busy) < BUSY_MAX && now - Date.parse(s.processed_at) >= retryWait(s.data);
+    if (s.status === "error") return (Number(s.data?.tries) || 1) < BI_MAX_TRIES && now - Date.parse(s.processed_at) >= retryWait(s.data);
     return s.file_updated !== f.updated && s.file_updated !== "upload";
   });
   let ok = 0, errors = 0, stopped = "", n = 0, lastErr = "";
-  for (const f of todo.slice(0, limit)) {
-    if (n > 0 && Date.now() - t0 > budgetMs) break;   // hết giờ của lượt → lượt sau đọc tiếp
+  const until = t0 + 105000, sideOf = (f: any) => !forced.has(f.id) && seen.get(f.id)?.status !== "error" ? side.get(f.name + SIDE_EXT) : null;
+  const one = async (f: any) => {
     n++;
     const prev = seen.get(f.id), prevBusy = prev?.status === "error" ? Number(prev.data?.busy) || 0 : 0;
     const tries = prev?.status === "error" ? (Number(prev.data?.tries) || 1) + (prevBusy ? 0 : 1) : 1;
     try {
       // D127: có file số của Antigravity và số không tự mâu thuẫn → dùng luôn, không tốn lượt Gemini. QL bấm Đọc lại hoặc lần trước lỗi → Gemini đọc
-      const sd = !forced.has(f.id) && prev?.status !== "error" ? side.get(f.name + SIDE_EXT) : null;
+      const sd = sideOf(f);
       let p: any = null, spare: any = null;
       if (sd) try {
         const t = await getBiFile(sd.id, path), q = parseSide(new TextDecoder().decode(Uint8Array.from(atob(t.data), (c) => c.charCodeAt(0))), Object.keys(BI_SCHEMA.properties));
         if (q) { const iss = checkBi(q); q._check = { issues: iss, ocr: null, retried: false, hold: iss.length > 0, at: new Date().toISOString(), by: "antigravity" }; if (iss.length) spare = q; else p = q; }
       } catch { /* không lấy được file số → Gemini đọc */ }
-      if (!p) try { const g = await getBiFile(f.id, path); p = await readBi(g.file?.mime || f.mime, g.data, prev?.data?._ocr, prev?.data?._want || ""); } catch (e) { if (!spare) throw e; p = spare; }
+      if (!p) try { const g = await getBiFile(f.id, path); p = await readBi(g.file?.mime || f.mime, g.data, prev?.data?._ocr, prev?.data?._want || "", until); } catch (e) { if (!spare) throw e; p = spare; }
       await saveExtraction({ id: f.id, name: f.name, updated: f.updated, url: f.url }, p, actor);
       ok++;
       if (sd) await drive({ action: "move", id: sd.id, path, to: [...path, DONE_DIR, today] }).catch(() => null);
@@ -546,9 +552,13 @@ export async function biSync(actor: string, limit = 4, force: string[] = [], bud
       const busy = aiBusy(msg);
       if (prev?.status !== "ok") await saveError({ id: f.id, name: f.name, updated: f.updated, url: f.url }, msg, actor, busy ? (Number(prev?.data?.tries) || 1) : tries, busy ? prevBusy + 1 : 0, prev?.data?._want || "", prev?.data?._sha || "").catch(() => {});
       else lastErr = msg;
-      if (aiBusy(msg)) { stopped = "AI đang quá tải / hết hạn mức — lượt sau đọc tiếp"; break; }
+      if (aiBusy(msg)) { stopped = "AI đang quá tải / hết hạn mức — lượt sau đọc tiếp"; }
     }
-  }
+  };
+  const ready = todo.filter(sideOf).slice(0, 15), rest1 = todo.filter((f) => !sideOf(f)).slice(0, limit);
+  const go = () => !stopped && Date.now() - t0 <= budgetMs;
+  await pool(ready, 4, one, (i: number) => i === 0 || go());
+  await pool(rest1, 4, one, (i: number) => n === 0 || go());
   const applied = ok ? await applyContest(actor).catch(() => null) : null;
   const proposals = ok ? await proposeFromCards(actor).catch(() => 0) : 0;
   // Ảnh đã đọc OK còn nằm trong thư mục BI (kể cả ảnh cũ) → chuyển sang Đã úp lên tool/<ngày> + đổi tên (ảnh vừa sửa sau lần đọc thì để lượt sau đọc lại trước)
@@ -570,6 +580,7 @@ export async function biFolder() {
 
 // QL chọn ảnh từ máy: lưu vào thư mục BI trên Drive rồi đọc luôn
 export async function biUpload(actor: string, items: { name: string; mime: string; data: string; ocr?: number[]; want?: string }[]) {
+  const t0 = Date.now();
   const p = await setting("BI_DRIVE_PATH");
   const path = Array.isArray(p) ? p.map(String) : ["Tool Báo Cáo", "00 - Nhập doanh thu và thi đua"];
   // các ảnh trong 1 lần gửi chạy cùng lúc; kết quả trả đúng thứ tự gửi lên
@@ -586,8 +597,8 @@ export async function biUpload(actor: string, items: { name: string; mime: strin
     // giữ chỗ trước khi đọc: lượt tự đọc 5 phút / lần không đọc trùng ảnh đang đọc
     if (!dup) await rest("bi_files?on_conflict=file_id", { method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=minimal" }, body: JSON.stringify({ file_id: f.id, name: f.name || "", file_updated: "upload", url: f.url || "", kind: "other", status: "error", error: "⏳ Đang đọc…", data: { tries: 1, busy: 0, _want: want, _sha: sha }, processed_at: new Date().toISOString(), processed_by: actor }) }).catch(() => {});
     else await rest(`bi_files?file_id=eq.${encodeURIComponent(f.id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ processed_at: new Date().toISOString() }) }).catch(() => {});
-    try { const p1 = await readBi(it.mime, it.data, it.ocr, want); p1._sha = sha; const row = await saveExtraction({ id: f.id, name: f.name, updated: "upload", url: f.url }, p1, actor); return { id: f.id, name: f.name, kind: row.kind, staff_id: row.staff_id, channel: row.channel, hold: !!row.data?._check?.hold }; }
-    catch (e) { const m = String((e as Error).message), busy = aiBusy(m); await saveError({ id: f.id, name: f.name, updated: "upload", url: f.url }, m, actor, 1, busy ? 1 : 0, want, sha).catch(() => {}); return { name: f.name, error: busy ? "AI hết lượt miễn phí — ảnh đã lưu, tool tự đọc lại sau khoảng 20 phút" : m }; }
+    try { const p1 = await readBi(it.mime, it.data, it.ocr, want, t0 + 125000); p1._sha = sha; const row = await saveExtraction({ id: f.id, name: f.name, updated: "upload", url: f.url }, p1, actor); return { id: f.id, name: f.name, kind: row.kind, staff_id: row.staff_id, channel: row.channel, hold: !!row.data?._check?.hold }; }
+    catch (e) { const m = String((e as Error).message), busy = aiBusy(m); await saveError({ id: f.id, name: f.name, updated: "upload", url: f.url }, m, actor, 1, busy ? 1 : 0, want, sha).catch(() => {}); return { name: f.name, error: busy ? "AI hết lượt miễn phí — ảnh đã lưu, tool tự đọc lại sau ít phút" : m }; }
   };
   const res: any[] = await Promise.all(items.slice(0, 4).map(one));
   const applied = res.some((r) => r.kind === "store_contest") ? await applyContest(actor).catch(() => null) : null;
