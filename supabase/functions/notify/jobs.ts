@@ -409,13 +409,13 @@ async function shiftStartNudges(vn: { date: string; hm: string }) {
     });
 }
 
-// B16: mỗi lượt (5 phút) từ 06:00 đến 22:59 xem thư mục "00 - Nhập doanh thu và thi đua", có ảnh mới thì đọc (mỗi lượt ≤ 3 ảnh trong ~35 giây)
-//   → 12 ảnh úp trước 9h đọc xong trong khoảng 30 phút
+// B16: mỗi lượt (5 phút) từ 06:00 đến 22:59 xem thư mục "00 - Nhập doanh thu và thi đua", có ảnh mới thì đọc (D133: 4 ảnh cùng lúc, mỗi lượt ≤ 10 ảnh + mọi ảnh Antigravity đã đọc sẵn)
+//   → 13 ảnh đọc xong trong khoảng 2 lượt
 async function biAuto() {
   const h = Number(vnParts().hm.slice(0, 2));
   if (h < 6 || h >= 23) return null;
   if (!(await driveReady()) || (await driveVersion()) < 3) return null;
-  const r = await biSync("tu-dong", 3, [], 25000);   // ≤ 25 giây bắt đầu ảnh mới (còn chỗ cho Telegram trong 150 giây)
+  const r = await biSync("tu-dong", 10, [], 45000);   // ≤ 45 giây bắt đầu ảnh mới, xong trước giây 105 (còn chỗ cho Telegram trong 150 giây)
   return r.read || r.errors ? r : null;
 }
 
