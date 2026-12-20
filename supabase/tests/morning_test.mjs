@@ -1,5 +1,14 @@
 // D127 ảnh BI đọc sẵn + bản tin Gmail sáng: node --experimental-strip-types --no-warnings supabase/tests/morning_test.mjs
-import { parseSide, waitSide } from "../functions/_shared/biside.ts";
+import { parseSide, pool, retryWait, waitSide } from "../functions/_shared/biside.ts";
+// D133 đọc song song
+{
+  let on = 0, top = 0; const seen = [], must = (ok, m) => { if (!ok) throw new Error("D133: " + m); };
+  const job = async (x) => { on++; top = Math.max(top, on); await new Promise((r) => setTimeout(r, 2)); on--; seen.push(x); };
+  must((await pool([1, 2, 3, 4, 5, 6, 7, 8, 9], 4, job)) === 9 && top === 4 && new Set(seen).size === 9, "9 ảnh, 4 ảnh cùng lúc, không trùng không sót");
+  let stop = false; const few = await pool([1, 2, 3, 4, 5, 6], 2, async () => { await 0; stop = true; }, () => !stop); must(few === 2, "dừng thì không bắt đầu ảnh mới");
+  must((await pool([], 4, job)) === 0, "danh sách rỗng");
+  must(retryWait({ busy: 1, slow: true }) === 240000 && retryWait({ busy: 7, slow: true }) === 1200000 && retryWait({ busy: 1 }) === 1200000 && retryWait({ tries: 2 }) === 480000 && retryWait(null) === 240000, "giờ đọc lại");
+}
 import { goalRev, lowStaff, mailDue, mailOf, monNeed, storeNeed } from "../functions/_shared/morning-lib.ts";
 let n = 0; const bad = [];
 const eq = (name, got, want) => { n++; if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(`${name}: ra ${JSON.stringify(got)}, đúng phải ${JSON.stringify(want)}`); };

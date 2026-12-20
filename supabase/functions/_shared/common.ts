@@ -48,7 +48,9 @@ export const addDays = (d: string, n: number) => { const x = new Date(d + "T00:0
 //  4. D58 (03/12): bản miễn phí chỉ 20 lượt / ngày / model "flash" (làm mới 15:00 giờ VN) → chia model theo việc, việc hàng loạt không ăn hết lượt đọc ảnh BI:
 //     bi = đọc ảnh số · bulk = việc hàng loạt (Trợ Lý top 1, soi ảnh) dùng bản lite · còn lại = hỏi đáp, báo cáo. Hết lượt model nào thì nhớ lại (AI_EMPTY), bỏ qua tới giờ làm mới.
 const LITE = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
-const ORDER: Record<string, string[]> = { bi: ["gemini-3.8-flash", "gemini-3-flash-preview", "gemini-3.6-flash", ...LITE], bi2: ["gemini-3.6-flash", "gemini-3-flash-preview", "gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"], bulk: LITE, text: ["gemini-3.6-flash", ...LITE] };
+const ORDER: Record<string, string[]> = { bi: ["gemini-3-flash-preview", "gemini-3.8-flash", "gemini-3.6-flash", ...LITE], bi2: ["gemini-3.6-flash", "gemini-3-flash-preview", "gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"], bulk: LITE, text: ["gemini-3.6-flash", ...LITE] };
+// D133 (20/12): đo 21 ngày đọc ảnh BI: 3-flash-preview được 47/51 lần, giữa 7 giây; 3.8-flash được 77/142 lần, giữa 25 giây, hay treo → bản nhanh đọc trước, model treo thì bỏ sớm
+const CUT_MS: Record<string, number> = { bi: 35000, bi2: 35000 };
 export const GEMINI_MODELS = ORDER.bi;
 // 0h giờ Thái Bình Dương (Mỹ) kế tiếp
 const nextReset = () => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "America/Los_Angeles", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map((x) => [x.type, x.value])); return Date.now() + (1440 - Number(p.hour) * 60 - Number(p.minute) + 2) * 60000; };
@@ -88,17 +90,18 @@ async function saveGood(m: string) {
 function logAi(use: string, model: string, ok: boolean, status: number | null, ms: number, err = "") {
   rest("ai_usage", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ use, model, ok, status, ms, err: err.slice(0, 200) }) }).catch(() => {});
 }
-export async function gemini(key: string, payload: Record<string, unknown>, use: "bi" | "bi2" | "bulk" | "text" = "text") {
-  const errs: string[] = [], tried = new Set<string>(), t0 = Date.now();
+export async function gemini(key: string, payload: Record<string, unknown>, use: "bi" | "bi2" | "bulk" | "text" = "text", until = 0) {   // until: giờ phải xong (0 = 115 giây kể từ lúc gọi)
+  const errs: string[] = [], tried = new Set<string>(), t0 = Date.now(), end = until || t0 + 115000, cut = CUT_MS[use] || 60000;
   const body = JSON.stringify(payload);   // ảnh base64 vài MB: đóng gói 1 lần (đóng gói lại mỗi lần thử làm hết CPU của Edge Function)
   await loadSaved(); await loadEmpty();
   const call = async (m: string) => {
     tried.add(m);
+    if (until && end - Date.now() < 8000) { errs.push(`${m}: AI chậm quá, hết giờ của lượt`); return { stop: true }; }
     if (Number(empty[m] || 0) > Date.now()) { errs.push(`${m}: 429 hết lượt hôm nay`); return null; }
     let b = body, plain = false, retried = false;   // plain: đã bỏ thinkingConfig (model không hỗ trợ) · retried: đã chờ thử lại vì quá tải
     for (let attempt = 0; attempt < 3; attempt++) {
       let r: Response; const t1 = Date.now();
-      try { r = await fetch(`${GEM}/${m}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: b, signal: AbortSignal.timeout(Math.max(8000, Math.min(60000, 115000 - (Date.now() - t0)))) }); }
+      try { r = await fetch(`${GEM}/${m}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: b, signal: AbortSignal.timeout(Math.max(8000, Math.min(cut, end - Date.now()))) }); }
       catch (e) {   // quá 95 giây: dừng gọn (Edge Function chỉ được chạy 150 giây / lần)
         logAi(use, m, false, null, Date.now() - t1, String((e as Error).message));
         if ((e as Error).name === "TimeoutError" || /abort|timeout/i.test(String(e))) { errs.push(`${m}: AI chậm quá`); return Date.now() - t0 > 100000 ? { stop: true } : null; }   // chậm → thử model khác nếu còn giờ

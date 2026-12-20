@@ -36,4 +36,5 @@ jobs:
           for f in v2/js/*.js v2/js/pages/*.js; do node --check "$f"; done
           node --experimental-strip-types --no-warnings supabase/tests/day_plan_test.mjs
           node --experimental-strip-types --no-warnings supabase/tests/week_test.mjs
-          for f in supabase/functions/notify/jobs.ts supabase/functions/_shared/dayplan.ts supabase/functions/_shared/exports.ts supabase/functions/notify/index.ts supabase/functions/notify/agent.ts; do node --experimental-strip-types --check "$f"; done
+          node --experimental-strip-types --no-warnings supabase/tests/morning_test.mjs
+          for f in supabase/functions/notify/jobs.ts supabase/functions/_shared/dayplan.ts supabase/functions/_shared/exports.ts supabase/functions/_shared/bi.ts supabase/functions/_shared/common.ts supabase/functions/bi/index.ts supabase/functions/notify/index.ts supabase/functions/notify/agent.ts; do node --experimental-strip-types --check "$f"; done
