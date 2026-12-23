@@ -17,14 +17,17 @@ import { registerSW } from "./push.js";
 import { setViewAs } from "./viewas.js";
 import { applyTheme, openThemes } from "./theme.js";
 import { tabIcon } from "./icons.js";
-import { enPage } from "./en-rule.js";   // D139
+import { enPage, enBadge } from "./en-rule.js";   // D139
 import { initSearch } from "./search.js";   // D45 🔎 tìm kiếm
 import { initTools, runTool, toolOn, pins, tile, editPins } from "./tools.js";   // D74 🧰
 import { initQuick } from "./quick.js";
 import { initNotif } from "./notif.js";   // D50 🔔 hộp thông báo   // D46 📥 dán nhanh · 💵 quỹ nhập nhanh
 
 // D55: trang nào mở mới tải file của trang đó (mở tool nhanh hơn)
-const lazy = (load) => ({ render: async (...a) => (await load()).render(...a) });const report = lazy(() => import("./pages/report.js"));
+// D141: file của trang cũ tải xong muộn (đã bấm sang tab khác) thì thôi, không vẽ đè lên trang đang mở
+const fresh = async (load, run) => { const t = navToken, m = await load; return t === navToken ? run(m) : null; };
+const lazy = (load) => ({ render: (...a) => fresh(load(), (m) => m.render(...a)) });
+const report = lazy(() => import("./pages/report.js"));
 const historyPage = lazy(() => import("./pages/history.js"));
 const store = lazy(() => import("./pages/store.js"));
 const admin = lazy(() => import("./pages/admin.js"));
@@ -52,9 +55,9 @@ const plan = lazy(() => import("./pages/plan.js"));
 const V3 = (f) => lazy(() => import("../../v3/js/pages/" + f));
 const qlHome = lazy(() => import("./pages/qlhome.js")), qlDay = V3("qlday.js"), superApp = V3("super.js"), perf = V3("performance.js"), fanpage = V3("fanpage.js");
 // D100 📋 Việc & Kế hoạch: 1 tab gom Việc của QL (plan) · Việc nhân viên (jobs) · Hiệu quả (performance)
-const work = (seg) => ({ render: (v, p, c) => import("./pages/work.js").then((m) => m.render(v, p, c, seg, { plan, jobs, performance: perf })) });
+const work = (seg) => ({ render: (v, p, c) => fresh(import("./pages/work.js"), (m) => m.render(v, p, c, seg, { plan, jobs, performance: perf })) });
 // D128 (19/12/2026) Sức khỏe: Doanh thu + Thi đua + Xếp hạng trên 1 trang. Địa chỉ cũ (#dt #td #num #mon) mở đúng phần; #store = số BI đầy đủ
-const health = (sec = "") => ({ render: async (...a) => (isManager() ? (await import("./pages/health.js")).make(sec) : (await import("./pages/emp.js")).health(sec)).render(...a) });
+const health = (sec = "") => ({ render: (...a) => fresh(isManager() ? import("./pages/health.js").then((m) => m.make(sec)) : import("./pages/emp.js").then((m) => m.health(sec)), (m) => m.render(...a)) });
 // D117 🗓️ Ca làm việc (chỉ QL): Lịch bận / OFF · Lịch ca · Xếp ca & sửa ca — NV vẫn đăng ký bận + xem ca ở 🏠 Hôm nay
 const CA_SEGS = [["busy", "Lịch bận / OFF", "NV đăng ký bận (chọn ca) / OFF — hạn 12:00 thứ 5, mỗi siêu thị tối đa 2 người / ngày · QL duyệt OFF ngoài top"], ["lichca", "Lịch ca", "Lịch ca tuần NV đang thấy · nạp file Drive (tự động sáng T6–CN trước 9h) · trùng lịch bận"], ["xepca", "Xếp ca", "Tool xếp ca tự động → sửa từng ô → 🚀 Lưu & chạy ca lên HRM (NV thấy sau khi chạy)"]];
 const caReset = (v) => { v.onclick = v.onchange = v.oninput = v.onkeydown = null; return v; };
@@ -63,7 +66,7 @@ const CA_MODS = {
   lichca: { render: (v) => import("./pages/jobs.js").then((m) => m.shiftTab(caReset(v))) },
   xepca: { render: (v) => import("./pages/jobs-xepca.js").then((m) => m.xepTab(caReset(v), () => v.isConnected)) },
 };
-const caHub = (seg) => ({ render: (v, p, c) => import("./pages/hub.js").then((m) => m.render(v, p, c, { title: "Ca làm việc", key: "thidua-v2-ca", segs: CA_SEGS, mods: CA_MODS, seg })) });
+const caHub = (seg) => ({ render: (v, p, c) => fresh(import("./pages/hub.js"), (m) => m.render(v, p, c, { title: "Ca làm việc", key: "thidua-v2-ca", segs: CA_SEGS, mods: CA_MODS, seg })) });
 
 // Menu gọn (23/11/2026): chức năng chính trên menu, phần còn lại trong "☰ Thêm".
 // tab: hiện ở thanh dưới (điện thoại) · more: chỉ nằm trong ☰ Thêm · nav: có liệt kê không (vẫn mở được bằng địa chỉ / nút)
@@ -72,6 +75,7 @@ const hubOk = rankhub.anyOpen;
 const PAGES = [
   { id: "today", icon: "🏠", label: "Hôm nay", mod: today, tab: true },
   { id: "health", icon: "💚", label: "Sức khỏe", mod: health(), tab: true, ok: () => true, group: ["dt", "td", "rk", "num", "mon", "store", "qlrev"] },   // D128
+  { id: "english", icon: "🗣️", label: "Tiếng Anh", mod: english, tab: true, ok: enPage },   // D139 NV Topzone học, QL theo dõi · D141 tab riêng cho cả hai
   { id: "dt", icon: "💰", label: "Doanh thu", mod: health("rev"), ok: () => true, alias: true },
   { id: "td", icon: "🏁", label: "Thi đua", mod: health("con"), ok: () => true, alias: true },
   { id: "rk", icon: "🏅", label: "Xếp hạng", mod: health("rk"), ok: () => true, alias: true },
@@ -101,7 +105,6 @@ const PAGES = [
   { id: "qlwork", icon: "🗂️", label: "Công việc", mod: qlwork, manager: true, more: true, ok: () => true },   // D44: link + file của QL → Drive "Tool Báo Cáo / Công việc"
   { id: "ai", icon: "🤖", label: "Trợ lý AI", mod: aiHub, more: true, nav: () => toolOn("ai"), ok: () => true },
   { id: "top1", icon: "🏆", label: "Trợ Lý top 1", mod: top1, more: true, nav: () => toolOn("top1"), ok: () => true },
-  { id: "english", icon: "🗣️", label: "Tiếng Anh", mod: english, tab: true, nav: () => !isManager(), ok: enPage },   // D139 NV Topzone + QL theo dõi
   { id: "inpopup", icon: "🏷️", label: "In Pop Up", mod: null, more: true, nav: () => false },   // D118 trang riêng inpopup.html: go() mở thẳng · có ở đây để tìm bằng 🔎 và ẩn được theo bộ phận
   { id: "guide", icon: "📖", label: "Hướng dẫn", mod: guide, more: true, ok: () => true },
   { id: "rules", icon: "📜", label: "Rule", mod: rules, more: true },
@@ -128,7 +131,7 @@ const isTab = (p) => (typeof p.tab === "function" ? p.tab() : !!p.tab);
 function renderNav() {
   const pages = allowed().filter((p) => !p.alias && (!p.nav || p.nav() || p.id === current));
   const on = (p) => current === p.id || (p.group || []).includes(current);
-  const badgeOf = (p) => (p.id === "duyet" && pendingCount() ? `<b class="badge">${pendingCount()}</b>` : "");   // D14b: mọi mục chờ duyệt gom về 📥 Duyệt
+  const badgeOf = (p) => (p.id === "english" && !isManager() ? enBadge() : p.id === "duyet" && pendingCount() ? `<b class="badge">${pendingCount()}</b>` : "");   // D14b: mọi mục chờ duyệt gom về 📥 Duyệt
   const main = pages.filter((p) => !p.more), extra = pages.filter((p) => p.more);
   const tabs = main.filter(isTab), sheet = [...main.filter((p) => !isTab(p)), ...extra];
   // Máy tính: chức năng chính + ☰ Thêm · Điện thoại: thanh dưới + ☰ Thêm (phần còn lại)
@@ -148,12 +151,12 @@ function renderNav() {
 }
 
 // D124 (19/12/2026): QL còn 5 tab, máy tính và điện thoại giống nhau; Duyệt nằm trong Hôm nay, công cụ khác ở nút ▦ đầu trang
-const MGR = { today: "Hôm nay", health: "Sức khỏe", score: "Nhân viên", work: "Việc", ca: "Ca" };
+const MGR = { today: "Hôm nay", health: "Sức khỏe", score: "Nhân viên", work: "Việc", ca: "Ca", english: "Tiếng Anh" };   // D141 thêm Tiếng Anh
 const IN_TODAY = ["duyet", "mine", "qlday"];
 function mgrNav() {
   const ok = new Set(allowed().map((p) => p.id)), main = Object.keys(MGR).filter((id) => ok.has(id));
   const cur = PAGES.find((p) => p.id === current), at = main.includes(current) ? current : main.find((id) => PAGES.find((p) => p.id === id)?.group?.includes(current)) || (IN_TODAY.includes(current) ? "today" : "");
-  const btn = (id) => { const n = id === "today" ? pendingCount() : 0; return `<button type="button" data-page="${id}" class="${at === id ? "on" : ""}"><span>${tabIcon("ql-" + id)}</span>${MGR[id]}${n ? `<b class="badge" title="Chờ duyệt">${n}</b>` : ""}</button>`; };
+  const btn = (id) => { const n = id === "today" ? pendingCount() : 0; return `<button type="button" data-page="${id}" class="${at === id ? "on" : ""}"><span>${tabIcon("ql-" + id) || tabIcon(id)}</span>${MGR[id]}${n ? `<b class="badge" title="Chờ duyệt">${n}</b>` : ""}</button>`; };
   $("#nav").innerHTML = $("#tabbar").innerHTML = main.map(btn).join("");
   const more = $("#btnMgr"); if (more) { more.hidden = false; more.onclick = moreSheet; }
   document.body.dataset.title = (current === at && MGR[at]) || cur?.label || MGR[at] || "";
@@ -178,7 +181,7 @@ async function moreSheet() {
 const EMP_TABS = [["today", "🏠", "Hôm nay"], ["english", "🗣️", "Tiếng Anh"], null, ["health", "💚", "Sức khỏe"]];
 function empTabbar(pages, on) {
   $("#tabbar").innerHTML = EMP_TABS.map((t) => { if (!t) return `<button type="button" class="e-fab" id="btnQuick" aria-label="Làm nhanh">＋</button>`;
-    const p = pages.find((x) => x.id === t[0]); return p ? `<button type="button" data-page="${p.id}" class="${on(p) ? "on" : ""}"><span>${tabIcon(p.id) || t[1]}</span>${t[2]}</button>` : ""; }).join("");
+    const p = pages.find((x) => x.id === t[0]); return p ? `<button type="button" data-page="${p.id}" class="${on(p) ? "on" : ""}"><span>${tabIcon(p.id) || t[1]}</span>${t[2]}${p.id === "english" ? enBadge() : ""}</button>` : ""; }).join("");
   $("#btnQuick").onclick = () => import("./pages/emp.js").then((m) => m.quick(go)).catch((e) => toast(errMsg(e), 4000));
 }
 

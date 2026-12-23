@@ -10,9 +10,9 @@ const DB = process.env.TEST_DB || "t1";
 const PORT = Number(process.env.PORT || 8790);
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css", ".json": "application/json" };
 
-function runSql(email, sql) {
+function runSql(email, sql, viewAs = "") {
   const claims = JSON.stringify({ email, sub: "00000000-0000-0000-0000-000000000001" }).replace(/'/g, "''");
-  const full = `set role authenticated; select set_config('request.jwt.claims', '${claims}', false); ${sql}`;
+  const full = `set role authenticated; select set_config('request.jwt.claims', '${claims}', false), set_config('request.headers', '${JSON.stringify(viewAs ? { "x-view-as": viewAs } : {}).replace(/'/g, "''")}', false); ${sql}`;
   try {
     const out = execFileSync("psql", ["-h", "/tmp", "-p", "5433", "-U", "postgres", "-d", DB, "-At", "-q", "-v", "ON_ERROR_STOP=1", "-c", full], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     const rest = out.replace(/^[^\n]*\n?/, "").trim();   // bỏ dòng kết quả của set_config
@@ -24,11 +24,11 @@ function runSql(email, sql) {
 }
 
 http.createServer((req, res) => {
-  if (req.method === "POST" && req.url === "/__db") {
+  if (req.method === "POST" && req.url.startsWith("/__db")) {
     let body = ""; req.on("data", (c) => body += c);
     req.on("end", () => {
       const { email, sql } = JSON.parse(body);
-      const r = runSql(email, sql);
+      const r = runSql(email, sql, req.headers["x-view-as"]);
       res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify(r));
     });
     return;

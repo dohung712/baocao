@@ -25,7 +25,7 @@ import { sameProg } from "../prog-match.js";
 import { loadPeople, conStore, rankHtml, storeHero, shell, bindNav } from "./health.js";
 import { loadWeek, weekHtml, bindWeek } from "../week.js";   // D132
 import { splitCombo, comboCard, openCombo } from "../combo.js";   // D122 thẻ gộp
-import { enCard, enLeft, isLearner } from "../en-card.js";   // D139 Tiếng Anh Topzone
+import { enCard, enLeft, isLearner, setEnDue } from "../en-card.js";   // D139 Tiếng Anh Topzone
 
 const APPS = [
   ["inpopup", "🏷️", "In Pop Up"],   // D118 trang riêng inpopup.html (go() trong app.js mở)
@@ -73,7 +73,7 @@ function load() {
     const wd = (mt?.data || []).find((r) => String(r.month).slice(0, 7) === today.slice(0, 7))?.work_days;
     D = { jobs: jr.data || [], shifts: sr.data || [], legacy: keepTodo((Array.isArray(td) ? td : []).filter((x) => !["cv:rs", "cv:flyer"].includes(x.go))), flyer: fl, en,
       bi, dc, pend, mine, people, m: month(wd), card: card?.data?.[0] || null };
-    DFOR = me + today;
+    DFOR = me + today; setEnDue(en);
   })().finally(() => { loading = null; });
   return loading;
 }

@@ -1,6 +1,6 @@
 // D139: nội dung 30 bài đủ và khớp khuôn, chấm câu nói, ra đề, tra câu, tin nhắc
 import assert from "node:assert/strict";
-import { LESSONS, GROUPS, heard, words, num, quiz, session, find, alike } from "../../v2/js/lib-english.js";
+import { LESSONS, GROUPS, heard, words, num, quiz, session, find, alike, progress, longMins } from "../../v2/js/lib-english.js";
 import { digestText, enLine, enMissText, enWarnText } from "../functions/_shared/dayplan-lib.ts";
 assert.equal(LESSONS.length, 30); LESSONS.forEach((l, i) => assert.equal(l.n, i + 1));
 const seen = new Set();
@@ -31,6 +31,10 @@ for (let k = 0; k < 200; k++) for (const n of [8, 21, 30]) for (const x of quiz(
 assert.equal(session(15).p.length, 8); assert.ok(session(30).d.length >= 5); assert.equal(session(3).p.length, 6);
 // tra câu không dấu
 assert.ok(find("hoan thue").some((x) => x.l.n === 21)); assert.ok(find("deposit", 4).every((x) => x.l.g === 4)); assert.equal(find("xyzxyz").length, 0);
+// D141 tiến độ của NV: xong đúng hạn, học bù, được miễn, còn nợ, bài hôm nay
+const P = progress([{ n: 1, done: "x", score: 88, secs: 600 }, { n: 2, done: "x", score: 100, secs: 540, missed: true }, { n: 3, done: "x", score: 100, secs: 0, missed: true, excused: true }, { n: 4, missed: true }, { n: 5 }]);
+assert.deepEqual([P.done, P.left, P.avg, P.mins, P.onTime, P.due], [3, 27, 96, 19, 1, 3]); assert.deepEqual(P.cells.slice(0, 6).map((c) => c.st), ["ok", "late", "ok", "owe", "now", ""]); assert.equal(P.cells.length, 30); assert.deepEqual(P.cells.slice(1, 4).map((c) => c.score), [100, 100, null]);
+assert.deepEqual([progress().avg, progress().due, progress([], 15).cells.length], [null, 0, 15]); assert.deepEqual([longMins(9), longMins(60), longMins(137)], ["9 phút", "1 giờ", "2 giờ 17 phút"]);
 // tin nhắc
 assert.equal(enLine({ n: 3, c: 1, hm: "23:00" }), "Tiếng Anh: bài 3, xong trước 23:00"); assert.match(enLine({ n: 2, c: 2, hm: "23:00" }), /2 bài, học bù bài 2 trước/);
 assert.match(digestText({ k: "shift", jobs: [{ title: "A", hm: "21:00" }], en: { n: 1, c: 1, hm: "23:00" } }).body, /Tiếng Anh: bài 1/);

@@ -23,7 +23,16 @@ begin
   hit := false; begin perform public.en_finish(1, 60, 100); exception when others then hit := sqlerrm like 'Cần đúng từ 80%'; end; perform pg_temp.ok(hit, 'dưới 80% chưa qua');
   hit := false; begin perform public.en_finish(2, 100, 100); exception when others then hit := sqlerrm like 'Bài 2 chưa tới ngày học%'; end; perform pg_temp.ok(hit, 'bài chưa giao');
   r := public.en_finish(1, 88, 400); perform pg_temp.ok((r ->> 'left')::int = 0 and not (r ->> 'makeup')::boolean, 'xong bài 1');
-  perform public.en_finish(1, 80, 60); select * into e from public.en_days where staff_id = 'en1' and n = 1; perform pg_temp.ok(e.score = 88 and e.secs = 460, 'học lại giữ điểm cao');
+  r := public.en_finish(1, 80, 60); select * into e from public.en_days where staff_id = 'en1' and n = 1; perform pg_temp.ok(e.score = 88 and e.secs = 460, 'học lại giữ điểm cao');
+  -- D141: học lại báo điểm cao nhất, en_state có thời gian học, chủ quản đang xem như NV thì xem được mà không ghi được
+  perform pg_temp.ok(r ->> 'message' = 'Bài 1 giữ điểm cao nhất 88%', 'báo giữ điểm ' || r::text);
+  r := public.en_finish(1, 100, 0); perform pg_temp.ok(r ->> 'message' = 'Điểm bài 1 tăng từ 88% lên 100%', 'báo tăng điểm ' || r::text);
+  perform pg_temp.ok((public.en_state() #>> '{days,0,secs}')::int = 460, 'en_state có secs');
+  perform pg_temp.as_user('enq@x.vn'); perform set_config('request.headers', json_build_object('x-view-as', 'emp:' || encode('en1', 'base64'))::text, true);
+  perform pg_temp.ok((public.en_state() #>> '{days,0,score}')::int = 100, 'xem như NV thấy đúng kết quả của bạn đó');
+  hit := false; begin perform public.en_finish(1, 100, 500); exception when others then hit := sqlerrm like 'Đang xem như nhân viên%'; end; perform pg_temp.ok(hit, 'xem như NV không ghi kết quả thay');
+  perform set_config('request.headers', '', true); perform pg_temp.as_user('en1@x.vn');
+  select * into e from public.en_days where staff_id = 'en1' and n = 1; perform pg_temp.ok(e.secs = 460, 'thời gian học không bị cộng thêm');
   hit := false; begin update public.en_days set score = 1; exception when others then hit := true; end;   -- (chạy bằng postgres nên không kiểm tra quyền ở đây)
   -- 3. Quên 4 ngày trong tuần trước (thứ 2 tới thứ 5): lần 1 nhắc, lần 2 khoá 1 tuần, lần 3 khoá 2 tuần, lần 4 xin OFF
   delete from public.en_days where staff_id = 'en1';
