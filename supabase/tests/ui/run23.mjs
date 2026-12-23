@@ -51,7 +51,7 @@ const shut = (p) => p.evaluate(() => { const m = document.querySelector("#modal"
 try {
   let p = await open("n1@x.vn"); await p.waitForSelector("#empGreview:not([hidden]) .gr-tap", { timeout: 15000 }); await p.waitForTimeout(1800); await shut(p);
   const card = p.locator("#empGreview"); assert.match(await card.textContent(), /Chưa ghi khách nào/); assert.doesNotMatch(await card.innerHTML(), /<bình>/i);
-  await p.click('[data-gr="qr"]'); await p.waitForSelector(".gr-qr img"); assert.ok(await p.locator(".gr-qr img").evaluate((i) => i.complete && i.naturalWidth > 0), "mã QR hiện được"); await p.screenshot({ path: OUT + "/d137-qr.png" });
+  await p.click('[data-gr="qr"]'); await p.waitForSelector(".gr-qr img"); assert.ok(await p.locator(".gr-qr img").evaluate((i) => i.complete && i.naturalWidth > 0), "mã QR hiện được"); assert.match(await p.locator(".gr-qr").textContent(), /Cảm ơn anh\/chị đã ghé TopZone/, "có lời cảm ơn khách"); await p.screenshot({ path: OUT + "/d137-qr.png" });
   await p.click('.gr-qr [data-v="cancel"]'); assert.equal(db.served, 0, "đóng thì không tính"); await p.click('[data-gr="qr"]'); await p.click('.gr-qr [data-v="ok"]'); await p.waitForFunction(() => /Đã mời 1\/1/.test(document.querySelector("#empGreview").textContent));
   await p.click('[data-gr="no"]'); await p.waitForFunction(() => /Đã mời 1\/2/.test(document.querySelector("#empGreview").textContent));
   await p.click('[data-gr="card"]'); await p.waitForFunction(() => /2\/3/.test(document.querySelector("#empGreview").textContent)); await p.click('[data-gr="undo"]'); await p.waitForFunction(() => /1\/2/.test(document.querySelector("#empGreview").textContent));

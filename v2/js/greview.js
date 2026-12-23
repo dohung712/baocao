@@ -65,7 +65,7 @@ async function mineClick(e, el) {
     toast(st === "sent" ? "Đã ghi" : st === "stop" ? "Tool sẽ không chia khách này nữa" : "Đã bỏ khách này");
   } catch (x) { toast(errMsg(x), 4500); } finally { busy = false; }
 }
-const qrBox = () => modal(`<div class="gr-qr"><h3>Mời anh/chị quét mã</h3><p>Nhận xét của anh/chị trên Google giúp TopZone 351 Nguyễn Hữu Thọ phục vụ tốt hơn.</p><img src="${QR}" alt="Mã QR mở trang đánh giá Google" width="260" height="260"><p class="muted">Anh/chị quét rồi về nhà viết cũng được ạ.</p>
+const qrBox = () => modal(`<div class="gr-qr"><h3>Cảm ơn anh/chị đã ghé TopZone!</h3><p>Mời anh/chị quét mã, chia sẻ cảm nhận trên Google để siêu thị 351 Nguyễn Hữu Thọ phục vụ tốt hơn.</p><img src="${QR}" alt="Mã QR mở trang đánh giá Google" width="260" height="260"><p class="muted">Anh/chị quét rồi về nhà viết cũng được ạ.</p>
   <div class="modal-actions"><button type="button" class="btn" data-v="cancel">Đóng</button><button type="button" class="btn primary" data-v="ok">Đã mời khách này</button></div></div>`);
 
 // ---------- Quản lý ----------
