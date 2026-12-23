@@ -56,6 +56,7 @@ export async function render(view, _p, ctx = {}) {
   view.innerHTML = `<div class="hn">
     <header class="hn-top"><div><h1>${dow(today) === "CN" ? "Chủ nhật" : "Thứ " + dow(today).slice(1)}, ${dm(today)}</h1><p data-k="src">Đang đọc số BI…</p></div><button type="button" class="btn primary" data-act="up">Úp ảnh BI</button></header>
     <div data-k="warn"></div>
+    <button type="button" class="hn-approve hn-late" data-act="late" data-k="late" hidden></button>
     <section class="hn-goals" data-k="goals"><div class="hn-goal hn-skel"></div><div class="hn-goal hn-skel"></div></section>
     <p class="hn-total" data-k="total"></p>
     <button type="button" class="hn-approve" data-page="duyet" data-k="approve" hidden></button>
@@ -105,10 +106,18 @@ export async function render(view, _p, ctx = {}) {
     busy = false; draw();
     loadTeamDay().then((x) => { team = x; draw(); }).catch(() => {});   // D126 ai đã nhận cam kết hôm nay
   }
-  async function poll() { if (!alive()) return stop(); if (document.hidden || busy) return; try { if (await peek()) await load(); } catch { /* lần sau thử lại */ } }
+  async function poll() { if (!alive()) return stop(); if (document.hidden || busy) return; try { if (Date.now() - lateAt > 3e5) late(); if (await peek()) await load(); } catch { /* lần sau thử lại */ } }
+
+  // D136: việc NV đang trễ (cả hôm trước), 1 dòng đầu trang, không có thì ẩn
+  let lateAt = 0, openLate = () => {};
+  function late() {
+    lateAt = Date.now();
+    import("../jobs-late.js").then(async (m) => { openLate = m.openLate; const { over } = await m.loadLate(), el = k("late"); if (!alive() || !el) return; el.innerHTML = m.lateLine(over); el.hidden = !over.length; }).catch((e) => console.warn("Việc trễ:", e));
+  }
 
   async function act(b) {
     const a = b.dataset.act;
+    if (a === "late") return openLate(ctx.go || ((id) => { location.hash = id; }));
     if (a === "copy") { const t = bi ? briefParts(bi, Date.now(), { goal: revGoal() }).text : ""; toast(t && (await copyText(t)) ? "Đã chép bản tin" : "Chưa chép được"); return; }
     if (a === "shot") { const { mountDayShot } = await import("../dayshot.js"), el = k("shot"); await mountDayShot(el); if (el.hidden) toast("Chưa có ảnh tổng kết hôm nay / hôm qua"); else el.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
     if (a === "up") { const { openBiQuick } = await import("../bi-quick.js"); if (await openBiQuick({ onSent: load })) await load(); return; }
@@ -126,11 +135,11 @@ export async function render(view, _p, ctx = {}) {
     b.disabled = true; try { await act(b); } catch (x) { toast(errMsg(x), 4500); } b.disabled = false;
   };
 
-  const off = onChange((w) => { if (!alive()) return; if (w === "pending") approve(); if (w === "settings") draw(); if (w === "contest") poll(); });
+  const off = onChange((w) => { if (!alive()) return; if (w === "pending") approve(); if (w === "jobs") late(); if (w === "settings") draw(); if (w === "contest") poll(); });
   const timer = setInterval(poll, POLL_MS);
   function stop() { if (dead) return; dead = true; clearInterval(timer); view.onclick = null; try { off?.(); } catch { /* bỏ qua */ } try { stopDay?.(); } catch { /* bỏ qua */ } }
 
-  approve();
+  approve(); late();
   // Phần nhắc việc nạp riêng: lỗi thì chỉ ẩn thẻ này, số mục tiêu vẫn lên
   import("../job-board.js").then((m) => { if (alive()) return m.remindCard(k("remind"), { ...ctx, lite: true, max: 3 }); }).catch((e) => { console.warn("Nhắc việc:", e); const b = k("remind"); if (b) b.hidden = true; });
   dayList(k("list"), null, ctx, { embed: true, lite: true }).then((c) => { if (dead) c?.(); else stopDay = c; }).catch((e) => { console.warn("Việc trong ngày:", e); });

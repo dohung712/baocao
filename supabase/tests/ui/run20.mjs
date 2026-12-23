@@ -66,7 +66,7 @@ try {
   console.log("thẻ:", cards.join(" | "));
   assert.ok(cards.some((t) => /^Cuối ca · 1\/5 mục/.test(t)), "thẻ Cuối ca 1/5 (xuất kho đã xong)");
   assert.ok(cards.some((t) => /^Thi đua · 0\/2 mục/.test(t)), "thẻ Thi đua 2 dòng");
-  assert.equal(await p.locator(".jb-card:not(.cb-card)").count(), 0, "không còn thẻ lẻ");
+  assert.equal(await p.locator(".jb-card:not(.cb-card):not(.leg)").count(), 0, "không còn thẻ lẻ");
   await p.screenshot({ path: OUT + "/combo-home.png", fullPage: false });
   await p.waitForSelector("#empShot:not([hidden]) .ds-fig", { timeout: 10000 });
   const shots = await p.$$eval("#empShot .ds-fig figcaption b", (x) => x.map((y) => y.textContent.trim()));

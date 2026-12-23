@@ -298,3 +298,13 @@ button.hs-br{width:100%;font:inherit;color:inherit;background:none;border:0;text
 .hl label.hn-row.wk-m{display:flex;flex-direction:row;align-items:center;gap:12px;margin:0;text-align:left;color:var(--ink);font-size:15px;font-weight:400;cursor:pointer}.hl .wk-m input[type=checkbox]{flex:none;width:22px;height:22px;margin:0;accent-color:var(--hb)}
 .wk-b{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.wk-b .btn{min-height:44px;flex:1 1 150px}
 @container hl (max-width:420px){.wk-2{gap:8px}.wk-t{padding:12px}.wk-t strong{font-size:36px}}
+
+/* D136: việc hôm nay của NV (đầu trang, luôn mở) + mục Việc trễ của QL */
+.ev .jb-list{margin:10px 0 0}.ev .jb-list:empty{display:none}.ev h4.ev-bad{font-size:14px;color:var(--bad)}
+.ev .jb-card{box-shadow:none;border:1px solid var(--line)}.ev .e-more{margin-top:6px}
+@media(max-width:560px){.ev{padding:16px 12px}.ev .jb-card{padding-inline:10px}}
+.hn-late span small{display:block;font-size:13px;color:var(--muted);line-height:1.4}.hn-late b{color:var(--bad)}
+.lt-p{border-top:1px solid var(--line);padding:10px 0}.hn-h+.lt-p,.lt-b>.lt-p:first-child{border-top:0}
+.lt-b{padding:0 18px 12px}.lt-h{display:flex;align-items:center;gap:10px}.lt-h b{font-size:15.5px;font-weight:700}.lt-h span{flex:1;font-size:13px;color:var(--muted)}
+.lt-j{display:block;width:100%;min-height:44px;padding:8px 0;border:0;background:none;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+.lt-j b{display:block;font-size:14.5px;font-weight:500;line-height:1.35;overflow-wrap:anywhere}.lt-j small{display:block;font-size:13px;color:var(--muted);line-height:1.4}
