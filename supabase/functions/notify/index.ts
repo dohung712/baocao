@@ -288,7 +288,7 @@ async function member(req: Request) {
 // thấy quá 30 phút không có nhịp → báo Telegram. Lỗi từng phần (trừ đọc ảnh BI, đã có cảnh báo riêng) → mục "Cần biết" trong 📥 Duyệt.
 const SYS_LABEL: Record<string, string> = { error: "Bảng việc (toàn bộ)", tickError: "Chuyển việc bỏ lỡ", rtError: "Giao việc lặp lại", pushError: "Thông báo đẩy nhắc việc",
   nudgeError: "Nhắc vào ca", shiftError: "Đọc lịch ca từ Drive", agentError: "Trợ lý vận hành", lateError: "Trợ lý: kiểm tra việc trễ", slotError: "Trợ lý: đối soát hết ca",
-  healthError: "Trợ lý: canh lỗi", digestError: "Trợ lý: hộp duyệt" };
+  enError: "Tiếng Anh: giao bài, ghi quên", healthError: "Trợ lý: canh lỗi", digestError: "Trợ lý: hộp duyệt" };
 async function heartbeat(jobs: Record<string, any>) {
   const errors: Record<string, string> = {};
   for (const src of [jobs, jobs?.agent || {}]) for (const [k, v] of Object.entries(src)) if (SYS_LABEL[k] && v) errors[k] = String(v).slice(0, 200);

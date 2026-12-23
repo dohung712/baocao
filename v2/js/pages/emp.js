@@ -25,13 +25,14 @@ import { sameProg } from "../prog-match.js";
 import { loadPeople, conStore, rankHtml, storeHero, shell, bindNav } from "./health.js";
 import { loadWeek, weekHtml, bindWeek } from "../week.js";   // D132
 import { splitCombo, comboCard, openCombo } from "../combo.js";   // D122 thẻ gộp
+import { enCard, enLeft, isLearner } from "../en-card.js";   // D139 Tiếng Anh Topzone
 
 const APPS = [
   ["cv:busy", "🗓️", "Lịch bận / OFF"], ["cv:clean", "🧹", "Vệ sinh"], ["cv:tiktok", "🎬", "TikTok"], ["cv:flyer", "📄", "Tờ rơi"], ["cv:mtk", "📣", "Truyền thông"],
   ["cv:rs", "🏍️", "Roadshow"], ["cv:vio", "📋", "Biên bản"], ["cv:fund", "💵", "Quỹ"], ["report", "📝", "Báo cáo ngày"],
-  ["theme", "🎨", "Giao diện"], ["store", "🏢", "Siêu thị"], ["history", "🕒", "Đã nộp"], ["assistant", "💬", "Hỏi đáp"], ["ai", "🤖", "Trợ lý AI"], ["top1", "🏆", "Trợ lý top 1"], ["guide", "📖", "Hướng dẫn"], ["rules", "📜", "Rule"],
+  ["theme", "🎨", "Giao diện"], ["store", "🏢", "Siêu thị"], ["history", "🕒", "Đã nộp"], ["assistant", "💬", "Hỏi đáp"], ["ai", "🤖", "Trợ lý AI"], ["top1", "🏆", "Trợ lý top 1"], ["english", "🗣️", "Tiếng Anh"], ["guide", "📖", "Hướng dẫn"], ["rules", "📜", "Rule"],
 ];
-const appOk = (k) => toolOn(k.replace("cv:", "")) && (   // D126: công cụ QL đang cất thì NV cũng không thấy
+const appOk = (k) => k === "english" ? isLearner() : toolOn(k.replace("cv:", "")) && (   // D126: công cụ QL đang cất thì NV cũng không thấy
   k.startsWith("cv:") ? !isHidden("cv") && !isHidden("cv." + k.slice(3)) : !isHidden(k));
 const appsHtml = () => `<div class="td-apps">${APPS.filter(([k]) => appOk(k)).map(([k, i, l]) => `<button type="button" class="td-app" data-go="${k}"><span>${i}</span>${esc(l)}</button>`).join("")}</div>`;
 const upd = (iso) => { if (!iso) return ""; const d = new Date(Date.parse(iso) + 7 * 3600e3).toISOString(); return `${d.slice(11, 16)} ${d.slice(8, 10)}/${d.slice(5, 7)}`; };
@@ -51,7 +52,7 @@ function load() {
   loading = (async () => {
     await loadTypes();
     const showStore = !isHidden("store"), showScore = !isHidden("score");
-    const [jr, sr, td, fl, bi, full, people, mt, card, pend, dc] = await Promise.all([
+    const [jr, sr, td, fl, bi, full, people, mt, card, pend, dc, , en] = await Promise.all([
       sb.from("jobs").select("*").eq("staff_id", me).gte("due_at", new Date(Date.now() - 3 * 864e5).toISOString()).lte("due_at", new Date(Date.now() + 8 * 864e5).toISOString()).order("due_at"),
       sb.from("shifts").select("d,slots,hours,ranges,fixed_at").eq("staff_id", me).gte("d", today).lte("d", addDays(today, 6)).order("d"),
       rpc("todo_list", { p_staff: me, p_date: today }).catch(() => []),
@@ -64,11 +65,12 @@ function load() {
       pendingFix(me),
       showStore ? loadMyDays(me).catch(() => []) : [],   // D126
       loadWeek(false).catch(() => null),   // D132
+      isLearner() ? rpc("en_state").catch(() => null) : null,   // D139
     ]);
     if (jr.error) throw jr.error;
     const mine = (Array.isArray(full) ? full : []).find((r) => r.staff_id === me) || null;
     const wd = (mt?.data || []).find((r) => String(r.month).slice(0, 7) === today.slice(0, 7))?.work_days;
-    D = { jobs: jr.data || [], shifts: sr.data || [], legacy: keepTodo((Array.isArray(td) ? td : []).filter((x) => !["cv:rs", "cv:flyer"].includes(x.go))), flyer: fl,
+    D = { jobs: jr.data || [], shifts: sr.data || [], legacy: keepTodo((Array.isArray(td) ? td : []).filter((x) => !["cv:rs", "cv:flyer"].includes(x.go))), flyer: fl, en,
       bi, dc, pend, mine, people, m: month(wd), card: card?.data?.[0] || null };
     DFOR = me + today;
   })().finally(() => { loading = null; });
@@ -168,7 +170,7 @@ function drawHome(box) {
   const open = jobs.filter((j) => j._d === today && j.status === "todo" && j._st !== "over").sort(byDue);
   const next = jobs.filter((j) => j._d > today && j.status === "todo").sort(byDue);
   const done = jobs.filter((j) => j.status !== "todo" && j._d >= addDays(today, -1) && j._d <= today).sort((a, b) => Date.parse(b.done_at || b.due_at) - Date.parse(a.done_at || a.due_at));
-  const n = over.length + open.length + D.legacy.length + sp.notes.length;
+  const n = over.length + open.length + D.legacy.length + sp.notes.length + enLeft(D.en);
   const card = (j) => (j._card ? comboCard(j, { today }) : jobCard(j, { today }));
   const leg = (x) => `<button type="button" class="jb-card leg lv-${esc(x.lv || "info")}" data-go="${esc(x.go || "")}"><span class="jb-ic">${esc(x.icon || "📌")}</span><span class="jb-main"><b>${esc(x.t)}</b>${x.d ? `<span class="jb-meta">${esc(x.d)}</span>` : ""}</span><span class="pill ${x.lv === "bad" ? "bad" : x.lv === "warn" ? "warn" : "info"}">Mở ›</span></button>`;
   // giờ tan ca hôm nay → 2 giờ cuối hiện nút báo cáo
@@ -182,7 +184,7 @@ function drawHome(box) {
     <header class="hn-top"><div><h1>Chào ${esc(ten || "bạn")}</h1><p>${dow(today) === "CN" ? "Chủ nhật" : "Thứ " + dow(today).slice(1)}, ${dm(today)}. ${sh ? (work ? esc(slotText(sh.slots, slots, sh.ranges)).replace(/^PG · /, "Ca ") : "Hôm nay bạn nghỉ") : "Chưa có lịch ca"}</p></div></header>
     <section class="hn-card ev" data-k="viec"><div class="hn-h"><h2>Việc hôm nay</h2><span>${n ? `${n} việc cần làm` : ""}</span></div>
       ${over.length ? `<h4 class="ev-bad">Đang trễ ${over.length} việc, làm ngay</h4><div class="jb-list">${over.map(card).join("")}</div>` : ""}
-      ${over.length && n > over.length ? "<h4>Trong hôm nay</h4>" : ""}<div class="jb-list">${open.map(card).join("")}${sp.notes.map((j) => `<button type="button" class="btn block e-nhac" data-job="${j.id}">${esc(j.title.startsWith("🧹") ? j.title : "Nhớ: " + j.title)} ›</button>`).join("")}${D.legacy.map(leg).join("")}</div>
+      ${over.length && n > over.length ? "<h4>Trong hôm nay</h4>" : ""}<div class="jb-list">${enCard(D.en)}${open.map(card).join("")}${sp.notes.map((j) => `<button type="button" class="btn block e-nhac" data-job="${j.id}">${esc(j.title.startsWith("🧹") ? j.title : "Nhớ: " + j.title)} ›</button>`).join("")}${D.legacy.map(leg).join("")}</div>
       ${n ? "" : `<p class="hn-none">${done.some((j) => j._d === today) ? "Bạn đã xong hết việc hôm nay." : "Hôm nay bạn chưa có việc nào."}</p>`}
       ${next.length || done.length ? `<details class="e-more" data-k="jobs2"><summary>Sắp tới ${next.length}, đã xong ${done.length}</summary><div class="jb-list">${next.map(card).join("")}${done.map(card).join("")}</div></details>` : ""}</section>
     ${nv ? myNumber(x, off) : ""}

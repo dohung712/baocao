@@ -1,0 +1,87 @@
+-- D139: Tiếng Anh cho Topzone: giao bài theo ngày làm việc, học bù trước, đếm quên theo tuần, khoá đăng ký bận, lần 4 gửi duyệt OFF, miễn thì đếm lại
+\set ON_ERROR_STOP 1
+begin;
+create or replace function pg_temp.as_user(e text) returns void language sql as $$ select set_config('request.jwt.claims', json_build_object('email', e)::text, true) $$;
+create or replace function pg_temp.ok(c boolean, t text) returns void language plpgsql as $$ begin if c is not true then raise exception 'FAIL: %', t; end if; end $$;
+insert into public.staff(id, name, dept) values ('en1', 'En Một', 'Topzone'), ('en2', 'En Hai', 'TGDĐ'), ('en3', 'En Ba', 'Topzone'), ('en4', 'En Bốn', 'Quản Lý');
+select set_config('app.claim_admin', '1', true) \g /dev/null
+insert into public.memberships(email, role, staff_id, stores, active) values
+  ('en1@x.vn', 'employee', 'en1', '{Topzone}', true), ('en2@x.vn', 'employee', 'en2', '{TGDĐ}', true), ('en3@x.vn', 'employee', 'en3', '{Topzone}', true), ('enq@x.vn', 'owner', 'en4', '{}', true);
+insert into public.settings(key, value) values ('BUSY_LOCK_ENABLED', 'false'::jsonb), ('SHIFT_SLOTS', '["07:30-09:00","09:00-12:00","12:00-15:00","15:00-18:00","18:00-21:00","21:00-22:00"]'::jsonb),
+  ('EN_RULE', '{"from": "2026-01-01", "hm": "23:59", "warn": "00:00"}'::jsonb) on conflict (key) do update set value = excluded.value;
+do $$
+#variable_conflict use_column
+declare t date := public.vn_today(); w0 date := date_trunc('week', public.vn_today())::date - 7; r jsonb; e public.en_days; ai public.agent_items; hit boolean; n int; i int;
+begin
+  -- 1. Giao bài: có ca mới giao, OFF thì không, TGDĐ thì không học
+  insert into public.shifts(staff_id, d, slots, hours, source) values ('en1', t, '{2,3}', 6, 'test'), ('en2', t, '{2,3}', 6, 'test'), ('en3', t, '{}', 0, 'test');
+  perform pg_temp.as_user('en2@x.vn'); perform pg_temp.ok(not (public.en_state() ->> 'on')::boolean, 'TGDĐ không học');
+  perform pg_temp.as_user('en3@x.vn'); r := public.en_state(); perform pg_temp.ok((r ->> 'on')::boolean and jsonb_array_length(r -> 'days') = 0, 'OFF không giao bài ' || r::text);
+  perform pg_temp.as_user('en1@x.vn'); r := public.en_state(); perform pg_temp.ok(r #>> '{days,0,n}' = '1' and jsonb_array_length(r -> 'days') = 1, 'có ca thì giao bài 1');
+  r := public.en_state(); perform pg_temp.ok(jsonb_array_length(r -> 'days') = 1, '1 ngày 1 bài');
+  -- 2. Học: chưa đủ điểm, bài chưa tới ngày, xong bài
+  hit := false; begin perform public.en_finish(1, 60, 100); exception when others then hit := sqlerrm like 'Cần đúng từ 80%'; end; perform pg_temp.ok(hit, 'dưới 80% chưa qua');
+  hit := false; begin perform public.en_finish(2, 100, 100); exception when others then hit := sqlerrm like 'Bài 2 chưa tới ngày học%'; end; perform pg_temp.ok(hit, 'bài chưa giao');
+  r := public.en_finish(1, 88, 400); perform pg_temp.ok((r ->> 'left')::int = 0 and not (r ->> 'makeup')::boolean, 'xong bài 1');
+  perform public.en_finish(1, 80, 60); select * into e from public.en_days where staff_id = 'en1' and n = 1; perform pg_temp.ok(e.score = 88 and e.secs = 460, 'học lại giữ điểm cao');
+  hit := false; begin update public.en_days set score = 1; exception when others then hit := true; end;   -- (chạy bằng postgres nên không kiểm tra quyền ở đây)
+  -- 3. Quên 4 ngày trong tuần trước (thứ 2 tới thứ 5): lần 1 nhắc, lần 2 khoá 1 tuần, lần 3 khoá 2 tuần, lần 4 xin OFF
+  delete from public.en_days where staff_id = 'en1';
+  for i in 0..3 loop
+    insert into public.shifts(staff_id, d, slots, hours, source) values ('en1', w0 + i, '{2,3}', 6, 'test') on conflict (staff_id, d) do update set slots = excluded.slots;
+    insert into public.en_days(staff_id, d, n) values ('en1', w0 + i, i + 1);
+  end loop;
+  perform set_config('request.jwt.claims', '', true); r := public.en_tick();
+  select count(*) into n from public.en_days where staff_id = 'en1' and missed_at is not null; perform pg_temp.ok(n = 4, 'ghi quên 4 ngày');
+  select * into e from public.en_days where staff_id = 'en1' and n = 1; perform pg_temp.ok(e.miss_n = 1 and e.lock_from is null and e.missed_at = public._en_due(w0), 'lần 1 chỉ nhắc');
+  select * into e from public.en_days where staff_id = 'en1' and n = 2; perform pg_temp.ok(e.miss_n = 2 and e.lock_from = w0 + 7 and e.lock_to = w0 + 13, 'lần 2 khoá tuần sau ' || e.lock_from);
+  select * into e from public.en_days where staff_id = 'en1' and n = 3; perform pg_temp.ok(e.miss_n = 3 and e.lock_from = w0 + 7 and e.lock_to = w0 + 20, 'lần 3 khoá 2 tuần');
+  select * into ai from public.agent_items where key = 'enoff:en1:' || (w0 + 3); perform pg_temp.ok(ai.status = 'open' and ai.needs_decision, 'lần 4 vào trang Duyệt');
+  perform pg_temp.ok(not exists (select 1 from public.agent_items where key = 'enoff:en1:' || (w0 + 2)), 'lần 3 chưa xin OFF');
+  perform pg_temp.ok((select count(*) from public.en_days where staff_id = 'en1' and d = t and n = 5) = 1 or public._en_due(t) < now(), 'hôm nay giao tiếp bài 5');
+  -- 4. Khoá đăng ký bận đúng tuần, đúng lý do; quản lý vẫn đăng ký hộ được
+  perform pg_temp.as_user('en1@x.vn');
+  r := public.busy_gate('en1'); perform pg_temp.ok(r -> 'locks' ? (w0 + 7)::text and r -> 'locks' ? (w0 + 14)::text and not (r -> 'locks' ? (w0 + 21)::text) and r #>> array['why', (w0 + 14)::text] like '%Tiếng Anh%', 'gate ' || r::text);
+  hit := false; begin perform public.busy_set('en1', w0 + 15, 'OFF', '{}'); exception when others then hit := sqlerrm like 'Bạn quên bài Tiếng Anh từ 2 lần trong tuần nên tuần%'; end; perform pg_temp.ok(hit, 'khoá đăng ký');
+  perform public.busy_set('en1', w0 + 22, 'OFF', '{}');
+  perform pg_temp.as_user('enq@x.vn'); perform public.busy_set('en1', w0 + 15, 'OFF', '{}');
+  -- 5. Học bù theo thứ tự
+  perform pg_temp.as_user('en1@x.vn');
+  hit := false; begin perform public.en_finish(2, 100, 10); exception when others then hit := sqlerrm like 'Học bù bài 1 trước%'; end; perform pg_temp.ok(hit, 'phải học bù bài cũ trước');
+  r := public.en_finish(1, 100, 10); perform pg_temp.ok((r ->> 'makeup')::boolean, 'học bù bài 1');
+  select * into e from public.en_days where staff_id = 'en1' and n = 1; perform pg_temp.ok(e.miss_n = 1, 'học bù vẫn tính là đã quên');
+  hit := false; begin perform public.en_excuse('en1', w0, true); exception when others then hit := true; end; perform pg_temp.ok(hit, 'NV không tự miễn');
+  -- 6. Duyệt OFF: phải chọn ngày, duyệt xong ca thành OFF
+  perform pg_temp.as_user('enq@x.vn');
+  insert into public.shifts(staff_id, d, slots, hours, source) values ('en1', t + 2, '{2,3}', 6, 'test') on conflict (staff_id, d) do update set slots = excluded.slots;
+  hit := false; begin perform public.agent_decide(array[ai.id], 'approve'); exception when others then hit := sqlerrm like 'Chọn ngày OFF%'; end; perform pg_temp.ok(hit, 'phải chọn ngày');
+  r := public.agent_decide(array[ai.id], 'approve', ((t + 2)::text || ' 12:00+07')::timestamptz); perform pg_temp.ok(r #>> '{notify,0,text}' like '%cho OFF ca ngày%', 'báo NV');
+  perform pg_temp.ok((select cardinality(slots) from public.shifts where staff_id = 'en1' and shifts.d = t + 2) = 0, 'ca thành OFF');
+  -- 7. Miễn 1 lần → đếm lại: còn 3 lần, khoá 2 tuần giữ, lần 2 cũ thành lần 1
+  perform public.en_excuse('en1', w0, true, 'máy hỏng');
+  select * into e from public.en_days where staff_id = 'en1' and n = 1; perform pg_temp.ok(e.miss_n is null and e.excused_by is not null, 'đã miễn');
+  select * into e from public.en_days where staff_id = 'en1' and n = 2; perform pg_temp.ok(e.miss_n = 1 and e.lock_from is null, 'đếm lại');
+  perform public.en_excuse('en1', w0 + 1, true); perform public.en_excuse('en1', w0 + 2, true);
+  perform pg_temp.ok(not public._busy_locked('en1', w0 + 14), 'miễn hết thì mở khoá');
+  perform public.en_excuse('en1', w0, false); perform public.en_excuse('en1', w0 + 1, false); perform public.en_excuse('en1', w0 + 2, false);
+  perform pg_temp.ok(public._busy_locked('en1', w0 + 14) and (select status from public.agent_items where key = 'enmiss:en1:' || w0) = 'open' and (select status from public.agent_items where key = 'enoff:en1:' || (w0 + 3)) <> 'open', 'bỏ miễn: khoá lại, mục quản lý đã quyết không mở lại');
+  -- 8. Báo quên 1 lần, nhắc trong ngày 1 lần
+  perform set_config('request.jwt.claims', '', true);
+  update public.en_days set told_at = null, warned_at = null where staff_id = 'en1'; r := public.en_tick();
+  perform pg_temp.ok(not (public.en_tick() ?| array['warn', 'miss']), 'chỉ báo 1 lần ' || r::text);
+  -- 9. Hết 30 bài thì thôi giao
+  delete from public.en_days where staff_id = 'en1'; insert into public.en_days(staff_id, d, n, done_at) select 'en1', t - 40 + g, g, now() from generate_series(1, 30) g;
+  perform public._en_assign('en1', t); perform pg_temp.ok((select count(*) from public.en_days where staff_id = 'en1') = 30, 'đủ 30 bài');
+end $$;
+-- quyền đọc: NV chỉ thấy của mình, không ghi thẳng được
+insert into public.en_days(staff_id, d, n) values ('en3', public.vn_today() - 20, 1);
+select pg_temp.as_user('en3@x.vn') \g /dev/null
+set local role authenticated;
+do $$ declare hit boolean := false; begin
+  if (select count(*) from public.en_days) <> 1 then raise exception 'FAIL: NV thấy bài của người khác'; end if;
+  begin update public.en_days set done_at = now(); exception when insufficient_privilege then hit := true; end;
+  if not hit then raise exception 'FAIL: NV ghi thẳng được'; end if;
+end $$;
+reset role;
+rollback;
+\echo english ok
