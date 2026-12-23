@@ -223,6 +223,7 @@ tErrAlert báo cả dòng tự sửa. |
 | D134 | **Nút Tải 5 ảnh ở Sức khỏe** (23/12, chủ quản). Sáng 23/12 máy chủ xuất số lúc 07:22 nhưng máy ở siêu thị không vẽ (nhật ký `Xuat-Anh/nhat-ky.txt` dừng ở 22/12). Nút `[data-pics]` đầu trang (`pages/health.js`, chỉ QL) → `v2/js/day-pics.js` `savePics` → `notify {mode: export_files}` (`exportImages(cfg, true, true)`: chỉ dựng SVG rồi trả về, không gửi Drive, không ghi `notify_log`) → máy đang mở tool vẽ PNG 1,5× và lưu 5 file, tên giống ảnh trong Dropbox; iPhone mở bảng chia sẻ. Thử: `tests/export_test.mjs`, `ui/run21.mjs` (`REAL=<file .anh.json>` để vẽ bộ số thật) |
 | D135 | **5 ảnh sáng tự gửi Telegram** (23/12, chủ quản), không cần máy ở siêu thị. `_shared/pics-tg.ts`: tick của `notify` gọi `picsDue` mỗi 5 phút (mục `pics5` trong `ITEMS`, giờ cài = giờ sớm nhất): đủ doanh thu + thi đua 2 siêu thị + thẻ NV của hôm qua thì gửi, trễ nhất 09:30 (`MAIL_LATE`) gửi phần đang có; lần đầu thiếu số siêu thị thì khi đủ gửi thêm 1 lần (tối đa 2 lần / ngày). `notify {mode: pics_run}` chạy nền, vẽ từng ảnh bằng `{mode: draw}` (mỗi lượt 2 giây xử lý, dùng `renderPng` của D122), gửi 1 album `sendMediaGroup` tới `NOTIFY_CHAT_IDS`; nơi thứ 2 dùng lại `file_id`. `notify_log` kind `pics5` giữ chỗ trước khi gửi (chống trùng), `pics5-error` tối đa 3 lần / ngày rồi nhắn 1 tin. Thử không gửi: `{mode: pics_run, dry: true}` (cần `x-cron-secret`). Bật / tắt, Gửi ngay: Quản lý → Telegram. Test: `tests/pics_test.mjs` |
 | D136 | **Việc hôm nay lên đầu trang NV + mục Việc trễ cho QL** (23/12, chủ quản). Từ D126 việc của NV nằm trong mục gập giữa trang nên NV báo không thấy việc; bảng việc và ảnh gửi LINE chỉ tính trong ngày nên việc trễ hôm trước không hiện. NV: `pages/emp.js` `drawHome` khối `.ev` đầu trang, luôn mở, việc trễ trên cùng; mở trang là đã xem (`job_seen`); nút ➕ báo giờ mở khi việc chưa tới giờ nộp. QL: `v2/js/jobs-late.js` (`loadLate` 7 ngày, bỏ việc đã báo lần 2 / cho nộp bù; `lateTab` = Việc → Theo dõi → Việc trễ, `lateLine` = dòng `.hn-late` ở `pages/qlhome.js`, `carryHtml` = dòng chưa nộp từ hôm trước trong `job-board.js`). Việc Thi đua (`combo.k = td`) gắn cam kết đang chạy thì `job_tick` không khoá sau 24 giờ, đúng thiết kế. Test: `tests/ui/run22.mjs` |
+| D148 | **Tiếng Anh: học trước được ghi nhận** (23/12, chủ quản). Xong bài phải học thì học tiếp bài sau được tính luôn, kể cả ngày OFF và trước ngày bắt đầu; tối đa `EN_RULE.per` bài một ngày (3), học bù không bị chặn. SQL 002140: `en_days.ahead` = bài để dành (d = ngày học); tới ngày làm việc `_en_assign` lấy bài để dành nhỏ nhất tính cho ngày đó; hôm đó đổi thành OFF thì `_en_close` trả lại. `_en_next` = bài được học trước lúc này, `_en_today` = số bài đã xong hôm nay. Dòng `ahead` chưa `done_at` chỉ giữ điểm lần đầu, `en_state` không trả ra. Đọc `en_days` để tìm bài phải học thì luôn thêm `not ahead` |
 | D147 | **Tiếng Anh: máy nghe đúng giọng nhân viên trên iPhone** (23/12, nhân viên báo đọc vẫn không nhận đúng sau D145). Nguyên nhân: iPhone iOS 27 chỉ nhận giọng được ở phiên đầu, phiên nào bị `stop()` / `abort()` thì các phiên sau điếc hẳn (WebKit 321436), D145 lại tự dừng nên càng dễ gặp. Nay tool có **bộ nghe riêng chạy trên máy** (`v2/asr`, đọc `v2/asr/README.md`: mô hình, số đo, cách dựng, giấy phép): `js/nghe.js` mở micro ngay trong cú chạm, vừa thu vừa chấm thử, đủ cả câu thì dừng luôn, chạm lần nữa = nói xong; `js/nghe-worker.js` tải 1 lần rồi cất ở Cache Storage `v2-nghe-<V>` (không theo số bản app.js); `js/lib-nghe.js` tính toán; mức chấm ở `judge` (`lib-english.js`). `hear` (`en-audio.js`) dùng bộ này trước; máy không chạy được (thiếu SIMD, sập 2 lần liền thì nghỉ 7 ngày) mới dùng SpeechRecognition, trên iPhone thì không bao giờ cắt phiên và cho máy đọc "Your turn." ngay trước khi mở micro. Tiếng nói không rời máy. **Nhật ký kỹ thuật** SQL 002130 bảng `en_mic` (mỗi lần bấm micro 1 dòng: nghe được không, mã lỗi, thời gian, loại máy, giữ 30 ngày), ghi qua `en_mic_log`; `en_grasp` thêm `mic` để Theo dõi hiện "Micro chưa nghe được" (`micLine`, `en-check.js`). Thử: `tests/english_nghe_test.mjs` (mô hình thật), `english_mic_test.mjs` (micro giả), `english_hear_test.mjs` (giả lập iOS 27), `ui/run24.mjs mic` |
 | D146 | **Tiếng Anh: quản lý học và thử, không tính quy định phạt** (23/12, chủ quản). `_en_free(staff)`: tài khoản chủ quản / quản lý có gắn mã NV, và nhân viên nhóm `EN_RULE.free` (mặc định `["Quản Lý"]`). Người học tự do luôn có sẵn 1 bài kế tiếp (dòng `en_days.free = true`), không cần ca làm, học mấy bài một ngày cũng được; không hạn, không đếm quên, không khoá đăng ký bận, không vào Duyệt, không nhắc, không có thẻ trong Việc hôm nay, không hiện ở Theo dõi. Khoá chính `en_days` đổi thành `(staff_id, n)`; "1 ngày 1 bài" chỉ còn áp dụng cho dòng không free. Giao diện: `isFree()` (`en-rule.js`), QL có thêm Tự học và Tiến độ thay cho Lộ trình. QL không có mã NV thì vẫn chỉ xem thử |
 | D145 | **Tiếng Anh: đọc đúng mà báo 0%** (23/12, nhân viên báo). Lỗi ở `hear` (`js/en-audio.js`): chỉ lấy `results[0]` của lần báo cuối, điện thoại trả đoạn rỗng thì câu rỗng bị chấm 0%. Nay gom mọi đoạn không rỗng (kể cả kết quả tạm), ghép các đoạn, tự dừng khi nói xong 2,5 giây mà máy không báo kết thúc, báo "bạn nói đi" khi micro mở thật. Máy không nghe ra chữ nào = lỗi nghe, không chấm. `best` (`lib-english.js`): nghe thành tiếng Việt hoặc khác hẳn câu mẫu (dưới 20%) thì không chấm, không ghi; I'm / I am tính như nhau. Điểm nói lấy lần tốt hơn trong 2 lần đầu. Ôn câu cũ: máy chưa nhận ra 2 lần thì chuyển sang xếp chữ, không kết luận là quên. Các kiểu trả kết quả của điện thoại nằm ở `tests/english_hear_test.mjs`, gặp kiểu mới thì thêm vào đó |
@@ -411,14 +412,16 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `_cum_tool` | function | 000820_cumulative.sql:62 |
 | `_cum_window` | function | 000820_cumulative.sql:46 |
 | `_daily_target` | function | 000750_daily_target_x2.sql:8 |
-| `_en_assign` | function | 002110_english_manager.sql:17 |
-| `_en_close` | function | 002110_english_manager.sql:36 |
+| `_en_assign` | function | 002140_english_ahead.sql:21 |
+| `_en_close` | function | 002140_english_ahead.sql:73 |
 | `_en_due` | function | 002070_english.sql:32 |
 | `_en_free` | function | 002110_english_manager.sql:13 |
 | `_en_learner` | function | 002070_english.sql:36 |
 | `_en_me` | function | 002110_english_manager.sql:68 |
-| `_en_recount` | function | 002070_english.sql:56 |
-| `_en_rule` | function | 002110_english_manager.sql:10 |
+| `_en_next` | function | 002140_english_ahead.sql:17 |
+| `_en_recount` | function | 002140_english_ahead.sql:42 |
+| `_en_rule` | function | 002140_english_ahead.sql:9 |
+| `_en_today` | function | 002140_english_ahead.sql:13 |
 | `_en_work` | function | 002070_english.sql:40 |
 | `_ensure_contest_items` | function | 000720_report_items_from_contest.sql:59 |
 | `_fl_assign_sync` | function | 001230_rs_gap_jobs.sql:178 |
@@ -553,13 +556,13 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `delete_revenue_adjust` | function | 000700_scoring.sql:241 |
 | `delete_violation` | function | 000890_items_quick_violation_docs.sql:162 |
 | `en_excuse` | function | 002070_english.sql:134 |
-| `en_finish` | function | 002100_english_recall.sql:54 |
+| `en_finish` | function | 002140_english_ahead.sql:122 |
 | `en_grasp` | function | 002130_english_mic.sql:34 |
-| `en_log` | function | 002100_english_recall.sql:75 |
+| `en_log` | function | 002140_english_ahead.sql:151 |
 | `en_mic_log` | function | 002130_english_mic.sql:17 |
 | `en_oral_save` | function | 002100_english_recall.sql:116 |
-| `en_state` | function | 002110_english_manager.sql:77 |
-| `en_tick` | function | 002110_english_manager.sql:49 |
+| `en_state` | function | 002140_english_ahead.sql:108 |
+| `en_tick` | function | 002140_english_ahead.sql:89 |
 | `flyer_board` | function | 001730_flyer_even.sql:157 |
 | `flyer_campaign_delete` | function | 000880_flyer.sql:256 |
 | `flyer_detail_save` | function | 001650_mtk.sql:157 |

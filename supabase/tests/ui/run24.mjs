@@ -77,10 +77,27 @@ async function nv() {
   await p.click(".en-go"); await p.waitForFunction(() => /Đúng trung bình100%Đúng hạn1\/2/.test(document.querySelector(".en-prog")?.textContent || ""));
   assert.match(await p.textContent(".en-prog"), /Còn 28 bài.*2\/30 bài.*Kết quả từng bài.*Bài 2.*100%.*Bài 1.*học bù.*100%.*28 bài sắp tới/s); assert.deepEqual(await p.locator(".en-cells button").evaluateAll((l) => l.slice(0, 3).map((x) => x.className)), ["late", "ok", ""]);
   assert.equal(await p.locator(".en-cells button").count(), 30); await p.screenshot({ path: OUT + "/d140-tiendo.png", fullPage: true });
-  await p.click('.en-cells [data-lesson="7"]'); await p.waitForSelector(".en-intro"); assert.match(await p.textContent(".en-intro"), /Bài 7\..*chưa tính vào tiến độ/s); await p.click("[data-x=quit]"); await p.waitForSelector(".en-prog");
+  await p.click('.en-cells [data-lesson="7"]'); await p.waitForSelector(".en-intro"); assert.match(await p.textContent(".en-intro"), /Bài 7\..*bài này luyện thêm nên chưa tính/s); await p.click("[data-x=quit]"); await p.waitForSelector(".en-prog");
   await p.click("[data-seg=find]"); await p.fill("#enQ", "hoan thue"); assert.match(await p.textContent(".en-found"), /we don't offer tax refund/); await p.locator(".en-ph").first().click(); assert.match((await p.evaluate(() => window.__said)).at(-1), /tax refund/); await p.screenshot({ path: OUT + "/d139-tra.png" });
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "không tràn ngang");
   await p.click("#tabbar [data-page=today]"); await p.waitForSelector(".ev"); await p.waitForFunction(() => !document.querySelector(".ev .en-job")); await p.context().close();
+}
+// D148: học trước. Trước ngày bắt đầu học luôn 3 bài (thoát giữa chừng, trượt 1 lần), hết lượt trong ngày; tới ngày làm việc thì khỏi học, quản lý thấy đã học trước
+async function truoc() {
+  psql(`update public.settings set value = value || jsonb_build_object('from', public.vn_today() + 1) where key = 'EN_RULE'; delete from public.en_days where staff_id = 'ea4'`);
+  const p = await open("ea4@x.vn"); await p.waitForSelector(".ev"); assert.equal(await p.locator(".en-job").count(), 0); await p.click("#tabbar [data-page=english]"); await p.waitForSelector(".en-hero");
+  assert.match(await p.textContent(".en-hero"), /Bắt đầu từ ngày.*Học trước được tính luôn, tới ngày khỏi học lại\. Hôm nay còn học được 3 bài.*Học trước bài 1/s); await p.screenshot({ path: OUT + "/d148-truoc.png" });
+  await learn(p, 1); await answer(p, 3); await p.waitForSelector(".en-end.bad"); await p.click("[data-x=redo]"); await answer(p); await p.waitForSelector(".en-end.ok"); assert.match(await p.textContent(".en-end"), /Đã ghi nhận bài 1 học trước/); assert.doesNotMatch(await p.textContent(".en-end"), /không ghi/); await p.screenshot({ path: OUT + "/d148-xong.png" });
+  await p.click("[data-x=quit]"); await p.waitForFunction(() => /học trước 1 bài.*còn học được 2 bài.*Học trước bài 2/s.test(document.querySelector(".en-hero")?.textContent || "")); assert.match(await p.textContent(".en-go"), /1\/30/); assert.equal(await p.locator("#tabbar [data-page=english] .badge").count(), 0);
+  for (const n of [2, 3]) { await learn(p, n); await answer(p); await p.waitForSelector(".en-end.ok"); await p.click("[data-x=quit]"); await p.waitForFunction((k) => document.querySelector(".en-go")?.textContent.includes(k + "/30"), n); }
+  assert.match(await p.textContent(".en-hero"), /học trước 3 bài, đủ cho 3 ngày làm việc tới\. Hôm nay bạn đã học đủ 3 bài/); await p.screenshot({ path: OUT + "/d148-du.png" });
+  await p.click(".en-hero [data-lesson]"); await p.waitForSelector(".en-intro"); assert.match(await p.textContent(".en-intro"), /Bài 4\..*đã học đủ 3 bài.*chưa tính/s); await p.click("[data-x=quit]"); await p.waitForSelector(".en-hero");
+  assert.equal(psql("select string_agg(n || ':' || first_score || ':' || ahead, ',' order by n) from public.en_days where staff_id = 'ea4'"), "1:63:true,2:100:true,3:100:true");
+  psql("update public.settings set value = value || jsonb_build_object('from', public.vn_today()) where key = 'EN_RULE'; update public.en_days set d = d - 1, done_at = done_at - interval '1 day' where staff_id = 'ea4'");   // qua hôm sau
+  await p.click("#tabbar [data-page=today]"); await p.waitForSelector(".ev"); await p.click("#tabbar [data-page=english]"); await p.waitForFunction(() => /xong bài hôm nay.*học trước 2 bài.*Học trước bài 4/s.test(document.querySelector(".en-hero")?.textContent || ""));
+  await p.click(".en-seg [data-seg=prog]"); await p.waitForSelector(".en-prog"); assert.match(await p.textContent(".en-prog"), /Bài 3.*Học trước.*Bài 1.*học trước/s); await p.screenshot({ path: OUT + "/d148-tiendo.png", fullPage: true });
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true); await p.context().close();
+  const q = await open("dohung712@gmail.com"); await q.waitForSelector(".hn-top"); await q.click("#tabbar [data-page=english]"); await q.waitForSelector(".en-track"); const t = await q.textContent('.en-p[data-k="ea4"]'); assert.match(t, /3\/30 bài.*Đã học trước/s); assert.match(await q.textContent(".en-track"), /Hôm nay 1\/\d bạn đã học/); await q.screenshot({ path: OUT + "/d148-ql.png" }); await q.context().close();
 }
 // D144: ea5 đã học 3 bài, 18 câu tới hạn, hôm nay bài 4
 async function nho() {
@@ -189,6 +206,6 @@ async function ql() {
 }
 try {
   b = await chromium.launch(); const only = process.argv[2];
-  if (!only || only === "nv") await nv(); if (!only || only === "nho") await nho(); if (!only || only === "other") await other(); if (!only || only === "tu") await tu(); if (!only || only === "ql") await ql(); if (!only || only === "mic") await micro();
-  assert.deepEqual(errors, []); console.log("✅ run24 D139 + D141 + D144 + D145 + D146 + D147 OK");
+  if (!only || only === "nv") await nv(); if (!only || only === "nho") await nho(); if (!only || only === "other") await other(); if (!only || only === "tu") await tu(); if (!only || only === "ql") await ql(); if (!only || only === "mic") await micro(); if (!only || only === "truoc") await truoc();
+  assert.deepEqual(errors, []); console.log("✅ run24 D139 + D141 + D144 + D145 + D146 + D147 + D148 OK");
 } finally { await b?.close(); psql(CLEAN + "; delete from public.en_days where free; delete from public.settings where key = 'EN_RULE'"); }
