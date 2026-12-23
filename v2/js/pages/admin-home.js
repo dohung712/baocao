@@ -5,6 +5,7 @@ import { isAdmin } from "../roles.js";
 
 // go: { tab, sub, focus } = tab trong Quản lý · { page } = trang khác
 export const FEATURES = [
+  { c: "D144", t: "Tiếng Anh: biết nhân viên có nắm bài không · đầu mỗi bài tool hỏi lại 5 câu cũ, chỉ hiện tiếng Việt, nhân viên tự nói (nhớ thì 3 rồi 7 ngày sau hỏi lại, quên thì mai hỏi lại) · lưu điểm nói, từ đọc sai và điểm làm lần đầu · kiểm tra miệng mỗi tuần: 5 tình huống, bạn đóng vai khách rồi bấm Đạt hoặc Chưa đạt", w: "Tab Tiếng Anh → Theo dõi", k: "tiếng anh ôn câu cũ nhớ nói đúng phát âm kiểm tra miệng nắm bài topzone", go: { page: "english" } },
   { c: "D143", t: "In Pop Up có thêm Tự gõ: chọn mẫu theo ngành hàng, gõ thẳng tên và giá lên popup rồi in, không cần quản lý nạp giá trước · dán được nhiều dòng từ Excel", w: "Nút ＋ đầu trang → Mục khác → In Pop Up · nhân viên: Hôm nay → Mục khác", k: "in popup tự gõ mẫu trống gõ tay chủ động in giá máy lạnh tủ lạnh laptop phụ kiện", go: { page: "inpopup" } },
   { c: "D142", t: "Đánh giá Google: nhân viên TGDĐ cùng tham gia, mỗi bạn có mã QR riêng như Topzone", w: "Hôm nay, thẻ Đánh giá Google Topzone", k: "đánh giá google tgdđ thế giới di động mã qr riêng", go: { page: "today" } },
   { c: "D141", t: "Tab Tiếng Anh riêng trên thanh chính của quản lý (trước đây nằm trong Tất cả công cụ) · nhân viên Topzone có màn Tiến độ: đã học mấy bài, đúng bao nhiêu %, đúng hạn mấy lần, tổng thời gian, 30 ô bài và điểm từng bài; tab hiện số bài phải học · Xem như nhân viên thì học thử được, tool không ghi kết quả", w: "Tab Tiếng Anh → Theo dõi · nhân viên: tab Tiếng Anh → Tiến độ", k: "tiếng anh tiến độ kết quả điểm từng bài học bù theo dõi topzone tab", go: { page: "english" } },
@@ -106,6 +107,7 @@ const PLAN = [
     ["Xem NV đã đọc việc triển khai, việc QL sắp tới hạn", "D7b"],
     ["Sau giờ chốt: nhắc người chưa báo cáo", "B1"]] },
   { id: "week", icon: "📅", t: "Thứ 2 hằng tuần", steps: [
+    ["Kiểm tra miệng Tiếng Anh các bạn Topzone, 3 phút mỗi bạn", "D144"],
     ["Nhắc / kiểm tra NV cập nhật lũy kế DT + môn (đúng loại)", "C12"], ["Nhập phục vụ tuần trước", "C6"], ["Ghi vi phạm (nếu có)", "C7"], ["Copy bảng xếp hạng tuần gửi nhóm", "C10"], ["Cuối tháng: xem & chốt thưởng hạng (top 5 mỗi bộ phận)", "C13"]] },
   { id: "mstart", icon: "🚀", t: "Đầu tháng", steps: [
     ["Dán báo cáo target tháng (DT + môn thi đua)", "C1"], ["Tick môn Tập trung / Target thấp, áp dụng sao", "F2c"],

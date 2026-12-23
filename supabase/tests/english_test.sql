@@ -82,6 +82,43 @@ begin
   delete from public.en_days where staff_id = 'en1'; insert into public.en_days(staff_id, d, n, done_at) select 'en1', t - 40 + g, g, now() from generate_series(1, 30) g;
   perform public._en_assign('en1', t); perform pg_temp.ok((select count(*) from public.en_days where staff_id = 'en1') = 30, 'đủ 30 bài');
 end $$;
+-- D144: ôn câu cũ, điểm lần đầu, điểm nói, kiểm tra miệng
+do $$ declare t date := public.vn_today(); r jsonb; g jsonb; c public.en_cards; e public.en_days; hit boolean; k int;
+begin
+  perform set_config('request.jwt.claims', '', true);
+  delete from public.en_days where staff_id = 'en1'; insert into public.en_days(staff_id, d, n) values ('en1', t - 1, 1), ('en1', t, 2);
+  perform pg_temp.as_user('en1@x.vn');
+  -- bài chưa giao thì không ghi; điểm nói + từ sai; điểm lần đầu giữ nguyên khi làm lại
+  r := public.en_log(1, '[{"k":"doc","n":1,"i":0,"pct":50,"bad":[1,3,"x"]},{"k":"doc","n":1,"i":1,"pct":120,"bad":[]},{"k":"doc","n":9,"i":0,"pct":100},{"k":"doc","n":1,"i":44,"pct":100}]', 63);
+  perform pg_temp.ok((r ->> 'n')::int = 2, 'chỉ ghi câu của bài đã giao ' || r::text);
+  select * into c from public.en_cards where staff_id = 'en1' and n = 1 and i = 0; perform pg_temp.ok(c.say = 50 and c.bad = '{1,3}' and c.due = t + 1 and c.seen = 0, 'điểm nói');
+  perform pg_temp.ok((select say from public.en_cards where staff_id = 'en1' and n = 1 and i = 1) = 100, 'điểm nói tối đa 100');
+  perform public.en_log(1, '[]', 100); select * into e from public.en_days where staff_id = 'en1' and n = 1; perform pg_temp.ok(e.first_score = 63 and e.tries = 2 and e.done_at is null, 'điểm lần đầu ' || e.first_score);
+  perform public.en_finish(1, 100, 60); perform pg_temp.ok((select count(*) from public.en_cards where staff_id = 'en1' and n = 1) = 6 and (select min(due) from public.en_cards where staff_id = 'en1') = t + 1, 'học xong thì 6 câu vào phần ôn từ mai');
+  perform public.en_log(1, '[]', 20); perform pg_temp.ok((select tries from public.en_days where staff_id = 'en1' and n = 1) = 2, 'học lại bài cũ không đổi điểm lần đầu');
+  -- chưa tới hạn mà nhớ thì không tính; tới hạn: 3, 7, 14, 30 ngày; quên thì về mai
+  perform public.en_log(null, '[{"k":"nho","n":1,"i":0,"ok":true}]'); perform pg_temp.ok((select seen from public.en_cards where staff_id = 'en1' and n = 1 and i = 0) = 0, 'luyện trước hạn');
+  for k in 1..5 loop
+    update public.en_cards set due = t where staff_id = 'en1' and n = 1 and i = 0; perform public.en_log(null, '[{"k":"nho","n":1,"i":0,"ok":true,"how":"mic"}]');
+    select * into c from public.en_cards where staff_id = 'en1' and n = 1 and i = 0; perform pg_temp.ok(c.due - t = (array[3,7,14,30,30])[k], 'nhớ lần ' || k || ' giãn ' || (c.due - t));
+  end loop;
+  perform public.en_log(null, '[{"k":"nho","n":1,"i":0,"ok":false,"how":"xep"},{"k":"nho","n":1,"i":1,"ok":false}]'); select * into c from public.en_cards where staff_id = 'en1' and n = 1 and i = 0;
+  perform pg_temp.ok(c.due = t + 1 and c.box = 0 and c.last_ok is false and c.how = 'xep' and c.seen = 6 and c.ok = 5, 'quên thì mai hỏi lại');
+  r := public.en_state(); perform pg_temp.ok(jsonb_array_length(r -> 'cards') = 6 and r #>> '{cards,0,at}' = t::text and r #>> '{days,0,first}' = '63' and (r #>> '{rule,review}')::int = 5, 'en_state ' || (r -> 'cards' -> 0)::text);
+  -- NV không xem / không tự chấm miệng
+  hit := false; begin perform public.en_grasp(); exception when others then hit := true; end; perform pg_temp.ok(hit, 'NV không xem nắm bài của người khác');
+  hit := false; begin perform public.en_oral_save('en1', '[{"n":1,"k":0,"ok":true},{"n":1,"k":1,"ok":true},{"n":2,"k":0,"ok":true}]'); exception when others then hit := true; end; perform pg_temp.ok(hit, 'NV không tự chấm');
+  -- quản lý: thiếu chấm thì báo, câu chưa đạt đưa lại vào phần ôn, chấm lại trong ngày thì thay kết quả
+  update public.en_cards set box = 2, due = t + 7, last_ok = true, last_at = null where staff_id = 'en1' and n = 1 and i = 4;
+  perform pg_temp.as_user('enq@x.vn');
+  hit := false; begin perform public.en_oral_save('en1', '[{"n":1,"k":0,"ok":true},{"n":1,"k":1},{"n":2,"k":0,"ok":true}]'); exception when others then hit := sqlerrm like 'Chưa chấm đủ%'; end; perform pg_temp.ok(hit, 'chấm đủ mới lưu');
+  r := public.en_oral_save('en1', '[{"n":1,"k":0,"i":4,"ok":false,"x":"<b>"},{"n":1,"k":1,"i":3,"ok":true},{"n":2,"k":0,"i":3,"ok":true}]'); perform pg_temp.ok(r ->> 'message' = 'Đã lưu, đạt 2/3. Từ ngày mai tool hỏi lại 1 câu chưa đạt', r ->> 'message');
+  select * into c from public.en_cards where staff_id = 'en1' and n = 1 and i = 4; perform pg_temp.ok(c.box = 0 and c.due = t + 1 and c.last_ok is false and c.last_at < now() - interval '20 hours', 'câu chưa đạt hỏi lại từ mai');
+  perform public.en_oral_save('en1', '[{"n":1,"k":0,"i":4,"ok":true},{"n":1,"k":1,"i":3,"ok":true},{"n":2,"k":0,"i":3,"ok":true}]'); perform pg_temp.ok((select count(*) = 1 and min(ok) = 3 and not bool_or(items::text like '%<b>%') from public.en_oral where staff_id = 'en1'), 'mỗi ngày 1 kết quả');
+  g := (select x from jsonb_array_elements(public.en_grasp()) x where x ->> 'staff_id' = 'en1');
+  perform pg_temp.ok(g -> 'done' = '[1]' and (g ->> 'say')::int = 75 and (g ->> 'said')::int = 2 and (g ->> 'asked')::int = 3 and (g ->> 'know')::int = 0 and jsonb_array_length(g -> 'weak') = 3 and g #>> '{oral,0,ok}' = '3', 'nắm bài ' || g::text);
+  perform pg_temp.ok(not exists (select 1 from jsonb_array_elements(public.en_grasp()) x where x ->> 'staff_id' = 'en2'), 'chỉ nhân viên đang học');
+end $$;
 -- quyền đọc: NV chỉ thấy của mình, không ghi thẳng được
 insert into public.en_days(staff_id, d, n) values ('en3', public.vn_today() - 20, 1);
 select pg_temp.as_user('en3@x.vn') \g /dev/null
@@ -90,6 +127,8 @@ do $$ declare hit boolean := false; begin
   if (select count(*) from public.en_days) <> 1 then raise exception 'FAIL: NV thấy bài của người khác'; end if;
   begin update public.en_days set done_at = now(); exception when insufficient_privilege then hit := true; end;
   if not hit then raise exception 'FAIL: NV ghi thẳng được'; end if;
+  hit := false; begin perform 1 from public.en_cards; exception when insufficient_privilege then hit := true; end; if not hit then raise exception 'FAIL: đọc thẳng en_cards'; end if;
+  hit := false; begin perform 1 from public.en_oral; exception when insufficient_privilege then hit := true; end; if not hit then raise exception 'FAIL: đọc thẳng en_oral'; end if;
 end $$;
 reset role;
 rollback;

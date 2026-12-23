@@ -76,3 +76,21 @@
 .en-p{border-top:1px solid var(--line)}.en-p summary{display:flex;align-items:center;gap:12px;padding:12px 0;cursor:pointer;list-style:none;min-height:56px}.en-p summary::-webkit-details-marker{display:none}
 .en-day{display:grid;grid-template-columns:84px 60px 1fr auto;gap:8px;align-items:center;font-size:14px;min-height:40px;border-top:1px solid var(--line)}
 .en .c-x{color:var(--bad)}
+/* D144 ôn câu cũ, nắm bài, kiểm tra miệng */
+.en .en-ok{color:var(--ok)}
+.en-kept{margin-top:10px!important;font-weight:700;font-size:15px}
+.en-nums2{grid-template-columns:repeat(4,auto)}
+@media (max-width:420px){.en-nums2{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}}
+.en-skill h4,.en-grasp h4{margin-top:16px}.en-wk .hn-note{margin-bottom:10px!important}
+.en-line,.en-tiles{display:flex;flex-wrap:wrap;gap:8px}
+.en-line{min-height:58px;align-items:center;border-bottom:2px solid var(--line2);padding:6px 0;margin-top:8px}.en-tiles{margin-top:14px}
+.en-line button,.en-tiles button{font:inherit;font-size:17px;font-weight:600;color:var(--ink);background:none;border:1.5px solid var(--line2);border-radius:12px;padding:8px 14px;min-height:44px;cursor:pointer}
+.en-tiles button[disabled]{opacity:.25}.en-line button{background:var(--brand-soft);border-color:transparent}
+.en-grasp{padding:4px 0 14px}.en-ver{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;font-size:14.5px}.en-ver b{font-size:16px}.en-ver span{color:var(--muted)}
+.en-ver.bad b{color:var(--bad)}.en-ver.ok b{color:var(--ok)}
+.en-miss{margin:6px 0 0;padding-left:20px;font-size:14.5px;line-height:1.6}
+.en-ans{margin-top:18px;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--muted) 10%,transparent)}.en-ans small{font-size:13px;color:var(--muted)}.en-ans p{font-size:17px;font-weight:700;line-height:1.4;margin-top:4px!important}.en-ans .en-vi{font-size:15px;font-weight:400;margin-top:2px!important}
+.en-judge{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}.en-judge .btn{min-height:56px;font-size:17px;font-weight:700;border-width:1.5px}
+.en-judge [data-ok="1"]{border-color:var(--ok);color:var(--ok)}.en-judge [data-ok="0"]{border-color:var(--bad);color:var(--bad)}
+.en-judge .on1{background:var(--ok-soft)}.en-judge .on0{background:var(--bad-soft)}
+.en-end [data-flip]{width:100%;background:none;border:0;border-top:1px solid var(--line);font:inherit;color:inherit;text-align:left;cursor:pointer}
