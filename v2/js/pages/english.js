@@ -4,10 +4,12 @@
 //   Tiến độ, đếm quên, khoá đăng ký: SQL 002070 (en_excuse, en_tick), 002100 (en_state, en_finish, en_log = ghi từng câu nhớ / nói). Đang học dở thì nhớ trên máy. Nắm bài + kiểm tra miệng của QL: en-check.js
 import { $, esc, toast, confirmBox, vnToday, dm, dow, shortName, weekStart } from "../ui.js";
 import { sb, S, rpc, errMsg, isManager, visibleStaff, staffById, callFn } from "../store.js";
-import { LESSONS, GROUPS, lesson, best, quiz, session, find, progress, longMins, review, reviewNow, sampleReview, tiles, weakOf, skill, NEXT_DAYS, PASS, SAY_OK } from "../lib-english.js";
+import { LESSONS, GROUPS, lesson, quiz, session, find, progress, longMins, review, reviewNow, sampleReview, tiles, weakOf, skill, NEXT_DAYS, PASS, SAY_OK } from "../lib-english.js";
 import { enRule, enNext, isFree, setEnDue } from "../en-card.js";
-import { say, hear, hush, canSay, canHear } from "../en-audio.js";
-import { graspOf, graspHtml, weekHtml, oralLine, playOral } from "../en-check.js";
+import { say, hear, hush, enough, canSay, canHear, onHear } from "../en-audio.js";
+import * as ears from "../nghe.js";
+import { isStandalone } from "../push.js";
+import { graspOf, graspHtml, weekHtml, oralLine, playOral, micLine } from "../en-check.js";
 
 const LS = "thidua-v2-en";
 const mem = { get() { try { return JSON.parse(localStorage.getItem(LS) || "null"); } catch { return null; } }, set(v) { try { v ? localStorage.setItem(LS, JSON.stringify(v)) : localStorage.removeItem(LS); } catch { /* bỏ qua */ } } };
@@ -30,7 +32,7 @@ export async function render(view, _p, { go } = {}) {
     if (ST) paint(); else body.innerHTML = `<div class="empty">Đang tải…</div>`;   // có sẵn thì hiện ngay, rồi hỏi lại máy chủ
     const seg = SEG, old = JSON.stringify(ST);
     try { ST = await rpc("en_state"); } catch (e) { if (alive() && !ST) body.innerHTML = `<div class="banner bad"><div>${esc(errMsg(e))}</div></div>`; return; }
-    setEnDue(ST);
+    setEnDue(ST); if (ST.on && alive()) ears.ahead();   // mở tab là tải sẵn bộ nghe (chỉ 1 lần), vào bài khỏi chờ
     if (alive() && !player && SEG === seg && JSON.stringify(ST) !== old) paint();
   };
   const start = (n) => {
@@ -52,7 +54,7 @@ export async function render(view, _p, { go } = {}) {
     if (e.target.closest("[data-duyet]")) return go?.("duyet");
   };
   await draw();
-  return () => { player?.stop(); hush(); };
+  return () => { player?.stop(); hush(); ears.rest(); };
 }
 
 // ---------- NV: bài hôm nay ----------
@@ -76,7 +78,7 @@ function nowHtml() {
     ${hero}${rule ? `<div class="hn-warn">${rule}</div>` : ""}
     <button type="button" class="hn-card en-go" data-to="prog"><span><b>Đã học ${done}/${total} bài</b>${pr.avg === null ? "" : `<small>Đúng trung bình ${pr.avg}%</small>`}</span><em>Xem kết quả ›</em><span class="hn-bar"><i style="width:${(done * 100) / total}%"></i></span></button>
     <details class="hn-card en-rule"><summary>Quy định học</summary><p>${ST.free ? `Bạn học bao nhiêu bài một ngày cũng được. Quy định dưới đây chỉ áp dụng cho nhân viên ${esc(ST.rule.dept)}. ` : ""}Mỗi ngày làm việc 1 bài, xong trước ${esc(ST.rule.hm)}. Không cộng sao, không trừ sao. Đếm số lần quên theo tuần, thứ 2 tới chủ nhật:</p>
-      <ul><li>Lần 1: cảnh báo, ngày làm việc kế tiếp học bù</li><li>Lần 2: không đăng ký bận / OFF được 1 tuần</li><li>Lần 3: không đăng ký bận / OFF được 2 tuần</li><li>Lần 4: quản lý xét cho OFF ca</li></ul><p>Đầu mỗi bài tool hỏi lại 5 câu cũ, chỉ hiện tiếng Việt. Nhớ thì 3 ngày sau hỏi lại, rồi 7 ngày. Quên thì mai hỏi lại. Phần ôn không tính qua hay rớt bài.</p><p>Khi bấm micro, điện thoại tự nhận giọng nói. Tool chỉ lưu điểm và từ đọc sai để bạn và quản lý biết chỗ cần luyện, không ghi âm.</p></details></div>`;
+      <ul><li>Lần 1: cảnh báo, ngày làm việc kế tiếp học bù</li><li>Lần 2: không đăng ký bận / OFF được 1 tuần</li><li>Lần 3: không đăng ký bận / OFF được 2 tuần</li><li>Lần 4: quản lý xét cho OFF ca</li></ul><p>Đầu mỗi bài tool hỏi lại 5 câu cũ, chỉ hiện tiếng Việt. Nhớ thì 3 ngày sau hỏi lại, rồi 7 ngày. Quên thì mai hỏi lại. Phần ôn không tính qua hay rớt bài.</p><p>Khi bấm micro, máy của bạn tự chấm ngay tại chỗ. Tiếng nói không gửi đi đâu và không lưu lại. Tool chỉ lưu điểm và từ đọc sai để bạn và quản lý biết chỗ cần luyện.</p></details></div>`;
 }
 
 // ---------- NV: tiến độ và kết quả (D141) ----------
@@ -139,7 +141,7 @@ function play(body, n, { mgr, done, drill = null }) {
   let out = [], sending = null; const flush = () => (sending ||= (async () => { while (out.length) { const x = out.slice(0, 40); try { await rpc("en_log", { p_items: x }); out.splice(0, x.length); } catch { break; } } })().finally(() => { sending = null; }));
   const log = (x) => { if (real) { out.push(x); flush(); } };
   const keep = () => real && !drill && !day.done && mem.set({ n, d: vnToday(), step, i, secs });
-  const stop = () => { stopped = true; token++; clearInterval(tick); hush(); };
+  const stop = () => { stopped = true; token++; clearInterval(tick); hush(); ears.watch(null); };
   const quit = async (seg) => { stop(); await Promise.race([flush(), new Promise((r) => setTimeout(r, 1500))]); done(seg); };   // chờ ghi xong rồi mới hỏi lại máy chủ
   const total = [0, s.p.length, s.d.length, 0], NAME = ["", "Nghe và nói", "Đóng vai", "Kiểm tra", "Ôn câu cũ"];
   const frame = (inner, pos, max) => { body.innerHTML = `<div class="hn en-play"><div class="en-top"><button type="button" class="hn-link" data-x="quit">‹ Thoát</button><b>${step ? NAME[step] : `Bài ${n}`}</b><span>${max ? `${pos}/${max}` : ""}</span></div>${max ? `<div class="hn-bar"><i style="width:${(pos * 100) / max}%"></i></div>` : ""}${inner}</div>`; keep(); body.firstElementChild.scrollIntoView({ block: "nearest" }); };
@@ -158,7 +160,8 @@ function play(body, n, { mgr, done, drill = null }) {
     if (step === 4) return drawRecall();
     return drawQuiz();
   }
-  const micBtn = () => (canHear() ? `<button type="button" class="btn primary block" data-x="mic">🎤 Bấm rồi nói</button>` : `<button type="button" class="btn primary block" data-x="aloud">Mình đã đọc to</button>`);
+  const MIC = "🎤 Bấm rồi nói", loading = () => (ears.can() && ears.box.pct >= 0 && !ears.box.on ? `Đang tải bộ nghe ${ears.box.pct}%` : ""), hint = () => (loading() ? loading() + ", chỉ tải 1 lần. Bạn cứ học tiếp." : ears.can() && !ears.known() ? "Máy hỏi dùng micro thì bạn bấm Cho phép." : "");
+  const micBtn = () => (canHear() ? `<button type="button" class="btn primary block" data-x="mic">${MIC}</button><p class="en-load">${hint()}</p>` : `<button type="button" class="btn primary block" data-x="aloud">Mình đã đọc to</button>`);
   const mark = (en, ok) => en.split(/\s+/).map((w, k) => (ok ? `<span class="${ok[k] ? "y" : "x"}">${esc(w)}</span>` : esc(w))).join(" ");
   // bước 1: từng câu mẫu
   function drawSay(res = null) {
@@ -171,12 +174,17 @@ function play(body, n, { mgr, done, drill = null }) {
   }
   const sayMsg = (r) => (r.err ? `<span class="c-w">${esc(r.err)}</span>` : r.aloud ? "Tốt, đọc to mỗi ngày là quen miệng." : r.pct >= 90 ? `Rất tốt, đúng ${r.pct}%.` : r.pass ? `Khách nghe hiểu được, đúng ${r.pct}%. Từ gạch chân là từ nên đọc lại.` : r.far ? `Máy nghe thành “${esc(r.said)}”, khác hẳn câu mẫu nên không chấm lần này. Bạn nói lại, chậm và rõ hơn.` : `Máy nghe: “${esc(r.said)}”. Đúng ${r.pct}%, bạn nghe lại rồi thử thêm.`);
   let tries = 0, top = -1, scored = 0;   // điểm nói của câu: lấy lần cao hơn trong 2 lần đầu máy nghe được (D145)
+  let live = "";   // "mo" đang mở micro · "nghe" · "cham" thu xong, đang chấm
+  const tell = () => { const l = body.querySelector(".en-load"), b = body.querySelector("[data-x=mic]"); if (l) l.textContent = hint(); if (live === "cham" && b) b.textContent = loading() || "Đang chấm…"; };   // cập nhật % tải bộ nghe
   async function mic(en, show) {
-    const my = ++token, b = body.querySelector("[data-x=mic]"); if (b) { b.disabled = true; b.textContent = "Đợi chút…"; }
-    const ready = () => { if (b?.isConnected && my === token) { b.textContent = "Đang nghe, bạn nói đi"; b.classList.add("on"); } };
-    let r;
-    try { r = best(en, await hear(ready)); if (r.vn || r.none) r = { err: r.vn ? "Máy đang nghe thành tiếng Việt nên không chấm được. Bạn thử lại, vẫn vậy thì đọc to rồi qua câu tiếp." : "Máy chưa nghe được tiếng của bạn. Bạn thử lại.", pass: false }; } catch (e) { r = { err: errMsg(e), pass: false, off: e.code === "aborted" }; }
-    if (stopped || my !== token) return; if (r.off) { if (b?.isConnected) { b.disabled = false; b.textContent = "🎤 Bấm rồi nói"; b.classList.remove("on"); } return; }   // tự bấm Nghe lúc đang thu thì không tính lần nào
+    if (live === "nghe") return enough(); if (live) return;   // đang nghe mà chạm nữa = nói xong
+    const my = ++token, b = body.querySelector("[data-x=mic]"), put = (t, on = false) => { if (b?.isConnected && my === token) { b.textContent = t; b.classList.toggle("live", on); } };
+    live = "mo"; put("Đợi chút…"); let r;
+    try {
+      r = await hear(en, { ready: () => { live = "nghe"; put("Đang nghe… Nói xong thì chạm", true); tell(); }, level: (v) => b?.style.setProperty("--lv", v.toFixed(2)), busy: () => { live = "cham"; put(loading() || "Đang chấm…"); } });
+      if (r.vn || r.none) r = { err: r.vn ? "Máy đang nghe thành tiếng Việt nên không chấm được. Bạn thử lại, vẫn vậy thì đọc to rồi qua câu tiếp." : "Máy chưa nghe rõ tiếng của bạn. Bạn nói to hơn, để máy gần miệng hơn.", pass: false };
+    } catch (e) { r = { err: errMsg(e), pass: false, off: e.code === "aborted" }; } finally { live = ""; }
+    if (stopped || my !== token) return; if (r.off) return put(MIC);   // tự bấm Nghe lúc đang thu thì không tính lần nào
     r.n = ++tries;
     if (step === 1 && !r.err && !r.far && scored++ < 2 && r.pct > top) { top = r.pct; const [, , pn, pi] = s.p[i]; log({ k: "doc", n: pn, i: pi, pct: r.pct, bad: r.ok.flatMap((o, k) => (o ? [] : [k])) }); }
     show(r);
@@ -265,6 +273,9 @@ function play(body, n, { mgr, done, drill = null }) {
       return i + 1 < qs.length ? go(3, i + 1) : finish();
     }
   };
+  ears.watch(tell);
+  if (canHear() && ears.can()) ears.load().catch(() => {});   // chuẩn bị sẵn trong lúc NV xem câu đầu, hỏng thì lúc bấm micro thử lại
+  onHear((x) => rpc("en_mic_log", { p: { ...x, load: ears.box.ms, app: isStandalone(), ua: navigator.userAgent.slice(0, 160) } }).catch(() => {}));
   draw();
   return { stop: () => { stop(); body.onclick = null; } };
 }
@@ -292,7 +303,7 @@ async function drawTrack(body, alive) {
       ${started && TODO.length ? `<button type="button" class="btn block" data-remind style="margin-top:12px">Nhắc ${TODO.length} bạn chưa học</button>` : ""}</section>
     ${weekHtml(list)}
     <section class="hn-card"><div class="hn-h"><h2>Tiến độ từng bạn</h2></div>${list.map((x) => { const [c, t] = stTxt(x);
-      return `<details class="en-p" data-k="${esc(x.s.id)}"><summary><span class="hn-t"><b>${esc(shortName(x.s.name))}</b><small>${x.done.length}/${r.days} bài${x.avg === null ? "" : `, đúng ${x.avg}%, ${Math.max(1, x.mins)} phút mỗi bài`}${x.miss ? `, tuần này quên ${x.miss} lần` : ""}</small>${x.gr.v.st ? `<small class="${x.gr.v.st === "bad" ? "c-x" : "en-ok"}">${x.gr.v.t}${x.gr.v.why.length ? `: ${esc(x.gr.v.why[0])}` : ""}</small>` : ""}${x.lock ? `<small class="c-x">Khoá đăng ký bận ${dm(x.lock.lock_from)} tới ${dm(x.lock.lock_to)}</small>` : ""}</span><span class="pill ${c}">${t}</span></summary>
+      return `<details class="en-p" data-k="${esc(x.s.id)}"><summary><span class="hn-t"><b>${esc(shortName(x.s.name))}</b><small>${x.done.length}/${r.days} bài${x.avg === null ? "" : `, đúng ${x.avg}%, ${Math.max(1, x.mins)} phút mỗi bài`}${x.miss ? `, tuần này quên ${x.miss} lần` : ""}</small>${x.gr.v.st ? `<small class="${x.gr.v.st === "bad" ? "c-x" : "en-ok"}">${x.gr.v.t}${x.gr.v.why.length ? `: ${esc(x.gr.v.why[0])}` : ""}</small>` : ""}${micLine(x.gr.g)}${x.lock ? `<small class="c-x">Khoá đăng ký bận ${dm(x.lock.lock_from)} tới ${dm(x.lock.lock_to)}</small>` : ""}</span><span class="pill ${c}">${t}</span></summary>
         ${x.done.length ? graspHtml(x.s.id, x.gr) : ""}${x.d.length ? [...x.d].reverse().slice(0, 14).map((y) => day(y, x.s)).join("") : `<p class="hn-none">Chưa có bài nào.</p>`}</details>`; }).join("") || `<p class="hn-none">Chưa có nhân viên ${esc(r.dept)}.</p>`}</section>
     <p class="hn-note">Quên lần 1 học bù, lần 2 khoá đăng ký bận / OFF 1 tuần, lần 3 khoá 2 tuần, lần 4 vào Duyệt để bạn cho OFF ca. Bấm tên để xem bạn đó nắm bài tới đâu, câu nào còn yếu, và miễn khi có lý do.</p><p class="hn-note">Cần kèm thêm khi có 1 trong 4 dấu hiệu dưới 60%: kiểm tra miệng, nhớ câu cũ, nói, làm lần đầu. Máy chấm nói theo từ nhận ra được, chưa chấm giọng.</p></div>`;
 }

@@ -1,6 +1,6 @@
 // D139: nội dung 30 bài đủ và khớp khuôn, chấm câu nói, ra đề, tra câu, tin nhắc
 import assert from "node:assert/strict";
-import { LESSONS, GROUPS, heard, words, num, quiz, session, find, alike, progress, longMins, review, reviewNow, sampleReview, tiles, weakOf, skill, verdict, oralSet, phrase, ORAL } from "../../v2/js/lib-english.js";
+import { LESSONS, GROUPS, judge, heard, words, num, quiz, session, find, alike, progress, longMins, review, reviewNow, sampleReview, tiles, weakOf, skill, verdict, oralSet, phrase, ORAL } from "../../v2/js/lib-english.js";
 import { digestText, enLine, enMissText, enWarnText } from "../functions/_shared/dayplan-lib.ts";
 assert.equal(LESSONS.length, 30); LESSONS.forEach((l, i) => assert.equal(l.n, i + 1));
 const seen = new Set();
@@ -19,6 +19,9 @@ assert.equal(heard("Can I help you?", "can I help you").pct, 100);
 assert.equal(heard("It's twenty-five million dong.", "it's 25 million dong").pct, 100);
 assert.equal(heard("It's nine hundred ninety thousand dong.", "its 990,000 dong").pct, 100);
 assert.equal(heard("It supports eSIM.", "it supports e-sim").pct, 100); assert.equal(heard("Welcome to TopZone.", "welcome to top zone").pct, 100);
+// câu có tên mẫu "Linh.": NV nói tên của mình, không được chấm chữ này
+{ const T = "My name is Linh.", s = "my name is huong"; assert.ok(LESSONS[0].p.some((p) => p[0] === T), "đổi câu mẫu thì sửa SELF trong lib-english.js"); assert.deepEqual([heard(T, s).pct, heard(T, s).ok, heard(T, "hello there").pct], [100, [true, true, true, true], 0]);
+  const j = judge(T, { pts: [-0.2, -0.1, -0.5, -16], said: s }); assert.deepEqual([j.pct, j.pass, j.ok, j.sure], [100, true, [true, true, true, true], false], "chưa dừng ngay sau chữ is, để NV nói hết tên"); assert.equal(judge(T, { pts: [-0.2, -9, -0.5, -16], said: "my nine is hoa" }).pct, 67); assert.deepEqual(judge(T, { pts: [-12, -13, -11, -1], said: "" }), { none: true }); }
 const h = heard("Please insert your card here.", "please your car here"); assert.equal(h.pct, 60); assert.deepEqual(h.ok, [true, false, true, false, true]);
 assert.equal(heard("Cash or card?", "").pct, 0); assert.equal(num(25500000), "twenty five million five hundred thousand"); assert.deepEqual(words("Repair takes 15 days"), ["repair", "takes", "fifteen", "days"]);
 // ra đề: 3 lựa chọn khác nhau, đáp án đúng nằm trong đó; bài kiểm tra 16 câu

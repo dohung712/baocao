@@ -24,10 +24,18 @@ export function best(target, alts) {
   const l = alts.filter((a) => words(a).length), en = l.filter((a) => !VN.test(a.normalize("NFC"))); if (!en.length) return { vn: l.length > 0, none: !l.length };
   const b = en.map((a) => ({ ...heard(target, a), said: a })).sort((x, y) => y.pct - x.pct)[0]; return { ...b, pass: b.pct >= SAY_OK, far: b.pct < 20 };
 }
+// D147 chấm bằng bộ nghe trên máy: pts = điểm từng chữ của câu mẫu (0 là rõ nhất), said = câu máy nghe được. Mức chọn theo giọng người Việt đọc thật (v2/asr/README.md)
+//   Cả câu đều mờ thì là chưa nói, nói câu khác hoặc chỉ có tiếng ồn: none / far, không ghi điểm
+export function judge(target, { pts, said }) {
+  const me = target.split(/\s+/).map((w) => w === SELF), fr = heard(target, said).ok, ok = pts.map((v, i) => me[i] || v > -7 || fr[i]), l = pts.filter((_, i) => !me[i]), n = l.length, avg = l.reduce((a, v) => a + Math.max(-12, v), 0) / n, dim = avg < -4.7 && l.filter((v) => v > -3).length / n < 0.35;
+  if (dim && words(said).length < 2) return { none: true };
+  const pct = Math.round((ok.filter((o, i) => o && !me[i]).length * 100) / n); return { pct, ok, said, pass: !dim && pct >= SAY_OK, far: dim || pct < 20, sure: pct === 100 && avg > -3.5 && n === pts.length };   // sure: đủ cả câu, khỏi nghe thêm
+}
+const SELF = "Linh.";   // tên mẫu trong câu "My name is Linh.": NV nói tên của mình nên không chấm chữ này
 // Chấm: từ nào của câu mẫu có trong câu máy nghe được (đúng thứ tự). Trả { pct, ok: [true/false theo từng chữ hiển thị] }
 export function heard(target, said) {
   const shown = target.split(/\s+/), a = [], own = [];
-  shown.forEach((t, i) => words(t).forEach((w) => { a.push(w); own.push(i); }));
+  shown.forEach((t, i) => t !== SELF && words(t).forEach((w) => { a.push(w); own.push(i); }));
   const b = words(said), L = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
   for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
   const hit = new Array(a.length).fill(false);

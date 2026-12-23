@@ -1,11 +1,12 @@
 //  • D146 (phần tu): quản lý tự học, có lưu, không hạn, không thẻ nhắc
+//  • D147 (phần mic): học bằng bộ nghe thật chạy trên máy (v2/asr), micro giả phát file giọng đọc: tự dừng, chấm, câu khác không chấm, mạng yếu, từ chối micro. Các phần khác tắt bộ nghe này để thử đường dự phòng
 // Kiểm thử D139 + D141 Tiếng Anh Topzone (tab riêng, Tiến độ và kết quả):
 //  • NV Topzone: có tab Tiếng Anh, thẻ trong Việc hôm nay, học trọn 1 bài (nghe, nói có chấm, đóng vai, kiểm tra), học bù trước; làm sai thì chưa qua; đang học dở mở lại học tiếp
 //  • D144 (phần nho): đầu bài ôn 5 câu cũ chỉ hiện tiếng Việt (nói đúng, nói sai 2 lần, không nhớ, xếp chữ), thoát mở lại không hỏi lại, luyện câu yếu; QL xem nắm bài, kiểm tra miệng 5 tình huống
 //  • NV TGDĐ: không thấy gì · bị khoá thì trang đăng ký bận ghi đúng lý do · QL: Theo dõi, Miễn, Duyệt cho OFF ca, Tra câu
 import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)("playwright");
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { LESSONS, strip, tiles } from "../../../v2/js/lib-english.js";
@@ -26,12 +27,13 @@ psql(`insert into public.en_days(staff_id, d, n) select 'ea2', date_trunc('week'
   insert into public.shifts(staff_id, d, slots, hours, source) select s, x, '{2,3}', 6, 'test' from (values ('ea1', public.vn_today() - 1)) v(s, x) on conflict do nothing;
   insert into public.shifts(staff_id, d, slots, hours, source) select 'ea2', date_trunc('week', public.vn_today())::date - 7 + g, '{2,3}', 6, 'test' from generate_series(0, 3) g on conflict do nothing;
   select public.en_tick();`);
-const VOICE = `(() => { window.__said = []; const S = { cancel() {}, getVoices: () => [{ name: "Samantha", lang: "en-US" }], addEventListener() {}, speak(u) { window.__said.push(u.text + (u.rate < 0.7 ? "|cham" : "")); setTimeout(() => u.onend && u.onend(), 5); } };
-  Object.defineProperty(window, "speechSynthesis", { value: S, configurable: true }); window.SpeechSynthesisUtterance = function (t) { this.text = t; };
+const TTS = `(() => { window.__said = []; const S = { cancel() {}, getVoices: () => [{ name: "Samantha", lang: "en-US" }], addEventListener() {}, speak(u) { window.__said.push(u.text + (u.rate < 0.7 ? "|cham" : "")); setTimeout(() => u.onend && u.onend(), 5); } };
+  Object.defineProperty(window, "speechSynthesis", { value: S, configurable: true }); window.SpeechSynthesisUtterance = function (t) { this.text = t; }; })();`;
+const VOICE = TTS + `(() => { Object.defineProperty(window, "DecompressionStream", { value: undefined });   // không có thì tool dùng bộ nhận giọng của trình duyệt
   window.webkitSpeechRecognition = window.SpeechRecognition = function () { this.start = () => setTimeout(() => { if (window.__mic) this.onresult({ results: [[{ transcript: window.__mic }]] }); else this.onerror({ error: window.__err || "no-speech" }); this.onend(); }, 20); this.stop = () => {}; }; })();`;
 let b; const phone = { width: 390, height: 844 };
-async function open(email, vp = phone) {   // chặn sw.js: tải lại trang mà qua sw thì thư viện giả không được dùng
-  const p = await (await b.newContext({ viewport: vp, serviceWorkers: "block" })).newPage(); await p.addInitScript(VOICE);
+async function open(email, vp = phone, br = b, init = VOICE, before) {   // chặn sw.js: tải lại trang mà qua sw thì thư viện giả không được dùng
+  const p = await (await br.newContext({ viewport: vp, serviceWorkers: "block" })).newPage(); await p.addInitScript(init); await before?.(p);
   p.on("pageerror", (e) => { if (!/\.is is not a function/.test(e.message)) errors.push(e.message); });
   await p.route(/fonts\.(googleapis|gstatic)|tesseract/, (r) => r.abort());
   await p.route(/cdn\.jsdelivr\.net\/npm\/@supabase/, (r) => r.fulfill({ contentType: "text/javascript", body: fake }));
@@ -136,14 +138,44 @@ async function tu() {   // D146: quản lý tự học, có lưu, không hạn
   const q = await open("ea7@x.vn"); await q.waitForSelector(".ev"); await q.click("#tabbar [data-page=english]"); await q.waitForSelector(".en-hero"); assert.equal(await segs(q), "Tự học|Tiến độ|Tra câu"); assert.match(await q.textContent(".en-hero"), /không có hạn/); assert.equal(await q.locator("#tabbar [data-page=english] .badge").count(), 0);
   await q.click("#tabbar [data-page=today]"); await q.waitForSelector(".ev"); await q.waitForTimeout(400); assert.equal(await q.locator(".en-job").count(), 0); await q.context().close();
 }
+async function micro() {
+  const SAID = "After early nightfall the yellow lamps would light up.", clip = readFileSync(new URL("../data/en-nghe.wav", import.meta.url)).subarray(44), body = Buffer.concat([Buffer.alloc(32000), clip, Buffer.alloc(32000 * 9)]), h = Buffer.alloc(44), wav = OUT + "/en-mic.wav";
+  h.write("RIFF"); h.writeUInt32LE(36 + body.length, 4); h.write("WAVEfmt ", 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(16000, 24); h.writeUInt32LE(32000, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write("data", 36); h.writeUInt32LE(body.length, 40); writeFileSync(wav, Buffer.concat([h, body]));
+  const c = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${wav}%noloop`] });
+  const swap = (p) => p.route(/js\/en-lessons\.js/, async (r) => r.fulfill({ contentType: "text/javascript", body: (await (await r.fetch()).text()).replace("Hello! Welcome to TopZone.", SAID) }));
+  const start = async (p) => { await p.goto(`http://localhost:${PORT}/v2/#english`); await p.waitForSelector(".en-hero [data-lesson]"); await p.click(".en-hero [data-lesson]"); await p.click("[data-x=begin]"); await p.waitForFunction((t) => document.querySelector(".en-say .en-ear")?.dataset.say === t, SAID); };
+  const btn = (p, re) => p.waitForFunction((x) => new RegExp(x).test(document.querySelector("[data-x=mic]")?.textContent || ""), re, { timeout: 20000 }), msg = (p, re) => p.waitForFunction((x) => new RegExp(x).test(document.querySelector(".en-msg")?.textContent || ""), re, { timeout: 25000 });
+  try {
+    const good = async () => {
+      const p = await open("ea1@x.vn", phone, c, TTS, swap); await start(p); assert.match(await p.textContent(".en-load"), /Đang tải bộ nghe|bấm Cho phép/);
+      await p.click("[data-x=mic]"); await btn(p, "Đang nghe"); await p.waitForFunction(() => Number(getComputedStyle(document.querySelector("[data-x=mic]")).getPropertyValue("--lv")) > 0.3); await p.screenshot({ path: OUT + "/d147-nghe.png" }); await msg(p, "Rất tốt, đúng 100%"); await p.screenshot({ path: OUT + "/d147-dung.png" });   // không bấm gì thêm, đọc hết câu là tự dừng
+      assert.equal(await p.locator(".en-en .y").count(), 9); assert.deepEqual(await p.evaluate(() => [JSON.parse(localStorage.getItem("v2-nghe")), speechSynthesis.speaking]), [{ mic: 1 }, undefined], "chạy êm thì xoá dấu phòng sập máy"); await p.waitForTimeout(300);
+      assert.equal(psql("select string_agg(how || ':' || res || ':' || pct || ':' || (wait > 0 and secs > 3 and ms > 0 and load > 0), ' ') from public.en_mic where staff_id = 'ea1'"), "may:ok:100:true"); assert.equal(psql("select say from public.en_cards where staff_id = 'ea1' and i = 0"), "100");
+      await p.click("[data-x=next]"); await p.click("[data-x=mic]"); await btn(p, "Đang nghe"); await p.click(".en-two [data-say]"); await btn(p, "Bấm rồi nói"); assert.equal(await p.textContent(".en-msg"), "", "đang nói mà bấm Nghe thì không tính lần nào");
+      await p.click("[data-x=mic]"); await btn(p, "Đang nghe"); await p.waitForTimeout(4600); await p.click("[data-x=mic]"); await msg(p, "Máy nghe thành “after early nightfall.*không chấm lần này"); assert.equal(await p.locator("[data-x=next]").count(), 0);   // chạm lần nữa = nói xong
+      assert.equal(psql("select count(*) from public.en_cards where staff_id = 'ea1' and i = 1"), "0", "câu khác thì không ghi điểm"); assert.equal(await p.evaluate(() => document.querySelector("[data-x=mic]").classList.contains("live")), false);
+      await p.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("no", "NotAllowedError")); }); await p.click("[data-x=mic]"); await msg(p, "bấm micro lần nữa rồi chọn Cho phép"); await p.click("[data-x=mic]"); await msg(p, "Máy chưa cho tool dùng micro"); assert.equal(await p.locator("[data-x=aloud]").count(), 1, "không có micro thì đọc to theo mẫu");
+      assert.equal(p.workers().length, 1); await p.click("[data-x=quit]"); await p.waitForSelector(".en-hero"); await p.click("#tabbar [data-page=today]"); await p.waitForSelector(".ev"); await p.waitForTimeout(300); assert.equal(p.workers().length, 0, "rời trang thì trả bộ nhớ"); await p.context().close();
+    };
+    const weak = async () => {   // chưa tải được bộ nghe: báo mạng yếu, có mạng lại thì chấm được ngay, lần sau mở không tải nữa
+      let cut = true, n = 0; const p = await open("ea4@x.vn", phone, c, TTS, swap); await p.context().route(/v2\/asr\//, (r) => { n++; return cut ? r.abort() : r.continue(); }); await start(p);
+      await p.click("[data-x=mic]"); await msg(p, "Mạng yếu, chưa tải xong bộ nghe"); cut = false; await p.click("[data-x=mic]"); await msg(p, "Rất tốt, đúng 100%"); const had = n;
+      await p.reload(); await p.waitForSelector(".en-hero [data-lesson]"); await p.click(".en-hero [data-lesson]"); await p.waitForSelector(".en-play"); await p.click("[data-x=mic]"); await msg(p, "đúng|Máy nghe"); assert.ok(had >= 4 && n === had, `lần sau không tải lại (${had}, ${n})`);
+      await p.evaluate(() => localStorage.setItem("v2-nghe", JSON.stringify({ n: 2, t: Date.now() }))); assert.equal(await p.evaluate(async () => (await import("/v2/js/nghe.js?sap")).can()), false, "sập 2 lần liền thì nghỉ 7 ngày"); await p.context().close();
+    };
+    await Promise.all([good(), weak()]);
+  } finally { await c.close(); }
+}
 async function ql() {
   // D141: QL có tab riêng; bấm ngay lúc Hôm nay còn đang tải thì trang cũ không được vẽ đè
   const y = await open("ea8@x.vn", { width: 360, height: 740 }); await y.click("#tabbar [data-page=english]"); await y.waitForSelector(".en-track"); assert.deepEqual((await y.locator("#tabbar button").allTextContents()).map((x) => x.replace(/\d+$/, "").trim()), ["Hôm nay", "Sức khỏe", "Nhân viên", "Việc", "Ca", "Tiếng Anh"]);
   assert.deepEqual(await y.evaluate(() => [document.documentElement.scrollWidth <= innerWidth, [...document.querySelectorAll("#tabbar button")].every((x) => x.scrollWidth <= x.clientWidth + 1)]), [true, true], "6 tab vừa máy 360px"); await y.screenshot({ path: OUT + "/d140-ql360.png" }); await y.context().close();
   // chủ quản xem như NV: mở bài được, không ghi kết quả
   const v = await open("dohung712@gmail.com"); await v.evaluate(() => localStorage.setItem("thidua-v2-viewas", JSON.stringify({ role: "employee", staff_id: "ea1" }))); await v.goto(`http://localhost:${PORT}/v2/#english`); await v.reload(); await v.waitForSelector(".en-hero [data-lesson]"); await v.click(".en-hero [data-lesson]"); await v.waitForSelector(".en-intro"); assert.match(await v.textContent(".en-intro"), /xem thử, tool không ghi kết quả/); await v.context().close();
+  psql("insert into public.en_mic(staff_id, how, res, at) select 'ea2', 'may', case when g = 1 then 'ok' else 'NotAllowedError' end, now() - g * interval '1 minute' from generate_series(1, 5) g; insert into public.en_mic(staff_id, how, res) select 'ea4', 'may', 'ok' from generate_series(1, 5)");
   const p = await open("dohung712@gmail.com"); await p.waitForSelector(".hn-top"); await p.click("#tabbar [data-page=english]"); await p.waitForSelector(".en-track", { timeout: 10000 });
   const t = await p.textContent(".en-track"); assert.match(t, /bạn quên từ 4 lần trong tuần/); assert.match(t, /Văn Bình.*Nợ 4 bài/s); assert.doesNotMatch(t, /Thu Hà/); await p.screenshot({ path: OUT + "/d139-ql.png", fullPage: true });
+  assert.match(t, /Văn Bình.*Micro chưa nghe được: 4\/5 lần, chưa bấm Cho phép micro/s); assert.equal((t.match(/Micro chưa nghe được/g) || []).length, 1, "bạn nào nghe được thì không báo");
   await p.click("[data-remind]"); await p.waitForTimeout(300); assert.ok(pushed.at(-1).ids.includes("ea2"));
   await p.click('.en-p[data-k="ea2"] summary'); await p.locator('.en-p[data-k="ea2"] [data-excuse]').last().click(); await p.locator(".modal .btn.primary").click(); await p.waitForTimeout(700);
   assert.equal(psql("select string_agg(coalesce(miss_n::text, '-'), ',' order by n) from public.en_days where staff_id = 'ea2' and missed_at is not null"), "-,1,2,3", "miễn 1 lần thì đếm lại");
@@ -157,6 +189,6 @@ async function ql() {
 }
 try {
   b = await chromium.launch(); const only = process.argv[2];
-  if (!only || only === "nv") await nv(); if (!only || only === "nho") await nho(); if (!only || only === "other") await other(); if (!only || only === "tu") await tu(); if (!only || only === "ql") await ql();
-  assert.deepEqual(errors, []); console.log("✅ run24 D139 + D141 + D144 + D145 + D146 OK");
+  if (!only || only === "nv") await nv(); if (!only || only === "nho") await nho(); if (!only || only === "other") await other(); if (!only || only === "tu") await tu(); if (!only || only === "ql") await ql(); if (!only || only === "mic") await micro();
+  assert.deepEqual(errors, []); console.log("✅ run24 D139 + D141 + D144 + D145 + D146 + D147 OK");
 } finally { await b?.close(); psql(CLEAN + "; delete from public.en_days where free; delete from public.settings where key = 'EN_RULE'"); }
