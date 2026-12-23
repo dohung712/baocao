@@ -29,6 +29,8 @@ const H = [
   [".en-job", "Tiếng Anh hôm nay", "Mỗi ngày làm việc 1 bài, khoảng 10 phút, xong trước 23:00. Quên lần 1 học bù, lần 2 khoá đăng ký bận / OFF 1 tuần, lần 3 khoá 2 tuần, lần 4 quản lý xét cho OFF ca."],
   [".en-track", "Theo dõi Tiếng Anh", "Bấm tên để xem từng ngày. Bạn nào quên vì lý do chính đáng thì bấm Miễn, tool đếm lại cả tuần và mở khoá. Quên từ 4 lần trong tuần thì vào Duyệt chọn ngày cho OFF ca.", true],
   ["#enQ", "Tra câu nhanh", "Đang đứng với khách thì gõ tiếng Việt không dấu cũng được, chạm câu tiếng Anh để máy đọc."],
+  ['[data-k="greview"]', "Đánh giá Google Topzone", "Mỗi sáng mở map xem tổng số đánh giá rồi nhập vào đây. Cần mỗi ngày = còn thiếu ÷ số ngày còn lại, dự kiến tính theo nhịp 7 ngày gần nhất. Bảng tên đếm khách đã MỜI trên khách đã phục vụ, không đếm đánh giá theo từng bạn vì Google cấm giao chỉ tiêu đánh giá cho nhân viên.", true],
+  ["#empGreview", "Mời khách đánh giá Google", "Phục vụ xong khách nào thì bấm 1 nút cho khách đó, kể cả khi chưa mời được. Khách cũ: bấm Mở Zalo, tool chép sẵn tin, dán gửi rồi quay lại bấm Đã nhắn. Không hứa quà, không xin 5 sao, không nhờ khách ghi tên bạn."],
   [".hn-late", "Việc đang trễ", "Việc nhân viên quá hạn mà chưa nộp, tính cả hôm trước. Bấm để xem từng bạn và nhắc.", true],
   [".lt", "Việc trễ", "Đang trễ: vẫn còn nộp được, bấm Nhắc để gửi thông báo. Đã bỏ lỡ: quá hạn quá lâu nên đã khoá, chạm vào việc để mở lại hoặc miễn.", true],
   [".td-hero", "🏠 Hôm nay", "Vòng tròn = số việc đã nộp / việc hôm nay. Ca làm lấy từ lịch ca của tool sắp ca. Chạm vào từng thẻ việc để chụp / chọn ảnh rồi nộp — ảnh lưu vào thư mục của bạn trên Google Drive."],

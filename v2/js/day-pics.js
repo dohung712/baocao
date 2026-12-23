@@ -31,10 +31,10 @@ async function shareIOS(files) {
 }
 
 // btn = nút đang bấm (khoá lại và hiện tiến độ)
-export async function savePics(btn) {
+export async function savePics(btn, pick = null) {   // pick: chỉ lấy ảnh có tên khớp (D137 ảnh Đánh giá Google)
   const old = btn.textContent, say = (t) => { btn.textContent = t; }; btn.disabled = true; say("Đang lấy số…");
   try {
-    const r = await callFn("notify", { mode: "export_files" }), list = r.files || [], files = [], n = list.length; if (!n) throw new Error("Chưa có ảnh để tải.");
+    const r = await callFn("notify", { mode: "export_files" }), list = (r.files || []).filter((f) => !pick || pick.test(f.name)), files = [], n = list.length; if (!n) throw new Error("Chưa có ảnh để tải.");
     for (const f of list) { say(`Đang vẽ ${files.length + 1}/${n}`); files.push(await toPng(f)); }
     const late = r.missing?.length ? ` Chưa có số hôm qua: ${r.missing.join(", ")}.` : "";
     if (isIOS() && navigator.canShare?.({ files })) { if (await shareIOS(files)) toast(`Xong ${n} ảnh.${late}`, late ? 7000 : 3500); return; }

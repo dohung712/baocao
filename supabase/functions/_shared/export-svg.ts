@@ -117,3 +117,28 @@ export function weekImg(d: any) {
     return [o, y - 10];
   });
 }
+// D137 Đánh giá Google Topzone. g = greview_export() = { stat, yest: [{ name, served, inv, old }], week }
+export function greviewImg(d: any, g: any) {
+  const s = g.stat || {}, num = (v: any) => String(Math.round(Number(v) * 10) / 10).replace(".", ",");
+  return page("Đánh giá Google Topzone", { ...d, missing: [] }, s.total === null || s.total === undefined ? "Chưa nhập số" : `Số trên Google Maps ngày ${dm(s.at)}, hạn ${dm(s.to)}/${String(s.to).slice(0, 4)}`, (y0: any) => {
+    if (s.total === null || s.total === undefined) return none(y0, "Quản lý chưa nhập số đánh giá");
+    const o: any[] = []; let y = y0; const k = s.total >= s.goal || (s.fc ?? 0) >= s.goal ? "g" : (s.fc ?? 0) >= s.goal * 0.7 ? "y" : "r", f = ON[k], X = PAD + 36, bw = W - PAD * 2 - 72;
+    o.push(R(PAD, y, W - PAD * 2, 366, C[k], 26), T(X, y + 54, "Tổng đánh giá", 26, f, 600), T(X - 4, y + 160, s.total, 110, f, 800), T(X + tw(s.total, 110) + 16, y + 160, `/ ${s.goal}`, 44, f, 700));
+    o.push(T(W - X, y + 54, "Cần thêm mỗi ngày", 26, f, 600, "end"), T(W - X, y + 144, s.total >= s.goal ? "Đã đủ" : num(s.need), 80, f, 800, "end"));
+    o.push(`<rect x="${X}" y="${y + 200}" width="${bw}" height="18" rx="9" fill="#000000" fill-opacity="0.2"/>`, R(X, y + 200, bw * Math.min(1, s.total / s.goal), 18, f, 9));
+    [[s.prev ? `Tăng từ ${dm(s.prev)}` : "Tăng", s.gain === null || s.gain === undefined ? "Chưa có" : (s.gain > 0 ? "+" : "") + s.gain], ["Đang được mỗi ngày", s.pace === null || s.pace === undefined ? "Chưa có" : num(s.pace)], [`Dự kiến tới ${dm(s.to)}`, s.fc ?? "Chưa có"], ["Điểm sao", s.rating ? num(s.rating) : "Chưa có"]].forEach((q: any, i: any) => o.push(T(X + (bw / 4) * i, y + 276, q[0], 22, f, 600), T(X + (bw / 4) * i, y + 322, q[1], 38, f, 800)));
+    y += 390;
+    if (s.low > 0) { o.push(R(PAD, y, W - PAD * 2, 64, "#fff1c9", 14), T(X, y + 41, `Có ${s.low} đánh giá 1–3 sao mới, cần trả lời trong ngày`, 25, "#5c3b00", 700)); y += 88; }
+    const l = g.yest || [], wk = new Map((g.week || []).map((p: any) => [p.id, p])), h = 62;
+    if (!l.length) return [o, y - 24];
+    o.push(R(PAD, y, W - PAD * 2, l.length * h + 60, "#ffffff", 20));
+    [["Khách được mời hôm qua", X, "start"], ["Đã mời / đã phục vụ", W - PAD - 430, "end"], ["Khách cũ", W - PAD - 250, "end"], ["7 ngày", W - PAD - 24, "end"]].forEach((q: any) => o.push(T(q[1], y + 38, q[0], 20, C.muted, 600, q[2]))); y += 54;
+    l.forEach((p: any, i: any) => {
+      const yy = y + i * h, r = p.served ? (p.inv * 100) / p.served : null, z = r === null ? "" : r >= 90 ? "g" : r >= 60 ? "y" : "r", w: any = wk.get(p.id) || {};
+      o.push(R(X - 12, yy, W - PAD * 2 - 48, 1.5, C.line), T(X, yy + 41, fit(String(p.name).trim().split(/\s+/).slice(-2).join(" "), 26, 330), 26, C.ink, 600), T(W - PAD - 430, yy + 42, p.served ? `${p.inv}/${p.served}` : "Chưa ghi", p.served ? 30 : 23, z ? TX[z] : TX.r, 800, "end"));
+      o.push(T(W - PAD - 250, yy + 41, p.old, 26, C.ink, 700, "end"), T(W - PAD - 24, yy + 41, `${(w.inv || 0) + (w.old || 0)} khách`, 24, C.ink, 600, "end"));
+    });
+    y += l.length * h + 40; o.push(T(X, y, "Mời mọi khách đã phục vụ, không tặng quà, không xin số sao.", 21, C.muted));
+    return [o, y];
+  });
+}

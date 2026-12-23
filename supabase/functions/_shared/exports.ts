@@ -1,11 +1,11 @@
 // D132 Xuất 5 ảnh mỗi sáng: đủ doanh thu + thi đua 2 siêu thị thì xuất ngay; 09:30 vẫn thiếu thì xuất phần đang có, ghi rõ thiếu gì; có số bổ sung thì xuất lại cùng tên.
 //   Máy chủ tính số, gửi 1 file sang Drive ("Tool Báo Cáo / 03 - Ảnh xuất hằng ngày"); máy ở siêu thị vẽ PNG và lưu vào Dropbox. Tắt: cài đặt DAY_EXPORT = false
-import { rest, vnParts, addDays } from "./common.ts";
+import { rest, rpc, vnParts, addDays } from "./common.ts";
 import { drive, driveReady } from "./drive.ts";
 import { minOf, daysIn } from "./dayplan-lib.ts";
 import { goalRev, MAIL_LATE } from "./morning-lib.ts";
 import { weekCon, weekEnd, weekRev } from "./week-lib.js";
-import { conImg, revImg, staffImg, weekImg } from "./export-svg.ts";
+import { conImg, greviewImg, revImg, staffImg, weekImg } from "./export-svg.ts";
 
 const CH: [string, string][] = [["TGD", "TGDĐ"], ["AAR", "Topzone"]], DOW = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"], KIND = "xuat-anh";
 const PATH = ["Tool Báo Cáo", "03 - Ảnh xuất hằng ngày"], STORE_TOTAL = /^(topzone|tgdđ|tgdd|thế giới di động)$/i;
@@ -71,6 +71,10 @@ export async function exportImages(cfg: Record<string, any>, force = false, only
   const oldCards = stale(staff);
   const D: any = { oldCards, date: today, dow: DOW[new Date(today + "T00:00:00Z").getUTCDay()], through: yest, missing, stores, people, revThrough: CH.map(([c]) => rev(c)?.data_through).filter(Boolean).sort()[0], end: stores.some((s) => s.wr || s.wc) ? end : null, left: Number(end.slice(8)) - Number(today.slice(8)) + 1 };
   const files = [["1 Doanh thu", revImg(D)], ["2 Thi đua TGDĐ", conImg(D, stores[0])], ["3 Thi đua Topzone", conImg(D, stores[1])], ["4 Nhân viên và xếp hạng", staffImg(D)], ["5 Mốc thứ 2", weekImg(D)]].map((q: any) => ({ name: `${today} ${q[0]}`, ...q[1] }));
+  if (cfg.GREVIEW?.on) {   // D137 ảnh thứ 6, lỗi thì vẫn đủ 5 ảnh BI
+    const g: any = await rpc("greview_export").catch((e) => { console.warn("Đánh giá Google:", (e as Error).message); return null; });
+    if (g?.stat) files.push({ name: `${today} 6 Đánh giá Google`, ...greviewImg(D, g) });
+  }
   if (only) return { files, missing, oldCards };
   let err = "", id = "";
   try { const r = await drive({ action: "upload", path: PATH, name: `${today} ${vn.hm.replace(":", "h")}.anh.json`, mime: "application/json", data: b64(JSON.stringify({ v: 1, date: today, at: new Date().toISOString(), files })) }); id = String(r.id || ""); }
