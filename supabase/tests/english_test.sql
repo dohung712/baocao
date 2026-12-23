@@ -21,7 +21,7 @@ begin
   r := public.en_state(); perform pg_temp.ok(jsonb_array_length(r -> 'days') = 1, '1 ngày 1 bài');
   -- 2. Học: chưa đủ điểm, bài chưa tới ngày, xong bài
   hit := false; begin perform public.en_finish(1, 60, 100); exception when others then hit := sqlerrm like 'Cần đúng từ 80%'; end; perform pg_temp.ok(hit, 'dưới 80% chưa qua');
-  hit := false; begin perform public.en_finish(2, 100, 100); exception when others then hit := sqlerrm like 'Bài 2 chưa tới ngày học%'; end; perform pg_temp.ok(hit, 'bài chưa giao');
+  hit := false; begin perform public.en_finish(2, 100, 100); exception when others then hit := sqlerrm like 'Bài 2 chưa tới lượt%'; end; perform pg_temp.ok(hit, 'bài chưa giao');
   r := public.en_finish(1, 88, 400); perform pg_temp.ok((r ->> 'left')::int = 0 and not (r ->> 'makeup')::boolean, 'xong bài 1');
   r := public.en_finish(1, 80, 60); select * into e from public.en_days where staff_id = 'en1' and n = 1; perform pg_temp.ok(e.score = 88 and e.secs = 460, 'học lại giữ điểm cao');
   -- D141: học lại báo điểm cao nhất, en_state có thời gian học, chủ quản đang xem như NV thì xem được mà không ghi được
@@ -164,6 +164,39 @@ begin
   update public.en_mic set at = now() - interval '31 days'; perform public.en_mic_log('{"how": "may", "res": "ok"}'); perform pg_temp.ok((select count(*) from public.en_mic) = 1, 'quá 30 ngày thì xoá');
   insert into public.en_mic(staff_id, how, res) select 'en1', 'may', 'im' from generate_series(1, 400); perform pg_temp.as_user('en1@x.vn'); perform public.en_mic_log('{"how": "may", "res": "ok"}'); perform pg_temp.ok((select count(*) from public.en_mic where staff_id = 'en1') = 400, 'máy lỗi lặp thì không ghi mãi');
   perform pg_temp.ok(not has_function_privilege('anon', 'public.en_mic_log(jsonb)', 'execute') and has_function_privilege('authenticated', 'public.en_mic_log(jsonb)', 'execute'), 'chưa đăng nhập thì không ghi');
+end $$;
+-- D148: học trước được ghi nhận, tối đa 3 bài một ngày, tới ngày làm việc tự tính
+insert into public.staff(id, name, dept) values ('en7', 'En Bảy', 'Topzone');
+insert into public.memberships(email, role, staff_id, stores, active) values ('en7@x.vn', 'employee', 'en7', '{Topzone}', true);
+do $$ declare t date := public.vn_today(); r jsonb; e public.en_days; hit boolean;
+begin
+  -- trước ngày bắt đầu, chưa có ca: vẫn học trước được
+  update public.settings set value = value || jsonb_build_object('from', t + 1) where key = 'EN_RULE'; perform pg_temp.as_user('en7@x.vn');
+  r := public.en_state(); perform pg_temp.ok(r ->> 'next' = '1' and r -> 'days' = '[]', 'học trước bài 1 ' || (r -> 'next')::text);
+  perform public.en_log(1, '[{"k":"doc","n":1,"i":0,"pct":75,"bad":[1]}]', 50); r := public.en_state();
+  perform pg_temp.ok(r -> 'days' = '[]' and r ->> 'next' = '1' and jsonb_array_length(r -> 'cards') = 1, 'làm dở thì không thành bài nợ');
+  hit := false; begin perform public.en_finish(2, 100, 9); exception when others then hit := sqlerrm like 'Bài 2 chưa tới lượt%'; end; perform pg_temp.ok(hit, 'học lần lượt');
+  r := public.en_finish(1, 100, 60); perform pg_temp.ok(r ->> 'message' like 'Đã ghi nhận bài 1 học trước%' and (r ->> 'left')::int = 0, r::text);
+  perform public.en_finish(2, 90, 60); perform public.en_finish(3, 90, 60);
+  hit := false; begin perform public.en_finish(4, 90, 60); exception when others then hit := sqlerrm like 'Hôm nay bạn đã học đủ 3 bài%'; end; perform pg_temp.ok(hit, 'tối đa 3 bài');
+  r := public.en_state(); perform pg_temp.ok(r -> 'next' = 'null' and r ->> 'today_n' = '3' and r #>> '{days,0,first}' = '50' and (r #>> '{days,2,ahead}')::boolean, 'đủ 3 bài ' || (r -> 'days')::text);
+  perform public.en_finish(1, 100, 5);
+  -- hôm sau đi làm: tự tính bài 1, không nhắc, không thành bài phải học
+  update public.settings set value = value || jsonb_build_object('from', t) where key = 'EN_RULE';
+  update public.en_days set done_at = done_at - interval '1 day', d = d - 1 where staff_id = 'en7';
+  insert into public.shifts(staff_id, d, slots, hours, source) values ('en7', t, '{2,3}', 6, 'test');
+  r := public.en_state(); select * into e from public.en_days where staff_id = 'en7' and n = 1;
+  perform pg_temp.ok((e.d = t and not e.ahead) and jsonb_array_length(r -> 'days') = 3 and r ->> 'next' = '4', 'bài 1 tính cho hôm nay ' || (r -> 'days')::text);
+  perform set_config('request.jwt.claims', '', true); r := public.en_tick(); perform pg_temp.ok(coalesce(r::text, '') !~ 'en7', 'không nhắc');
+  -- hôm nay đổi thành OFF thì trả lại bài để dành, có ca lại thì tính lại
+  update public.shifts set slots = '{}' where staff_id = 'en7' and d = t; perform public.en_tick(); perform pg_temp.ok((select count(*) from public.en_days where staff_id = 'en7' and ahead) = 3, 'OFF thì trả lại');
+  update public.shifts set slots = '{2}' where staff_id = 'en7' and d = t; perform public.en_tick(); perform pg_temp.ok((select count(*) from public.en_days where staff_id = 'en7' and ahead) = 2, 'tính lại 1 bài');
+  -- làm dở bài học trước rồi tới ngày: thành bài hôm nay, giữ điểm lần đầu; còn nợ thì không học trước
+  delete from public.en_days where staff_id = 'en7'; insert into public.en_days(staff_id, d, n, ahead, first_score) values ('en7', t - 1, 1, true, 40); perform pg_temp.as_user('en7@x.vn'); r := public.en_state();
+  perform pg_temp.ok(jsonb_array_length(r -> 'days') = 1 and r #>> '{days,0,first}' = '40' and r -> 'next' = 'null' and not (r #>> '{days,0,ahead}')::boolean, 'bài dở thành bài hôm nay ' || (r -> 'days')::text);
+  -- quên hôm qua, học bù rồi học trước cùng ngày: đếm quên không dính bài học trước
+  delete from public.en_days where staff_id = 'en7'; insert into public.en_days(staff_id, d, n, done_at, missed_at) values ('en7', t, 1, now(), now()); insert into public.en_days(staff_id, d, n, done_at, ahead) values ('en7', t, 2, now(), true);
+  perform public._en_recount('en7', date_trunc('week', t)::date); perform pg_temp.ok((select miss_n from public.en_days where staff_id = 'en7' and n = 2) is null and (select miss_n from public.en_days where staff_id = 'en7' and n = 1) = 1, 'đếm quên đúng dòng');
 end $$;
 insert into public.en_days(staff_id, d, n) values ('en3', public.vn_today() - 20, 1) on conflict do nothing;   -- en_tick ở trên đã dọn dòng mẫu này
 select pg_temp.as_user('en3@x.vn') \g /dev/null
