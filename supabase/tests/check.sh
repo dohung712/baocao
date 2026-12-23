@@ -17,7 +17,7 @@ for t in rls_test.sql modules_test.sql scoring_test.sql x3_test.sql hot_test.sql
 done
 echo "▶ Khuôn tóm tắt công việc (AI)"; node --experimental-strip-types --no-warnings ai_summary_test.mjs
 echo "▶ Cam kết hằng ngày + 3 tin mỗi ca (D126)"; node --experimental-strip-types --no-warnings day_plan_test.mjs
-echo "▶ Tiếng Anh Topzone: 30 bài, chấm, ra đề (D139)"; node --experimental-strip-types --no-warnings english_lib_test.mjs
+echo "▶ Tiếng Anh Topzone: 30 bài, chấm, ra đề (D139)"; node --experimental-strip-types --no-warnings english_lib_test.mjs; node --no-warnings english_hear_test.mjs
 echo "▶ Ảnh BI đọc sẵn + bản tin Gmail sáng (D127)"; node --experimental-strip-types --no-warnings morning_test.mjs
 echo "▶ Trang Sức khỏe (D128)"; node health_test.mjs
 echo "▶ Nút Tải 5 ảnh (D134)"; node --experimental-strip-types --no-warnings export_test.mjs
