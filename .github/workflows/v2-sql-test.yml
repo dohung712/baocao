@@ -3,6 +3,9 @@ name: V2 SQL test
 on:
   pull_request:
     paths: ["supabase/**", ".github/workflows/v2-sql-test.yml"]
+  push:   # nhánh phụ cũng thử, để đẩy thẳng main vẫn được kiểm trước
+    branches-ignore: [main]
+    paths: ["supabase/**", ".github/workflows/v2-sql-test.yml"]
   workflow_dispatch:
 permissions:
   contents: read
