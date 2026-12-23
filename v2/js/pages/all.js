@@ -1,4 +1,4 @@
-// D74 ▦ Tất cả công cụ (Quản lý / Chủ quản): tìm nhanh + dùng gần đây + 5 nhóm
+// D74 ▦ Tất cả công cụ (Quản lý / Chủ quản): tìm nhanh + dùng gần đây + 6 nhóm
 import { $, esc } from "../ui.js";
 import { GROUPS, tools, toolsOff, matchTools, recent, tile, runTool } from "../tools.js";
 import { openSearch } from "../search.js";

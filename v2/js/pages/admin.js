@@ -47,7 +47,7 @@ async function draw() {
 const err = (e) => toast(errMsg(e), 4500);
 // Mở 1 chức năng từ Tổng quan: trang khác, hoặc tab (+ tab con, + cuộn tới khung) trong Quản lý
 async function nav(go) {
-  if (go.page) { if (go.cv) try { localStorage.setItem("thidua-v2-cv", go.cv); } catch { /* bỏ qua */ } document.querySelector(`#nav [data-page="${go.page}"]`)?.click(); return; }
+  if (go.page) { if (go.cv) try { localStorage.setItem("thidua-v2-cv", go.cv); } catch { /* bỏ qua */ } const b = document.querySelector(`#nav [data-page="${go.page}"]`); if (b) b.click(); else location.hash = go.page; return; }
   tab = go.tab; if (go.sub) setScoreSub(go.sub);
   await draw();
   const el = go.focus && document.querySelector(go.focus);

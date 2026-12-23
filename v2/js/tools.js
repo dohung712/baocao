@@ -9,7 +9,7 @@ export const toolOn = (id) => { if (!OFF.has(id)) return true; const on = settin
 
 export const pendingCount = () => (S.pending.proposals || 0) + (S.pending.changes || 0) + (S.pending.hot || 0) + (S.pending.agent || 0);
 
-export const GROUPS = ["Công việc", "Doanh số & thi đua", "Nhân sự & hiện trường", "Quỹ & quản trị", "Trợ lý & hỗ trợ"];
+export const GROUPS = ["Công việc", "Doanh số & thi đua", "Nhân sự & hiện trường", "Quỹ & quản trị", "Trợ lý & hỗ trợ", "Mục khác"];
 const J = (jobs) => ({ page: "jobs", jobs });
 const A = (tab, sub) => ({ page: "admin", tab, sub });
 const P = (page) => ({ page });
@@ -84,6 +84,7 @@ const LIST = [
   ["guide", "📖", "Hướng dẫn", 4, "huong dan cach dung nhap mon", P("guide")],
   ["rules", "📜", "Rule", 4, "rule luat quy dinh", P("rules")],
   ["theme", "🎨", "Đổi giao diện", 4, "giao dien mau tet noel hieu ung", { act: "theme" }],
+  ["inpopup", "🏷️", "In Pop Up", 5, "in popup pop up gia tem bang gia san pham quet ma may in nhiet a4 a5 a6 a7 a8", { act: "url", url: "inpopup.html" }],   // D118
   ["va-emp", "👁️", "Xem như nhân viên", 4, "xem nhu nhan vien vai", { act: "viewas", who: "emp" }, true],
   ["va-mgr", "🕶️", "Xem như quản lý", 4, "xem nhu quan ly vai", { act: "viewas", who: "mgr" }, true],
 ];

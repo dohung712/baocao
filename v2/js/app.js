@@ -102,6 +102,7 @@ const PAGES = [
   { id: "ai", icon: "🤖", label: "Trợ lý AI", mod: aiHub, more: true, nav: () => toolOn("ai"), ok: () => true },
   { id: "top1", icon: "🏆", label: "Trợ Lý top 1", mod: top1, more: true, nav: () => toolOn("top1"), ok: () => true },
   { id: "english", icon: "🗣️", label: "Tiếng Anh", mod: english, tab: true, nav: () => !isManager(), ok: enPage },   // D139 NV Topzone + QL theo dõi
+  { id: "inpopup", icon: "🏷️", label: "In Pop Up", mod: null, more: true, nav: () => false },   // D118 trang riêng inpopup.html: go() mở thẳng · có ở đây để tìm bằng 🔎 và ẩn được theo bộ phận
   { id: "guide", icon: "📖", label: "Hướng dẫn", mod: guide, more: true, ok: () => true },
   { id: "rules", icon: "📜", label: "Rule", mod: rules, more: true },
   { id: "mine", icon: "🙋", label: "Việc của tôi", mod: todayMgr, manager: true, ok: () => true, alias: true },
@@ -160,9 +161,10 @@ function mgrNav() {
 // ▦ Thêm: tạo nhanh + công cụ ghim + chụp ảnh trang + tất cả công cụ
 async function moreSheet() {
   const list = [["assign", "➕", "Giao việc"], ["paste", "📋", "Dán nhanh tin nhắn / triển khai"], ["fundq", "💸", "Nhập quỹ nhanh"], ["commit", "🎯", "Mở vòng cam kết"], ["ticker", "📢", "Đăng chữ chạy thông báo"], ["report", "📝", "Báo cáo ngày"]];
-  const made = new Set(list.map(([id]) => id)), pin = pins().filter((t) => !made.has(t.id));
+  const made = new Set(list.map(([id]) => id)), pin = pins().filter((t) => !made.has(t.id) && t.id !== "inpopup");
   const v = await modal(`<h3>Tạo nhanh</h3><div class="e-quick">${list.map(([id, i, l]) => `<button type="button" data-v="${id}"><span>${i}</span>${l}</button>`).join("")}</div>
     ${pin.length ? `<h3 class="hn-sheet-h">Công cụ ghim <button type="button" class="hn-link" data-v="_pin">Sửa</button></h3><div class="mg-grid">${pin.map((t) => tile(t).replace("data-tool=", "data-v=")).join("")}</div>` : ""}
+    <h3 class="hn-sheet-h">Mục khác</h3><div class="mg-grid"><button type="button" class="mg-app" data-v="inpopup"><span>🏷️</span><b>In Pop Up</b></button></div>
     <div class="modal-actions hn-sheet-a">${$("#snapBtn") ? `<button type="button" class="btn" data-v="_snap">Chụp ảnh trang này</button>` : ""}<button type="button" class="btn primary" data-v="_all">Tất cả công cụ</button></div>`);
   if (!v || typeof v !== "string" || v === "cancel") return;
   if (v === "_pin") return editPins(moreSheet);
@@ -182,6 +184,7 @@ function empTabbar(pages, on) {
 
 async function go(id, params = {}) {
   const page = allowed().find((p) => p.id === id) || allowed()[0] || PAGES[0];
+  if (page.id === "inpopup") { history_replace(current || "today"); location.href = "inpopup.html"; return; }   // D118: trả địa chỉ cũ trước khi đi, để nút Back về đúng trang
   if (cleanup) { try { cleanup(); } catch { /* bỏ qua */ } cleanup = null; }
   current = page.id;
   if (location.hash.slice(1).split("?")[0] !== page.id) history_replace(page.id);

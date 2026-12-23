@@ -28,6 +28,7 @@ import { splitCombo, comboCard, openCombo } from "../combo.js";   // D122 thẻ 
 import { enCard, enLeft, isLearner } from "../en-card.js";   // D139 Tiếng Anh Topzone
 
 const APPS = [
+  ["inpopup", "🏷️", "In Pop Up"],   // D118 trang riêng inpopup.html (go() trong app.js mở)
   ["cv:busy", "🗓️", "Lịch bận / OFF"], ["cv:clean", "🧹", "Vệ sinh"], ["cv:tiktok", "🎬", "TikTok"], ["cv:flyer", "📄", "Tờ rơi"], ["cv:mtk", "📣", "Truyền thông"],
   ["cv:rs", "🏍️", "Roadshow"], ["cv:vio", "📋", "Biên bản"], ["cv:fund", "💵", "Quỹ"], ["report", "📝", "Báo cáo ngày"],
   ["theme", "🎨", "Giao diện"], ["store", "🏢", "Siêu thị"], ["history", "🕒", "Đã nộp"], ["assistant", "💬", "Hỏi đáp"], ["ai", "🤖", "Trợ lý AI"], ["top1", "🏆", "Trợ lý top 1"], ["english", "🗣️", "Tiếng Anh"], ["guide", "📖", "Hướng dẫn"], ["rules", "📜", "Rule"],
@@ -199,7 +200,7 @@ function drawHome(box) {
       ${D.shifts.length ? weekStrip(D.shifts, D.pend, today) : `<p class="hn-none">Chưa có lịch ca.</p>`}
       <div class="hn-foot"><button type="button" class="hn-link" data-fix>Ca chưa đúng hoặc vừa đổi ca? Tự sửa lại</button></div></section>
     <section id="empShot" hidden></section>
-    <details class="hn-card hn-jobs" data-k="apps"><summary><span class="hn-t"><b>Mục khác</b><small>Lịch bận, vệ sinh, báo cáo, hướng dẫn</small></span><i aria-hidden="true">›</i></summary>${appsHtml()}</details></div>`;
+    <details class="hn-card hn-jobs" data-k="apps"><summary><span class="hn-t"><b>Mục khác</b><small>In Pop Up, lịch bận, vệ sinh, báo cáo, hướng dẫn</small></span><i aria-hidden="true">›</i></summary>${appsHtml()}</details></div>`;
   const navs = box.querySelector(".hn-navs"); if (!navs.children.length) navs.remove();
   commitCard($("#empCommit"));
   import("../dayshot.js").then((m) => m.mountDayShot($("#empShot"))).catch((e) => console.warn("Ảnh tổng kết:", e));   // D122: nạp riêng, lỗi chỉ ẩn thẻ
