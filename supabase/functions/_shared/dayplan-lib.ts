@@ -102,7 +102,7 @@ export function phaseAt(blocks: any, now: any) {
 }
 // jobs = [{ title, hm, over }] đã gộp thẻ, sắp theo hạn · plan = dòng day_commits hôm nay · prev = dòng gần nhất đã chấm · held = số tin khác chưa đọc trong chuông
 export function digestText(x: any) {
-  const { k, plan, prev, jobs = [], remind = [], held = 0, end } = x, n = jobs.length, over = jobs.filter((j: any) => j.over).length;
+  const { k, plan, prev, jobs = [], remind = [], held = 0, end, en = null } = x, n = jobs.length, over = jobs.filter((j: any) => j.over).length;
   const need = plan ? (plan.accepted_at ? plan.rev : plan.rev_need) : 0, its = plan ? (plan.accepted_at ? plan.pick : plan.items) || [] : [];
   const mon = its.map((i: any) => `${i.n} ${qtyTxt(i)}`).join(", "), L: string[] = [], list = (c: any) => jobs.slice(0, c).map((j: any) => `• ${j.title} (${j.over ? "quá hạn " : "hạn "}${j.hm})`);
   if (k === "shift") {
@@ -111,6 +111,7 @@ export function digestText(x: any) {
     if (mon) L.push(`Đẩy: ${mon}`);
     if (n) L.push(`${n} việc trong ca${over ? `, ${over} việc quá hạn` : ""}:`, ...list(3));
     for (const r of remind.slice(0, 1)) L.push(`Nhớ: ${r}`);
+    if (en) L.push(enLine(en));
     if (plan && !plan.accepted_at) L.push("Bấm để nhận cam kết hôm nay, trong 30 phút đầu ca");
     if (held) L.push(`${held} tin khác trong chuông thông báo`);
     return { title: need ? `Hôm nay bạn cần bán ${money(need)}` : n ? `Vào ca: ${n} việc hôm nay` : "Vào ca: môn cần đẩy hôm nay", body: L.join("\n") };
@@ -120,6 +121,7 @@ export function digestText(x: any) {
   if (n > 4) L.push(`và ${n - 4} việc nữa`);
   if (k === "shift2" && plan) L.push(plan.accepted_at ? `Cam kết: ${[need ? money(need) : "", mon].filter(Boolean).join(", ")}` : `Bạn chưa nhận cam kết hôm nay${need ? ` (${money(need)})` : ""}`);
   if (k === "shift3") L.push("Nhớ làm báo cáo cuối ca");
+  if (k === "shift3" && en) L.push(enLine(en));
   if (held) L.push(`${held} tin khác trong chuông thông báo`);
   const head = k === "shift2" ? "Giữa ca" : `Sắp hết ca ${end}`;
   return { title: n ? `${head}: còn ${n} việc` : `${head}: đã xong hết việc`, body: L.join("\n") };
@@ -130,6 +132,18 @@ export function lateText(x: any) {
   if (x.lock_week) return { title: `Nhận cam kết trễ lần ${x.n} trong tháng`, body: `Tuần bắt đầu ${dm(x.lock_week)} bạn không đăng ký bận / OFF được.${more}` };
   if (x.star > 0) return { title: `Nhận cam kết trễ lần ${x.n}: trừ ${x.star} sao`, body: `Trễ thêm lần nữa trong tháng sẽ khoá đăng ký bận / OFF tuần tiếp theo.${more}` };
   return { title: "Bạn nhận cam kết trễ (lần 1, nhắc nhở)", body: `Lần 2 trong tháng trừ sao, lần 3 khoá đăng ký bận / OFF tuần tiếp theo.${more}` };
+}
+// D137 Tiếng Anh cho Topzone. en = { n: bài đầu tiên chưa học, c: số bài chưa học, hm }
+export const enLine = (e: any) => `Tiếng Anh: ${e.c > 1 ? `${e.c} bài, học bù bài ${e.n} trước` : `bài ${e.n}`}, xong trước ${e.hm}`;
+export function enWarnText(x: any) {
+  const next = Number(x.week_miss) + 1;
+  return { title: x.owe ? `Còn ${Number(x.owe) + 1} bài Tiếng Anh, có ${x.owe} bài học bù` : `Tiếng Anh bài ${x.n}: học trước ${x.hm}`,
+    body: next === 1 ? "Khoảng 10 phút. Quên thì mai phải học bù." : next === 2 ? "Tuần này bạn đã quên 1 lần. Quên thêm lần nữa thì bị khoá đăng ký bận / OFF 1 tuần." : next === 3 ? "Tuần này bạn đã quên 2 lần. Quên thêm lần nữa thì bị khoá đăng ký bận / OFF 2 tuần." : `Tuần này bạn đã quên ${x.week_miss} lần. Quên thêm thì quản lý xét cho OFF ca.` };
+}
+export function enMissText(x: any) {
+  const dm = (d: any) => `${String(d).slice(8, 10)}/${String(d).slice(5, 7)}`, more = x.done ? "" : ` Học bù bài ${x.n} trong ngày làm việc này.`;
+  return { title: `Bạn quên bài Tiếng Anh ngày ${dm(x.d)} (lần ${x.k} trong tuần)`,
+    body: (x.k === 1 ? "Lần này nhắc nhở, lần 2 trong tuần sẽ khoá đăng ký bận / OFF." : `Khoá đăng ký bận / OFF từ ${dm(x.lock_from)} tới ${dm(x.lock_to)}.${x.k >= 4 ? " Đã báo quản lý xét cho OFF ca." : ""}`) + more };
 }
 // Tin cho NV: now = đẩy ngay · hold = chỉ vào chuông, tin ca sau nhắc lại · drop = tin ca đã nói rồi, không ghi thêm
 //   Đẩy ngay: 3 tin ca, việc quá hạn, sự kiện (họp / học), QL bấm nhắc, việc mới giao có hạn trong 3 giờ (data.now)

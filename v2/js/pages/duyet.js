@@ -2,7 +2,7 @@
 //  • Trợ lý gom: việc trễ (cho nộp bù / ghi trễ), NV xin dời hạn / xin miễn, cảnh báo hệ thống, phân tích tuần
 //  • Các mục chờ duyệt cũ của trang Quản lý: 🔥 thưởng nóng, 🎁 thưởng bán thêm, ✏️ sửa báo cáo sau giờ chốt (D14b)
 //  • Tình trạng chạy tự động (system_health): lượt gần nhất, lỗi đang có
-import { $, esc, toast, modal, shortName } from "../ui.js";
+import { $, esc, toast, modal, shortName, vnToday } from "../ui.js";
 import { sb, S, rpc, callFn, onChange, setting, errMsg, staffById, loadSettings, isOwner, loadPending, loadStaff } from "../store.js";
 
 const LABEL = {
@@ -10,6 +10,7 @@ const LABEL = {
   vio2: ["📄", "Biên bản tự động (lần 2 không làm)", ""],
   req_delay: ["🙋", "NV xin dời hạn", ""], req_excuse: ["🙋", "NV xin miễn việc", ""], rs_move: ["🏃", "NV xin dời Roadshow", "Đồng ý thì lượt Roadshow dời sang giờ mới (ghi ↔ đã dời), NV nhận thông báo kết quả"],
   busy_ok: ["🛌", "NV xin bận / OFF khi siêu thị dưới đích", "Chưa duyệt thì chưa tính là đăng ký, tool xếp ca vẫn xếp bạn này đi làm"],
+  en_off: ["🗣️", "Quên bài Tiếng Anh từ 4 lần trong tuần", "Cho OFF ca: chọn ngày, lịch ca trên tool đổi thành OFF và NV nhận thông báo. HRM thì bạn sửa ở tab Ca như khi đổi ca. Bỏ qua thì ca giữ nguyên"], en_miss: ["🗣️", "Quên bài Tiếng Anh", ""],
   shift_self: ["↔", "NV tự sửa ca", ""], commit_late: ["🎯", "Nhận cam kết trễ", ""],
   shift_fix: ["🔁", "NV xin sửa ca thành OFF", "Đồng ý thì lịch ca đổi theo (ghi ↔), việc giao theo ca tự cập nhật sau vài phút. Đổi ca giữa 2 người: kiểm tra đủ yêu cầu của cả hai"],
   shot_check: ["📱", "Ảnh báo cáo cần kiểm tra", "Tool nghi không phải ảnh chụp màn hình, NV đã cam kết ĐÃ BÁO CÁO LINE + ĐÚNG. Bấm ảnh để xem, rồi chọn ✅ Ảnh đúng hoặc ↩️ Bắt nộp lại"],
@@ -18,8 +19,8 @@ const LABEL = {
   no_shift: ["🗓️", "Lịch ca", ""], rt: ["📄", "Trang tính việc lặp lại", ""], bi: ["📊", "Ảnh BI", ""], bi_stuck: ["📊", "Số BI kẹt", ""],
   no_push: ["🔕", "Chưa bật thông báo", ""], pg_week: ["🗓️", "Lịch làm việc PG", ""], guide: ["📖", "Hướng dẫn & nhập môn", ""], shift_conflict: ["⚠️", "Lịch ca trùng lịch bận", ""], sys: ["🛠️", "Lỗi chạy tự động", ""], weekly: ["📈", "Phân tích tuần", ""],
 };
-const LINK = { vio2: ["cv", "📄 Mở Biên bản"], pg_week: ["lichca", "🗓️ Mở Lịch ca"], guide: ["guide", "👥 Mở Theo dõi"], no_shift: ["lichca", "🗓️ Mở Lịch ca"], shift_conflict: ["lichca", "🗓️ Mở Lịch ca"], bi: ["store", "📊 Mở Siêu thị"], bi_stuck: ["admin", "📊 Mở Quản lý"], rt: ["jobs", "🔁 Mở Lặp lại"] };
-const ORDER = ["vio2", "clean_late", "photo_flag", "shot_check", "req_delay", "busy_ok", "shift_fix", "rs_move", "req_excuse", "late", "no_shift", "rt", "sys", "shift_conflict", "commit_late", "shift_self", "bi", "bi_stuck", "no_push", "weekly"];
+const LINK = { vio2: ["cv", "📄 Mở Biên bản"], pg_week: ["lichca", "🗓️ Mở Lịch ca"], guide: ["guide", "👥 Mở Theo dõi"], en_miss: ["english", "🗣️ Mở Theo dõi"], no_shift: ["lichca", "🗓️ Mở Lịch ca"], shift_conflict: ["lichca", "🗓️ Mở Lịch ca"], bi: ["store", "📊 Mở Siêu thị"], bi_stuck: ["admin", "📊 Mở Quản lý"], rt: ["jobs", "🔁 Mở Lặp lại"] };
+const ORDER = ["vio2", "clean_late", "photo_flag", "shot_check", "req_delay", "busy_ok", "shift_fix", "en_off", "rs_move", "req_excuse", "late", "no_shift", "rt", "sys", "shift_conflict", "commit_late", "en_miss", "shift_self", "bi", "bi_stuck", "no_push", "weekly"];
 let F = "need", goFn;
 const fmtVN = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const at = (iso) => { const p = Object.fromEntries(fmtVN.formatToParts(new Date(iso)).map((x) => [x.type, x.value])); return `${p.hour}:${p.minute} ${p.day}/${p.month}`; };
@@ -85,7 +86,7 @@ function healthBar(h) {
 }
 
 function card(x) {
-  const who = x.kind.startsWith("req_") || x.kind === "clean_late" || x.kind === "shot_check" || x.kind === "photo_flag" || x.kind === "rs_move" || x.kind === "shift_fix" || x.kind === "busy_ok" || x.kind === "shift_self" || x.kind === "commit_late" ? nm(x.staff_id, x.data?.name) : "";
+  const who = x.kind.startsWith("req_") || x.kind === "clean_late" || x.kind === "shot_check" || x.kind === "photo_flag" || x.kind === "rs_move" || x.kind === "shift_fix" || x.kind === "busy_ok" || x.kind === "shift_self" || x.kind === "commit_late" || x.kind === "en_off" || x.kind === "en_miss" ? nm(x.staff_id, x.data?.name) : "";
   const pics = (x.kind === "shot_check" || x.kind === "photo_flag") && Array.isArray(x.data?.photos) ? `<div class="jb-photos" style="margin-top:6px">${x.data.photos.map((f, i) => `<span class="jb-th"><a href="${esc(f.url)}" target="_blank" rel="noopener"><img src="${String(f.id || "").startsWith("sb:") ? esc(f.url) : `https://drive.google.com/thumbnail?id=${encodeURIComponent(f.id)}&sz=w400`}" alt="Ảnh ${i + 1}" loading="lazy"></a></span>`).join("")}</div>` : "";
   const due = x.kind === "req_delay" && x.data?.due_new ? ` · xin dời đến <b>${esc(at(x.data.due_new))}</b> (hạn cũ ${esc(at(x.data.due_old))})` : "";
   const st = x.status === "open" ? "" : `<span class="pill ${x.status === "rejected" ? "bad" : "ok"}">${{ approved: "✅ Đã duyệt", rejected: "❌ Từ chối", done: "✔️ Xong" }[x.status]}</span> <span class="tiny muted">${esc(x.note || "")}${x.decided_by ? " · " + esc(x.decided_by === "tro-ly" ? "Trợ lý tự đóng" : x.decided_by) : ""}${x.decided_at ? " · " + esc(at(x.decided_at)) : ""}</span>`;
@@ -99,6 +100,7 @@ function card(x) {
     else if (x.kind === "rs_move") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Đồng ý dời</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">❌ Từ chối</button>`;
     else if (x.kind === "busy_ok") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Duyệt</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">❌ Không duyệt</button>`;
     else if (x.kind === "shift_fix") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Duyệt đổi ca</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">❌ Từ chối</button>`;
+    else if (x.kind === "en_off") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}" data-ask="offday">Cho OFF ca</button><button class="btn small" data-act="reject" data-id="${x.id}">Bỏ qua</button>`;   // D137
     else if (x.kind === "req_excuse") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Cho miễn</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">❌ Từ chối</button>`;
     else btn = `${LINK[x.kind] ? `<button class="btn small ghost" data-go="${LINK[x.kind][0]}">${LINK[x.kind][1]}</button>` : ""}<button class="btn small" data-act="close" data-id="${x.id}">✔️ Đã biết</button>`;
   }
@@ -159,6 +161,14 @@ function onClick(list) {
           { onOpen(bd) { $("#agOk", bd).addEventListener("click", () => { due = $("#agDue", bd).value; }, { capture: true }); } });
         if (v !== "ok" || !due) return;
         due = fromInput(due);
+      }
+      if (b.dataset.ask === "offday") {   // D137 quên bài Tiếng Anh lần 4: chọn ngày cho OFF
+        const v = await modal(`<h3>Cho OFF ca</h3><p class="small muted">Lịch ca ngày này trên tool đổi thành OFF, việc giao theo ca tự bỏ theo. NV nhận thông báo.</p>
+          <label>Ngày OFF<input type="date" id="agDue" min="${vnToday(1)}" value="${vnToday(1)}"></label>
+          <div class="modal-actions"><button class="btn" data-v="cancel">Huỷ</button><button class="btn primary" data-v="ok" id="agOk">Cho OFF</button></div>`,
+          { onOpen(bd) { $("#agOk", bd).addEventListener("click", () => { due = $("#agDue", bd).value; }, { capture: true }); } });
+        if (v !== "ok" || !due) return;
+        due = fromInput(due + "T12:00");
       }
       if (b.dataset.ask === "redo") {
         const v = await modal(`<h3>↩️ Bắt nộp lại</h3><p class="small muted">Việc mở lại cho NV nộp lại ảnh chụp màn hình đúng; NV nhận thông báo.</p>

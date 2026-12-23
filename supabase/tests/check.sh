@@ -12,11 +12,12 @@ echo "▶ JS syntax";  for f in ../../v2/js/*.js ../../v2/js/pages/*.js; do node
 echo "▶ DB dựng lại + migrations"; bash reset_local.sh 2>&1 | grep -E "ERROR|ready" || true
 echo "▶ So với luật bản cũ"; node compare_legacy.mjs | tail -1
 P="psql -h /tmp -p 5433 -U postgres -d t1 -q -v ON_ERROR_STOP=1"
-for t in rls_test.sql modules_test.sql scoring_test.sql x3_test.sql hot_test.sql tiktok_test.sql fund_test.sql tasks_test.sql zones_test.sql cum_test.sql todo_test.sql rank_test.sql flyer_test.sql commit_test.sql remind_test.sql combo_test.sql vscn_test.sql; do
+for t in rls_test.sql modules_test.sql scoring_test.sql x3_test.sql hot_test.sql tiktok_test.sql fund_test.sql tasks_test.sql zones_test.sql cum_test.sql todo_test.sql rank_test.sql flyer_test.sql commit_test.sql remind_test.sql combo_test.sql vscn_test.sql english_test.sql; do
   if $P -f $t > /tmp/$t.out 2>&1; then echo "  ✓ $t"; else echo "  ✗ $t"; tail -5 /tmp/$t.out; exit 1; fi
 done
 echo "▶ Khuôn tóm tắt công việc (AI)"; node --experimental-strip-types --no-warnings ai_summary_test.mjs
 echo "▶ Cam kết hằng ngày + 3 tin mỗi ca (D126)"; node --experimental-strip-types --no-warnings day_plan_test.mjs
+echo "▶ Tiếng Anh Topzone: 30 bài, chấm, ra đề (D137)"; node --experimental-strip-types --no-warnings english_lib_test.mjs
 echo "▶ Ảnh BI đọc sẵn + bản tin Gmail sáng (D127)"; node --experimental-strip-types --no-warnings morning_test.mjs
 echo "▶ Trang Sức khỏe (D128)"; node health_test.mjs
 echo "▶ Nút Tải 5 ảnh (D134)"; node --experimental-strip-types --no-warnings export_test.mjs
@@ -26,6 +27,6 @@ echo "▶ Bản tin nhanh số BI (Agent Số liệu trực tiếp)"; node bi_br
 echo "▶ Chép quỹ cũ (dữ liệu giả)"; node import_quy_test.mjs | head -1
 if [ "$1" = "--ui" ]; then
   echo "▶ Giao diện"; cd ui; pkill -f "node server.mjs" || true; (node server.mjs > /tmp/uiserver.log 2>&1 &); sleep 1
-  for r in run3.mjs run4.mjs run5.mjs run6.mjs run7.mjs run8.mjs run9.mjs run10.mjs run11.mjs run12.mjs run13.mjs run14.mjs run15.mjs run16.mjs run17.mjs run18.mjs run19.mjs run20.mjs run21.mjs run22.mjs mobile.mjs; do timeout 240 node --experimental-strip-types --no-warnings $r 2>&1 | grep -E "error|ERROR|Timeout|toast|no browser|overflow|ảnh" | head -8; done
+  for r in run3.mjs run4.mjs run5.mjs run6.mjs run7.mjs run8.mjs run9.mjs run10.mjs run11.mjs run12.mjs run13.mjs run14.mjs run15.mjs run16.mjs run17.mjs run18.mjs run19.mjs run20.mjs run21.mjs run22.mjs run23.mjs mobile.mjs; do timeout 240 node --experimental-strip-types --no-warnings $r 2>&1 | grep -E "error|ERROR|Timeout|toast|no browser|overflow|ảnh" | head -8; done
 fi
 echo "✅ OK"

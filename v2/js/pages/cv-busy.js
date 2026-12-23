@@ -29,7 +29,7 @@ export async function busyWeek(bz, redraw) {
   // D131: siêu thị dự kiến dưới đích thì NV đăng ký phải chờ quản lý duyệt; nhận cam kết trễ từ lần 3 thì khoá tuần
   const mgr = isManager(), need = !mgr && !!gate?.need, weekLock = (gate?.locks || []).includes(W.wk), P0 = (v) => `${Math.round(v)}%`;
   const okNote = (b) => (b.off_ok === true ? `<p class="bw-ok ok">Quản lý đã duyệt.</p>` : b.off_ok === false ? `<p class="bw-ok bad">Quản lý không duyệt. Ngày này bạn đi làm bình thường.</p>` : `<p class="bw-ok wait"><b>Quản lý CHƯA DUYỆT.</b> Chưa tính là đăng ký thành công.</p>`);
-  const gateHtml = weekLock ? `<div class="banner bad"><div><b>Tuần này bị khoá đăng ký bận / OFF</b>Nhận cam kết trễ từ 3 lần trong tháng. Cần nghỉ thì gặp quản lý.</div></div>`
+  const gateHtml = weekLock ? `<div class="banner bad"><div><b>Tuần này bị khoá đăng ký bận / OFF</b>${esc((gate.why?.[W.wk] || "Bạn nhận cam kết trễ từ 3 lần trong tháng").replace(/^Bạn /, mgr ? "Bạn này " : "Bạn "))}. ${mgr ? "Bạn vẫn đăng ký hộ được." : "Cần nghỉ thì gặp quản lý."}</div></div>`
     : gate?.need ? `<div class="banner bad"><div><b>Siêu thị đang bottom, cần nỗ lực cải thiện doanh thu và hiệu quả để đăng ký OFF</b>Siêu thị dự kiến ${P0(gate.fc)}, đích ${P0(gate.goal)}. ${mgr ? "Bạn này" : "Bạn"} dự kiến ${gate.mine == null ? "chưa có số" : P0(gate.mine)}. Đăng ký bận / OFF phải chờ quản lý duyệt mới thành công${gate.mine == null ? "" : `; cá nhân dự kiến từ ${P0(gate.goal)} trở lên thì đăng ký như bình thường`}.</div></div>` : "";
   const all = (bq.data || []).filter((b) => !staffById(b.staff_id)?.hidden);
   const mine = new Map(all.filter((b) => b.staff_id === staff).map((b) => [b.busy_date, b]));

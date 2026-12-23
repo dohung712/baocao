@@ -4,7 +4,7 @@
 import { rest, rpc, vnParts, addDays } from "./common.ts";
 import { biAlias, matchAll } from "./bi.ts";
 import type { PushData } from "./webpush.ts";
-import { blocksOf, daysIn, digestText, gradeOf, lateText, minOf, phaseAt, planOf, storeNeeds, toMin, withWeek } from "./dayplan-lib.ts";
+import { blocksOf, daysIn, digestText, enMissText, enWarnText, gradeOf, lateText, minOf, phaseAt, planOf, storeNeeds, toMin, withWeek } from "./dayplan-lib.ts";
 import { goalRev } from "./morning-lib.ts";
 import { powerOf, weekAssign, weekCon, weekEnd, weekRev, weekSplit } from "./week-lib.js";   // D132 mốc thứ 2
 
@@ -114,6 +114,14 @@ export async function commitLate() {
   return out;
 }
 
+// D137: Tiếng Anh cho Topzone. SQL en_tick giao bài, ghi quên; ở đây chỉ soạn tin (nhắc 20:30, sáng hôm sau báo quên)
+export async function enTick() {
+  const r = (await rpc("en_tick")) || {}, out: { staff_id: string; data: PushData }[] = [];
+  for (const x of r.warn || []) out.push({ staff_id: String(x.staff_id), data: { ...enWarnText(x), url: APP + "#english", tag: "en-due", kind: "manual" } as PushData });
+  for (const x of r.miss || []) out.push({ staff_id: String(x.staff_id), data: { ...enMissText(x), url: APP + "#english", tag: "en-miss", kind: "manual" } as PushData });
+  return out;
+}
+
 // 3 tin mỗi ca. cardify: gộp các dòng của thẻ việc thành 1 mục (notify/jobs.ts). Mỗi tin 1 lần / NV / ngày (job_nudges)
 export async function shiftDigests(vn: { date: string; hm: string }, cardify: (l: any[]) => any[]) {
   const [slots, shifts, pg, mem] = await Promise.all([
@@ -134,17 +142,19 @@ export async function shiftDigests(vn: { date: string; hm: string }, cardify: (l
   const todo = due.filter((x) => !sent.has(x.id + "|" + x.ph!.k));
   if (!todo.length) return [];
   const t0 = encodeURIComponent(`${vn.date}T00:00:00+07:00`), t1 = encodeURIComponent(`${addDays(vn.date, 1)}T00:00:00+07:00`), my = inIds(todo.map((x) => x.id));
-  const [jobs, plans, logs] = await Promise.all([
+  const [jobs, plans, logs, eng] = await Promise.all([
     rest(`jobs?select=id,staff_id,title,due_at,combo,checklist&status=eq.todo&excused=eq.false&staff_id=in.(${my})&due_at=gte.${t0}&due_at=lt.${t1}&order=due_at&limit=1000`) as Promise<any[]>,
     rest(`day_commits?select=*&staff_id=in.(${my})&d=gte.${addDays(vn.date, -4)}&order=d.desc`) as Promise<any[]>,
     rest(`push_log?select=staff_id&held=eq.true&read_at=is.null&staff_id=in.(${my})&at=gte.${encodeURIComponent(new Date(Date.now() - 864e5).toISOString())}&limit=1000`).catch(() => []) as Promise<any[]>,
+    rest(`en_days?select=staff_id,d,n&done_at=is.null&staff_id=in.(${my})&order=n`).catch(() => []) as Promise<any[]>,   // D137
   ]);
+  const enOf = (id: string) => { const l = eng.filter((x) => String(x.staff_id) === id); return l.some((x) => x.d === vn.date) ? { n: l[0].n, c: l.length, hm: "23:00" } : null; };
   await rest("job_nudges?on_conflict=staff_id,d,kind", { method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=minimal" }, body: JSON.stringify(todo.map((x) => ({ staff_id: x.id, d: vn.date, kind: x.ph!.k }))) });
   return todo.map(({ id, ph }) => {
     const raw = jobs.filter((j) => String(j.staff_id) === id), mine = plans.filter((p) => String(p.staff_id) === id);
     const l = cardify(raw.filter((j) => j.combo?.k !== "nhac")).map((j) => ({ title: j.title, hm: vnParts(new Date(j.due_at)).hm, over: Date.parse(j.due_at) < Date.now() }));
     const t = digestText({ k: ph!.k, end: ph!.end, plan: mine.find((p) => p.d === vn.date) || null, prev: mine.find((p) => p.d < vn.date && p.verdict) || null, jobs: l,
-      remind: raw.filter((j) => j.combo?.k === "nhac").map((j) => String(j.title).replace(/^🧹\s*/, "")), held: logs.filter((x) => String(x.staff_id) === id).length });
+      remind: raw.filter((j) => j.combo?.k === "nhac").map((j) => String(j.title).replace(/^🧹\s*/, "")), held: logs.filter((x) => String(x.staff_id) === id).length, en: enOf(id) });
     return t ? { staff_id: id, data: { ...t, url: APP + "#today", tag: "shift-" + ph!.k, kind: "shift", jobs: raw.map((j) => Number(j.id)) } as PushData } : null;
   }).filter(Boolean) as { staff_id: string; data: PushData }[];
 }
