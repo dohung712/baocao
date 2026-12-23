@@ -1,3 +1,4 @@
+//  • D146 (phần tu): quản lý tự học, có lưu, không hạn, không thẻ nhắc
 // Kiểm thử D139 + D141 Tiếng Anh Topzone (tab riêng, Tiến độ và kết quả):
 //  • NV Topzone: có tab Tiếng Anh, thẻ trong Việc hôm nay, học trọn 1 bài (nghe, nói có chấm, đóng vai, kiểm tra), học bù trước; làm sai thì chưa qua; đang học dở mở lại học tiếp
 //  • D144 (phần nho): đầu bài ôn 5 câu cũ chỉ hiện tiếng Việt (nói đúng, nói sai 2 lần, không nhớ, xếp chữ), thoát mở lại không hỏi lại, luyện câu yếu; QL xem nắm bài, kiểm tra miệng 5 tình huống
@@ -11,7 +12,7 @@ import { LESSONS, strip, tiles } from "../../../v2/js/lib-english.js";
 const PORT = process.env.PORT || 8790, OUT = process.env.OUT || "/tmp", errors = [], pushed = [];
 const psql = (sql) => execFileSync("psql", ["-h", "/tmp", "-p", "5433", "-U", "postgres", "-d", process.env.TEST_DB || "t1", "-Atc", sql]).toString().trim();
 const fake = readFileSync(new URL("./fake-supabase.js", import.meta.url), "utf8");
-const IDS = "('ea1','ea2','ea3','ea4','ea5')", CLEAN = `select set_config('app.claim_admin', '1', true); delete from public.en_days where staff_id in ${IDS}; delete from public.agent_items where staff_id in ${IDS}; delete from public.shift_overrides where staff_id in ${IDS}; delete from public.shifts where staff_id in ${IDS}; delete from public.memberships where email like 'ea_@x.vn'; delete from public.staff where id in ${IDS}`;
+const IDS = "('ea1','ea2','ea3','ea4','ea5','ea6','ea7')", CLEAN = `select set_config('app.claim_admin', '1', true); delete from public.en_days where staff_id in ${IDS}; delete from public.agent_items where staff_id in ${IDS}; delete from public.shift_overrides where staff_id in ${IDS}; delete from public.shifts where staff_id in ${IDS}; delete from public.memberships where email like 'ea_@x.vn'; delete from public.staff where id in ${IDS}`;
 psql(CLEAN);
 psql(`insert into public.staff(id, name, dept) values ('ea1', 'Nguyễn Thị Mai', 'Topzone'), ('ea2', 'Trần Văn Bình', 'Topzone'), ('ea3', 'Lê Thu Hà', 'TGDĐ'), ('ea4', 'Phạm Quốc Cường', 'Topzone');
   insert into public.memberships(email, role, staff_id, stores) values ('ea1@x.vn', 'employee', 'ea1', '{Topzone}'), ('ea2@x.vn', 'employee', 'ea2', '{Topzone}'), ('ea3@x.vn', 'employee', 'ea3', '{TGDĐ}'), ('ea4@x.vn', 'employee', 'ea4', '{Topzone}');
@@ -119,6 +120,22 @@ async function other() {   // TGDĐ không có tab; máy không cho micro thì t
   await r.click("#tabbar [data-page=today]"); await r.locator(".hn-jobs summary").click(); await r.locator('.td-app[data-go="cv:busy"]').click(); await r.waitForSelector(".bw-weeks"); await r.click(`[data-bw="${psql("select date_trunc('week', public.vn_today())::date + 7")}"]`);
   await r.waitForFunction(() => /Bạn quên bài Tiếng Anh từ 2 lần trong tuần/.test(document.querySelector(".bw")?.textContent || "")).catch(async () => { throw new Error("chưa ghi lý do khoá: " + (await r.textContent(".bw")).slice(0, 300)); }); await r.context().close();
 }
+async function tu() {   // D146: quản lý tự học, có lưu, không hạn
+  psql(`insert into public.staff(id, name, dept) values ('ea6', 'Đỗ Minh Khôi', 'Quản Lý'), ('ea7', 'Võ Thanh Tâm', 'Quản Lý');
+    select set_config('app.claim_admin', '1', true); insert into public.memberships(email, role, staff_id, stores) values ('ea6@x.vn', 'manager', 'ea6', '{Topzone}'), ('ea7@x.vn', 'employee', 'ea7', '{Topzone}');`);
+  const fit = (p) => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".en-seg button")].every((x) => x.scrollWidth <= x.clientWidth + 1)), segs = async (p) => (await p.locator("[data-seg]").allTextContents()).join("|");
+  const learn = async (p) => { await p.click(".en-hero [data-lesson]"); await p.waitForSelector(".en-intro, .en-recall"); if (await p.locator("[data-x=skip]").count()) await p.click("[data-x=skip]"); await p.waitForSelector(".en-intro"); assert.doesNotMatch(await p.textContent(".en-intro"), /xem thử|học thử/); };
+  const p = await open("ea6@x.vn", { width: 360, height: 740 }); await p.click("#tabbar [data-page=english]"); await p.waitForSelector(".en-track"); assert.equal(await segs(p), "Theo dõi|Tự học|Tiến độ|Tra câu"); assert.doesNotMatch(await p.textContent(".en-track"), /Minh Khôi|Thanh Tâm/); assert.equal(await fit(p), true, "4 mục vừa máy 360px");
+  await p.click("[data-seg=now]"); await p.waitForSelector(".en-hero"); assert.match(await p.textContent(".en-hero"), /Bài tiếp theo của bạn.*Bài 1\..*không có hạn và không tính quên/s); assert.doesNotMatch(await p.textContent(".en-hero"), /Xong trước/); await p.screenshot({ path: OUT + "/d146-tuhoc.png" });
+  await learn(p); await p.click("[data-x=quit]"); await p.waitForSelector(".en-hero");
+  psql("update public.en_days set done_at = now(), score = 90, secs = 600 where staff_id = 'ea6' and n = 1; insert into public.en_cards(staff_id, n, i, due) select 'ea6', 1, g, public.vn_today() from generate_series(0, 5) g");
+  await p.click("[data-seg=prog]"); await p.waitForFunction(() => /1\/30 bài/.test(document.querySelector(".en-prog")?.textContent || "")); const t = await p.textContent(".en-prog"); assert.match(t, /Đã học.*Bài tiếp theo/s); assert.doesNotMatch(t, /Đúng hạn|đúng hạn|Hôm nay|Xong trước/); await p.screenshot({ path: OUT + "/d146-tiendo.png", fullPage: true });
+  await p.click('.en-cells [data-lesson="9"]'); await p.waitForSelector(".en-intro"); assert.match(await p.textContent(".en-intro"), /đang học thử/); await p.click("[data-x=quit]"); await p.waitForSelector(".en-prog"); await p.click("[data-seg=now]"); await p.waitForFunction(() => /Bài 2\./.test(document.querySelector(".en-hero")?.textContent || "")); await learn(p);   // có ôn câu cũ, bỏ qua được
+  await p.context().close(); assert.equal(psql("select string_agg(n || ':' || free || ':' || (done_at is not null), ' ' order by n) from public.en_days where staff_id = 'ea6'"), "1:true:true 2:true:false");
+  // tài khoản nhân viên nhóm Quản Lý: có tab, không có thẻ trong Việc hôm nay, không có số đỏ
+  const q = await open("ea7@x.vn"); await q.waitForSelector(".ev"); await q.click("#tabbar [data-page=english]"); await q.waitForSelector(".en-hero"); assert.equal(await segs(q), "Tự học|Tiến độ|Tra câu"); assert.match(await q.textContent(".en-hero"), /không có hạn/); assert.equal(await q.locator("#tabbar [data-page=english] .badge").count(), 0);
+  await q.click("#tabbar [data-page=today]"); await q.waitForSelector(".ev"); await q.waitForTimeout(400); assert.equal(await q.locator(".en-job").count(), 0); await q.context().close();
+}
 async function ql() {
   // D141: QL có tab riêng; bấm ngay lúc Hôm nay còn đang tải thì trang cũ không được vẽ đè
   const y = await open("ea8@x.vn", { width: 360, height: 740 }); await y.click("#tabbar [data-page=english]"); await y.waitForSelector(".en-track"); assert.deepEqual((await y.locator("#tabbar button").allTextContents()).map((x) => x.replace(/\d+$/, "").trim()), ["Hôm nay", "Sức khỏe", "Nhân viên", "Việc", "Ca", "Tiếng Anh"]);
@@ -132,7 +149,7 @@ async function ql() {
   assert.equal(psql("select string_agg(coalesce(miss_n::text, '-'), ',' order by n) from public.en_days where staff_id = 'ea2' and missed_at is not null"), "-,1,2,3", "miễn 1 lần thì đếm lại");
   await p.click('.en-p[data-k="ea2"] summary'); await p.locator('.en-p[data-k="ea2"] [data-excuse]').last().click(); await p.locator(".modal .btn.primary").click(); await p.waitForTimeout(700); assert.equal(psql("select max(miss_n) from public.en_days where staff_id = 'ea2'"), "4");
   // QL xem thử bài kiểm tra giữa kỳ: không ghi gì
-  await p.click("[data-seg=path]"); await p.click('[data-lesson="15"]'); await p.click("[data-x=skip]"); await p.waitForSelector(".en-intro"); assert.match(await p.textContent(".en-intro"), /Kiểm tra giữa kỳ.*16 câu hỏi.*không ghi kết quả/s); assert.equal(await p.isVisible(".page-h h1"), false, "đang học thì ẩn đầu trang");
+  await p.click("[data-seg=prog]"); await p.waitForFunction(() => /chưa gắn hồ sơ nhân viên/.test(document.querySelector(".en-body").textContent)); await p.click('[data-lesson="15"]'); await p.click("[data-x=skip]"); await p.waitForSelector(".en-intro"); assert.match(await p.textContent(".en-intro"), /Kiểm tra giữa kỳ.*16 câu hỏi.*không ghi kết quả/s); assert.equal(await p.isVisible(".page-h h1"), false, "đang học thì ẩn đầu trang");
   await p.click("[data-x=begin]"); await p.waitForFunction(() => /1\/8/.test(document.querySelector(".en-top").textContent)); await p.click("[data-x=quit]"); await p.waitForSelector(".en-seg button.on");
   assert.equal(psql("select status from public.agent_items where kind = 'en_off' and staff_id = 'ea2'"), "open", "bỏ miễn thì mục cho OFF ca mở lại ở Duyệt");
   await p.goto(`http://localhost:${PORT}/v2/#duyet`); await p.waitForSelector(".ag-card"); const c = p.locator(".ag-card", { hasText: "cho OFF ca" }).first(); assert.match(await c.textContent(), /Văn Bình.*lần 4 trong tuần/s); await c.locator("[data-ask=offday]").click(); await p.waitForSelector("#agDue"); await p.waitForTimeout(400); await p.screenshot({ path: OUT + "/d139-duyet.png" }); await p.click("#agOk"); await p.waitForTimeout(800);
@@ -140,6 +157,6 @@ async function ql() {
 }
 try {
   b = await chromium.launch(); const only = process.argv[2];
-  if (!only || only === "nv") await nv(); if (!only || only === "nho") await nho(); if (!only || only === "other") await other(); if (!only || only === "ql") await ql();
-  assert.deepEqual(errors, []); console.log("✅ run24 D139 + D141 + D144 + D145 OK");
-} finally { await b?.close(); psql(CLEAN + "; delete from public.settings where key = 'EN_RULE'"); }
+  if (!only || only === "nv") await nv(); if (!only || only === "nho") await nho(); if (!only || only === "other") await other(); if (!only || only === "tu") await tu(); if (!only || only === "ql") await ql();
+  assert.deepEqual(errors, []); console.log("✅ run24 D139 + D141 + D144 + D145 + D146 OK");
+} finally { await b?.close(); psql(CLEAN + "; delete from public.en_days where free; delete from public.settings where key = 'EN_RULE'"); }

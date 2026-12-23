@@ -30,7 +30,7 @@ begin
   perform pg_temp.ok((public.en_state() #>> '{days,0,secs}')::int = 460, 'en_state có secs');
   perform pg_temp.as_user('enq@x.vn'); perform set_config('request.headers', json_build_object('x-view-as', 'emp:' || encode('en1', 'base64'))::text, true);
   perform pg_temp.ok((public.en_state() #>> '{days,0,score}')::int = 100, 'xem như NV thấy đúng kết quả của bạn đó');
-  hit := false; begin perform public.en_finish(1, 100, 500); exception when others then hit := sqlerrm like 'Đang xem như nhân viên%'; end; perform pg_temp.ok(hit, 'xem như NV không ghi kết quả thay');
+  hit := false; begin perform public.en_finish(1, 100, 500); exception when others then hit := sqlerrm like 'Đang xem như người khác%'; end; perform pg_temp.ok(hit, 'xem như NV không ghi kết quả thay');
   perform set_config('request.headers', '', true); perform pg_temp.as_user('en1@x.vn');
   select * into e from public.en_days where staff_id = 'en1' and n = 1; perform pg_temp.ok(e.secs = 460, 'thời gian học không bị cộng thêm');
   hit := false; begin update public.en_days set score = 1; exception when others then hit := true; end;   -- (chạy bằng postgres nên không kiểm tra quyền ở đây)
@@ -121,6 +121,35 @@ begin
 end $$;
 -- quyền đọc: NV chỉ thấy của mình, không ghi thẳng được
 insert into public.en_days(staff_id, d, n) values ('en3', public.vn_today() - 20, 1);
+-- D146: quản lý tự học, có lưu, không hạn, không quên, không khoá
+insert into public.staff(id, name, dept) values ('en5', 'En Năm', 'Quản Lý');
+insert into public.memberships(email, role, staff_id, stores, active) values ('en5@x.vn', 'employee', 'en5', '{Topzone}', true), ('en6@x.vn', 'manager', null, '{Topzone}', true);
+do $$ declare t date := public.vn_today(); r jsonb; hit boolean; k int; n0 int;
+begin
+  foreach k in array array[4, 5] loop   -- en4: chủ quản có mã NV · en5: tài khoản nhân viên nhóm Quản Lý. Không có ca vẫn có bài
+    perform pg_temp.as_user(case k when 4 then 'enq@x.vn' else 'en5@x.vn' end);
+    r := public.en_state(); perform pg_temp.ok((r ->> 'on')::boolean and (r ->> 'free')::boolean and jsonb_array_length(r -> 'days') = 1 and r #>> '{days,0,n}' = '1', 'quản lý có bài 1 ' || r::text);
+    r := public.en_finish(1, 90, 100); perform pg_temp.ok((r ->> 'left')::int = 0, 'xong bài 1'); perform public.en_state(); perform public.en_finish(2, 90, 100);
+    r := public.en_state(); perform pg_temp.ok(jsonb_array_length(r -> 'days') = 3 and r #>> '{days,2,done}' is null, 'học 2 bài trong 1 ngày rồi có bài 3');
+    hit := false; begin perform public.en_finish(5, 100, 10); exception when others then hit := true; end; perform pg_temp.ok(hit, 'vẫn học lần lượt');
+    -- bỏ 5 ngày không học: không quên, không khoá, bài chờ dời về hôm nay
+    update public.en_days set d = t - 5 where staff_id = 'en' || k and n = 3; perform public.en_tick(); r := public.en_state();
+    perform pg_temp.ok((r ->> 'week_miss')::int = 0 and jsonb_array_length(r -> 'locks') = 0 and not (r #>> '{days,2,missed}')::boolean and (r #>> '{days,2,d}')::date = t, 'không tính quên ' || (r -> 'days')::text);
+    perform pg_temp.ok(not exists (select 1 from public.agent_items where kind = 'en_off' and staff_id = 'en' || k) and public._busy_lock_why('en' || k, t + 7) is null, 'không vào Duyệt, không khoá bận');
+  end loop;
+  update public.en_days set warned_at = null where staff_id in ('en4', 'en5'); r := public.en_tick(); perform pg_temp.ok(coalesce(r::text, '') !~ 'en4|en5', 'không nhắc quản lý ' || r::text);
+  -- chủ quản xem như quản lý thì không ghi; quản lý không có mã NV thì chỉ xem thử
+  perform pg_temp.as_user('enq@x.vn'); perform set_config('request.headers', json_build_object('x-view-as', 'mgr:' || encode('["Topzone"]', 'base64'))::text, true);
+  hit := false; begin perform public.en_finish(3, 100, 10); exception when others then hit := sqlerrm like 'Đang xem như%'; end; perform pg_temp.ok(hit, 'xem như quản lý không ghi'); perform set_config('request.headers', '', true);
+  perform pg_temp.as_user('en6@x.vn'); perform pg_temp.ok(not (public.en_state() ->> 'on')::boolean, 'không có mã NV thì không giao bài');
+  -- quản lý không lẫn vào bảng theo dõi; quy định của nhân viên giữ nguyên
+  perform pg_temp.as_user('enq@x.vn'); perform pg_temp.ok(public.en_grasp()::text !~ '"en[45]"', 'bảng nắm bài chỉ có Topzone');
+  -- thôi làm quản lý, chuyển qua học ở Topzone: bỏ bài chờ, giữ bài đã học, học tiếp theo ca
+  update public.staff set dept = 'Topzone' where id = 'en5'; perform pg_temp.as_user('en5@x.vn'); r := public.en_state();
+  perform pg_temp.ok(not (r ->> 'free')::boolean and jsonb_array_length(r -> 'days') = 2, 'chuyển về nhân viên');
+  hit := false; begin insert into public.en_days(staff_id, d, n) values ('en1', t + 40, 20), ('en1', t + 40, 21); exception when unique_violation then hit := true; end; perform pg_temp.ok(hit, 'nhân viên vẫn 1 ngày 1 bài');
+end $$;
+insert into public.en_days(staff_id, d, n) values ('en3', public.vn_today() - 20, 1) on conflict do nothing;   -- en_tick ở trên đã dọn dòng mẫu này
 select pg_temp.as_user('en3@x.vn') \g /dev/null
 set local role authenticated;
 do $$ declare hit boolean := false; begin

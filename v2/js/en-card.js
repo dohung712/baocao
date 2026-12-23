@@ -1,7 +1,7 @@
 // D139 Tiếng Anh Topzone: ai được học + thẻ bài hôm nay trong "Việc hôm nay" của NV (pages/emp.js). Trang học: pages/english.js
 import { esc } from "./ui.js";
 import { lesson } from "./en-lessons.js";
-export { enRule, isLearner, setEnDue } from "./en-rule.js";
+export { enRule, isLearner, isFree, setEnDue } from "./en-rule.js";
 
 // Bài phải học bây giờ: bài cũ nhất chưa xong
 export const enNext = (st) => (st?.days || []).find((x) => !x.done) || null;
