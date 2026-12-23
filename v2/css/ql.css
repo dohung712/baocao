@@ -308,3 +308,14 @@ button.hs-br{width:100%;font:inherit;color:inherit;background:none;border:0;text
 .lt-b{padding:0 18px 12px}.lt-h{display:flex;align-items:center;gap:10px}.lt-h b{font-size:15.5px;font-weight:700}.lt-h span{flex:1;font-size:13px;color:var(--muted)}
 .lt-j{display:block;width:100%;min-height:44px;padding:8px 0;border:0;background:none;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
 .lt-j b{display:block;font-size:14.5px;font-weight:500;line-height:1.35;overflow-wrap:anywhere}.lt-j small{display:block;font-size:13px;color:var(--muted);line-height:1.4}
+
+/* D137 Đánh giá Google: thẻ mời khách của NV + tiến độ của QL */
+.gr-tap{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.gr-tap .btn{min-height:48px}
+.gr .hn-foot{align-items:center;justify-content:space-between}.gr-sum{font-size:13px;color:var(--muted)}
+.gr-old{border-top:1px solid var(--line)}.gr-old summary{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:48px;cursor:pointer;font-size:15px}.gr-old summary span{font-size:13px;color:var(--muted)}
+.gr-c{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 0;border-top:1px solid var(--line)}.gr-c .hn-t{flex:1 1 160px;min-width:0}.gr-c .btn{min-height:44px}.gr-done{display:flex;flex-wrap:wrap;gap:8px;width:100%}
+.gr-top .hn-bar i{background:#d3261c}.gr-top.warn .hn-bar i{background:#ffc53d}.gr-top.ok .hn-bar i{background:#2a83e9}.gr-top .hn-bar{margin:10px 0}.gr-top{margin-bottom:12px}
+.gr-day{margin:14px 0;padding:14px;border-radius:14px;background:color-mix(in srgb,var(--ink) 5%,var(--card))}.gr-f{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0 12px;align-items:end}.gr-f label{font-size:13px;min-width:0}.gr-f input{width:100%;min-height:44px;font-size:16px}
+.gr-g{color:color-mix(in srgb,#1467c8 82%,var(--ink))}.gr-y{color:color-mix(in srgb,#9a6000 55%,var(--ink))}.gr-r{color:color-mix(in srgb,#d3261c 78%,var(--ink))}
+.gr-ok{display:flex!important;flex-direction:row!important;gap:10px;align-items:flex-start;margin-top:10px}.gr-ok input{flex:none;width:22px;height:22px;margin:0}
+.gr-qr{text-align:center}.gr-qr img{width:min(260px,70vw);height:auto;margin:12px auto;display:block;border-radius:12px}

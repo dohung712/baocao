@@ -187,6 +187,7 @@ function drawHome(box) {
       ${next.length || done.length ? `<details class="e-more" data-k="jobs2"><summary>Sắp tới ${next.length}, đã xong ${done.length}</summary><div class="jb-list">${next.map(card).join("")}${done.map(card).join("")}</div></details>` : ""}</section>
     ${nv ? myNumber(x, off) : ""}
     ${nv ? commitHtml(D.dc) : ""}
+    <section class="hn-card gr" id="empGreview" hidden></section>
     <div id="empPush"></div>
     ${storeBlock()}
     ${closing ? `<button type="button" class="btn primary block hn-cta" data-go="report">Sắp tan ca ${esc(end)}: làm báo cáo cuối ca</button>` : ""}
@@ -200,6 +201,7 @@ function drawHome(box) {
   const navs = box.querySelector(".hn-navs"); if (!navs.children.length) navs.remove();
   commitCard($("#empCommit"));
   import("../dayshot.js").then((m) => m.mountDayShot($("#empShot"))).catch((e) => console.warn("Ảnh tổng kết:", e));   // D122: nạp riêng, lỗi chỉ ẩn thẻ
+  if (nv) import("../greview.js").then((m) => m.mountMine($("#empGreview"))).catch((e) => console.warn("Đánh giá Google:", e));   // D137
   drawPush();
   markSeen();   // D136: việc nằm ngay đầu trang, mở trang là đã xem
 }

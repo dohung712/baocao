@@ -25,8 +25,8 @@ export async function picsDue(cfg: Record<string, any>, now: { date: string; hm:
   return now.hm >= MAIL_LATE || !(c.missing.length + c.oldCards.length) ? now.date : null;
 }
 
-export function picsCaption(date: string, missing: string[], oldCards: string[], extra = false) {
-  const y = dm(addDays(date, -1)), l = [`🖼️ <b>5 ảnh sáng ${DOW[new Date(date + "T00:00:00Z").getUTCDay()]} ${dm(date)}</b> ${missing.length ? "" : ` · ${extra ? "gửi lại, đã đủ số" : "số BI"} tới hết ${y}`}`];
+export function picsCaption(date: string, missing: string[], oldCards: string[], extra = false, count = 5) {
+  const y = dm(addDays(date, -1)), l = [`🖼️ <b>${count} ảnh sáng ${DOW[new Date(date + "T00:00:00Z").getUTCDay()]} ${dm(date)}</b> ${missing.length ? "" : ` · ${extra ? "gửi lại, đã đủ số" : "số BI"} tới hết ${y}`}`];
   if (missing.length) l.push(`⚠️ Chưa có số ${y}: ${esc(missing.join(", "))}. Phần này dùng số cũ, đủ số tool gửi lại.`);
   if (oldCards.length) l.push(`Thẻ nhân viên chưa có số ${y}: ${esc(oldCards.map((s) => s.replace(/^Thẻ /, "")).join(", "))}.`);
   return l.join("\n").slice(0, 1000);
@@ -59,7 +59,7 @@ export async function picsRun(cfg: Record<string, any>, to: To, period: string |
     try { id = (await rest("notify_log?select=id", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ kind: PICS, period, ok: true, detail: state(r.missing.length) }) }))[0].id; }
     catch (e) { if (/duplicate|unique/i.test(String((e as Error).message))) return { skipped: "đã gửi" }; throw e; }
   }
-  const caption = picsCaption(date, r.missing, r.oldCards, !!period?.endsWith(EXTRA)), errs: string[] = []; let ids: string[] = [], n = 0;
+  const caption = picsCaption(date, r.missing, r.oldCards, !!period?.endsWith(EXTRA), pngs.length), errs: string[] = []; let ids: string[] = [], n = 0;
   for (const c of to.chats) try { const got = await album(to.token, c, ids.length === pngs.length ? ids : pngs, caption); if (!ids.length) ids = got; n++; } catch (e) { errs.push(String((e as Error).message).slice(0, 150)); }
   if (id !== null && n) await rest(`notify_log?id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ detail: `${state(r.missing.length)} · gửi ${n} nơi${errs.length ? " · lỗi: " + errs.join("; ") : ""}`.slice(0, 500) }) }).catch(() => {});
   if (!n) { if (id !== null) await rest(`notify_log?id=eq.${id}`, { method: "DELETE" }); throw new Error(errs[0] || "Chưa chọn nơi nhận Telegram."); }   // không nơi nào nhận được: bỏ giữ chỗ để lượt sau thử lại

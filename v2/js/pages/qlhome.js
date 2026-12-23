@@ -62,6 +62,7 @@ export async function render(view, _p, ctx = {}) {
     <button type="button" class="hn-approve" data-page="duyet" data-k="approve" hidden></button>
     <section data-k="mon"></section>
     <div class="hn-2"><section class="hn-card" data-k="staff" hidden></section><section class="hn-card" data-k="remind"></section></div>
+    <section class="hn-card gr" data-k="greview" hidden></section>
     <section class="hn-card" data-k="day"><div class="hn-h"><h2>Việc trong ngày</h2><button type="button" class="hn-link" data-page="work">Mở tab Việc</button></div><div data-k="list"></div></section>
     <footer class="hn-acts"><button type="button" class="btn" data-act="copy">Chép bản tin gửi nhóm</button><button type="button" class="btn" data-act="sync">Đọc ảnh trong Drive</button><button type="button" class="btn" data-act="shot">Ảnh tổng kết 22:00</button></footer>
     <section data-k="shot" hidden></section></div>`;
@@ -142,6 +143,7 @@ export async function render(view, _p, ctx = {}) {
   approve(); late();
   // Phần nhắc việc nạp riêng: lỗi thì chỉ ẩn thẻ này, số mục tiêu vẫn lên
   import("../job-board.js").then((m) => { if (alive()) return m.remindCard(k("remind"), { ...ctx, lite: true, max: 3 }); }).catch((e) => { console.warn("Nhắc việc:", e); const b = k("remind"); if (b) b.hidden = true; });
+  import("../greview.js").then((m) => { if (alive()) return m.mountMgr(k("greview")); }).catch((e) => console.warn("Đánh giá Google:", e));   // D137
   dayList(k("list"), null, ctx, { embed: true, lite: true }).then((c) => { if (dead) c?.(); else stopDay = c; }).catch((e) => { console.warn("Việc trong ngày:", e); });
   load();
   return stop;
