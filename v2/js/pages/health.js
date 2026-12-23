@@ -2,7 +2,7 @@
 //   1. Doanh thu   2. Xếp hạng Top / Bottom + bảng đủ mọi bạn (doanh thu · số môn dự kiến từ 100% / tổng số môn)   3. Thi đua từng môn
 // D129 (19/12/2026, chủ quản duyệt mẫu) Màu số liệu: xanh Điện Máy Xanh = vượt trội (từ đích / min), vàng = trung bình (từ 100%), đỏ = cảnh báo (dưới 100%).
 //   QL: file này tự vẽ. NV: pages/emp.js vẽ (số của mình trước), dùng chung các khối và thanh chọn phần ở đây.
-import { esc, vnToday, addDays, dm, shortName } from "../ui.js";
+import { esc, vnToday, addDays, dm, shortName, toast } from "../ui.js";
 import { rpc, errMsg, onChange, rankFilter, staffById } from "../store.js";
 import { loadBi } from "../bi.js";
 import { revGoal, minOf } from "../goal.js";
@@ -124,7 +124,7 @@ function conPeople(c, people) {
 export const make = (sec) => ({
   async render(view) {
     const today = vnToday(); let dead = false, bi = null, people = [], err = "";
-    view.innerHTML = `<div class="hn hl"><header class="hn-top"><div><h1>Sức khỏe</h1><p data-k="src">Đang đọc số BI…</p></div></header><div class="hl-body"><div class="hn-goal hn-skel"></div></div></div>`;
+    view.innerHTML = `<div class="hn hl"><header class="hn-top"><div><h1>Sức khỏe</h1><p data-k="src">Đang đọc số BI…</p></div><button type="button" class="btn primary" data-pics>Tải 5 ảnh</button></header><div class="hl-body"><div class="hn-goal hn-skel"></div></div></div>`;
     const box = view.querySelector(".hl-body"), alive = () => !dead && box.isConnected;
     const paint = () => {
       if (!alive()) return;
@@ -146,7 +146,10 @@ export const make = (sec) => ({
       const bad = [b, p].find((x) => x.status === "rejected"); err = bad ? errMsg(bad.reason) : ""; paint();
     };
     const unWeek = bindWeek(view, { bi: () => bi, paint, mgr: true });
-    const insight = async (e) => { const b = e.target.closest("[data-insight]"); if (b) (await import("../staff-insight.js")).openStaffInsight(b.dataset.insight); };
+    const insight = async (e) => {
+      const d = e.target.closest("[data-pics]"); if (d) return import("../day-pics.js").then((m) => m.savePics(d), () => toast("Chưa mở được, tải lại trang rồi bấm lại", 4000));   // D134
+      const b = e.target.closest("[data-insight]"); if (b) (await import("../staff-insight.js")).openStaffInsight(b.dataset.insight);
+    };
     view.addEventListener("click", insight);
     const off = onChange((w) => { if (w === "contest") load(); if (w === "settings") paint(); });
     await load();
