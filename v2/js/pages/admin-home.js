@@ -5,6 +5,7 @@ import { isAdmin } from "../roles.js";
 
 // go: { tab, sub, focus } = tab trong Quản lý · { page } = trang khác
 export const FEATURES = [
+  { c: "D146", t: "Tiếng Anh: quản lý học và thử được, có lưu điểm và tiến độ riêng · không có hạn, không tính quên, không khoá đăng ký bận, học mấy bài một ngày cũng được", w: "Tab Tiếng Anh → Tự học", k: "tiếng anh quản lý tự học test thử không phạt", go: { page: "english" } },
   { c: "D144", t: "Tiếng Anh: biết nhân viên có nắm bài không · đầu mỗi bài tool hỏi lại 5 câu cũ, chỉ hiện tiếng Việt, nhân viên tự nói (nhớ thì 3 rồi 7 ngày sau hỏi lại, quên thì mai hỏi lại) · lưu điểm nói, từ đọc sai và điểm làm lần đầu · kiểm tra miệng mỗi tuần: 5 tình huống, bạn đóng vai khách rồi bấm Đạt hoặc Chưa đạt", w: "Tab Tiếng Anh → Theo dõi", k: "tiếng anh ôn câu cũ nhớ nói đúng phát âm kiểm tra miệng nắm bài topzone", go: { page: "english" } },
   { c: "D143", t: "In Pop Up có thêm Tự gõ: chọn mẫu theo ngành hàng, gõ thẳng tên và giá lên popup rồi in, không cần quản lý nạp giá trước · dán được nhiều dòng từ Excel", w: "Nút ＋ đầu trang → Mục khác → In Pop Up · nhân viên: Hôm nay → Mục khác", k: "in popup tự gõ mẫu trống gõ tay chủ động in giá máy lạnh tủ lạnh laptop phụ kiện", go: { page: "inpopup" } },
   { c: "D142", t: "Đánh giá Google: nhân viên TGDĐ cùng tham gia, mỗi bạn có mã QR riêng như Topzone", w: "Hôm nay, thẻ Đánh giá Google Topzone", k: "đánh giá google tgdđ thế giới di động mã qr riêng", go: { page: "today" } },

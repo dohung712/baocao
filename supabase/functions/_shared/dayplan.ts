@@ -146,7 +146,7 @@ export async function shiftDigests(vn: { date: string; hm: string }, cardify: (l
     rest(`jobs?select=id,staff_id,title,due_at,combo,checklist&status=eq.todo&excused=eq.false&staff_id=in.(${my})&due_at=gte.${t0}&due_at=lt.${t1}&order=due_at&limit=1000`) as Promise<any[]>,
     rest(`day_commits?select=*&staff_id=in.(${my})&d=gte.${addDays(vn.date, -4)}&order=d.desc`) as Promise<any[]>,
     rest(`push_log?select=staff_id&held=eq.true&read_at=is.null&staff_id=in.(${my})&at=gte.${encodeURIComponent(new Date(Date.now() - 864e5).toISOString())}&limit=1000`).catch(() => []) as Promise<any[]>,
-    rest(`en_days?select=staff_id,d,n&done_at=is.null&staff_id=in.(${my})&order=n`).catch(() => []) as Promise<any[]>,   // D139
+    rest(`en_days?select=staff_id,d,n&done_at=is.null&free=is.false&staff_id=in.(${my})&order=n`).catch(() => []) as Promise<any[]>,   // D139
   ]);
   const enOf = (id: string) => { const l = eng.filter((x) => String(x.staff_id) === id); return l.some((x) => x.d === vn.date) ? { n: l[0].n, c: l.length, hm: "23:00" } : null; };
   await rest("job_nudges?on_conflict=staff_id,d,kind", { method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=minimal" }, body: JSON.stringify(todo.map((x) => ({ staff_id: x.id, d: vn.date, kind: x.ph!.k }))) });
