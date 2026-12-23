@@ -23,7 +23,8 @@ function cardMon(d: any, through: string) {
   return { ok: fc.filter((v) => v >= 100).length, total: fc.length, avg: fc.length ? fc.reduce((a, b) => a + Math.min(100, b), 0) / fc.length : 0 };
 }
 
-export async function exportImages(cfg: Record<string, any>, force = false) {
+// only (D134, nút "Tải 5 ảnh" ở Sức khỏe): chỉ dựng rồi trả ảnh cho máy đang mở tool; không gửi Drive, không ghi nhật ký
+export async function exportImages(cfg: Record<string, any>, force = false, only = false) {
   const vn = vnParts(), today = vn.date, yest = addDays(today, -1), ym = today.slice(0, 7), end = weekEnd(today);
   if (!force && (cfg.DAY_EXPORT === false || vn.hm < "06:00" || vn.hm >= "22:00")) return null;
   const heads: any[] = await rest(`bi_files?select=id,kind,channel,staff_id,data_through,view:data->>view,n:data->programs->0->>name,hold:data->_check->hold&status=eq.ok&kind=in.(store_revenue,store_contest,staff_card)&data_through=gte.${addDays(today, -10)}&order=data_through.desc,processed_at.desc&limit=600`);
@@ -34,10 +35,12 @@ export async function exportImages(cfg: Record<string, any>, force = false) {
   const cards = new Map<string, any>(); for (const h of ok) if (h.kind === "staff_card" && h.staff_id && String(h.data_through).slice(0, 7) === yest.slice(0, 7) && !cards.has(String(h.staff_id))) cards.set(String(h.staff_id), h);
   const ids = [...CH.flatMap(([c]) => [rev(c)?.id, con(c)?.id]), ...[...cards.values()].map((h) => h.id)].filter(Boolean).map(Number).sort((a, b) => a - b);
   if (!ids.length) return null;
-  const logs: any[] = await rest(`notify_log?select=detail&kind=eq.${KIND}&ok=eq.true&period=like.${today}*&order=id.desc&limit=1`);
-  let last: any = {}; try { last = JSON.parse(logs[0]?.detail || "{}"); } catch { /* dòng cũ */ }
-  const sig = ids.join(".");
-  if ((!force && last.sig === sig) || !(await driveReady())) return null;
+  const sig = ids.join("."); let last: any = {};
+  if (!only) {
+    const logs: any[] = await rest(`notify_log?select=detail&kind=eq.${KIND}&ok=eq.true&period=like.${today}*&order=id.desc&limit=1`);
+    try { last = JSON.parse(logs[0]?.detail || "{}"); } catch { /* dòng cũ */ }
+    if ((!force && last.sig === sig) || !(await driveReady())) return null;
+  }
 
   const [full, staff, picks] = await Promise.all([
     rest(`bi_files?select=id,data&id=in.(${ids.join(",")})`) as Promise<any[]>, rest("staff?select=id,name,dept&hidden=eq.false") as Promise<any[]>,
@@ -66,6 +69,7 @@ export async function exportImages(cfg: Record<string, any>, force = false) {
   const oldCards = staff.filter((s) => cards.has(String(s.id)) && cards.get(String(s.id)).data_through < yest).map((s) => "Thẻ " + short(s.name));
   const D: any = { oldCards, date: today, dow: DOW[new Date(today + "T00:00:00Z").getUTCDay()], through: yest, missing, stores, people, revThrough: CH.map(([c]) => rev(c)?.data_through).filter(Boolean).sort()[0], end: stores.some((s) => s.wr || s.wc) ? end : null, left: Number(end.slice(8)) - Number(today.slice(8)) + 1 };
   const files = [["1 Doanh thu", revImg(D)], ["2 Thi đua TGDĐ", conImg(D, stores[0])], ["3 Thi đua Topzone", conImg(D, stores[1])], ["4 Nhân viên và xếp hạng", staffImg(D)], ["5 Mốc thứ 2", weekImg(D)]].map((q: any) => ({ name: `${today} ${q[0]}`, ...q[1] }));
+  if (only) return { files, missing };
   let err = "", id = "";
   try { const r = await drive({ action: "upload", path: PATH, name: `${today} ${vn.hm.replace(":", "h")}.anh.json`, mime: "application/json", data: b64(JSON.stringify({ v: 1, date: today, at: new Date().toISOString(), files })) }); id = String(r.id || ""); }
   catch (e) { err = String((e as Error).message).slice(0, 200); }

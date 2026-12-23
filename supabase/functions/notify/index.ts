@@ -400,6 +400,11 @@ Deno.serve(async (req) => {
       await log("manual", kind + " " + msg.period, true, m.email);
       return json({ status: "success", message: `Đã gửi tới ${n} nơi nhận.` });
     }
+    if (mode === "export_files") {   // D134: trả 5 ảnh (SVG) cho máy đang mở tool tự vẽ PNG và lưu; không qua Drive, không cần máy ở siêu thị
+      const r: any = await exportImages(cfg, true, true);
+      if (!r) throw new Error("Chưa có ảnh BI nào gần đây nên chưa xuất được.");
+      return json({ status: "success", files: r.files, missing: r.missing });
+    }
     if (m.role !== "owner") throw new Error("Chỉ chủ quản được dùng chức năng này.");
     if (mode === "mail_test") {   // D127: gửi ngay bản tin sáng tới Gmail chủ quản để xem thử
       const r: any = await morningMail({ ...cfg, MORNING_MAIL: true }, true);
