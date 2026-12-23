@@ -1,4 +1,4 @@
--- D137 (23/12/2026, chủ quản) Tab Tiếng Anh cho Topzone: 30 bài, mỗi ngày làm việc 1 bài, xong trước 23:00. Không thưởng, không trừ sao.
+-- D139 (23/12/2026, chủ quản) Tab Tiếng Anh cho Topzone: 30 bài, mỗi ngày làm việc 1 bài, xong trước 23:00. Không thưởng, không trừ sao.
 --  • Quên bài (đếm theo tuần, thứ 2 tới chủ nhật): lần 1 học bù và cảnh báo · lần 2 khoá đăng ký bận / OFF 1 tuần · lần 3 khoá 2 tuần · từ lần 4 gửi quản lý duyệt cho OFF ca
 --  • Bài đã quên phải học bù trước rồi mới tới bài mới. Ngày OFF / chưa có lịch ca thì không giao bài
 --  • Nội dung bài nằm ở v2/js/en-lessons.js, ở đây chỉ giữ tiến độ. Đổi luật: settings EN_RULE
@@ -164,7 +164,7 @@ begin
   return jsonb_strip_nulls(jsonb_build_object('warn', v_warn, 'miss', v_miss));
 end $$;
 
--- ---------- Khoá đăng ký bận / OFF: gộp 2 lý do (cam kết trễ D131, quên Tiếng Anh D137) ----------
+-- ---------- Khoá đăng ký bận / OFF: gộp 2 lý do (cam kết trễ D131, quên Tiếng Anh D139) ----------
 create or replace function public._busy_lock_why(p_staff text, p_d date) returns text
 language sql stable security definer set search_path = '' as $$
   select case when exists (select 1 from public.day_commits where staff_id = p_staff and lock_week = date_trunc('week', p_d)::date) then 'Bạn nhận cam kết trễ từ 3 lần trong tháng'
@@ -282,7 +282,7 @@ begin
                    || case when coalesce(p_note, '') <> '' then ': ' || p_note else '' end;
         end if;
       end if;
-    elsif it.kind = 'en_off' then   -- D137: quên bài Tiếng Anh từ lần 4 trong tuần → quản lý chọn ngày cho OFF ca
+    elsif it.kind = 'en_off' then   -- D139: quên bài Tiếng Anh từ lần 4 trong tuần → quản lý chọn ngày cho OFF ca
       if p_action = 'approve' then
         v_off := (p_due at time zone 'Asia/Ho_Chi_Minh')::date;
         if v_off is null or v_off <= public.vn_today() then raise exception 'Chọn ngày OFF từ ngày mai trở đi.'; end if;

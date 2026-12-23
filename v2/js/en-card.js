@@ -1,4 +1,4 @@
-// D137 Tiếng Anh Topzone: ai được học + thẻ bài hôm nay trong "Việc hôm nay" của NV (pages/emp.js). Trang học: pages/english.js
+// D139 Tiếng Anh Topzone: ai được học + thẻ bài hôm nay trong "Việc hôm nay" của NV (pages/emp.js). Trang học: pages/english.js
 import { esc } from "./ui.js";
 import { lesson } from "./en-lessons.js";
 export { enRule, isLearner } from "./en-rule.js";

@@ -1,4 +1,4 @@
--- D137: Tiếng Anh cho Topzone: giao bài theo ngày làm việc, học bù trước, đếm quên theo tuần, khoá đăng ký bận, lần 4 gửi duyệt OFF, miễn thì đếm lại
+-- D139: Tiếng Anh cho Topzone: giao bài theo ngày làm việc, học bù trước, đếm quên theo tuần, khoá đăng ký bận, lần 4 gửi duyệt OFF, miễn thì đếm lại
 \set ON_ERROR_STOP 1
 begin;
 create or replace function pg_temp.as_user(e text) returns void language sql as $$ select set_config('request.jwt.claims', json_build_object('email', e)::text, true) $$;

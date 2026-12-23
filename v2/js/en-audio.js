@@ -1,4 +1,4 @@
-// D137 Tiếng Anh Topzone: đọc câu mẫu (speechSynthesis) và nghe NV nói (SpeechRecognition). Trình duyệt tự nhận giọng, tool không ghi âm, không lưu tiếng.
+// D139 Tiếng Anh Topzone: đọc câu mẫu (speechSynthesis) và nghe NV nói (SpeechRecognition). Trình duyệt tự nhận giọng, tool không ghi âm, không lưu tiếng.
 const synth = window.speechSynthesis, SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let voice = null, micOff = false;
 const GOOD = /samantha|google us english|aria|jenny|ava|allison|zira/i;

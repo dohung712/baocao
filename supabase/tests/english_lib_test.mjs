@@ -1,4 +1,4 @@
-// D137: nội dung 30 bài đủ và khớp khuôn, chấm câu nói, ra đề, tra câu, tin nhắc
+// D139: nội dung 30 bài đủ và khớp khuôn, chấm câu nói, ra đề, tra câu, tin nhắc
 import assert from "node:assert/strict";
 import { LESSONS, GROUPS, heard, words, num, quiz, session, find, alike } from "../../v2/js/lib-english.js";
 import { digestText, enLine, enMissText, enWarnText } from "../functions/_shared/dayplan-lib.ts";

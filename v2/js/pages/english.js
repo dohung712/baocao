@@ -1,6 +1,6 @@
-// D137 🗣️ Tiếng Anh Topzone (chủ quản 23/12/2026). NV: Bài hôm nay · Lộ trình 30 bài · Tra câu. QL: Theo dõi · Lộ trình (xem thử) · Tra câu.
+// D139 🗣️ Tiếng Anh Topzone (chủ quản 23/12/2026). NV: Bài hôm nay · Lộ trình 30 bài · Tra câu. QL: Theo dõi · Lộ trình (xem thử) · Tra câu.
 //   1 bài ≈ 10 phút: nghe và nói 6 câu → đóng vai 1 hội thoại → 8 câu hỏi, đúng từ 80% mới qua. Nội dung: en-lessons.js, tính toán: lib-english.js
-//   Tiến độ, đếm quên, khoá đăng ký: SQL 002050 (en_state, en_finish, en_excuse, en_tick). Đang học dở thì nhớ trên máy
+//   Tiến độ, đếm quên, khoá đăng ký: SQL 002070 (en_state, en_finish, en_excuse, en_tick). Đang học dở thì nhớ trên máy
 import { $, esc, toast, confirmBox, vnToday, dm, dow, shortName, weekStart } from "../ui.js";
 import { sb, rpc, errMsg, isManager, visibleStaff, staffById, callFn } from "../store.js";
 import { LESSONS, GROUPS, lesson, heard, quiz, session, find, PASS, SAY_OK } from "../lib-english.js";

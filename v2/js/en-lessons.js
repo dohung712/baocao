@@ -1,4 +1,4 @@
-// D137 Nội dung 30 bài Tiếng Anh cho nhân viên Topzone (chủ quản 23/12/2026). Chỉ là dữ liệu, trang học ở pages/english.js.
+// D139 Nội dung 30 bài Tiếng Anh cho nhân viên Topzone (chủ quản 23/12/2026). Chỉ là dữ liệu, trang học ở pages/english.js.
 //   g: nhóm (GROUPS) · t: tên bài · goal: học xong làm được gì · p: 6 câu mẫu [Anh, Việt] · d: hội thoại [k = khách / n = nhân viên, Anh, Việt]
 //   q: [khách nói, câu đúng, câu sai, câu sai] · tip: [từ, đọc gần giống, nghĩa] · note: điều phải nói đúng
 //   Chính sách lấy từ topzone.vn (bảo hành đổi trả áp dụng từ 15/12/2025, giao hàng cập nhật 28/03/2024, thanh toán, trả góp thẻ). Đổi chính sách thì sửa ở đây.

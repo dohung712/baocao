@@ -100,7 +100,7 @@ function card(x) {
     else if (x.kind === "rs_move") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Đồng ý dời</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">❌ Từ chối</button>`;
     else if (x.kind === "busy_ok") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Duyệt</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">❌ Không duyệt</button>`;
     else if (x.kind === "shift_fix") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Duyệt đổi ca</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">❌ Từ chối</button>`;
-    else if (x.kind === "en_off") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}" data-ask="offday">Cho OFF ca</button><button class="btn small" data-act="reject" data-id="${x.id}">Bỏ qua</button>`;   // D137
+    else if (x.kind === "en_off") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}" data-ask="offday">Cho OFF ca</button><button class="btn small" data-act="reject" data-id="${x.id}">Bỏ qua</button>`;   // D139
     else if (x.kind === "req_excuse") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Cho miễn</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">❌ Từ chối</button>`;
     else btn = `${LINK[x.kind] ? `<button class="btn small ghost" data-go="${LINK[x.kind][0]}">${LINK[x.kind][1]}</button>` : ""}<button class="btn small" data-act="close" data-id="${x.id}">✔️ Đã biết</button>`;
   }
@@ -162,7 +162,7 @@ function onClick(list) {
         if (v !== "ok" || !due) return;
         due = fromInput(due);
       }
-      if (b.dataset.ask === "offday") {   // D137 quên bài Tiếng Anh lần 4: chọn ngày cho OFF
+      if (b.dataset.ask === "offday") {   // D139 quên bài Tiếng Anh lần 4: chọn ngày cho OFF
         const v = await modal(`<h3>Cho OFF ca</h3><p class="small muted">Lịch ca ngày này trên tool đổi thành OFF, việc giao theo ca tự bỏ theo. NV nhận thông báo.</p>
           <label>Ngày OFF<input type="date" id="agDue" min="${vnToday(1)}" value="${vnToday(1)}"></label>
           <div class="modal-actions"><button class="btn" data-v="cancel">Huỷ</button><button class="btn primary" data-v="ok" id="agOk">Cho OFF</button></div>`,

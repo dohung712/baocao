@@ -133,7 +133,7 @@ export function lateText(x: any) {
   if (x.star > 0) return { title: `Nhận cam kết trễ lần ${x.n}: trừ ${x.star} sao`, body: `Trễ thêm lần nữa trong tháng sẽ khoá đăng ký bận / OFF tuần tiếp theo.${more}` };
   return { title: "Bạn nhận cam kết trễ (lần 1, nhắc nhở)", body: `Lần 2 trong tháng trừ sao, lần 3 khoá đăng ký bận / OFF tuần tiếp theo.${more}` };
 }
-// D137 Tiếng Anh cho Topzone. en = { n: bài đầu tiên chưa học, c: số bài chưa học, hm }
+// D139 Tiếng Anh cho Topzone. en = { n: bài đầu tiên chưa học, c: số bài chưa học, hm }
 export const enLine = (e: any) => `Tiếng Anh: ${e.c > 1 ? `${e.c} bài, học bù bài ${e.n} trước` : `bài ${e.n}`}, xong trước ${e.hm}`;
 export function enWarnText(x: any) {
   const next = Number(x.week_miss) + 1;

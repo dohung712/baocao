@@ -1,4 +1,4 @@
-// D137 Tiếng Anh Topzone: ai được học (tách riêng cho nhẹ, app.js nạp ngay lúc mở tool)
+// D139 Tiếng Anh Topzone: ai được học (tách riêng cho nhẹ, app.js nạp ngay lúc mở tool)
 import { S, setting, staffById, isManager } from "./store.js";
 
 export const enRule = () => ({ on: true, from: "2026-12-24", hm: "23:00", dept: "Topzone", days: 30, pass: 80, ...(setting("EN_RULE", {}) || {}) });

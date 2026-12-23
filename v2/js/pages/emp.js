@@ -25,7 +25,7 @@ import { sameProg } from "../prog-match.js";
 import { loadPeople, conStore, rankHtml, storeHero, shell, bindNav } from "./health.js";
 import { loadWeek, weekHtml, bindWeek } from "../week.js";   // D132
 import { splitCombo, comboCard, openCombo } from "../combo.js";   // D122 thẻ gộp
-import { enCard, enLeft, isLearner } from "../en-card.js";   // D137 Tiếng Anh Topzone
+import { enCard, enLeft, isLearner } from "../en-card.js";   // D139 Tiếng Anh Topzone
 
 const APPS = [
   ["cv:busy", "🗓️", "Lịch bận / OFF"], ["cv:clean", "🧹", "Vệ sinh"], ["cv:tiktok", "🎬", "TikTok"], ["cv:flyer", "📄", "Tờ rơi"], ["cv:mtk", "📣", "Truyền thông"],
@@ -65,7 +65,7 @@ function load() {
       pendingFix(me),
       showStore ? loadMyDays(me).catch(() => []) : [],   // D126
       loadWeek(false).catch(() => null),   // D132
-      isLearner() ? rpc("en_state").catch(() => null) : null,   // D137
+      isLearner() ? rpc("en_state").catch(() => null) : null,   // D139
     ]);
     if (jr.error) throw jr.error;
     const mine = (Array.isArray(full) ? full : []).find((r) => r.staff_id === me) || null;
