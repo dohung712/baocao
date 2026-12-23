@@ -14,7 +14,7 @@ import { tgPlain } from "../_shared/advisor.ts";
 import { agentTick } from "./agent.ts";
 import { receiptAuto, rtErrAlert, rtZeroAlert } from "../_shared/receipt.ts";
 import { sbBack } from "../_shared/sbback.ts";
-import { commitLate, dayPlanTick, shiftDigests } from "../_shared/dayplan.ts";
+import { commitLate, dayPlanTick, enTick, shiftDigests } from "../_shared/dayplan.ts";
 
 const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const dm = (d: string) => d.slice(8, 10) + "/" + d.slice(5, 7);
@@ -304,6 +304,7 @@ export async function jobMaintenance(cfg: Record<string, any>) {
       ...groupPush(nag, (j) => ({ title: `⚠️ Quá hạn ${mins(Math.floor((now - Date.parse(j.due_at)) / 60000))}: ${j.title}`, body: `Hạn ${when(j.due_at)} · nộp ngay`, url: APP + "#today", tag: "job-" + j.id }),
         (l) => ({ title: `⚠️ Còn ${l.length} việc quá hạn chưa nộp`, body: l.slice(0, 4).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n"), url: APP + "#today", tag: "jobs-nag" }), "nag"),
     );
+    try { msgs.push(...(await enTick())); } catch (e) { out.enError = String((e as Error).message).slice(0, 120); }   // D139, trước tin ca để tin ca có bài hôm nay
     // D126: 3 tin mỗi ca (đầu, giữa, cuối) thay tin 🕑 Vào ca; NOTIFY_3 = false → về tin cũ
     try { msgs.push(...(cfg.NOTIFY_3 === false ? await shiftStartNudges(vn) : await shiftDigests(vn, cardify))); } catch (e) { out.nudgeError = String((e as Error).message).slice(0, 120); }
     try { msgs.push(...(await commitLate())); } catch (e) { out.commitLateError = String((e as Error).message).slice(0, 120); }   // D131

@@ -224,6 +224,7 @@ tErrAlert báo cả dòng tự sửa. |
 | D134 | **Nút Tải 5 ảnh ở Sức khỏe** (23/12, chủ quản). Sáng 23/12 máy chủ xuất số lúc 07:22 nhưng máy ở siêu thị không vẽ (nhật ký `Xuat-Anh/nhat-ky.txt` dừng ở 22/12). Nút `[data-pics]` đầu trang (`pages/health.js`, chỉ QL) → `v2/js/day-pics.js` `savePics` → `notify {mode: export_files}` (`exportImages(cfg, true, true)`: chỉ dựng SVG rồi trả về, không gửi Drive, không ghi `notify_log`) → máy đang mở tool vẽ PNG 1,5× và lưu 5 file, tên giống ảnh trong Dropbox; iPhone mở bảng chia sẻ. Thử: `tests/export_test.mjs`, `ui/run21.mjs` (`REAL=<file .anh.json>` để vẽ bộ số thật) |
 | D135 | **5 ảnh sáng tự gửi Telegram** (23/12, chủ quản), không cần máy ở siêu thị. `_shared/pics-tg.ts`: tick của `notify` gọi `picsDue` mỗi 5 phút (mục `pics5` trong `ITEMS`, giờ cài = giờ sớm nhất): đủ doanh thu + thi đua 2 siêu thị + thẻ NV của hôm qua thì gửi, trễ nhất 09:30 (`MAIL_LATE`) gửi phần đang có; lần đầu thiếu số siêu thị thì khi đủ gửi thêm 1 lần (tối đa 2 lần / ngày). `notify {mode: pics_run}` chạy nền, vẽ từng ảnh bằng `{mode: draw}` (mỗi lượt 2 giây xử lý, dùng `renderPng` của D122), gửi 1 album `sendMediaGroup` tới `NOTIFY_CHAT_IDS`; nơi thứ 2 dùng lại `file_id`. `notify_log` kind `pics5` giữ chỗ trước khi gửi (chống trùng), `pics5-error` tối đa 3 lần / ngày rồi nhắn 1 tin. Thử không gửi: `{mode: pics_run, dry: true}` (cần `x-cron-secret`). Bật / tắt, Gửi ngay: Quản lý → Telegram. Test: `tests/pics_test.mjs` |
 | D136 | **Việc hôm nay lên đầu trang NV + mục Việc trễ cho QL** (23/12, chủ quản). Từ D126 việc của NV nằm trong mục gập giữa trang nên NV báo không thấy việc; bảng việc và ảnh gửi LINE chỉ tính trong ngày nên việc trễ hôm trước không hiện. NV: `pages/emp.js` `drawHome` khối `.ev` đầu trang, luôn mở, việc trễ trên cùng; mở trang là đã xem (`job_seen`); nút ➕ báo giờ mở khi việc chưa tới giờ nộp. QL: `v2/js/jobs-late.js` (`loadLate` 7 ngày, bỏ việc đã báo lần 2 / cho nộp bù; `lateTab` = Việc → Theo dõi → Việc trễ, `lateLine` = dòng `.hn-late` ở `pages/qlhome.js`, `carryHtml` = dòng chưa nộp từ hôm trước trong `job-board.js`). Việc Thi đua (`combo.k = td`) gắn cam kết đang chạy thì `job_tick` không khoá sau 24 giờ, đúng thiết kế. Test: `tests/ui/run22.mjs` |
+| D139 | **Tiếng Anh cho Topzone** (23/12, chủ quản): trang `#english` (`pages/english.js`), NV Topzone có tab ở thanh dưới, QL mở ở Tất cả công cụ. 30 bài ở `js/en-lessons.js` (6 câu, 1 hội thoại, 2 tình huống, từ dễ đọc sai, `note` = điều phải nói đúng theo chính sách topzone.vn; đổi chính sách thì sửa `note` + câu của bài đó), bài 15 và 30 là kiểm tra. Tính thuần ở `js/lib-english.js` (`heard` chấm câu nói, `quiz` ra đề, `find` tra câu), đọc và nghe ở `js/en-audio.js` (của trình duyệt, không ghi âm; máy không có micro thì bấm Mình đã đọc to), ai được học ở `js/en-rule.js`, thẻ trong Việc hôm nay ở `js/en-card.js`. **SQL 002070**: bảng `en_days` (mỗi NV mỗi ngày làm việc 1 bài), `en_state` / `en_finish` (≥ 80%, học bù bài cũ trước) / `en_excuse` (QL miễn, đếm lại tuần) / `en_tick` (`notify` gọi: giao bài, nhắc 20:30, ghi quên). Cài đặt `EN_RULE` {on, from 2026-12-24, hm 23:00, warn, dept, days, pass}; đổi `hm` thì sửa cả câu nhắc đầu ca ở `dayplan.ts`. **Quên bài** đếm theo tuần thứ 2 tới chủ nhật: 1 = học bù, 2 = khoá đăng ký bận / OFF 1 tuần, 3 = 2 tuần (`_busy_lock_why`, nối vào `_busy_locked`, `busy_gate.why`), từ 4 = mục `en_off` ở Duyệt, QL chọn ngày OFF (`agent_decide` → `_shift_apply`; HRM vẫn sửa tay). Không cộng / trừ sao. Thử: `english_test.sql`, `english_lib_test.mjs`, `ui/run24.mjs` |
 | D137 | **Đánh giá Google Topzone** (23/12, chủ quản): 52 → 1000 đánh giá tới hết 23/03/2027. Luật Google (Maps UGC policy): mời mọi khách, không quà, không lọc khách hài lòng, không nhờ ghi tên NV, **không giao chỉ tiêu số đánh giá cho NV** → tool chỉ đếm lượt mời / khách đã phục vụ, không gắn sao. `v2/js/greview.js`: `mountMine` = thẻ NV Topzone trên Hôm nay (`#empGreview`: mã QR, thẻ, tin Zalo, chưa mời được, khách cũ), `mountMgr` = thẻ QL (`[data-k=greview]`: nhập số map mỗi sáng, nhịp, dự kiến, nạp khách cũ dán từ Excel, cài đặt). SQL 002050: `greview_days` / `greview_custs` / `greview_log` chỉ đọc qua hàm; khách cũ chia `old` người / bạn / ngày có ca, giữ quá 3 ngày thì chia lại, `stop` = không nhắn nữa. Cài đặt `GREVIEW` {on, goal, from, to, old, depts, place}; tắt: `on: false`. Ảnh `6 Đánh giá Google` (`greviewImg`, `greview_export`) đi cùng 5 ảnh sáng (Telegram, Dropbox, nút tải). Thử: `greview_test.sql`, `greview_test.mjs`, `ui/run23.mjs` (không cần Postgres) |
 | D128 | **Sức khỏe: 1 trang cho Doanh thu + Thi đua + Xếp hạng** (19/12, chủ quản yêu cầu): `#health`, địa chỉ cũ `#dt` `#td` `#rk` `#num` `#mon` nhảy tới đúng phần; `#store` = số BI đầy đủ (mở từ trong trang). QL vẽ ở `pages/health.js`, NV vẽ ở `emp.js` `drawHealth` (số của mình trước), cùng dùng `conStore` / `rankHtml` / `shell` / `bindNav`. Số từng NV lấy từ RPC `staff_board` (cả siêu thị xem được), tính ở `lib-health.js` (thử: `health_test.mjs`): % môn trên thẻ là % đã đạt → × số ngày / ngày đã qua = dự kiến; bỏ dòng tổng siêu thị; môn "Chưa có số liệu" chỉ lấy đủ `contest_total`. Xếp hạng: doanh thu theo % dự kiến; thi đua theo số môn dự kiến ≥ 100% / tổng số môn; Top / Bottom tối đa 3 mỗi bên, lọc theo siêu thị. Thanh dưới NV: Hôm nay · ＋ · Sức khỏe; điểm thưởng cũ ở `#score`. Trang `mon.js` bỏ. |
 | D125 | **🎚️ Mức min từng NV** (19/12, đợt 2/3): Nhân viên → Mức min (`#minset`, `minset.js`): mức chung của tháng + mức riêng từng NV (% target BI, 50–300), tháng này và tháng sau; để trống = mức chung, chưa đặt gì = 115% (`goal.js` `MIN_DEFAULT`). Lưu setting `STAFF_MIN = {"2026-12": {all, "<mã NV>"}}`, chỉ chủ quản lưu được (RLS `settings`). Đọc qua `minOf(id, ym)`; số cần mỗi ngày lấy từ `staffGaps` (`qlhome.js`) |
@@ -374,7 +375,8 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `_bot_job_assign` | function | 001180_tgbot.sql:26 |
 | `_bot_job_assign2` | function | 001260_job_receipt.sql:62 |
 | `_bot_ticker_save` | function | 001180_tgbot.sql:29 |
-| `_busy_locked` | function | 002030_commit_gate.sql:46 |
+| `_busy_lock_why` | function | 002070_english.sql:168 |
+| `_busy_locked` | function | 002070_english.sql:173 |
 | `_busy_need` | function | 002030_commit_gate.sql:20 |
 | `_busy_reset_off` | function | 001250_off_bcnb.sql:13 |
 | `_busy_thu` | function | 001590_busy_thursday.sql:12 |
@@ -401,6 +403,13 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `_cum_tool` | function | 000820_cumulative.sql:62 |
 | `_cum_window` | function | 000820_cumulative.sql:46 |
 | `_daily_target` | function | 000750_daily_target_x2.sql:8 |
+| `_en_assign` | function | 002070_english.sql:45 |
+| `_en_close` | function | 002070_english.sql:88 |
+| `_en_due` | function | 002070_english.sql:32 |
+| `_en_learner` | function | 002070_english.sql:36 |
+| `_en_recount` | function | 002070_english.sql:56 |
+| `_en_rule` | function | 002070_english.sql:29 |
+| `_en_work` | function | 002070_english.sql:40 |
 | `_ensure_contest_items` | function | 000720_report_items_from_contest.sql:59 |
 | `_fl_assign_sync` | function | 001230_rs_gap_jobs.sql:178 |
 | `_fl_job_sync_one` | function | 001730_flyer_even.sql:100 |
@@ -485,7 +494,7 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `add_violation` | function | 000890_items_quick_violation_docs.sql:140 |
 | `adjust_revenue` | function | 000700_scoring.sql:229 |
 | `adjust_stars` | function | 000700_scoring.sql:157 |
-| `agent_decide` | function | 002030_commit_gate.sql:418 |
+| `agent_decide` | function | 002070_english.sql:252 |
 | `agent_request` | function | 001030_agent.sql:69 |
 | `app_member` | function | 001630_view_as.sql:4 |
 | `apply_star_suggestions` | function | 000740_star_suggest_hot.sql:57 |
@@ -495,10 +504,10 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `busy_bcnb` | function | 002030_commit_gate.sql:123 |
 | `busy_deadline` | function | 001590_busy_thursday.sql:5 |
 | `busy_delete` | function | 000600_modules.sql:262 |
-| `busy_gate` | function | 002030_commit_gate.sql:52 |
+| `busy_gate` | function | 002070_english.sql:177 |
 | `busy_off_decide` | function | 002030_commit_gate.sql:136 |
 | `busy_register` | function | 000840_report_todo_media.sql:47 |
-| `busy_set` | function | 002030_commit_gate.sql:59 |
+| `busy_set` | function | 002070_english.sql:188 |
 | `can_see_staff` | function | 001110_admin_roles.sql:17 |
 | `can_see_task` | function | 000790_tasks_notes_autohide.sql:22 |
 | `check_hot_bonus` | function | 001410_star_bot.sql:88 |
@@ -531,6 +540,10 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `delete_result` | function | 000200_logic.sql:296 |
 | `delete_revenue_adjust` | function | 000700_scoring.sql:241 |
 | `delete_violation` | function | 000890_items_quick_violation_docs.sql:162 |
+| `en_excuse` | function | 002070_english.sql:134 |
+| `en_finish` | function | 002070_english.sql:114 |
+| `en_state` | function | 002070_english.sql:101 |
+| `en_tick` | function | 002070_english.sql:147 |
 | `flyer_board` | function | 001730_flyer_even.sql:157 |
 | `flyer_campaign_delete` | function | 000880_flyer.sql:256 |
 | `flyer_detail_save` | function | 001650_mtk.sql:157 |
@@ -710,6 +723,7 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `daily_results` | table | 000100_core.sql:40 |
 | `day_commits` | table | 002020_day_commit.sql:3 |
 | `day_shots` | table | 001990_day_shots.sql:4 |
+| `en_days` | table | 002070_english.sql:5 |
 | `extra_proposals` | table | 000100_core.sql:58 |
 | `flyer_assign` | table | 000880_flyer.sql:38 |
 | `flyer_campaigns` | table | 000880_flyer.sql:16 |

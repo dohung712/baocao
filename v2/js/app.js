@@ -17,6 +17,7 @@ import { registerSW } from "./push.js";
 import { setViewAs } from "./viewas.js";
 import { applyTheme, openThemes } from "./theme.js";
 import { tabIcon } from "./icons.js";
+import { enPage } from "./en-rule.js";   // D139
 import { initSearch } from "./search.js";   // D45 🔎 tìm kiếm
 import { initTools, runTool, toolOn, pins, tile, editPins } from "./tools.js";   // D74 🧰
 import { initQuick } from "./quick.js";
@@ -42,6 +43,7 @@ const jobs = lazy(() => import("./pages/jobs.js"));
 const duyet = lazy(() => import("./pages/duyet.js"));
 const advisor = lazy(() => import("./pages/advisor.js"));
 const guide = lazy(() => import("./pages/guide.js"));
+const english = lazy(() => import("./pages/english.js"));   // D139
 const top1 = lazy(() => import("./pages/top1.js"));
 const aiHub = lazy(() => import("./pages/ai.js"));
 const qlwork = lazy(() => import("./pages/qlwork.js"));
@@ -99,6 +101,7 @@ const PAGES = [
   { id: "qlwork", icon: "🗂️", label: "Công việc", mod: qlwork, manager: true, more: true, ok: () => true },   // D44: link + file của QL → Drive "Tool Báo Cáo / Công việc"
   { id: "ai", icon: "🤖", label: "Trợ lý AI", mod: aiHub, more: true, nav: () => toolOn("ai"), ok: () => true },
   { id: "top1", icon: "🏆", label: "Trợ Lý top 1", mod: top1, more: true, nav: () => toolOn("top1"), ok: () => true },
+  { id: "english", icon: "🗣️", label: "Tiếng Anh", mod: english, tab: true, nav: () => !isManager(), ok: enPage },   // D139 NV Topzone + QL theo dõi
   { id: "guide", icon: "📖", label: "Hướng dẫn", mod: guide, more: true, ok: () => true },
   { id: "rules", icon: "📜", label: "Rule", mod: rules, more: true },
   { id: "mine", icon: "🙋", label: "Việc của tôi", mod: todayMgr, manager: true, ok: () => true, alias: true },
@@ -169,7 +172,8 @@ async function moreSheet() {
 }
 
 // D128: thanh dưới của NV còn Hôm nay · ➕ Làm nhanh · Sức khỏe (doanh thu, thi đua, xếp hạng chung 1 trang)
-const EMP_TABS = [["today", "🏠", "Hôm nay"], null, ["health", "💚", "Sức khỏe"]];
+// D139: Topzone thêm tab Tiếng Anh (siêu thị khác không có trang này nên thanh dưới giữ 3 nút)
+const EMP_TABS = [["today", "🏠", "Hôm nay"], ["english", "🗣️", "Tiếng Anh"], null, ["health", "💚", "Sức khỏe"]];
 function empTabbar(pages, on) {
   $("#tabbar").innerHTML = EMP_TABS.map((t) => { if (!t) return `<button type="button" class="e-fab" id="btnQuick" aria-label="Làm nhanh">＋</button>`;
     const p = pages.find((x) => x.id === t[0]); return p ? `<button type="button" data-page="${p.id}" class="${on(p) ? "on" : ""}"><span>${tabIcon(p.id) || t[1]}</span>${t[2]}</button>` : ""; }).join("");

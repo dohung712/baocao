@@ -56,6 +56,7 @@ const LIST = [
   ["xep", "🤖", "Xếp ca tự động", 2, "xep ca tu dong rule hrm", P("xepca")],
   ["busy", "📅", "Lịch bận / OFF", 2, "lich ban off nghi dang ky", P("busy")],
   ["vio", "📄", "Biên bản", 2, "bien ban vi pham ky luat", J("cv:vio")],
+  ["english", "🗣️", "Tiếng Anh Topzone", 2, "tieng anh hoc giao tiep khach nuoc ngoai topzone lo trinh 30 ngay tra cau", P("english")],
   ["report", "📝", "Báo cáo ngày", 2, "bao cao ngay nop ho sua pg", P("report")],
   ["history", "🕒", "Báo cáo đã nộp", 2, "lich su bao cao da nop", P("history")],
   ["tiktok", "🎬", "TikTok (kiểu cũ)", 2, "tiktok link video nop", J("cv:tiktok")],
