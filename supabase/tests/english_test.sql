@@ -149,6 +149,22 @@ begin
   perform pg_temp.ok(not (r ->> 'free')::boolean and jsonb_array_length(r -> 'days') = 2, 'chuyển về nhân viên');
   hit := false; begin insert into public.en_days(staff_id, d, n) values ('en1', t + 40, 20), ('en1', t + 40, 21); exception when unique_violation then hit := true; end; perform pg_temp.ok(hit, 'nhân viên vẫn 1 ngày 1 bài');
 end $$;
+-- D147: nhật ký micro. Ghi đúng người, cắt số lạ, xem như người khác thì không ghi vào tên bạn đó, quản lý thấy máy bạn nào chưa nghe được
+do $$ declare g jsonb; q public.en_mic; n int;
+begin
+  delete from public.en_mic; perform pg_temp.as_user('en1@x.vn');
+  perform public.en_mic_log('{"how": "may", "res": "ok", "pct": 500, "wait": 420, "secs": 3.2, "ms": 180, "load": 700, "app": true, "ua": "iPhone"}');
+  select * into q from public.en_mic; perform pg_temp.ok(q.staff_id = 'en1' and q.pct = 100 and q.secs = 3.2 and q.app and q.ua = 'iPhone', 'ghi 1 dòng ' || to_jsonb(q)::text);
+  perform public.en_mic_log('{"how": "may", "res": "mang"}'), public.en_mic_log('{"how": "web", "res": "no-speech"}'); perform public.en_mic_log(jsonb_build_object('how', 'may', 'res', 'NotAllowedError', 'msg', repeat('x', 500)));
+  perform public.en_mic_log('{"how": "lạ", "res": "ok"}'), public.en_mic_log('{}'), public.en_mic_log(null); select count(*), max(length(msg)) into n, q.pct from public.en_mic; perform pg_temp.ok(n = 4 and q.pct = 100, 'bỏ dòng sai, cắt chữ dài ' || n);
+  update public.en_mic set at = now() - interval '1 minute' where res <> 'NotAllowedError';
+  perform pg_temp.as_user('enq@x.vn'); g := (select x -> 'mic' from jsonb_array_elements(public.en_grasp()) x where x ->> 'staff_id' = 'en1'); perform pg_temp.ok(g = '{"n": 4, "ok": 1, "why": "NotAllowedError"}', 'quản lý thấy máy chưa nghe được ' || g::text);
+  perform set_config('request.headers', json_build_object('x-view-as', 'emp:' || encode('en1', 'base64'))::text, true); perform public.en_mic_log('{"how": "may", "res": "ok"}'); perform set_config('request.headers', '', true);
+  perform pg_temp.ok((select count(*) from public.en_mic where staff_id = 'en1') = 4 and (select count(*) from public.en_mic) = 5, 'xem như bạn đó thì không ghi vào tên bạn đó');
+  update public.en_mic set at = now() - interval '31 days'; perform public.en_mic_log('{"how": "may", "res": "ok"}'); perform pg_temp.ok((select count(*) from public.en_mic) = 1, 'quá 30 ngày thì xoá');
+  insert into public.en_mic(staff_id, how, res) select 'en1', 'may', 'im' from generate_series(1, 400); perform pg_temp.as_user('en1@x.vn'); perform public.en_mic_log('{"how": "may", "res": "ok"}'); perform pg_temp.ok((select count(*) from public.en_mic where staff_id = 'en1') = 400, 'máy lỗi lặp thì không ghi mãi');
+  perform pg_temp.ok(not has_function_privilege('anon', 'public.en_mic_log(jsonb)', 'execute') and has_function_privilege('authenticated', 'public.en_mic_log(jsonb)', 'execute'), 'chưa đăng nhập thì không ghi');
+end $$;
 insert into public.en_days(staff_id, d, n) values ('en3', public.vn_today() - 20, 1) on conflict do nothing;   -- en_tick ở trên đã dọn dòng mẫu này
 select pg_temp.as_user('en3@x.vn') \g /dev/null
 set local role authenticated;
@@ -158,6 +174,7 @@ do $$ declare hit boolean := false; begin
   if not hit then raise exception 'FAIL: NV ghi thẳng được'; end if;
   hit := false; begin perform 1 from public.en_cards; exception when insufficient_privilege then hit := true; end; if not hit then raise exception 'FAIL: đọc thẳng en_cards'; end if;
   hit := false; begin perform 1 from public.en_oral; exception when insufficient_privilege then hit := true; end; if not hit then raise exception 'FAIL: đọc thẳng en_oral'; end if;
+  hit := false; begin perform 1 from public.en_mic; exception when insufficient_privilege then hit := true; end; if not hit then raise exception 'FAIL: đọc thẳng en_mic'; end if;
 end $$;
 reset role;
 rollback;

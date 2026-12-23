@@ -10,6 +10,9 @@ export function graspOf(g, days) {
   const f = days.filter((x) => x.first_score != null).map((x) => x.first_score), first = avg(f), oral = g?.oral?.[0] || null;
   return { g, first, oral, v: verdict({ oral, asked: g?.asked, know: g?.know, said: g?.said, say: g?.say, first, firsts: f.length }), week: !!oral && oral.d >= weekStart(vnToday()), can: oralSet({ done: g?.done || [] }).length >= 3 };
 }
+// D147: 2 ngày gần đây bạn đó bấm micro từ 3 lần mà quá nửa máy không nghe được thì báo quản lý, kèm lý do gần nhất
+const WHY = { NotAllowedError: "chưa bấm Cho phép micro", mang: "mạng yếu, chưa tải xong bộ nghe", may: "máy không chạy được bộ nghe", im: "nói nhỏ hoặc chỗ ồn", treo: "chưa bấm Cho phép, hoặc cần đóng hẳn tool rồi mở lại" };
+export const micLine = (g) => (g?.mic?.n >= 3 && g.mic.ok * 2 < g.mic.n ? `<small class="c-x">Micro chưa nghe được: ${g.mic.n - g.mic.ok}/${g.mic.n} lần, ${WHY[g.mic.why] || "micro bận hoặc bị tắt tiếng"}</small>` : "");
 const nums = (l) => `<dl class="en-nums en-nums2">${l.map(([t, v]) => `<div><dt>${t}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
 export const oralLine = (o) => (o ? `Đạt ${o.ok}/${o.total} ngày ${dm(o.d)}` : "Chưa kiểm tra lần nào");
 // Khối Nắm bài trong thẻ của từng bạn
