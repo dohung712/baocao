@@ -7,11 +7,11 @@ create or replace function pg_temp.fails(q text, like_ text) returns void langua
 insert into public.staff(id, name, dept) values ('gr1', 'Gr Một', 'Topzone'), ('gr2', 'Gr Hai', 'Topzone'), ('gr3', 'Gr Ba', 'TGDĐ'), ('gr9', 'Gr Chín', 'Quản Lý');
 select set_config('app.claim_admin', '1', true) \g /dev/null
 insert into public.memberships(email, role, staff_id, stores, active) values ('gr1@x.vn', 'employee', 'gr1', '{Topzone}', true), ('gr2@x.vn', 'employee', 'gr2', '{Topzone}', true), ('gr3@x.vn', 'employee', 'gr3', '{TGDĐ}', true), ('grq@x.vn', 'owner', 'gr9', '{}', true);
-delete from public.greview_days; delete from public.greview_custs; delete from public.greview_log;
+delete from public.greview_days; delete from public.greview_custs; delete from public.greview_log; delete from public.greview_hits; delete from public.greview_claims;
 update public.settings set value = jsonb_build_object('on', true, 'goal', 1000, 'from', public.vn_today() - 10, 'to', public.vn_today() + 89, 'old', 2, 'depts', '["Topzone"]'::jsonb, 'place', 'x') where key = 'GREVIEW';
 insert into public.greview_days(d, total, rating) values (public.vn_today() - 10, 40, 4.3), (public.vn_today() - 7, 50, 4.3), (public.vn_today() - 1, 80, 4.4);
 do $$
-declare r jsonb; i bigint; t date := public.vn_today();
+declare r jsonb; i bigint; j bigint; c1 text; c2 text; t date := public.vn_today();
 begin
   -- quản lý nạp khách cũ: trùng trong danh sách, trùng lần sau, số sai
   perform pg_temp.as_user('grq@x.vn');
@@ -48,6 +48,34 @@ begin
   perform pg_temp.as_user('grq@x.vn'); r := public.greview_board();
   perform pg_temp.ok((select (x ->> 'inv')::int = 1 and (x ->> 'served')::int = 2 and (x ->> 'old')::int = 1 from jsonb_array_elements(r -> 'today') x where x ->> 'id' = 'gr1'), 'bảng QL ' || r::text);
   perform pg_temp.ok((r #>> '{pool,all}')::int = 3 and (r #>> '{pool,sent}')::int = 1, 'đếm khách cũ');
+  -- D138: mã riêng, máy chủ tự đếm khách mở mã
+  perform pg_temp.as_user('gr1@x.vn'); c1 := public.greview_mine() ->> 'code'; perform pg_temp.ok(c1 ~ '^[a-z0-9]{5}$' and c1 = public.greview_mine() ->> 'code', 'mã riêng, gọi lại không đổi');
+  perform pg_temp.as_user('gr2@x.vn'); c2 := public.greview_mine() ->> 'code'; perform pg_temp.ok(c1 <> c2, 'mỗi bạn 1 mã');
+  perform pg_temp.ok(public.greview_hit(c1, 's', 'may00000001') and not public.greview_hit(c1, 's', 'may00000001') and not public.greview_hit(c2, 'q', 'may00000001'), '1 máy khách tính 1 lần, cho bạn đầu tiên');
+  perform pg_temp.ok(not public.greview_hit('zzzzz', 's', 'may00000002') and not public.greview_hit(c1, 'x', 'may00000002') and not public.greview_hit(c1, 's', 'A;--') and not public.greview_hit(null, null, null), 'mã lạ, kênh lạ, máy lạ: bỏ qua');
+  perform pg_temp.ok(public.greview_hit(c1, 'o', 'may00000003') and public.greview_hit('quay', 'b', 'may00000004'), 'khách cũ, bảng để bàn');
+  update public.greview_hits set at = now() - interval '31 days', d = t - 31 where dev = 'may00000001'; perform pg_temp.ok(public.greview_hit(c2, 'q', 'may00000001'), 'quá 30 ngày tính lại');
+  -- khai đánh giá, quản lý duyệt
+  perform pg_temp.as_user('gr1@x.vn'); r := public.greview_claim('  Trần   Bình '); i := (r #>> '{claims,0,id}')::bigint;
+  perform pg_temp.ok(r #>> '{claims,0,name}' = 'Trần Bình' and r #>> '{claims,0,st}' = 'new' and (r ->> 'ok')::int = 0 and (r ->> 'hits')::int = 1, 'khai xong thì chờ duyệt ' || r::text);
+  perform pg_temp.fails('select public.greview_claim(''trần bình'')', '%đã ghi khách%'); perform pg_temp.fails('select public.greview_claim('' '')', '%Ghi đúng tên%');
+  perform pg_temp.fails(format('select public.greview_check(%s, ''ok'')', i), '%Chỉ quản lý%');
+  perform pg_temp.as_user('gr3@x.vn'); perform pg_temp.fails('select public.greview_claim(''Ai Đó'')', '%Topzone%');
+  perform pg_temp.as_user('gr2@x.vn'); perform pg_temp.fails(format('select public.greview_claim_del(%s)', i), '%không xóa%'); r := public.greview_claim('Trần Bình'); j := (r #>> '{claims,0,id}')::bigint;
+  update public.greview_hits set at = now() - interval '2 days' where staff_id = 'gr2';
+  perform pg_temp.as_user('grq@x.vn'); r := public.greview_board();
+  perform pg_temp.ok(jsonb_array_length(r -> 'claims') = 2 and (select x ->> 'hit' is not null and x ->> 'dup' = 'Gr Hai' from jsonb_array_elements(r -> 'claims') x where (x ->> 'id')::bigint = i)
+    and (select x ->> 'hit' is null and x ->> 'dup' = 'Gr Một' from jsonb_array_elements(r -> 'claims') x where (x ->> 'id')::bigint = j), 'báo trùng tên, không có khách mở mã ' || (r -> 'claims')::text);
+  perform public.greview_check(i, 'ok'); perform public.greview_check(j, 'no'); perform pg_temp.fails('select public.greview_check(-1, ''ok'')', '%đã xóa%'); r := public.greview_board();
+  perform pg_temp.ok((r #>> '{rec,ok}')::int = 1 and (r #>> '{rec,wait}')::int = 0 and (r #>> '{rec,grew}')::int = 61 and (r ->> 'desk')::int = 1, 'đối chiếu với map ' || (r -> 'rec')::text);
+  perform pg_temp.ok((select (x ->> 'ok')::int = 1 and (x ->> 'hits')::int = 1 and (x ->> 'opened')::int = 1 and not (x ->> 'off')::boolean from jsonb_array_elements(r -> 'today') x where x ->> 'id' = 'gr1')
+    and (select (x ->> 'ok')::int = 0 and (x ->> 'no')::int = 1 and (x ->> 'off')::boolean from jsonb_array_elements(r -> 'today') x where x ->> 'id' = 'gr2'), 'từng bạn ' || (r -> 'today')::text);
+  perform pg_temp.ok(jsonb_array_length(r -> 'codes') >= 2, 'mã để in thẻ');
+  perform pg_temp.as_user('gr1@x.vn'); perform pg_temp.fails(format('select public.greview_claim_del(%s)', i), '%không xóa%'); r := public.greview_claim('Lê C'); r := public.greview_claim_del((r #>> '{claims,0,id}')::bigint); perform pg_temp.ok(jsonb_array_length(r -> 'claims') = 1, 'xóa khi chưa duyệt');
+  perform pg_temp.fails('select public.greview_contact_save(''A'', ''0901234567'')', '%Chỉ quản lý%'); perform pg_temp.as_user('grq@x.vn');
+  perform pg_temp.fails('select public.greview_contact_save(''A'', ''123'')', '%đủ 10 số%'); r := public.greview_contact_save(' An ', '0901 234 567'); perform pg_temp.ok(r ->> 'who' = 'An' and r ->> 'tel' = '0901234567' and r ->> 'place' = 'x', 'tên, số trên thẻ');
+  perform pg_temp.ok(not has_function_privilege('anon', 'public.greview_hit(text,text,text)', 'execute') and not has_function_privilege('authenticated', 'public.greview_hit(text,text,text)', 'execute') and has_function_privilege('service_role', 'public.greview_hit(text,text,text)', 'execute')
+    and not has_function_privilege('authenticated', 'public._greview_code(text)', 'execute') and not has_function_privilege('anon', 'public.greview_claim(text)', 'execute') and not has_table_privilege('authenticated', 'public.greview_hits', 'select') and not has_table_privilege('authenticated', 'public.greview_claims', 'select'), 'quyền D138');
   r := public.greview_cfg_save(5, t + 30, 800); perform pg_temp.ok((r ->> 'old')::int = 5 and r ->> 'place' = 'x', 'lưu cài đặt, giữ phần khác');
   perform pg_temp.ok(public.greview_export() -> 'stat' is not null, 'ảnh sáng');
   perform pg_temp.ok(not has_function_privilege('anon', 'public.greview_mine()', 'execute') and not has_function_privilege('authenticated', 'public.greview_export()', 'execute') and not has_function_privilege('authenticated', 'public._greview_stat()', 'execute'), 'quyền gọi hàm');

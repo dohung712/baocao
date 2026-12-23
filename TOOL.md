@@ -224,6 +224,7 @@ tErrAlert báo cả dòng tự sửa. |
 | D134 | **Nút Tải 5 ảnh ở Sức khỏe** (23/12, chủ quản). Sáng 23/12 máy chủ xuất số lúc 07:22 nhưng máy ở siêu thị không vẽ (nhật ký `Xuat-Anh/nhat-ky.txt` dừng ở 22/12). Nút `[data-pics]` đầu trang (`pages/health.js`, chỉ QL) → `v2/js/day-pics.js` `savePics` → `notify {mode: export_files}` (`exportImages(cfg, true, true)`: chỉ dựng SVG rồi trả về, không gửi Drive, không ghi `notify_log`) → máy đang mở tool vẽ PNG 1,5× và lưu 5 file, tên giống ảnh trong Dropbox; iPhone mở bảng chia sẻ. Thử: `tests/export_test.mjs`, `ui/run21.mjs` (`REAL=<file .anh.json>` để vẽ bộ số thật) |
 | D135 | **5 ảnh sáng tự gửi Telegram** (23/12, chủ quản), không cần máy ở siêu thị. `_shared/pics-tg.ts`: tick của `notify` gọi `picsDue` mỗi 5 phút (mục `pics5` trong `ITEMS`, giờ cài = giờ sớm nhất): đủ doanh thu + thi đua 2 siêu thị + thẻ NV của hôm qua thì gửi, trễ nhất 09:30 (`MAIL_LATE`) gửi phần đang có; lần đầu thiếu số siêu thị thì khi đủ gửi thêm 1 lần (tối đa 2 lần / ngày). `notify {mode: pics_run}` chạy nền, vẽ từng ảnh bằng `{mode: draw}` (mỗi lượt 2 giây xử lý, dùng `renderPng` của D122), gửi 1 album `sendMediaGroup` tới `NOTIFY_CHAT_IDS`; nơi thứ 2 dùng lại `file_id`. `notify_log` kind `pics5` giữ chỗ trước khi gửi (chống trùng), `pics5-error` tối đa 3 lần / ngày rồi nhắn 1 tin. Thử không gửi: `{mode: pics_run, dry: true}` (cần `x-cron-secret`). Bật / tắt, Gửi ngay: Quản lý → Telegram. Test: `tests/pics_test.mjs` |
 | D136 | **Việc hôm nay lên đầu trang NV + mục Việc trễ cho QL** (23/12, chủ quản). Từ D126 việc của NV nằm trong mục gập giữa trang nên NV báo không thấy việc; bảng việc và ảnh gửi LINE chỉ tính trong ngày nên việc trễ hôm trước không hiện. NV: `pages/emp.js` `drawHome` khối `.ev` đầu trang, luôn mở, việc trễ trên cùng; mở trang là đã xem (`job_seen`); nút ➕ báo giờ mở khi việc chưa tới giờ nộp. QL: `v2/js/jobs-late.js` (`loadLate` 7 ngày, bỏ việc đã báo lần 2 / cho nộp bù; `lateTab` = Việc → Theo dõi → Việc trễ, `lateLine` = dòng `.hn-late` ở `pages/qlhome.js`, `carryHtml` = dòng chưa nộp từ hôm trước trong `job-board.js`). Việc Thi đua (`combo.k = td`) gắn cam kết đang chạy thì `job_tick` không khoá sau 24 giờ, đúng thiết kế. Test: `tests/ui/run22.mjs` |
+| D138 | **Đánh giá Google: chỉ dùng số kiểm được** (23/12, chủ quản: số NV tự bấm không kiểm soát được). Bỏ 4 nút tự bấm của D137 (bảng `greview_log` chỉ còn ghi khách cũ đã nhắn; `greview_tap` giữ cho máy còn chạy bản cũ). 3 lớp số: (1) **khách mở mã, máy đếm**: mỗi NV 1 mã ngẫu nhiên (`greview_codes`, `quay` = mã chung bảng để bàn), mã QR / link `baocao/g/?<mã>-<kênh>` (q màn hình, s thẻ điện thoại, t thẻ túi, z Zalo khách mới, o Zalo khách cũ, b bảng) → `g/index.html` ghi 1 lượt qua Edge Function `greview` (công khai, chỉ ghi) → `greview_hit` (service_role; 1 máy khách / 30 ngày, tối đa 200 / mã / ngày) rồi LUÔN sang trang đánh giá Google; (2) **đánh giá NV khai** tên khách hiện trên Google (`greview_claims`, `greview_claim`), QL mở map duyệt từng cái (`greview_check` ok / no), báo trùng tên và "24 giờ trước không có khách mở mã"; (3) **đối chiếu** `rec`: map tăng bao nhiêu, đã duyệt bao nhiêu, còn bao nhiêu chưa rõ của ai. Mở mã KHÔNG phải là đã đánh giá; đây là đối chiếu nguồn, vẫn không giao chỉ tiêu, không gắn sao (luật Google). In thẻ mã riêng: nút trong thẻ QL (`greview-print.js`), mã QR tự tạo `qr.js` (ô góc phải vuông). Đổi link Google thì sửa cả `g/index.html`. Thử như D137 |
 | D137 | **Đánh giá Google Topzone** (23/12, chủ quản): 52 → 1000 đánh giá tới hết 23/03/2027. Luật Google (Maps UGC policy): mời mọi khách, không quà, không lọc khách hài lòng, không nhờ ghi tên NV, **không giao chỉ tiêu số đánh giá cho NV** → tool chỉ đếm lượt mời / khách đã phục vụ, không gắn sao. `v2/js/greview.js`: `mountMine` = thẻ NV Topzone trên Hôm nay (`#empGreview`: mã QR, thẻ, tin Zalo, chưa mời được, khách cũ), `mountMgr` = thẻ QL (`[data-k=greview]`: nhập số map mỗi sáng, nhịp, dự kiến, nạp khách cũ dán từ Excel, cài đặt). SQL 002050: `greview_days` / `greview_custs` / `greview_log` chỉ đọc qua hàm; khách cũ chia `old` người / bạn / ngày có ca, giữ quá 3 ngày thì chia lại, `stop` = không nhắn nữa. Cài đặt `GREVIEW` {on, goal, from, to, old, depts, place}; tắt: `on: false`. Ảnh `6 Đánh giá Google` (`greviewImg`, `greview_export`) đi cùng 5 ảnh sáng (Telegram, Dropbox, nút tải). Thử: `greview_test.sql`, `greview_test.mjs`, `ui/run23.mjs` (không cần Postgres) |
 | D128 | **Sức khỏe: 1 trang cho Doanh thu + Thi đua + Xếp hạng** (19/12, chủ quản yêu cầu): `#health`, địa chỉ cũ `#dt` `#td` `#rk` `#num` `#mon` nhảy tới đúng phần; `#store` = số BI đầy đủ (mở từ trong trang). QL vẽ ở `pages/health.js`, NV vẽ ở `emp.js` `drawHealth` (số của mình trước), cùng dùng `conStore` / `rankHtml` / `shell` / `bindNav`. Số từng NV lấy từ RPC `staff_board` (cả siêu thị xem được), tính ở `lib-health.js` (thử: `health_test.mjs`): % môn trên thẻ là % đã đạt → × số ngày / ngày đã qua = dự kiến; bỏ dòng tổng siêu thị; môn "Chưa có số liệu" chỉ lấy đủ `contest_total`. Xếp hạng: doanh thu theo % dự kiến; thi đua theo số môn dự kiến ≥ 100% / tổng số môn; Top / Bottom tối đa 3 mỗi bên, lọc theo siêu thị. Thanh dưới NV: Hôm nay · ＋ · Sức khỏe; điểm thưởng cũ ở `#score`. Trang `mon.js` bỏ. |
 | D125 | **🎚️ Mức min từng NV** (19/12, đợt 2/3): Nhân viên → Mức min (`#minset`, `minset.js`): mức chung của tháng + mức riêng từng NV (% target BI, 50–300), tháng này và tháng sau; để trống = mức chung, chưa đặt gì = 115% (`goal.js` `MIN_DEFAULT`). Lưu setting `STAFF_MIN = {"2026-12": {all, "<mã NV>"}}`, chỉ chủ quản lưu được (RLS `settings`). Đọc qua `minOf(id, ym)`; số cần mỗi ngày lấy từ `staffGaps` (`qlhome.js`) |
@@ -408,9 +409,11 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `_flyer_mgr` | function | 000880_flyer.sql:87 |
 | `_fold` | function | 001360_search_all.sql:11 |
 | `_greview_cfg` | function | 002050_greview.sql:31 |
+| `_greview_code` | function | 002060_greview_track.sql:29 |
 | `_greview_me` | function | 002050_greview.sql:58 |
+| `_greview_own` | function | 002060_greview_track.sql:69 |
 | `_greview_ql` | function | 002050_greview.sql:118 |
-| `_greview_staff` | function | 002050_greview.sql:52 |
+| `_greview_staff` | function | 002060_greview_track.sql:53 |
 | `_greview_stat` | function | 002050_greview.sql:35 |
 | `_guide_rank` | function | 001070_guide_private.sql:15 |
 | `_hm_min` | function | 001120_pg_week.sql:25 |
@@ -546,12 +549,17 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `fund_log` | function | 000770_fund.sql:79 |
 | `fund_save` | function | 001390_fund_5min.sql:3 |
 | `fund_summary` | function | 000920_fund_notify.sql:3 |
-| `greview_board` | function | 002050_greview.sql:122 |
+| `greview_board` | function | 002060_greview_track.sql:142 |
 | `greview_cfg_save` | function | 002050_greview.sql:158 |
+| `greview_check` | function | 002060_greview_track.sql:121 |
+| `greview_claim` | function | 002060_greview_track.sql:101 |
+| `greview_claim_del` | function | 002060_greview_track.sql:112 |
+| `greview_contact_save` | function | 002060_greview_track.sql:131 |
 | `greview_day_save` | function | 002050_greview.sql:131 |
 | `greview_export` | function | 002050_greview.sql:169 |
+| `greview_hit` | function | 002060_greview_track.sql:40 |
 | `greview_import` | function | 002050_greview.sql:144 |
-| `greview_mine` | function | 002050_greview.sql:68 |
+| `greview_mine` | function | 002060_greview_track.sql:75 |
 | `greview_old` | function | 002050_greview.sql:108 |
 | `greview_tap` | function | 002050_greview.sql:94 |
 | `guide_ack` | function | 001060_guide.sql:20 |
@@ -716,8 +724,11 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `flyer_routes` | table | 000880_flyer.sql:4 |
 | `flyer_tasks` | table | 000880_flyer.sql:26 |
 | `fund_tx` | table | 000770_fund.sql:5 |
+| `greview_claims` | table | 002060_greview_track.sql:15 |
+| `greview_codes` | table | 002060_greview_track.sql:6 |
 | `greview_custs` | table | 002050_greview.sql:10 |
 | `greview_days` | table | 002050_greview.sql:6 |
+| `greview_hits` | table | 002060_greview_track.sql:8 |
 | `greview_log` | table | 002050_greview.sql:17 |
 | `guide_content` | table | 001070_guide_private.sql:5 |
 | `guide_progress` | table | 001060_guide.sql:4 |

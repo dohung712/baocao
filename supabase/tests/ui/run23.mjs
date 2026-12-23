@@ -1,7 +1,8 @@
 // Kiểm thử D137 (Đánh giá Google), chạy cả trang thật với máy chủ giả trong bộ nhớ: không cần Postgres, không gọi mạng.
 //   node supabase/tests/ui/run23.mjs     (CHANNEL=msedge khi máy chưa cài Chromium của Playwright, PW=<đường dẫn thư viện playwright>)
-//  • NV Topzone: đưa mã QR → tính 1 lượt; bớt lượt; khách cũ mở đúng Zalo, chép đúng tin, bấm Đã nhắn thì hết khỏi danh sách. NV TGDĐ không thấy thẻ
-//  • QL: nhập số trên map, thấy cần bao nhiêu / ngày, dán khách cũ từ Excel, sửa cài đặt
+//  • Khách mở mã: ghi đúng mã + kênh rồi sang Google, máy chủ hỏng vẫn sang
+//  • NV Topzone: mã QR riêng, ghi khách vừa đăng → chờ duyệt, xóa được; khách cũ mở đúng Zalo, chép đúng tin, bấm Đã nhắn thì hết khỏi danh sách. NV TGDĐ không thấy thẻ
+//  • QL: duyệt đánh giá, thấy số lệch với map, in thẻ mã riêng, nhập số trên map, thấy cần bao nhiêu / ngày, dán khách cũ từ Excel, sửa cài đặt
 import { createRequire } from "node:module";
 import http from "node:http";
 import { readFileSync, existsSync } from "node:fs";
@@ -25,14 +26,18 @@ export const createClient = () => ({ from: (t) => new Q(t), rpc: async (fn, a = 
   storage: { from: () => ({ createSignedUrl: async () => ({ data: null }) }) }, channel: () => { const c = { on: () => c, subscribe: () => c }; return c; }, removeChannel() {} });`;
 
 const stat = (total, today) => ({ goal: 1000, to: "2027-03-23", left: 91, total, rating: 4.3, low: today ? 2 : 0, at: today ? "2026-12-24" : "2026-12-23", today, gain: today ? total - 52 : null, prev: today ? "2026-12-23" : null, pace: today ? total - 52 : null, need: Math.round((1000 - total) / 9.1) / 10, fc: today ? total + (total - 52) * 91 : null });
-const db = { served: 0, inv: 0, old: 0, st: stat(52, false), cfg: { on: true, goal: 1000, to: "2027-03-23", old: 8, place: "ChIJ58g7K_4ZQjERQXt-VF4cNzI" }, pool: { all: 0, left: 0, sent: 0, stop: 0 },
+const iso = (m) => new Date(Date.now() - m * 60000).toISOString();
+const db = { hits: 3, ok: 4, old: 0, mine: [], cl: [{ id: 21, name: "Phạm <Hoa>", at: iso(30), st: "new", staff: "Nguyễn Minh Hiếu", hit: iso(40), dup: null }, { id: 22, name: "Đỗ Nam", at: iso(20), st: "new", staff: "Võ Thị Lan", hit: null, dup: "Nguyễn Minh Hiếu" }], st: stat(52, false), cfg: { on: true, goal: 1000, to: "2027-03-23", old: 8, place: "ChIJ58g7K_4ZQjERQXt-VF4cNzI" }, pool: { all: 0, left: 0, sent: 0, stop: 0 },
   custs: [{ id: 7, name: "Trần <Bình>", phone: "0901234567", item: "iPhone 17", bought: "2026-12-10" }, { id: 8, name: "", phone: "0912345678", item: "", bought: null }] };
 const rpc = (fn, a) => {
-  calls.push([fn, a]); const cnt = () => ({ served: db.served, inv: db.inv, old: db.old });
+  calls.push([fn, a]); const cnt = () => ({ code: "a7f2c", hits: db.hits, ok: db.ok, old: db.old, claims: db.mine });
   if (fn === "greview_mine") return db.tgdd ? { on: false } : { on: true, place: db.cfg.place, stat: db.st, custs: db.custs, ...cnt() };
-  if (fn === "greview_tap") { if (a.p_kind === "undo") { db.served--; db.inv--; } else { db.served++; if (a.p_kind !== "no") db.inv++; } return cnt(); }
+  if (fn === "greview_claim") { if (/trùng/.test(a.p_name)) return { __err: "Bạn đã ghi khách này rồi." }; db.mine = [{ id: 31, name: a.p_name, at: iso(0), st: "new" }, ...db.mine]; return cnt(); }
+  if (fn === "greview_claim_del") { db.mine = db.mine.filter((c) => c.id !== a.p_id); return cnt(); }
+  if (fn === "greview_check") { db.cl.find((c) => c.id === a.p_id).st = a.p_st; return { status: "success" }; }
+  if (fn === "greview_contact_save") { db.cfg = { ...db.cfg, who: a.p_name, tel: a.p_phone.replace(/\D/g, "") }; return db.cfg; }
   if (fn === "greview_old") { db.custs = db.custs.filter((c) => c.id !== a.p_id); if (a.p_st === "sent") db.old++; return { status: "success" }; }
-  if (fn === "greview_board") { const l = [{ id: "n1", name: "Nguyễn Minh Hiếu", served: 7, inv: 5, old: 8 }, { id: "n3", name: "Võ Thị Lan", served: 0, inv: 0, old: 0 }]; return { cfg: db.cfg, stat: db.st, today: l, yest: l, week: l, pool: db.pool, days: [] }; }
+  if (fn === "greview_board") { const l = [{ id: "n1", name: "Nguyễn Minh Hiếu", hits: 7, opened: 2, old: 8, ok: 2, wait: 1, no: 0, fast: 0 }, { id: "n3", name: "Võ Thị Lan", hits: 9, opened: 0, old: 0, ok: 0, wait: 1, no: 1, fast: 5 }, { id: "n4", name: "Hồ Ba", hits: 0, opened: 0, old: 0, ok: 0, wait: 0, no: 0, fast: 0, off: true }]; return { cfg: db.cfg, claims: db.cl, codes: [{ id: "n1", name: "Nguyễn Minh Hiếu", code: "a7f2c" }, { id: "n3", name: "Võ Thị Lan", code: "b1111" }], desk: 2, rec: { from: "2026-12-23", at: "2026-12-24", grew: db.st.total - 52, ok: db.cl.filter((c) => c.st === "ok").length, wait: 0 }, stat: db.st, today: l, yest: l, week: l, pool: db.pool, days: [] }; }
   if (fn === "greview_day_save") { db.st = stat(a.p_total, true); return db.st; }
   if (fn === "greview_import") { db.pool = { all: a.p_rows.length, left: a.p_rows.length, sent: 0, stop: 0 }; return { added: a.p_rows.length, dup: 0, bad: 0 }; }
   if (fn === "greview_cfg_save") { db.cfg = { ...db.cfg, old: a.p_old, to: a.p_to, goal: a.p_goal }; return db.cfg; }
@@ -50,22 +55,34 @@ const wide = (p) => p.evaluate(() => document.documentElement.scrollWidth - inne
 const shut = (p) => p.evaluate(() => { const m = document.querySelector("#modal"); if (m && !m.hidden) m.click(); });   // cửa sổ hướng dẫn tự hiện
 try {
   let p = await open("n1@x.vn"); await p.waitForSelector("#empGreview:not([hidden]) .gr-tap", { timeout: 15000 }); await p.waitForTimeout(1800); await shut(p);
-  const card = p.locator("#empGreview"); assert.match(await card.textContent(), /Chưa ghi khách nào/); assert.doesNotMatch(await card.innerHTML(), /<bình>/i);
-  await p.click('[data-gr="qr"]'); await p.waitForSelector(".gr-qr img"); assert.ok(await p.locator(".gr-qr img").evaluate((i) => i.complete && i.naturalWidth > 0), "mã QR hiện được"); assert.match(await p.locator(".gr-qr").textContent(), /Cảm ơn anh\/chị đã ghé TopZone/, "có lời cảm ơn khách"); await p.screenshot({ path: OUT + "/d137-qr.png" });
-  await p.click('.gr-qr [data-v="cancel"]'); assert.equal(db.served, 0, "đóng thì không tính"); await p.click('[data-gr="qr"]'); await p.click('.gr-qr [data-v="ok"]'); await p.waitForFunction(() => /Đã mời 1\/1/.test(document.querySelector("#empGreview").textContent));
-  await p.click('[data-gr="no"]'); await p.waitForFunction(() => /Đã mời 1\/2/.test(document.querySelector("#empGreview").textContent));
-  await p.click('[data-gr="card"]'); await p.waitForFunction(() => /2\/3/.test(document.querySelector("#empGreview").textContent)); await p.click('[data-gr="undo"]'); await p.waitForFunction(() => /1\/2/.test(document.querySelector("#empGreview").textContent));
+  const card = p.locator("#empGreview"); assert.match(await card.textContent(), /4 đánh giá đã duyệt/); assert.match(await card.textContent(), /Hôm nay 3 khách/); assert.doesNotMatch(await card.innerHTML(), /<bình>/i);
+  await p.click('[data-gr="qr"]'); await p.waitForSelector(".gr-qr svg"); assert.match(await p.locator(".gr-qr").textContent(), /Cảm ơn anh\/chị đã ghé TopZone/, "có lời cảm ơn khách"); await p.waitForTimeout(400); await p.screenshot({ path: OUT + "/d137-qr.png" });
+  db.hits = 5; await p.click('.gr-qr [data-v="cancel"]'); await p.waitForFunction(() => /Hôm nay 5 khách/.test(document.querySelector("#empGreview").textContent));
+  await p.click('[data-gr="claim"]'); await p.waitForTimeout(150); await p.fill('#modalBody [name="name"]', "Tạ <Lý>"); await p.click('#modalBody [data-v="submit"]'); await p.waitForFunction(() => /Tạ <Lý>.*Chờ quản lý xem/.test(document.querySelector("#empGreview").textContent));
+  await p.click('[data-gr="claim"]'); await p.waitForTimeout(150); await p.fill('#modalBody [name="name"]', "trùng"); await p.click('#modalBody [data-v="submit"]'); await p.waitForFunction(() => /đã ghi khách/.test(document.querySelector("#toast").textContent));
   await p.click(".gr-old summary"); const [z] = await Promise.all([p.waitForEvent("popup"), p.click('[data-id="7"] [data-old="open"]')]); await z.waitForURL(/zalo\.me\/0901234567/); await z.close();
-  await p.waitForSelector('[data-id="7"] [data-old="sent"]'); await p.bringToFront(); const clip = await p.evaluate(() => navigator.clipboard.readText()); assert.match(clip, /anh\/chị Trần <Bình>, em Hiếu/); assert.match(clip, /placeid=ChIJ58g7K_4ZQjERQXt-VF4cNzI/);
+  await p.waitForSelector('[data-id="7"] [data-old="sent"]'); await p.bringToFront(); const clip = await p.evaluate(() => navigator.clipboard.readText()); assert.match(clip, /anh\/chị Trần <Bình>, em Hiếu/); assert.match(clip, /\/g\/\?a7f2c-o/);
   await card.scrollIntoViewIfNeeded(); await p.screenshot({ path: OUT + "/d137-nv.png" }); assert.ok((await wide(p)) <= 0, "không tràn ngang");
-  await p.click('[data-id="7"] [data-old="sent"]'); await p.waitForFunction(() => !document.querySelector('[data-id="7"]')); assert.deepEqual(calls.filter((c) => c[0] === "greview_old").at(-1)[1], { p_id: 7, p_st: "sent" }); assert.ok(await p.locator(".gr-old").evaluate((d) => d.open), "danh sách vẫn mở"); await p.context().close();
+  await p.click('[data-id="7"] [data-old="sent"]'); await p.waitForFunction(() => !document.querySelector('[data-id="7"]')); assert.deepEqual(calls.filter((c) => c[0] === "greview_old").at(-1)[1], { p_id: 7, p_st: "sent" }); assert.ok(await p.locator(".gr-old").evaluate((d) => d.open), "danh sách vẫn mở");
+  await p.click('[data-gr="del"]'); await p.waitForFunction(() => !/Tạ/.test(document.querySelector("#empGreview").textContent)); await p.context().close();
+  for (const dead of [false, true]) {   // trang khách mở từ mã QR
+    const c = await b.newContext({ viewport: { width: 390, height: 700 } }), g = await c.newPage(), sent = []; await c.route((u) => u.hostname !== "localhost", (r) => { const u = r.request().url(); if (/functions\/v1\/greview/.test(u)) { sent.push(r.request().postData()); return dead ? r.abort() : r.fulfill({ status: 204 }); } return r.fulfill({ contentType: "text/html", body: "google" }); });
+    const G0 = URL0.replace("/v2/", "/g/"); await g.goto(G0 + "?a7f2c-s&zarsrc=1").catch(() => {}); await g.waitForURL(/google\.com\/local\/writereview\?placeid=ChIJ58g7K_4ZQjERQXt-VF4cNzI/); await g.goto(G0 + "?quay-b").catch(() => {}); await g.waitForURL(/google\.com/); await g.waitForTimeout(200);
+    const [x, y] = sent.map((s) => JSON.parse(s)); assert.deepEqual([x.c, x.h, y.c, y.h], ["a7f2c", "s", "quay", "b"]); assert.match(x.v, /^[a-z0-9]{20}$/); assert.equal(x.v, y.v, "cùng máy thì cùng mã máy");
+    sent.length = 0; await g.goto(G0).catch(() => {}); await g.waitForURL(/google\.com/); assert.equal(sent.length, 0, "không có mã thì không ghi"); await c.close();
+  }
 
   const before = calls.length; db.tgdd = true; p = await open("n2@x.vn"); await p.waitForSelector("#empGreview", { state: "attached", timeout: 15000 }); await p.waitForTimeout(500); assert.ok(calls.slice(before).some((c) => c[0] === "greview_mine")); assert.ok(await p.locator("#empGreview").isHidden(), "TGDĐ không thấy thẻ"); await p.context().close();
 
   p = await open("q1@x.vn"); await p.waitForSelector('[data-k="greview"]:not([hidden]) .gr-day', { timeout: 15000 }); await p.waitForTimeout(1800); await shut(p); const m = p.locator('[data-k="greview"]');
   assert.match(await m.textContent(), /Cần 10,4 đánh giá mỗi ngày/); await p.fill('.gr-day [name="total"]', "abc"); await p.click('[data-grm="save"]'); await p.waitForFunction(() => /Nhập tổng số/.test(document.querySelector("#toast").textContent)); assert.ok(!calls.some((c) => c[0] === "greview_day_save"));
   await p.fill('.gr-day [name="total"]', "64"); await p.fill('.gr-day [name="rating"]', "4,4"); await p.fill('.gr-day [name="low"]', "2"); await p.click('[data-grm="save"]'); await p.waitForFunction(() => !document.querySelector(".gr-day") && /64/.test(document.querySelector(".gr-top").textContent));
-  assert.deepEqual(calls.filter((c) => c[0] === "greview_day_save").at(-1)[1], { p_total: 64, p_rating: 4.4, p_low: 2 }); assert.match(await m.textContent(), /2 đánh giá 1–3 sao mới/); assert.match(await m.textContent(), /5\/7/);
+  assert.deepEqual(calls.filter((c) => c[0] === "greview_day_save").at(-1)[1], { p_total: 64, p_rating: 4.4, p_low: 2 }); assert.match(await m.textContent(), /2 đánh giá 1–3 sao mới/); assert.match(await m.textContent(), /7 khách mở mã, báo nhắn 8 khách cũ, 2 khách mở link/); assert.match(await m.textContent(), /5 lượt mở dồn dập/); assert.match(await m.textContent(), /Hồ Banghỉ/);
+  assert.match(await m.textContent(), /2 đánh giá chờ duyệt/); assert.match(await m.textContent(), /không có khách nào mở mã/); assert.match(await m.textContent(), /Nguyễn Minh Hiếu|Minh Hiếu/); assert.doesNotMatch(await m.innerHTML(), /<hoa>/i);
+  await m.screenshot({ path: OUT + "/d138-duyet.png" }); await p.click('[data-grm="ok"][data-id="21"]'); await p.waitForFunction(() => /1 đánh giá chờ duyệt/.test(document.querySelector('[data-k="greview"]').textContent)); assert.match(await m.textContent(), /map tăng 12. Đã duyệt 1 của nhân viên. Còn 11 chưa rõ/);
+  await p.click('[data-grm="no"][data-id="22"]'); await p.waitForFunction(() => /Không có đánh giá nào chờ duyệt/.test(document.querySelector('[data-k="greview"]').textContent)); await p.click(".gr-did summary"); await p.click('[data-grm="new"][data-id="22"]'); await p.waitForFunction(() => /1 đánh giá chờ duyệt/.test(document.querySelector('[data-k="greview"]').textContent));
+  await p.click('[data-grm="print"]'); await p.waitForTimeout(150); await p.fill('#modalBody [name="who2"]', "An"); await p.fill('#modalBody [name="tel"]', "0901 234 567"); const [w] = await Promise.all([p.waitForEvent("popup"), p.click('#modalBody [data-v="submit"]')]);
+  await w.waitForSelector(".w9 .v"); assert.equal(await w.locator(".v").count(), 2); assert.match(await w.textContent("body"), /0901 234 567/); assert.match(await w.textContent("body"), /Mã của/); assert.equal(await w.locator(".v .t svg").count(), 4); await w.close(); await p.bringToFront();
   await p.click('[data-grm="import"]'); await p.fill("#modalBody textarea", "Nguyễn A\t901234567\tiPhone 17\t1/12/2026\nTrần B\t0912345678\nsai\t12"); assert.match(await p.textContent("#grPrev"), /2 khách đọc được, bỏ qua 1 dòng/);
   await p.click('#modalBody [data-v="submit"]'); assert.ok(!calls.some((c) => c[0] === "greview_import"), "chưa tick đồng ý thì không nạp"); await p.screenshot({ path: OUT + "/d137-nap.png" });
   await p.check('#modalBody [name="agree"]'); await p.click('#modalBody [data-v="submit"]'); await p.waitForFunction(() => /còn 2\/2 chưa nhắn/.test(document.querySelector('[data-k="greview"]').textContent));

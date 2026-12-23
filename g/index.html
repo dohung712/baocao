@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>TopZone 351 Nguyễn Hữu Thọ</title>
+<!-- D138: mã QR / link đánh giá của từng nhân viên. Ghi 1 lượt mở rồi chuyển NGAY sang trang đánh giá Google; máy chủ hỏng thì khách vẫn tới được Google. -->
+<script>
+(function () {
+  var G = "https://search.google.com/local/writereview?placeid=ChIJ58g7K_4ZQjERQXt-VF4cNzI", m = /^\?([a-z0-9]{4,8})-([a-z])/.exec(location.search);
+  try {
+    if (m) {
+      var v = ""; try { v = localStorage.getItem("gr") || ""; } catch (e) {}
+      if (!/^[a-z0-9]{10,40}$/.test(v)) { v = ""; while (v.length < 20) v += Math.random().toString(36).slice(2); v = v.slice(0, 20); try { localStorage.setItem("gr", v); } catch (e) {} }
+      var u = "https://iauxgnnybhzqeirnqaen.supabase.co/functions/v1/greview", b = JSON.stringify({ c: m[1], h: m[2], v: v });
+      if (!(navigator.sendBeacon && navigator.sendBeacon(u, b))) fetch(u, { method: "POST", body: b, keepalive: true, mode: "no-cors" }).catch(function () {});
+    }
+  } catch (e) {}
+  location.replace(G);
+})();
+</script>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0b0d;color:#fff;font:17px/1.5 system-ui,sans-serif;text-align:center}main{padding:24px}h1{font-size:24px;margin:0 0 8px}a{display:inline-block;margin-top:20px;padding:14px 22px;border-radius:12px;background:#0b6bd3;color:#fff;font-weight:700;text-decoration:none}</style></head>
+<body><main><h1>Cảm ơn anh/chị đã ghé TopZone!</h1><div>Đang mở trang đánh giá Google.</div><a href="https://search.google.com/local/writereview?placeid=ChIJ58g7K_4ZQjERQXt-VF4cNzI">Mở trang đánh giá</a></main></body></html>
