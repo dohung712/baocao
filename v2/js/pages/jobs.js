@@ -12,7 +12,7 @@ import { parseShiftAoa, matchStaff, readSheet, slotText, withR, rangeShort } fro
 
 // 30/11/2026 gom 9 tab thành 3 nhóm (chủ quản chốt): 📊 Theo dõi · ➕ Giao việc · ⚙️ Thiết lập
 const GROUPS = [
-  ["track", "📊 Theo dõi", [["overview", "Tổng quan"], ["cat", "Theo hạng mục"], ["staff", "Theo nhân viên"], ["results", "Kết quả báo cáo"], ["board", "Bảng hôm nay"], ["export", "📥 Tải về & dọn ảnh"], ["stats", "Thống kê chi tiết"]]],
+  ["track", "📊 Theo dõi", [["overview", "Tổng quan"], ["late", "Việc trễ"], ["cat", "Theo hạng mục"], ["staff", "Theo nhân viên"], ["results", "Kết quả báo cáo"], ["board", "Bảng hôm nay"], ["export", "📥 Tải về & dọn ảnh"], ["stats", "Thống kê chi tiết"]]],
   ["give", "➕ Giao việc", [["assign", "⚡ Giao 1 lần (phát sinh)"], ["rt", "🔁 Việc lặp lại"], ["ticker", "📢 Chữ chạy"]]],
   ["cvg", "🗂️ CV", [["cv:clean", "🧹 Vệ sinh"], ["cv:rs", "🏃 Roadshow"], ["cv:flyer", "📄 Tờ rơi"], ["cv:mtk", "📣 Truyền thông"], ["cv:vio", "📄 Biên bản"], ["cv:fund", "💵 Quỹ"]]],   // D46: trang CV gộp vào đây (hết trùng)
   ["setup", "⚙️ Thiết lập", [["types", "🗂️ Hạng mục & điểm"], ["cfg", "⚙️ Cài đặt"]]],
@@ -43,9 +43,10 @@ export async function render(view) {
   const pick = (t) => { tab = t; tabOpt = {}; try { localStorage.setItem("thidua-v2-jobs", tab); } catch { /* bỏ qua */ } draw(); };
   $("#jGroups").onclick = (e) => { const b = e.target.closest("[data-g]"); if (!b) return; const g = GROUPS.find(([k]) => k === b.dataset.g); if (g && groupOf(tab)[0] !== g[0]) pick(g[2][0][0]); };
   $("#jTabs").onclick = (e) => { const b = e.target.closest("[data-t]"); if (!b) return; pick(b.dataset.t); };
+  $("#jBody").addEventListener("click", (e) => { if (e.target.closest("[data-golate]")) pick("late"); });   // D136: ô "Bỏ lỡ / quá hạn" → tab Việc trễ
   await loadTypes(true).catch(() => {});
   await draw();
-  const off = onChange((w) => { if (w === "jobs" && ["board", "stats", "overview", "cat", "staff"].includes(tab) && $("#jBody")) draw(true); });
+  const off = onChange((w) => { if (w === "jobs" && ["board", "stats", "overview", "late", "cat", "staff"].includes(tab) && $("#jBody")) draw(true); });
   return () => off();
 }
 async function draw(quiet = false) {
@@ -63,7 +64,7 @@ async function draw(quiet = false) {
     try { const m = await import("./cv.js"); if (alive()) cvClean = await m.renderTab(body, tab.slice(3)); } catch (e) { if ($("#jBody")) body.innerHTML = `<div class="banner bad"><div>${esc(errMsg(e))}</div></div>`; }
     return;
   }
-  try { if (track) await track(body, alive, go, tabOpt); else await ({ board, assign, ticker: (b, a) => import("../ticker.js").then((m) => m.tickerTab(b, a)), rt: rtTab, export: (b, a) => import("../jobs-export.js").then((m) => m.exportTab(b, a)), stats, types, shift, xep: xepTab, cfg })[tab](body, alive); }
+  try { if (track) await track(body, alive, go, tabOpt); else await ({ board, assign, late: (b, a) => import("../jobs-late.js").then((m) => m.lateTab(b, a)), ticker: (b, a) => import("../ticker.js").then((m) => m.tickerTab(b, a)), rt: rtTab, export: (b, a) => import("../jobs-export.js").then((m) => m.exportTab(b, a)), stats, types, shift, xep: xepTab, cfg })[tab](body, alive); }
   catch (e) { if ($("#jBody")) body.innerHTML = `<div class="banner bad"><div>${esc(errMsg(e))}</div></div>`; }
 }
 const deptChips = () => `<div class="chips">${["", ...depts()].map((d) => `<button type="button" class="chip ${V.dept === d ? "on" : ""}" data-dept="${esc(d)}">${d ? esc(d) : "Tất cả bộ phận"}</button>`).join("")}</div>`;

@@ -5,6 +5,7 @@ import { esc, dm, dow, vnToday, addDays, shortName, toast, modal, confirmBox } f
 import { sb, rpc, callFn, errMsg, staffById, visibleStaff } from "./store.js";
 import { loadTypes, typeOf, stateOf, vnAt } from "./jobs-common.js";
 import { bindShot } from "./commit-table.js";
+import { loadLate, carryOver, carryHtml } from "./jobs-late.js";
 
 const nameOf = (id) => staffById(id)?.name || id;
 const vnStart = (d) => `${d}T00:00:00+07:00`;
@@ -83,8 +84,8 @@ function tone(l, now) {
   return { k, done, bad, late: n("late"), sub };
 }
 
-export function boardHtml(jobs, date, now = Date.now()) {
-  if (!jobs.length) return `<p class="small muted">Hôm nay chưa có việc nào giao cho NV.</p>`;
+export function boardHtml(jobs, date, now = Date.now(), old = []) {   // old (D136): việc hôm trước còn chưa nộp
+  if (!jobs.length) return `<p class="small muted">Hôm nay chưa có việc nào giao cho NV.</p>${carryHtml(old)}`;
   const tids = [...new Set(jobs.map((j) => j.type_id || 0))];
   const ord = (id) => { const t = typeOf(id); return t ? t.sort * 1e6 + t.id : 9e12; };
   const types = tids.sort((a, b) => ord(a) - ord(b)).map((id) => ({ id, t: typeOf(id) || { icon: "📌", name: "Việc khác" } }));
@@ -105,7 +106,7 @@ export function boardHtml(jobs, date, now = Date.now()) {
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px;font-size:11px">${[["ok", "🟢 Xong hết"], ["warn", "🟡 Có nộp trễ"], ["bad", "🔴 Bỏ lỡ / quá hạn"], ["wait", "⏳ Chưa tới hạn"]].map(([k, t]) => `<span style="background:${C[k].bg};border:2px solid ${C[k].bd};color:${C[k].fg};border-radius:8px;padding:1px 7px;font-weight:800">${t} ${cnt[k]}</span>`).join("")}</div>
     <table style="border-collapse:collapse"><thead><tr><th style="${TH};text-align:left">Nhân viên</th>${types.map((x) => `<th style="${TH}">${esc(x.t.icon || "📌")}<br>${esc(short(x.t.name))}</th>`).join("")}<th style="${TH}">Đã nộp</th><th style="${TH}">Tỉ lệ</th></tr></thead><tbody>
     ${rows.map((r) => `<tr><td style="${TD};text-align:left;font-weight:700;background:#fafbfd">${esc(shortName(nameOf(r.sid)))}</td>${types.map((x) => cell(r.l.filter((j) => (j.type_id || 0) === x.id))).join("")}<td style="${TD};font-weight:800">${r.s.done}/${r.l.length}</td><td style="${TD};font-weight:800;color:${pctCol(pct(r.s, r.l))}">${pct(r.s, r.l)}%</td></tr>`).join("")}
-    <tr style="background:#f1f4f9"><td style="${TD};text-align:left;font-weight:800">Cả nhóm</td>${types.map((x) => { const l = jobs.filter((j) => (j.type_id || 0) === x.id), s = tone(l, now); return `<td style="${TD};font-weight:800">${s.done}/${l.length}</td>`; }).join("")}<td style="${TD};font-weight:800">${all.done}/${jobs.length}</td><td style="${TD};font-weight:800;color:${pctCol(pct(all, jobs))}">${pct(all, jobs)}%</td></tr></tbody></table>
+    <tr style="background:#f1f4f9"><td style="${TD};text-align:left;font-weight:800">Cả nhóm</td>${types.map((x) => { const l = jobs.filter((j) => (j.type_id || 0) === x.id), s = tone(l, now); return `<td style="${TD};font-weight:800">${s.done}/${l.length}</td>`; }).join("")}<td style="${TD};font-weight:800">${all.done}/${jobs.length}</td><td style="${TD};font-weight:800;color:${pctCol(pct(all, jobs))}">${pct(all, jobs)}%</td></tr></tbody></table>${carryHtml(old)}
     <div style="font-size:10px;color:#555;margin-top:4px;width:0;min-width:100%">Ô = đã nộp / tổng việc · ⚠️ quá hạn chưa nộp · ❌ bỏ lỡ · ⏰ nộp trễ · ⏳ chưa tới hạn. <b>Ai còn ô đỏ: nộp ảnh trên tool ngay.</b></div></div>`;
 }
 
@@ -123,9 +124,9 @@ export async function openBoard(date = vnToday()) {
     <div id="jbWrap" style="overflow-x:auto"><div class="small muted">Đang tải…</div></div><div class="modal-actions"><button class="btn" data-v="cancel">Đóng</button></div>`, {
     onOpen: async (body) => {
       try {
-        const jobs = await loadToday(date);
+        const [jobs, lt] = await Promise.all([loadToday(date), loadLate().catch(() => ({ over: [] }))]);
         const w = body.querySelector("#jbWrap"); if (!w) return;
-        w.innerHTML = boardHtml(jobs, date);
+        w.innerHTML = boardHtml(jobs, date, Date.now(), carryOver(lt.over, date));
         bindShot(body, "#jbTbl", `viec-nv-${date}.png`);
       } catch (e) { const w = body.querySelector("#jbWrap"); if (w) w.innerHTML = `<p class="small">⚠️ ${esc(errMsg(e))}</p>`; }
     },

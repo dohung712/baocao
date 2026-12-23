@@ -1,9 +1,9 @@
-// D126 (19/12/2026, chủ quản chốt) Giao diện NHÂN VIÊN. Trang đầu: số của tôi → cam kết → số siêu thị + môn cần đẩy → việc trong ca (gập) → lịch ca, mục khác.
+// D126 (19/12/2026, chủ quản chốt) Giao diện NHÂN VIÊN. Trang đầu: việc hôm nay (D136: lên đầu, luôn mở; trước nằm trong mục gập nên NV báo không thấy việc) → số của tôi → cam kết → số siêu thị + môn cần đẩy → lịch ca, mục khác.
 //   today = Hôm nay · health = Sức khỏe (D128: doanh thu, thi đua, xếp hạng chung 1 trang, số của mình trước) · quick = nút ➕ giữa thanh dưới.
 //   Quản lý vẫn dùng pages/today.js như cũ.
 import { $, esc, fmt, toast, modal, vnToday, addDays, dm, dow, dmy } from "../ui.js";
 import { sb, S, rpc, onChange, isHidden, setting, staffById, errMsg } from "../store.js";
-import { loadTypes, jobCard, openSubmit, stateOf, vnAt, openCv } from "../jobs-common.js";
+import { loadTypes, jobCard, openSubmit, stateOf, vnAt, whenTxt, openCv } from "../jobs-common.js";
 import { slotText } from "../lib-shift.js";
 import { pushState, enablePush, disablePush, isIOS } from "../push.js";
 import { loadBi } from "../bi.js";
@@ -168,25 +168,27 @@ function drawHome(box) {
   const open = jobs.filter((j) => j._d === today && j.status === "todo" && j._st !== "over").sort(byDue);
   const next = jobs.filter((j) => j._d > today && j.status === "todo").sort(byDue);
   const done = jobs.filter((j) => j.status !== "todo" && j._d >= addDays(today, -1) && j._d <= today).sort((a, b) => Date.parse(b.done_at || b.due_at) - Date.parse(a.done_at || a.due_at));
-  const queue = [...over, ...open], n = queue.length + D.legacy.length + sp.notes.length;
+  const n = over.length + open.length + D.legacy.length + sp.notes.length;
   const card = (j) => (j._card ? comboCard(j, { today }) : jobCard(j, { today }));
   const leg = (x) => `<button type="button" class="jb-card leg lv-${esc(x.lv || "info")}" data-go="${esc(x.go || "")}"><span class="jb-ic">${esc(x.icon || "📌")}</span><span class="jb-main"><b>${esc(x.t)}</b>${x.d ? `<span class="jb-meta">${esc(x.d)}</span>` : ""}</span><span class="pill ${x.lv === "bad" ? "bad" : x.lv === "warn" ? "warn" : "info"}">Mở ›</span></button>`;
   // giờ tan ca hôm nay → 2 giờ cuối hiện nút báo cáo
   const ends = sh?.ranges?.length ? sh.ranges.map((r) => r[1]) : (sh?.slots || []).map((i) => String(slots[i - 1] || "").split("-")[1]).filter(Boolean);
   const end = ends.sort().pop(), endAt = end ? Date.parse(`${today}T${end.padStart(5, "0")}:00+07:00`) : null;
   const closing = endAt && now >= endAt - 2 * 3600e3 && !isHidden("report"), work = !!(sh?.slots?.length || sh?.ranges?.length), off = !!sh && !work;
-  const near = open[0], g = myGroups(), rk = rankInfo(), nv = myChs().length === 1, ten = String(staff?.name || "").trim().split(/\s+/).pop();
+  const g = myGroups(), rk = rankInfo(), nv = myChs().length === 1, ten = String(staff?.name || "").trim().split(/\s+/).pop();
   const x = nv ? myDay(D.card, D.dc) : null;
 
   box.innerHTML = `<div class="hn">
     <header class="hn-top"><div><h1>Chào ${esc(ten || "bạn")}</h1><p>${dow(today) === "CN" ? "Chủ nhật" : "Thứ " + dow(today).slice(1)}, ${dm(today)}. ${sh ? (work ? esc(slotText(sh.slots, slots, sh.ranges)).replace(/^PG · /, "Ca ") : "Hôm nay bạn nghỉ") : "Chưa có lịch ca"}</p></div></header>
+    <section class="hn-card ev" data-k="viec"><div class="hn-h"><h2>Việc hôm nay</h2><span>${n ? `${n} việc cần làm` : ""}</span></div>
+      ${over.length ? `<h4 class="ev-bad">Đang trễ ${over.length} việc, làm ngay</h4><div class="jb-list">${over.map(card).join("")}</div>` : ""}
+      ${over.length && n > over.length ? "<h4>Trong hôm nay</h4>" : ""}<div class="jb-list">${open.map(card).join("")}${sp.notes.map((j) => `<button type="button" class="btn block e-nhac" data-job="${j.id}">${esc(j.title.startsWith("🧹") ? j.title : "Nhớ: " + j.title)} ›</button>`).join("")}${D.legacy.map(leg).join("")}</div>
+      ${n ? "" : `<p class="hn-none">${done.some((j) => j._d === today) ? "Bạn đã xong hết việc hôm nay." : "Hôm nay bạn chưa có việc nào."}</p>`}
+      ${next.length || done.length ? `<details class="e-more" data-k="jobs2"><summary>Sắp tới ${next.length}, đã xong ${done.length}</summary><div class="jb-list">${next.map(card).join("")}${done.map(card).join("")}</div></details>` : ""}</section>
     ${nv ? myNumber(x, off) : ""}
     ${nv ? commitHtml(D.dc) : ""}
     <div id="empPush"></div>
     ${storeBlock()}
-    <details class="hn-card hn-jobs" data-k="jobs"><summary><span class="hn-t"><b>Việc trong ca</b><small>${over.length ? `<em>${over.length} việc quá hạn</em>${near ? ", " : ""}` : ""}${near ? `gần nhất ${vnAt(near.due_at).hm}: ${esc(near.title)}` : over.length ? "" : n ? "Bấm để xem" : "Đã xong hết việc hôm nay"}</small></span><span class="hn-n"><b>${n}</b></span><i aria-hidden="true">›</i></summary>
-      <div class="jb-list">${sp.notes.map((j) => `<button type="button" class="btn block e-nhac" data-job="${j.id}">${esc(j.title.startsWith("🧹") ? j.title : "Nhớ: " + j.title)} ›</button>`).join("")}${queue.map(card).join("")}${D.legacy.map(leg).join("")}</div>
-      ${next.length || done.length ? `<details class="e-more" data-k="jobs2"><summary>Sắp tới ${next.length}, đã xong ${done.length}</summary><div class="jb-list">${next.map(card).join("")}${done.map(card).join("")}</div></details>` : ""}</details>
     ${closing ? `<button type="button" class="btn primary block hn-cta" data-go="report">Sắp tan ca ${esc(end)}: làm báo cáo cuối ca</button>` : ""}
     <div id="empCommit"></div>
     <section class="hn-card hn-navs">${nv && g.total ? navRow("td", "Thi đua của tôi", `${g.ok}/${g.total} môn dự kiến từ 100%`, `${g.giu.length + g.keo.length + g.xa.length} môn cần đẩy`) : ""}${rk ? navRow("rk", "Xếp hạng", `Doanh thu ${rk.rev || "chưa có"}, thi đua ${rk.con || "chưa có"}`, rk.rev || rk.con) : ""}</section>
@@ -199,7 +201,7 @@ function drawHome(box) {
   commitCard($("#empCommit"));
   import("../dayshot.js").then((m) => m.mountDayShot($("#empShot"))).catch((e) => console.warn("Ảnh tổng kết:", e));   // D122: nạp riêng, lỗi chỉ ẩn thẻ
   drawPush();
-  const det = box.querySelector('[data-k="jobs"]'); det.ontoggle = () => { if (det.open) markSeen(); };   // việc nằm trong mục gập: mở ra mới tính là đã xem
+  markSeen();   // D136: việc nằm ngay đầu trang, mở trang là đã xem
 }
 function markSeen() {
   const unseen = D.jobs.filter((j) => j.status === "todo" && !j.seen_at).map((j) => j.id);
@@ -248,7 +250,10 @@ export async function quick(go) {
     const now = new Date().toISOString(), all = (data || []).filter((j) => (!j.start_at || j.start_at <= now) && !(j.lock_at && j.lock_at < now));
     const { cards, rest: openJ } = splitCombo(all);   // D122: thẻ gộp hiện 1 thẻ
     const opts = [...cards, ...openJ];
-    if (!opts.length) return toast("Không có việc nào đang chờ nộp ✅", 3500);
+    if (!opts.length) {   // D136: còn việc nhưng chưa tới giờ mở thì nói rõ, đừng báo "không có việc"
+      const w = splitCombo((data || []).filter((j) => j.start_at > now)), l = [...w.cards, ...w.rest].filter((j) => j.start_at).sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at))[0];
+      return toast(l ? `Chưa tới giờ nộp. Việc gần nhất: ${l.title}, mở lúc ${whenTxt(l.start_at)}` : "Không có việc nào đang chờ nộp ✅", 4500);
+    }
     let pick = opts[0];
     if (opts.length > 1) { await loadTypes(); const id = await modal(`<h3>📷 Chọn việc để nộp</h3><div class="jb-list">${opts.map((j) => (j._card ? comboCard(j, { today: vnToday() }).replace(`data-combo="${esc(j.key)}"`, `data-v="${esc(j.id)}"`) : jobCard(j, { today: vnToday() }).replace(`data-job="${j.id}"`, `data-v="${j.id}"`))).join("")}</div>`); pick = opts.find((j) => String(j.id) === String(id)); }
     if (pick && (await (pick._card ? openCombo(pick) : openSubmit(pick)))) { D = null; go(location.hash.slice(1).split("?")[0] || "today"); }

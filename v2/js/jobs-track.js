@@ -90,7 +90,7 @@ const kpis = (a) => `<div class="stats jt-kpi">
   <div class="stat"><small>Điểm việc</small><b class="c-${cls(a.score)}">${pctTxt(a.score)}</b><span class="tiny muted">${fmtPt(a.got)}/${fmtPt(a.max)} điểm</span></div>
   <div class="stat"><small>Đúng hạn</small><b style="color:var(--ok)">${a.ok}</b><span class="tiny muted">${pctTxt(a.pctOk)}</span></div>
   <div class="stat"><small>Nộp trễ</small><b style="color:var(--warn)">${a.late}</b></div>
-  <div class="stat"><small>Bỏ lỡ / quá hạn</small><b style="color:var(--bad)">${a.miss}</b></div>
+  <div class="stat"><small>Bỏ lỡ / quá hạn</small><b style="color:var(--bad)">${a.miss}</b>${a.miss ? '<button type="button" class="hn-link" data-golate>Xem việc trễ</button>' : ""}</div>
   <div class="stat"><small>🚫 Báo cáo sai</small><b style="color:var(--bad)">${a.wrong}</b><span class="tiny muted">QL từ chối · trừ ${Math.round(-scoreCfg().wrong * 100)}% điểm</span></div>
   <div class="stat"><small>Chưa tới hạn</small><b>${a.open}</b></div>
   <div class="stat"><small>↔ Dời lịch</small><b style="color:var(--info)">${a.moved}</b><span class="tiny muted">${a.exc ? a.exc + " được miễn · " : ""}không tính %</span></div></div>`;
