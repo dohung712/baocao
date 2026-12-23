@@ -1,10 +1,10 @@
-// D139 🗣️ Tiếng Anh Topzone (chủ quản 23/12/2026). NV: Bài hôm nay · Lộ trình 30 bài · Tra câu. QL: Theo dõi · Lộ trình (xem thử) · Tra câu.
+// D139 🗣️ Tiếng Anh Topzone (chủ quản 23/12/2026). NV: Bài hôm nay · Tiến độ (D141: 30 bài + kết quả từng bài) · Tra câu. QL: Theo dõi · Lộ trình (xem thử) · Tra câu.
 //   1 bài ≈ 10 phút: nghe và nói 6 câu → đóng vai 1 hội thoại → 8 câu hỏi, đúng từ 80% mới qua. Nội dung: en-lessons.js, tính toán: lib-english.js
 //   Tiến độ, đếm quên, khoá đăng ký: SQL 002070 (en_state, en_finish, en_excuse, en_tick). Đang học dở thì nhớ trên máy
 import { $, esc, toast, confirmBox, vnToday, dm, dow, shortName, weekStart } from "../ui.js";
-import { sb, rpc, errMsg, isManager, visibleStaff, staffById, callFn } from "../store.js";
-import { LESSONS, GROUPS, lesson, heard, quiz, session, find, PASS, SAY_OK } from "../lib-english.js";
-import { enRule, enNext } from "../en-card.js";
+import { sb, S, rpc, errMsg, isManager, visibleStaff, staffById, callFn } from "../store.js";
+import { LESSONS, GROUPS, lesson, heard, quiz, session, find, progress, longMins, PASS, SAY_OK } from "../lib-english.js";
+import { enRule, enNext, setEnDue } from "../en-card.js";
 import { say, hear, hush, canSay, canHear } from "../en-audio.js";
 
 const LS = "thidua-v2-en";
@@ -13,7 +13,7 @@ const ear = (en, label = "Nghe") => `<button type="button" class="btn small en-e
 let ST = null, SEG = "", Q = "", G = -1;
 
 export async function render(view, _p, { go } = {}) {
-  const mgr = isManager(), segs = mgr ? [["track", "Theo dõi"], ["path", "Lộ trình"], ["find", "Tra câu"]] : [["now", "Bài hôm nay"], ["path", "Lộ trình"], ["find", "Tra câu"]];
+  const mgr = isManager(), segs = mgr ? [["track", "Theo dõi"], ["path", "Lộ trình"], ["find", "Tra câu"]] : [["now", "Bài hôm nay"], ["prog", "Tiến độ"], ["find", "Tra câu"]];
   if (!segs.some(([k]) => k === SEG)) SEG = segs[0][0];
   view.innerHTML = `<div class="page-h"><div><h1>Tiếng Anh</h1><p>${mgr ? "30 bài giao tiếp cho nhân viên Topzone, mỗi ngày làm việc 1 bài" : "Mỗi ngày làm việc 1 bài, khoảng 10 phút"}</p></div></div><div class="en"><div class="seg en-seg">${segs.map(([k, l]) => `<button type="button" data-seg="${k}">${l}</button>`).join("")}</div><div class="en-body"></div></div>`;
   const root = view.querySelector(".en"), body = root.querySelector(".en-body"), alive = () => body.isConnected;
@@ -23,17 +23,23 @@ export async function render(view, _p, { go } = {}) {
     root.querySelectorAll("[data-seg]").forEach((b) => b.classList.toggle("on", b.dataset.seg === SEG));
     if (SEG === "find") return drawFind(body);
     if (SEG === "track") return drawTrack(body, alive);
-    const paint = () => { body.innerHTML = SEG === "now" ? nowHtml() : pathHtml(mgr); };
+    const paint = () => { body.innerHTML = SEG === "now" ? nowHtml() : SEG === "prog" ? progHtml() : pathHtml(); };
     if (mgr) return paint();
     if (ST) paint(); else body.innerHTML = `<div class="empty">Đang tải…</div>`;   // có sẵn thì hiện ngay, rồi hỏi lại máy chủ
     const seg = SEG, old = JSON.stringify(ST);
     try { ST = await rpc("en_state"); } catch (e) { if (alive() && !ST) body.innerHTML = `<div class="banner bad"><div>${esc(errMsg(e))}</div></div>`; return; }
+    setEnDue(ST);
     if (alive() && !player && SEG === seg && JSON.stringify(ST) !== old) paint();
   };
-  const start = (n) => { root.classList.add("busy"); player = play(body, n, { mgr, done: draw }); };
+  const start = (n) => {
+    const x = mgr ? null : enNext(ST);   // còn nợ bài trước thì mở bài đó, máy chủ cũng chỉ nhận theo thứ tự
+    if (x && x.n < n && ST.days.some((d) => d.n === n && !d.done)) { toast(`Học bù bài ${x.n} trước rồi tới bài ${n}`, 3500); n = x.n; }
+    root.classList.add("busy"); player = play(body, n, { mgr, done: (seg) => { if (seg) SEG = seg; return draw(); } }); window.scrollTo(0, 0);
+  };
   root.onclick = async (e) => {
     const sg = e.target.closest("[data-seg]"); if (sg) { SEG = sg.dataset.seg; return draw(); }
     const s = e.target.closest("[data-say]"); if (s) { if (!canSay()) return toast("Máy này chưa đọc được tiếng Anh, bạn mở bằng Chrome hoặc Safari", 4000); return say(s.dataset.say, s.dataset.slow === "1"); }
+    const to = e.target.closest("[data-to]"); if (to) { SEG = to.dataset.to; window.scrollTo(0, 0); return draw(); }
     const l = e.target.closest("[data-lesson]"); if (l) return start(Number(l.dataset.lesson));
     const c = e.target.closest("[data-g]"); if (c) { G = Number(c.dataset.g); return drawFind(body); }
     const ex = e.target.closest("[data-excuse]"); if (ex) { if (await excuse(ex.dataset.excuse, ex.dataset.d, ex.dataset.on === "1")) draw(); return; }
@@ -49,7 +55,7 @@ const isTest = (l) => !!l.test;
 const lockTxt = (l) => l.map((x) => `${dm(x.from)} tới ${dm(x.to)}`).join(", ");
 function nowHtml() {
   if (!ST.on) return `<div class="hn"><section class="hn-card"><p class="hn-none">Tab này dành cho nhân viên Topzone.</p></section></div>`;
-  const days = ST.days, x = enNext(ST), done = days.filter((d) => d.done).length, total = ST.rule.days, owe = days.filter((d) => !d.done && d.missed), saved = mem.get();
+  const days = ST.days, x = enNext(ST), pr = progress(days, ST.rule.days), { done, total } = pr, owe = days.filter((d) => !d.done && d.missed), saved = mem.get();
   const before = ST.today < ST.rule.from, l = x ? lesson(x.n) : null, nextN = Math.min(total, days.length + 1);
   const k = Number(ST.week_miss) || 0;
   const rule = k === 0 ? "" : k === 1 ? "Tuần này bạn quên 1 lần. Quên lần 2 thì bị khoá đăng ký bận / OFF 1 tuần." : k === 2 ? "Tuần này bạn quên 2 lần. Quên lần 3 thì bị khoá đăng ký bận / OFF 2 tuần." : k === 3 ? "Tuần này bạn quên 3 lần. Quên lần 4 thì quản lý xét cho OFF ca." : `Tuần này bạn quên ${k} lần, quản lý đang xét cho OFF ca.`;
@@ -57,20 +63,38 @@ function nowHtml() {
       <button type="button" class="btn primary block" data-lesson="${l.n}">${saved?.n === l.n && saved.d === ST.today ? "Học tiếp" : "Bắt đầu học"}</button>
       <p class="hn-note">${owe.length && !(owe.length === 1 && days.filter((d) => !d.done).length === 1) ? `Còn ${days.filter((d) => !d.done).length} bài, học lần lượt từ bài cũ. ` : ""}Xong trước ${esc(ST.rule.hm)} hôm nay.</p></section>`
     : `<section class="hn-card en-hero ok"><h2>${done >= total ? "Bạn đã học xong 30 bài" : before ? `Bắt đầu từ ngày ${dm(ST.rule.from)}` : ST.work ? "Bạn đã xong bài hôm nay" : "Hôm nay không có bài"}</h2>
-      <p>${done >= total ? "Vào Tra câu để ôn khi cần." : before ? "Mỗi ngày làm việc tool giao 1 bài. Bạn học thử trước được." : ST.work ? "Mai có bài mới. Muốn luyện thêm thì mở Lộ trình." : "Ngày OFF hoặc chưa có lịch ca thì không giao bài."}</p>
+      <p>${done >= total ? "Vào Tra câu để ôn khi cần." : before ? "Mỗi ngày làm việc tool giao 1 bài. Bạn học thử trước được." : ST.work ? "Mai có bài mới. Muốn học lại bài cũ thì mở Tiến độ." : "Ngày OFF hoặc chưa có lịch ca thì không giao bài."}</p>
       ${done < total ? `<button type="button" class="btn block" data-lesson="${nextN}">Xem trước bài ${nextN}</button>` : ""}</section>`;
   return `<div class="hn">${ST.locks.length ? `<div class="banner bad"><div><b>Đang bị khoá đăng ký bận / OFF</b>Từ ${lockTxt(ST.locks)} vì quên bài Tiếng Anh. Cần nghỉ thì gặp quản lý.</div></div>` : ""}
     ${hero}${rule ? `<div class="hn-warn">${rule}</div>` : ""}
-    <section class="hn-card"><div class="hn-h"><h2>Đã học ${done}/${total} bài</h2></div><div class="hn-bar" style="margin-top:12px"><i style="width:${(done * 100) / total}%"></i></div></section>
+    <button type="button" class="hn-card en-go" data-to="prog"><span><b>Đã học ${done}/${total} bài</b>${pr.avg === null ? "" : `<small>Đúng trung bình ${pr.avg}%</small>`}</span><em>Xem kết quả ›</em><span class="hn-bar"><i style="width:${(done * 100) / total}%"></i></span></button>
     <details class="hn-card en-rule"><summary>Quy định học</summary><p>Mỗi ngày làm việc 1 bài, xong trước ${esc(ST.rule.hm)}. Không cộng sao, không trừ sao. Đếm số lần quên theo tuần, thứ 2 tới chủ nhật:</p>
       <ul><li>Lần 1: cảnh báo, ngày làm việc kế tiếp học bù</li><li>Lần 2: không đăng ký bận / OFF được 1 tuần</li><li>Lần 3: không đăng ký bận / OFF được 2 tuần</li><li>Lần 4: quản lý xét cho OFF ca</li></ul><p>Khi bấm micro, điện thoại tự nhận giọng nói. Tool không ghi âm, không lưu tiếng của bạn.</p></details></div>`;
 }
 
-// ---------- Lộ trình ----------
-function pathHtml(mgr) {
-  const by = new Map((mgr ? [] : ST?.days || []).map((d) => [d.n, d]));
-  const row = (l) => { const d = by.get(l.n), st = d?.done ? `<span class="pill ok">Xong ${d.score}%</span>` : d?.missed ? `<span class="pill bad">Học bù</span>` : d ? `<span class="pill info">Hôm nay</span>` : "";
-    return `<button type="button" class="hn-row hn-nav" data-lesson="${l.n}"><span class="en-n ${d?.done ? "ok" : ""}">${l.n}</span><span class="hn-t"><b>${esc(l.t)}</b><small>${isTest(l) ? esc(l.goal) : esc(GROUPS[l.g])}</small></span>${st}<i aria-hidden="true">›</i></button>`; };
+// ---------- NV: tiến độ và kết quả (D141) ----------
+const row = (l) => `<button type="button" class="hn-row hn-nav" data-lesson="${l.n}"><span class="en-n">${l.n}</span><span class="hn-t"><b>${esc(l.t)}</b><small>${isTest(l) ? esc(l.goal) : esc(GROUPS[l.g])}</small></span><i aria-hidden="true">›</i></button>`;
+const CELL = { ok: "xong đúng hạn", late: "đã học bù", owe: "còn nợ", now: "bài hôm nay", "": "chưa tới" };
+const vnDay = (t) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(t));
+function progHtml() {
+  if (!ST.on) return nowHtml();
+  const pr = progress(ST.days, ST.rule.days), shown = 5, has = new Set(pr.cells.map((c) => c.st)), num = (v, l) => `<div><dt>${l}</dt><dd>${v}</dd></div>`;
+  const res = ST.days.filter((d) => d.done || d.missed || d.d === ST.today).sort((a, b) => b.n - a.n), next = LESSONS.filter((l) => l.n > ST.days.length && l.n <= pr.total);
+  const line = (d) => { const l = lesson(d.n), at = d.done && vnDay(d.done), mins = Math.max(1, Math.round((d.secs || 0) / 60));
+    const sub = d.done ? `${dow(d.d)} ${dm(d.d)}${d.missed ? `, học bù ${dm(at)}` : ""}, ${mins} phút` : d.excused ? `Ngày ${dm(d.d)} được miễn, vẫn cần học bù` : d.missed ? `Quên ngày ${dm(d.d)}, cần học bù` : `Xong trước ${esc(ST.rule.hm)}`;
+    return `<button type="button" class="hn-row hn-nav" data-lesson="${d.n}"><span class="hn-t"><b>Bài ${d.n}. ${esc(l.t)}</b><small>${sub}</small></span>${d.done ? `<span class="hn-n"><b>${d.score}%</b></span>` : `<span class="pill ${d.missed ? "bad" : "info"}">${d.missed ? "Còn nợ" : "Hôm nay"}</span>`}<i aria-hidden="true">›</i></button>`; };
+  return `<div class="hn en-prog"><section class="hn-card"><div class="hn-h"><h2>Tiến độ</h2><span>${pr.left ? `Còn ${pr.left} bài` : "Đã xong cả lộ trình"}</span></div>
+      <p class="hn-big">${pr.done}<small>/${pr.total} bài</small></p>
+      ${pr.done ? `<dl class="en-nums">${num(pr.avg + "%", "Đúng trung bình")}${num(`${pr.onTime}/${pr.due}`, "Đúng hạn")}${num(longMins(Math.max(1, pr.mins)), "Đã học")}</dl>` : ""}
+      <div class="en-cells">${pr.cells.map((c) => `<button type="button" class="${c.st}" data-lesson="${c.n}" aria-label="Bài ${c.n}, ${CELL[c.st]}${c.score === null ? "" : `, đúng ${c.score}%`}">${c.n}</button>`).join("")}</div>
+      <p class="en-keys">${["ok", "late", "owe", "now", ""].filter((k) => has.has(k)).map((k) => `<span><i class="${k}"></i>${CELL[k][0].toUpperCase() + CELL[k].slice(1)}</span>`).join("")}</p><p class="hn-note">Bài 15 và bài 30 là kiểm tra. Chạm vào số để mở bài.</p></section>
+    <section class="hn-card"><div class="hn-h"><h2>Kết quả từng bài</h2></div>${res.length ? res.slice(0, shown).map(line).join("") : `<p class="hn-none">Chưa có kết quả. Học xong bài đầu tiên là điểm hiện ở đây.</p>`}
+      ${res.length > shown ? `<details class="en-more" data-k="cu"><summary>Xem ${res.length - shown} bài trước</summary>${res.slice(shown).map(line).join("")}</details>` : ""}${pr.done ? `<p class="hn-note">Học lại bài cũ thì tool giữ điểm cao nhất.</p>` : ""}</section>
+    ${next.length ? `<details class="hn-card en-more"><summary>${next.length} bài sắp tới</summary>${next.map(row).join("")}</details>` : ""}</div>`;
+}
+
+// ---------- QL: lộ trình 30 bài ----------
+function pathHtml() {
   return `<div class="hn"><section class="hn-card"><div class="hn-h"><h2>Bài 1 tới 15: đủ câu để tiếp khách</h2></div>${LESSONS.slice(0, 15).map(row).join("")}</section>
     <section class="hn-card"><div class="hn-h"><h2>Bài 16 tới 30: xử lý tình huống</h2></div>${LESSONS.slice(15).map(row).join("")}</section></div>`;
 }
@@ -88,14 +112,14 @@ function drawFind(body) {
 
 // ---------- Học 1 bài ----------
 function play(body, n, { mgr, done }) {
-  const l = lesson(n), day = ST?.days?.find((d) => d.n === n), real = !mgr && !!day, saved = mem.get(), back = real && saved?.n === n && saved.d === vnToday();
+  const l = lesson(n), day = ST?.days?.find((d) => d.n === n), trial = mgr || !!S.me?.viewAs, real = !trial && !!day, saved = mem.get(), back = real && saved?.n === n && saved.d === vnToday();
   const s = session(n); let step = back ? saved.step : 0, i = back ? saved.i : 0, secs = back ? saved.secs : 0, qs = null, right = 0, wrong = [], stopped = false, token = 0;
   if (step === 3 || (step === 1 && i >= s.p.length) || (step === 2 && i >= s.d.length)) i = 0;
   if (step === 1 && isTest(l)) i = 0;   // bài kiểm tra rút câu mới mỗi lần mở
   const tick = setInterval(() => { if (document.visibilityState === "visible") secs++; }, 1000);
   const keep = () => real && !day.done && mem.set({ n, d: vnToday(), step, i, secs });
   const stop = () => { stopped = true; token++; clearInterval(tick); hush(); };
-  const quit = () => { stop(); done(); };
+  const quit = (seg) => { stop(); done(seg); };
   const total = [0, s.p.length, s.d.length, 0], NAME = ["", "Nghe và nói", "Đóng vai", "Kiểm tra"];
   const frame = (inner, pos, max) => { body.innerHTML = `<div class="hn en-play"><div class="en-top"><button type="button" class="hn-link" data-x="quit">‹ Thoát</button><b>${step ? NAME[step] : `Bài ${n}`}</b><span>${max ? `${pos}/${max}` : ""}</span></div>${max ? `<div class="hn-bar"><i style="width:${(pos * 100) / max}%"></i></div>` : ""}${inner}</div>`; keep(); body.firstElementChild.scrollIntoView({ block: "nearest" }); };
   const go = (st, k = 0) => { step = st; i = k; token++; hush(); draw(); };
@@ -105,7 +129,7 @@ function play(body, n, { mgr, done }) {
     if (step === 0) return frame(`<section class="hn-card en-intro"><h2>Bài ${n}. ${esc(l.t)}</h2><p>${esc(l.goal)}</p>
         ${l.tip.length ? `<h4>Từ dễ đọc sai, chạm để nghe</h4><div class="en-tips">${l.tip.map(([w, p, v]) => `<button type="button" data-say="${esc(w)}"><b lang="en">${esc(w)}</b><span>${esc(p)}</span><small>${esc(v)}</small></button>`).join("")}</div>` : `<p class="hn-note">8 câu nói lại, 1 hội thoại và 16 câu hỏi lấy từ các bài đã học.</p>`}
         ${l.note ? `<h4>Phải nói đúng</h4><p class="en-note">${esc(l.note)}</p>` : ""}
-        ${real ? "" : `<p class="hn-note">${mgr ? "Bạn đang xem thử, tool không ghi kết quả." : "Bài này chưa tới ngày học. Bạn luyện trước được, chưa tính vào tiến độ."}</p>`}
+        ${real ? "" : `<p class="hn-note">${trial ? "Bạn đang xem thử, tool không ghi kết quả." : "Bài này chưa tới ngày học. Bạn luyện trước được, chưa tính vào tiến độ."}</p>`}
         <button type="button" class="btn primary block" data-x="begin">Bắt đầu</button></section>`);
     if (step === 1) return drawSay();
     if (step === 2) return drawTalk();
@@ -151,11 +175,11 @@ function play(body, n, { mgr, done }) {
   }
   async function finish() {
     const score = Math.round((right * 100) / qs.length), pass = score >= PASS, bad = wrong; let msg = "", err = "";
-    if (pass && real) { try { const r = await rpc("en_finish", { p_n: n, p_score: score, p_secs: secs }); msg = r.message + (r.left ? `. Còn ${r.left} bài phải học hôm nay` : ""); mem.set(null); secs = 0; } catch (e) { err = errMsg(e); } if (stopped) return; }
+    if (pass && real) { try { const r = await rpc("en_finish", { p_n: n, p_score: score, p_secs: secs }); msg = r.message + (r.left ? `. Còn ${r.left} bài phải học hôm nay` : ""); mem.set(null); secs = 0; if (!r.left) setEnDue({ on: true, days: [] }); } catch (e) { err = errMsg(e); } if (stopped) return; }
     step = 3; hush();
-    body.innerHTML = `<div class="hn en-play"><section class="hn-card en-end ${pass && !err ? "ok" : "bad"}"><h2>${pass ? "Qua bài" : "Chưa qua, cần đúng từ " + PASS + "%"}</h2><p class="hn-big">${score}<small>%</small></p><p>${err ? esc(err) : esc(msg || (pass ? "Bạn luyện thêm, tool không ghi vào tiến độ." : "Xem lại câu sai bên dưới rồi làm lại, chỉ mất 2 phút."))}</p>
+    body.innerHTML = `<div class="hn en-play"><section class="hn-card en-end ${pass && !err ? "ok" : "bad"}"><h2>${pass ? "Qua bài" : "Chưa qua, cần đúng từ " + PASS + "%"}</h2><p class="hn-big">${score}<small>%</small></p><p>${err ? esc(err) : esc(msg || (pass ? (trial ? "Bạn đang xem thử, tool không ghi kết quả." : "Bạn luyện thêm, tool không ghi vào tiến độ.") : "Xem lại câu sai bên dưới rồi làm lại, chỉ mất 2 phút."))}</p>
       ${bad.length ? `<h4>Câu cần xem lại, chạm để nghe</h4>${bad.map((q) => `<button type="button" class="hn-row hn-nav en-ph" data-say="${esc(q.en)}"><span class="hn-t"><b lang="en">${esc(q.en)}</b><small>${esc(q.vi || q.ask)}</small></span><span aria-hidden="true">🔊</span></button>`).join("")}` : ""}
-      ${err ? `<button type="button" class="btn primary block" data-x="save">Gửi lại kết quả</button>` : pass ? `<button type="button" class="btn primary block" data-x="quit">Xong</button>` : `<button type="button" class="btn primary block" data-x="redo">Làm lại phần kiểm tra</button><button type="button" class="btn block" data-x="begin">Học lại từ đầu</button>`}</section></div>`;
+      ${err ? `<button type="button" class="btn primary block" data-x="save">Gửi lại kết quả</button>` : pass ? `<button type="button" class="btn primary block" data-x="quit">Xong</button>${real ? `<button type="button" class="btn block" data-x="prog">Xem tiến độ</button>` : ""}` : `<button type="button" class="btn primary block" data-x="redo">Làm lại phần kiểm tra</button><button type="button" class="btn block" data-x="begin">Học lại từ đầu</button>`}</section></div>`;
   }
   body.onclick = async (e) => {
     if (stopped) return;
@@ -163,6 +187,7 @@ function play(body, n, { mgr, done }) {
     if (o) { const q = qs[i], k = Number(o.dataset.o); if (k === q.a) right++; else wrong.push(q); return drawQuiz(k); }
     const x = e.target.closest("[data-x]")?.dataset.x; if (!x) return; e.stopPropagation();
     if (x === "quit") return quit();
+    if (x === "prog") return quit("prog");
     if (x === "begin") { tries = 0; qs = null; right = 0; wrong = []; return go(1); }
     if (x === "redo") { qs = null; right = 0; wrong = []; return go(3); }
     if (x === "save") return finish();

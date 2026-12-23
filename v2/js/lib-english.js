@@ -48,6 +48,16 @@ export function session(n, r = Math.random) {
   const l = lesson(n); if (!l.test) return { p: l.p, d: l.d };
   const src = range(l); return { p: shuffle(src, r).slice(0, 8).map((x) => x.p[Math.floor(r() * x.p.length)]), d: src[Math.floor(r() * src.length)].d };
 }
+// D141 Tiến độ của 1 NV từ en_state().days. Đúng hạn tính trên các bài đã tới hạn (xong hoặc quên), lần được miễn thì không tính
+//   cells[n-1].st: ok = xong đúng hạn · late = quên rồi học bù · owe = quên, chưa học bù · now = bài đang giao · "" = chưa tới
+export function progress(days = [], total = 30) {
+  const by = new Map(days.map((d) => [d.n, d])), done = days.filter((d) => d.done), base = days.filter((d) => (d.done || d.missed) && !d.excused);
+  const sum = (k) => done.reduce((a, d) => a + (Number(d[k]) || 0), 0);
+  return { done: done.length, total, left: Math.max(0, total - done.length), avg: done.length ? Math.round(sum("score") / done.length) : null, mins: Math.round(sum("secs") / 60),
+    due: base.length, onTime: base.filter((d) => d.done && !d.missed).length,
+    cells: Array.from({ length: total }, (_, i) => { const d = by.get(i + 1); return { n: i + 1, score: d?.done ? d.score : null, st: !d ? "" : d.done ? (d.missed && !d.excused ? "late" : "ok") : d.missed ? "owe" : "now" }; }) };
+}
+export const longMins = (m) => (m < 60 ? `${m} phút` : `${Math.floor(m / 60)} giờ${m % 60 ? ` ${m % 60} phút` : ""}`);
 // Tra câu: tìm không dấu theo cả tiếng Việt và tiếng Anh, lọc theo nhóm
 const plain = (s) => String(s).replace(/[Đđ]/g, "d").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 export function find(q = "", g = -1) {

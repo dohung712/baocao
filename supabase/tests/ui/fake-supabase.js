@@ -5,10 +5,10 @@ const argLit = (v) => {
   return v !== null && typeof v === "object" ? lit(JSON.stringify(v)) + "::jsonb" : lit(v);
 };
 const lit = (v) => v === null || v === undefined ? "null" : typeof v === "number" || typeof v === "boolean" ? String(v) : "'" + String(v).replace(/'/g, "''") + "'";
-let EMAIL = localStorage.getItem("fake-email");
+let EMAIL = localStorage.getItem("fake-email"), FETCH = (...a) => fetch(...a);   // fetch của store.js: gắn x-view-as khi đang Xem như
 
 async function db(sql) {
-  const r = await fetch("/__db", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: EMAIL, sql }) });
+  const r = await FETCH("/__db?/rest/v1/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: EMAIL, sql }) });
   return r.json();
 }
 
@@ -60,7 +60,8 @@ class Q {
   }
 }
 
-export function createClient() {
+export function createClient(_url, _key, opt) {
+  if (opt?.global?.fetch) FETCH = opt.global.fetch;
   const listeners = [];
   const session = () => EMAIL ? { access_token: "fake", user: { email: EMAIL } } : null;
   return {

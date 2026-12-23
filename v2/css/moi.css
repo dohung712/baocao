@@ -172,6 +172,7 @@ tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--bg) 55%,transpare
   .moi-ui .top .brand > div{display:none}
   .moi-ui .moi-title{display:block;flex:1;min-width:0;font-weight:800;font-size:18px;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .moi-ui .top .me{position:relative;gap:0}
+  @media (max-width:374px){.moi-ui .moi-title{font-size:16px;letter-spacing:-.4px}}   /* D141 máy 360px: tên trang không bị cắt */
   .moi-ui .top .me > :not(.moi-av){display:none}
   .moi-ui .moi-av{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;border:2px solid rgba(255,255,255,.55);background:rgba(255,255,255,.18);color:#fff;font:inherit;font-weight:800;font-size:13px;cursor:pointer}
   .moi-ui .top .me.moi-open > :not(.moi-av){display:flex}
