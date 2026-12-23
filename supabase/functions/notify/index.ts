@@ -1,12 +1,14 @@
 // Edge Function "notify": gửi tóm tắt ngày / tuần qua Telegram.
 //  - mode "tick": lịch pg_cron gọi 5 phút/lần (xác thực bằng x-cron-secret), tự gửi khi tới giờ
+//  - mode "draw" | "pics_run": hàm tự gọi mình để vẽ và gửi 5 ảnh sáng (D135, cùng x-cron-secret)
 //  - mode "preview" | "send" | "test" | "detect": gọi từ giao diện (xác thực bằng phiên đăng nhập)
 import { dailySummary, weeklySummary, splitMessage, type Ctx } from "./summary.ts";
 import { revenueMsg, scoreMsg, tiktokMsg, cleanMsg, cleanRemindMsg, cumMsg, busyDeadlineMsg, flyerMsg, flyerNewMsg, busyMsg, rsMsg, serviceMsg, fundMsg } from "./summary2.ts";
 import { jobDayMsg, jobWeekMsg, jobDueMsg, loadJobs, loadPush, weekRange, jobMaintenance, shiftConflictMsg, comboStatus } from "./jobs.ts";
-import { dayShotRun } from "../_shared/dayshot.ts";
+import { dayShotRun, renderPng } from "../_shared/dayshot.ts";
 import { morningMail } from "../_shared/morning.ts";
 import { exportImages } from "../_shared/exports.ts";   // D132
+import { PICS, callSelf, picsDue, picsFail, picsJob, picsRun, type To } from "../_shared/pics-tg.ts";   // D135
 
 const URL_BASE = Deno.env.get("SUPABASE_URL")!;
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -81,6 +83,7 @@ export const ITEMS: Record<string, { label: string; freq: string; time: string; 
   fund: { label: "Quỹ thu chi (chi tiết thu, chi, số dư)", freq: "weekly", time: "09:00", dow: 1, on: true },
   jobday: { label: "📋 Công việc trong ngày theo hạng mục (đã nộp, chưa nộp, số ảnh, số lần trễ)", freq: "daily", time: "22:20", on: true },
   dayshot: { label: "🖼️ Ảnh tổng kết ngày mỗi siêu thị (thẻ việc · cam kết · xếp hạng NV + PG) — gửi ảnh Telegram, báo QL + NV / PG", freq: "daily", time: "22:00", on: true },
+  pics5: { label: "🖼️ 5 ảnh sáng (doanh thu · thi đua TGDĐ · thi đua Topzone · nhân viên và xếp hạng · mốc thứ 2): gửi khi đủ số BI hôm qua, trễ nhất 09:30 gửi phần đang có (giờ ở đây là giờ sớm nhất)", freq: "daily", time: "06:00", on: true },
   jobweek: { label: "📋 Tổng kết công việc tuần theo hạng mục (gửi CN: tuần này · ngày khác: tuần trước)", freq: "weekly", time: "09:05", dow: 1, on: true },
   shiftcheck: { label: "⚠️ Lịch ca trùng lịch bận / OFF (gửi ngay khi tool đọc file lịch ca mới)", freq: "daily", time: "00:00", on: true },
   jobdue: { label: "⏰ Nhắc công việc sắp tới hạn / quá hạn chưa nộp ảnh (gửi ngay lúc tới giờ; số phút trước hạn: JOB_REMIND_BEFORE_MIN)", freq: "daily", time: "00:00", on: true },
@@ -133,6 +136,11 @@ async function compose(kind: string, date: string, cfg: Record<string, any>, opt
   if (kind === "dayshot") {   // gửi thử / xem trước: tạo ảnh + lưu (không gửi Telegram, không báo NV); "send" gửi ảnh ở handler
     const r = await dayShotRun(date, cfg, comboStatus);
     return { text: `🖼️ Ảnh tổng kết ${date}:\n` + r.map((x) => `• ${x.store}: ${x.bad ? x.bad + " người còn thiếu việc" : "đủ việc"}\n${x.url}`).join("\n"), period: date };
+  }
+  if (kind === PICS) {   // xem trước: chỉ báo đủ / thiếu số; ảnh xem ở Sức khỏe → Tải 5 ảnh
+    const c: any = await exportImages(cfg, true, "check"); if (!c) return { text: null, period: date };
+    const l = [...c.missing, ...c.oldCards];
+    return { text: `🖼️ 5 ảnh sáng: Doanh thu · Thi đua TGDĐ · Thi đua Topzone · Nhân viên và xếp hạng · Mốc thứ 2.\n${l.length ? "Đang thiếu số hôm qua: " + l.join(", ") + "." : "Đã đủ số hôm qua."}\nXem ảnh: vào Sức khỏe, bấm Tải 5 ảnh.`, period: date };
   }
   if (kind === "jobday") { const [j, p] = await Promise.all([loadJobs(date, date), loadPush(date).catch(() => undefined)]); return { text: jobDayMsg(store, date, j.jobs, j.types, names, p, j.combo), period: date }; }
   if (kind === "shiftcheck") {   // gửi thử: đối chiếu lịch ca đang có 14 ngày tới với lịch bận
@@ -256,6 +264,11 @@ async function sendAll(text: string, cfg: Record<string, any>) {
   }
   return chats.length;
 }
+async function picsTo(cfg: Record<string, any>): Promise<To> {   // D135
+  const [token, secret] = await Promise.all([privateSetting("TELEGRAM_BOT_TOKEN"), privateSetting("CRON_SECRET")]), chats: string[] = Array.isArray(cfg.NOTIFY_CHAT_IDS) ? cfg.NOTIFY_CHAT_IDS.map(String).filter(Boolean) : [];
+  if (!token || !chats.length) throw new Error("Chưa cài bot / nơi nhận Telegram.");
+  return { token, chats, secret: secret || "" };
+}
 async function log(kind: string, period: string, ok: boolean, detail: string) {
   try { await rest("notify_log", { method: "POST", body: JSON.stringify({ kind, period, ok, detail: detail.slice(0, 500) }) }); } catch { /* đã gửi trong kỳ này */ }
 }
@@ -346,6 +359,14 @@ async function tick() {
     if (it.freq === "weekly" && now.dow !== it.dow) continue;
     if (it.freq === "due" && ![2, 5].includes(now.dow)) continue;
     if (it.freq === "days" && !it.dows.includes(now.dow)) continue;
+    if (it.id === PICS) {   // D135: đủ số thì gọi 1 lượt chạy nền riêng để vẽ và gửi (lượt này sắp hết giờ chờ)
+      try {
+        const p = await picsDue(cfg, now); if (!p) continue;
+        const r = await callSelf((await picsTo(cfg)).secret, { mode: "pics_run", period: p }); if (!r.ok) throw new Error("Chưa chạy được lượt gửi ảnh: " + r.status);
+        done.push(it.id);
+      } catch (e) { await picsFail(e, (t) => sendAll(t, cfg)); }
+      continue;
+    }
     const period = it.freq === "weekly" ? isoWeek(now.date) : now.date;
     const sent = await rest(`notify_log?select=id&kind=eq.${it.id}&ok=eq.true&period=eq.${period}`);
     if (sent.length) continue;
@@ -375,10 +396,17 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json().catch(() => ({}));
     const mode = String(body.mode || "");
-    if (mode === "tick") {
+    if (["tick", "draw", "pics_run"].includes(mode)) {   // chỉ pg_cron và chính hàm này gọi
       const secret = await privateSetting("CRON_SECRET");
       if (!secret || req.headers.get("x-cron-secret") !== secret) return json({ status: "error", message: "forbidden" }, 403);
-      return json({ status: "success", ...(await tick()) });
+      if (mode === "tick") return json({ status: "success", ...(await tick()) });
+      if (mode === "draw") return new Response(await renderPng(String(body.svg || "")), { headers: { "Content-Type": "image/png" } });
+      const cfg = await settings(), to = await picsTo(cfg);   // D135 vẽ và gửi 5 ảnh: trả lời ngay, chạy nền (tối đa 150 giây)
+      if (body.dry === true) return json({ status: "success", ...(await picsRun(cfg, to, null, true)) });
+      if (!/^\d{4}-\d{2}-\d{2}/.test(String(body.period || ""))) throw new Error("Thiếu ngày gửi.");
+      const job = picsJob(cfg, to, String(body.period), (t) => sendAll(t, cfg)), rt = (globalThis as any).EdgeRuntime;
+      if (rt?.waitUntil) { rt.waitUntil(job); return json({ status: "success", queued: true }); }
+      return json({ status: "success", ...(await job) });
     }
     const m = await member(req);
     if (!["owner", "manager"].includes(m.role)) throw new Error("Chỉ quản lý được dùng chức năng này.");
@@ -388,6 +416,12 @@ Deno.serve(async (req) => {
     if (mode === "items") return json({ status: "success", items: items(cfg) });
     const opt = { from: String(body.from || "") };   // Quỹ: QL chọn "từ ngày" (bỏ trống = từ lần gửi trước)
     if (mode === "preview") { const m = await compose(kind, date, cfg, opt); return json({ status: "success", ...m, text: m.text || "(Không có nội dung cần gửi cho đầu mục này hôm nay)" }); }
+    if (mode === "send" && kind === PICS) {
+      if (date !== vnParts().date) throw new Error("5 ảnh sáng chỉ gửi được của hôm nay.");
+      const r: any = await picsRun(cfg, await picsTo(cfg), null);
+      await log("manual", kind + " " + date, true, m.email);
+      return json({ status: "success", message: `Đã gửi 5 ảnh tới ${r.sent} nơi nhận.` + (r.missing ? ` Thiếu ${r.missing} số của hôm qua.` : "") + (r.errs.length ? ` ${r.errs.length} nơi chưa nhận được: ${r.errs[0]}` : "") });
+    }
     if (mode === "send" && kind === "dayshot") {
       const token = await privateSetting("TELEGRAM_BOT_TOKEN"), chats: string[] = Array.isArray(cfg.NOTIFY_CHAT_IDS) ? cfg.NOTIFY_CHAT_IDS.map(String).filter(Boolean) : [];
       if (!token || !chats.length) throw new Error("Chưa cài bot / nơi nhận Telegram.");
