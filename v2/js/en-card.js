@@ -11,5 +11,5 @@ export function enCard(st) {
   const x = st?.on ? enNext(st) : null; if (!x) return "";
   const owe = st.days.filter((y) => !y.done && y.missed).length, l = lesson(x.n), bad = x.missed;
   return `<button type="button" class="jb-card leg lv-${bad ? "bad" : "info"} en-job" data-go="english"><span class="jb-ic">🗣️</span><span class="jb-main"><b>${bad ? `Học bù Tiếng Anh bài ${x.n}` : `Tiếng Anh bài ${x.n}: ${esc(l?.t || "")}`}</b>
-    <span class="jb-meta">${bad ? `Còn ${enLeft(st)} bài${enLeft(st) > owe ? ", tính cả bài hôm nay" : ""}. Xong trước ${esc(st.rule.hm)}` : `Khoảng 10 phút, xong trước ${esc(st.rule.hm)}`}</span></span><span class="pill ${bad ? "bad" : "info"}">Học ›</span></button>`;
+    <span class="jb-meta">${bad ? `Còn ${enLeft(st)} bài${enLeft(st) > owe ? ", tính cả bài hôm nay" : ""}. Xong trước ${esc(st.rule.hm)}` : `Khoảng 12 phút, xong trước ${esc(st.rule.hm)}`}</span></span><span class="pill ${bad ? "bad" : "info"}">Học ›</span></button>`;
 }

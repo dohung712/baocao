@@ -138,7 +138,7 @@ export const enLine = (e: any) => `Tiếng Anh: ${e.c > 1 ? `${e.c} bài, học 
 export function enWarnText(x: any) {
   const next = Number(x.week_miss) + 1;
   return { title: x.owe ? `Còn ${Number(x.owe) + 1} bài Tiếng Anh, có ${x.owe} bài học bù` : `Tiếng Anh bài ${x.n}: học trước ${x.hm}`,
-    body: next === 1 ? "Khoảng 10 phút. Quên thì mai phải học bù." : next === 2 ? "Tuần này bạn đã quên 1 lần. Quên thêm lần nữa thì bị khoá đăng ký bận / OFF 1 tuần." : next === 3 ? "Tuần này bạn đã quên 2 lần. Quên thêm lần nữa thì bị khoá đăng ký bận / OFF 2 tuần." : `Tuần này bạn đã quên ${x.week_miss} lần. Quên thêm thì quản lý xét cho OFF ca.` };
+    body: next === 1 ? "Khoảng 12 phút. Quên thì mai phải học bù." : next === 2 ? "Tuần này bạn đã quên 1 lần. Quên thêm lần nữa thì bị khoá đăng ký bận / OFF 1 tuần." : next === 3 ? "Tuần này bạn đã quên 2 lần. Quên thêm lần nữa thì bị khoá đăng ký bận / OFF 2 tuần." : `Tuần này bạn đã quên ${x.week_miss} lần. Quên thêm thì quản lý xét cho OFF ca.` };
 }
 export function enMissText(x: any) {
   const dm = (d: any) => `${String(d).slice(8, 10)}/${String(d).slice(5, 7)}`, more = x.done ? "" : ` Học bù bài ${x.n} trong ngày làm việc này.`;

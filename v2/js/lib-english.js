@@ -1,6 +1,7 @@
 // D139 Tiếng Anh Topzone: phần tính toán thuần (không đụng giao diện, thử bằng supabase/tests/english_lib_test.mjs)
 //   words / heard: chấm câu nói theo số từ đúng · quiz: ra đề từ câu mẫu · session: các bước của 1 bài · find: tra câu
 import { LESSONS, GROUPS, lesson } from "./en-lessons.js";
+import { ORAL } from "./en-oral.js";
 
 export const PASS = 80, SAY_OK = 60;   // % đúng để qua bài · % từ nghe được để coi là nói tốt
 const ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
@@ -45,8 +46,9 @@ export function quiz(n, r = Math.random) {
 export const strip = (vi) => vi.replace(/\s*\((Thay)[^)]*\)/g, "");
 // Bài kiểm tra: rút 8 câu nói và 1 hội thoại từ các bài đã học
 export function session(n, r = Math.random) {
-  const l = lesson(n); if (!l.test) return { p: l.p, d: l.d };
-  const src = range(l); return { p: shuffle(src, r).slice(0, 8).map((x) => x.p[Math.floor(r() * x.p.length)]), d: src[Math.floor(r() * src.length)].d };
+  const l = lesson(n), at = (x, i) => [...x.p[i], x.n, i];   // câu mẫu kèm bài mấy, câu thứ mấy để ghi điểm nói (D144)
+  if (!l.test) return { p: l.p.map((_, i) => at(l, i)), d: l.d };
+  const src = range(l); return { p: shuffle(src, r).slice(0, 8).map((x) => at(x, Math.floor(r() * x.p.length))), d: src[Math.floor(r() * src.length)].d };
 }
 // D141 Tiến độ của 1 NV từ en_state().days. Đúng hạn tính trên các bài đã tới hạn (xong hoặc quên), lần được miễn thì không tính
 //   cells[n-1].st: ok = xong đúng hạn · late = quên rồi học bù · owe = quên, chưa học bù · now = bài đang giao · "" = chưa tới
@@ -58,10 +60,45 @@ export function progress(days = [], total = 30) {
     cells: Array.from({ length: total }, (_, i) => { const d = by.get(i + 1); return { n: i + 1, score: d?.done ? d.score : null, st: !d ? "" : d.done ? (d.missed && !d.excused ? "late" : "ok") : d.missed ? "owe" : "now" }; }) };
 }
 export const longMins = (m) => (m < 60 ? `${m} phút` : `${Math.floor(m / 60)} giờ${m % 60 ? ` ${m % 60} phút` : ""}`);
+// ---------- D144 Ôn câu cũ, nắm bài, kiểm tra miệng. cards = en_state().cards: { n, i, say, bad, box, due, miss, last, at } ----------
+export const NEXT_DAYS = [3, 7, 14, 30];   // nhớ liên tiếp lần 1, 2, 3, 4 thì bấy nhiêu ngày sau hỏi lại (khớp en_log trong SQL)
+export const phrase = (n, i) => { const p = lesson(n)?.p?.[i]; return p ? { n, i, en: p[0], vi: strip(p[1]) } : null; };
+// Chọn câu tới hạn: câu vừa quên trước (tối đa 3), rồi xen kẽ câu chưa hỏi lần nào (bài mới trước) và câu đã nhớ tới ngày hỏi lại
+export function review(cards = [], today, max = 5) {
+  const due = cards.filter((c) => c.due <= today && phrase(c.n, c.i)), old = (a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : a.n - b.n || a.i - b.i);
+  const bad = due.filter((c) => c.last === false).sort(old), fresh = due.filter((c) => c.last == null).sort((a, b) => b.n - a.n || a.i - b.i), again = due.filter((c) => c.last === true).sort(old), out = bad.splice(0, 3);
+  while (out.length < max && (fresh.length || again.length || bad.length)) for (const l of [fresh, again, fresh.length || again.length ? [] : bad]) if (l.length && out.length < max) out.push(l.shift());
+  return out.slice(0, max).map((c) => ({ ...phrase(c.n, c.i), box: c.box || 0 }));
+}
+// Đầu bài mỗi ngày chỉ hỏi đủ `max` câu, hôm nay hỏi rồi thì trừ ra (học bù 2 bài 1 ngày không phải ôn 2 lần)
+export const reviewNow = (st) => review(st?.cards || [], st?.today, Math.max(0, (st?.rule?.review ?? 5) - (st?.cards || []).filter((c) => c.at === st.today).length));
+export const sampleReview = (n, k = 5, r = Math.random) => shuffle(LESSONS.filter((l) => !l.test && l.n < n).flatMap((l) => l.p.map((_, i) => ({ ...phrase(l.n, i), box: 0 }))), r).slice(0, k);
+// Xếp chữ khi không nói được: bỏ dấu câu, không để lộ chữ đầu câu
+export const tiles = (en) => en.replace(/[.,!?]/g, "").split(/\s+/).map((w, i) => (i || /^(I|I'm|Apple|TopZone)$/.test(w) ? w : w[0].toLowerCase() + w.slice(1)));
+export const weakOf = (cards = [], max = 5) => cards.filter((c) => c.last === false || (c.last == null && c.say != null && c.say < SAY_OK)).sort((a, b) => (a.last === false ? 0 : 1) - (b.last === false ? 0 : 1) || (b.miss || 0) - (a.miss || 0) || (a.say ?? 101) - (b.say ?? 101)).slice(0, max).map((c) => ({ ...phrase(c.n, c.i), ...c, words: badWords(c) })).filter((c) => c.en);
+export const badWords = (c) => { const w = phrase(c.n, c.i)?.en.split(/\s+/) || []; return (c.bad || []).map((k) => (w[k] || "").replace(/[.,!?]/g, "")).filter(Boolean); };
+export const skill = (cards = []) => { const s = cards.filter((c) => c.say != null), a = cards.filter((c) => c.last != null); return { said: s.length, say: s.length ? Math.round(s.reduce((x, c) => x + c.say, 0) / s.length) : null, asked: a.length, know: a.filter((c) => c.last).length }; };
+// Nắm bài chưa? Kết luận cho quản lý, chỉ dựa trên số đo thật: kiểm tra miệng, nhớ câu cũ, nói, làm lần đầu. Thiếu số thì nói là chưa đủ
+export function verdict({ oral = null, asked = 0, know = 0, said = 0, say = null, first = null, firsts = 0 } = {}) {
+  const why = [];
+  if (oral && oral.total && oral.ok / oral.total < 0.6) why.push(`kiểm tra miệng đạt ${oral.ok}/${oral.total}`);
+  if (asked >= 5 && know / asked < 0.6) why.push(`chỉ nhớ ${know}/${asked} câu cũ`);
+  if (said >= 6 && say < 60) why.push(`nói đúng ${say}%`);
+  if (firsts >= 3 && first < 60) why.push(`làm lần đầu đúng ${first}%`);
+  return why.length ? { st: "bad", t: "Cần kèm thêm", why } : oral || asked >= 5 ? { st: "ok", t: "Nắm bài", why } : { st: "", t: "Chưa đủ dữ liệu", why };
+}
+// Kiểm tra miệng: 5 tình huống trong các bài đã học. Ưu tiên câu đang yếu, câu lần trước chưa đạt, bài mới học; né câu lần trước đã đạt
+export function oralSet({ done = [], weak = [], oral = [] } = {}, max = 5, r = Math.random) {
+  const has = new Set(done), newest = [...done].sort((a, b) => b - a).slice(0, 6), last = (n, k) => (oral[0]?.items || []).find((x) => x.n === n && x.k === k);
+  const pool = LESSONS.filter((l) => !l.test && has.has(l.n) && ORAL[l.n]).flatMap((l) => l.q.map((q, k) => { const [kh, tl, i] = ORAL[l.n][k], o = last(l.n, k);
+    return { n: l.n, k, i, ask: q[0], askVi: kh, ans: q[1], ansVi: tl, w: (weak.some((c) => c.n === l.n && c.i === i) ? 3 : 0) + (o ? (o.ok ? -2 : 3) : 0) + (newest.includes(l.n) ? 1 : 0) + r() }; })).sort((a, b) => b.w - a.w);
+  const one = [], rest = []; for (const x of pool) (one.some((y) => y.n === x.n) ? rest : one).push(x);   // mỗi bài 1 câu trước, thiếu mới lấy câu thứ 2
+  return [...one, ...rest].slice(0, max).sort((a, b) => a.n - b.n || a.k - b.k);
+}
 // Tra câu: tìm không dấu theo cả tiếng Việt và tiếng Anh, lọc theo nhóm
 const plain = (s) => String(s).replace(/[Đđ]/g, "d").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 export function find(q = "", g = -1) {
   const w = plain(q).split(/\s+/).filter(Boolean);
   return LESSONS.filter((l) => !l.test && (g < 0 || l.g === g)).map((l) => ({ l, p: l.p.filter((p) => { const h = plain(p[0] + " " + p[1] + " " + l.t); return w.every((x) => h.includes(x)); }) })).filter((x) => x.p.length);
 }
-export { LESSONS, GROUPS, lesson };
+export { LESSONS, GROUPS, ORAL, lesson };

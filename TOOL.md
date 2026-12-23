@@ -225,6 +225,7 @@ tErrAlert báo cả dòng tự sửa. |
 | D134 | **Nút Tải 5 ảnh ở Sức khỏe** (23/12, chủ quản). Sáng 23/12 máy chủ xuất số lúc 07:22 nhưng máy ở siêu thị không vẽ (nhật ký `Xuat-Anh/nhat-ky.txt` dừng ở 22/12). Nút `[data-pics]` đầu trang (`pages/health.js`, chỉ QL) → `v2/js/day-pics.js` `savePics` → `notify {mode: export_files}` (`exportImages(cfg, true, true)`: chỉ dựng SVG rồi trả về, không gửi Drive, không ghi `notify_log`) → máy đang mở tool vẽ PNG 1,5× và lưu 5 file, tên giống ảnh trong Dropbox; iPhone mở bảng chia sẻ. Thử: `tests/export_test.mjs`, `ui/run21.mjs` (`REAL=<file .anh.json>` để vẽ bộ số thật) |
 | D135 | **5 ảnh sáng tự gửi Telegram** (23/12, chủ quản), không cần máy ở siêu thị. `_shared/pics-tg.ts`: tick của `notify` gọi `picsDue` mỗi 5 phút (mục `pics5` trong `ITEMS`, giờ cài = giờ sớm nhất): đủ doanh thu + thi đua 2 siêu thị + thẻ NV của hôm qua thì gửi, trễ nhất 09:30 (`MAIL_LATE`) gửi phần đang có; lần đầu thiếu số siêu thị thì khi đủ gửi thêm 1 lần (tối đa 2 lần / ngày). `notify {mode: pics_run}` chạy nền, vẽ từng ảnh bằng `{mode: draw}` (mỗi lượt 2 giây xử lý, dùng `renderPng` của D122), gửi 1 album `sendMediaGroup` tới `NOTIFY_CHAT_IDS`; nơi thứ 2 dùng lại `file_id`. `notify_log` kind `pics5` giữ chỗ trước khi gửi (chống trùng), `pics5-error` tối đa 3 lần / ngày rồi nhắn 1 tin. Thử không gửi: `{mode: pics_run, dry: true}` (cần `x-cron-secret`). Bật / tắt, Gửi ngay: Quản lý → Telegram. Test: `tests/pics_test.mjs` |
 | D136 | **Việc hôm nay lên đầu trang NV + mục Việc trễ cho QL** (23/12, chủ quản). Từ D126 việc của NV nằm trong mục gập giữa trang nên NV báo không thấy việc; bảng việc và ảnh gửi LINE chỉ tính trong ngày nên việc trễ hôm trước không hiện. NV: `pages/emp.js` `drawHome` khối `.ev` đầu trang, luôn mở, việc trễ trên cùng; mở trang là đã xem (`job_seen`); nút ➕ báo giờ mở khi việc chưa tới giờ nộp. QL: `v2/js/jobs-late.js` (`loadLate` 7 ngày, bỏ việc đã báo lần 2 / cho nộp bù; `lateTab` = Việc → Theo dõi → Việc trễ, `lateLine` = dòng `.hn-late` ở `pages/qlhome.js`, `carryHtml` = dòng chưa nộp từ hôm trước trong `job-board.js`). Việc Thi đua (`combo.k = td`) gắn cam kết đang chạy thì `job_tick` không khoá sau 24 giờ, đúng thiết kế. Test: `tests/ui/run22.mjs` |
+| D144 | **Tiếng Anh: nhớ câu, nói đúng, biết nhân viên có nắm bài** (23/12, chủ quản). **Ôn câu cũ**: bước 4 của `play` (`pages/english.js`, `drawRecall`), đầu mỗi bài hỏi lại `EN_RULE.review` câu (5), chỉ hiện tiếng Việt rồi tự nói; 2 lần chưa đúng / bấm Không nhớ = quên; chỗ ồn hoặc máy không có micro thì xếp chữ (`how` = xep). Nhớ thì 3 / 7 / 14 / 30 ngày sau hỏi lại, quên thì mai (`NEXT_DAYS` ở `lib-english.js` phải khớp `en_log`). Chọn câu ở `review` / `reviewNow`; phần ôn không chặn, không tính quên bài. Nút Ôn thêm (Bài hôm nay) và Luyện câu yếu (Tiến độ) dùng chung `drill`. **Lưu điểm**: SQL 002100 bảng `en_cards` (mỗi NV mỗi câu 1 thẻ: % từ đọc đúng ở lần đọc đầu, vị trí từ sai, ngày hỏi lại), `en_days.first_score` + `tries` (điểm trắc nghiệm lần đầu), ghi qua `en_log`, không lưu âm thanh. **QL** (`js/en-check.js`): `en_grasp` → khối Nắm bài từng bạn (Nói đúng, Nhớ câu cũ, Làm lần đầu, Kiểm tra miệng, 5 câu yếu); kết luận ở `verdict`: dưới 60% ở 1 trong 4 số thì Cần kèm thêm, thiếu số thì Chưa đủ dữ liệu. **Kiểm tra miệng mỗi tuần** (`playOral`, `oralSet`): 5 tình huống từ `q` của các bài đã học (cần từ 2 bài), bản dịch ở `js/en-oral.js`; `en_oral_save` → bảng `en_oral` (1 kết quả / ngày), câu chưa đạt vào phần ôn từ mai. Không cộng / trừ sao. Trình duyệt không đọc thẳng `en_cards` / `en_oral` |
 | D141 | **Tab Tiếng Anh riêng, NV xem tiến độ và kết quả** (23/12, chủ quản). Menu QL `MGR` (`app.js`) thêm tab thứ 6 Tiếng Anh (tắt `EN_RULE.on` thì ẩn, `enPage` ở `en-rule.js`); CSS 6 tab ở cuối phần D141 của `en.css`, vừa máy 360px. NV: tab hiện số bài phải học (`setEnDue` / `enBadge`, cập nhật mỗi lần có `en_state` mới), Lộ trình đổi thành **Tiến độ** (`progHtml` trong `pages/english.js`): x/30 bài, đúng trung bình, đúng hạn, tổng thời gian, 30 ô bài theo màu, điểm + ngày + số phút từng bài, bài sắp tới; tính ở `progress` (`lib-english.js`), lần được miễn không tính là quên. **SQL 002080**: `en_state` thêm `secs`; `en_finish` báo điểm cao nhất khi học lại và chặn ghi khi chủ quản đang Xem như nhân viên. Sửa kèm (mọi trang): `fresh` trong `app.js`, trang cũ tải xong muộn không còn vẽ đè lên tab vừa bấm. Thử: `english_test.sql`, `english_lib_test.mjs`, `ui/run24.mjs` |
 | D139 | **Tiếng Anh cho Topzone** (23/12, chủ quản): trang `#english` (`pages/english.js`), NV Topzone và QL đều có tab riêng (D141). 30 bài ở `js/en-lessons.js` (6 câu, 1 hội thoại, 2 tình huống, từ dễ đọc sai, `note` = điều phải nói đúng theo chính sách topzone.vn; đổi chính sách thì sửa `note` + câu của bài đó), bài 15 và 30 là kiểm tra. Tính thuần ở `js/lib-english.js` (`heard` chấm câu nói, `quiz` ra đề, `find` tra câu), đọc và nghe ở `js/en-audio.js` (của trình duyệt, không ghi âm; máy không có micro thì bấm Mình đã đọc to), ai được học ở `js/en-rule.js`, thẻ trong Việc hôm nay ở `js/en-card.js`. **SQL 002070**: bảng `en_days` (mỗi NV mỗi ngày làm việc 1 bài), `en_state` / `en_finish` (≥ 80%, học bù bài cũ trước) / `en_excuse` (QL miễn, đếm lại tuần) / `en_tick` (`notify` gọi: giao bài, nhắc 20:30, ghi quên). Cài đặt `EN_RULE` {on, from 2026-12-24, hm 23:00, warn, dept, days, pass}; đổi `hm` thì sửa cả câu nhắc đầu ca ở `dayplan.ts`. **Quên bài** đếm theo tuần thứ 2 tới chủ nhật: 1 = học bù, 2 = khoá đăng ký bận / OFF 1 tuần, 3 = 2 tuần (`_busy_lock_why`, nối vào `_busy_locked`, `busy_gate.why`), từ 4 = mục `en_off` ở Duyệt, QL chọn ngày OFF (`agent_decide` → `_shift_apply`; HRM vẫn sửa tay). Không cộng / trừ sao. Thử: `english_test.sql`, `english_lib_test.mjs`, `ui/run24.mjs` |
 | D140 | **🏷️ In Popup: 6 kiểu popup** (23/12, chủ quản): dải chọn kiểu trên phần xem trước (`TPL`, `tplStrip`) gồm Tự chọn · Gạch giá (mặc định) · Giảm tiền · Giảm % · Gốc-Giảm-Còn · Trả chậm 0% · Kiểu cũ; đổi cho tất cả hoặc riêng 1 sản phẩm (`ov.tpl`). Tự chọn: giảm từ 20% → Giảm %, từ 1 triệu → Giảm tiền, còn lại Gạch giá; không giảm giá thì chỉ hiện giá bán; không có gói 0% thì kiểu Trả chậm đổi về Gạch giá. `popNew` dựng, `fitNew` tính cỡ chữ theo khung, hình đầu popup tự vẽ (`ICON`, tự chọn theo tiêu đề), bấm đúp tên / giá trên popup để gõ ngay, thêm ô Ngày in. Phông Anton + Barlow Condensed (OFL) nhúng sẵn trong file. |
@@ -413,8 +414,9 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `_en_close` | function | 002070_english.sql:88 |
 | `_en_due` | function | 002070_english.sql:32 |
 | `_en_learner` | function | 002070_english.sql:36 |
+| `_en_me` | function | 002100_english_recall.sql:31 |
 | `_en_recount` | function | 002070_english.sql:56 |
-| `_en_rule` | function | 002070_english.sql:29 |
+| `_en_rule` | function | 002100_english_recall.sql:27 |
 | `_en_work` | function | 002070_english.sql:40 |
 | `_ensure_contest_items` | function | 000720_report_items_from_contest.sql:59 |
 | `_fl_assign_sync` | function | 001230_rs_gap_jobs.sql:178 |
@@ -549,8 +551,11 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `delete_revenue_adjust` | function | 000700_scoring.sql:241 |
 | `delete_violation` | function | 000890_items_quick_violation_docs.sql:162 |
 | `en_excuse` | function | 002070_english.sql:134 |
-| `en_finish` | function | 002080_english_progress.sql:16 |
-| `en_state` | function | 002080_english_progress.sql:4 |
+| `en_finish` | function | 002100_english_recall.sql:54 |
+| `en_grasp` | function | 002100_english_recall.sql:103 |
+| `en_log` | function | 002100_english_recall.sql:75 |
+| `en_oral_save` | function | 002100_english_recall.sql:116 |
+| `en_state` | function | 002100_english_recall.sql:40 |
 | `en_tick` | function | 002070_english.sql:147 |
 | `flyer_board` | function | 001730_flyer_even.sql:157 |
 | `flyer_campaign_delete` | function | 000880_flyer.sql:256 |
@@ -736,7 +741,9 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `daily_results` | table | 000100_core.sql:40 |
 | `day_commits` | table | 002020_day_commit.sql:3 |
 | `day_shots` | table | 001990_day_shots.sql:4 |
+| `en_cards` | table | 002100_english_recall.sql:6 |
 | `en_days` | table | 002070_english.sql:5 |
+| `en_oral` | table | 002100_english_recall.sql:16 |
 | `extra_proposals` | table | 000100_core.sql:58 |
 | `flyer_assign` | table | 000880_flyer.sql:38 |
 | `flyer_campaigns` | table | 000880_flyer.sql:16 |
