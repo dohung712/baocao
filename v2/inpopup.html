@@ -249,6 +249,43 @@ dialog .act{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
 @media (max-width:760px){.tpls{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;padding-bottom:4px}.tpl{flex:none}}
 @media print{.tpls{display:none!important}.nx.mono .fl.gb{color:#fff}}
 
+/* ================= ✍️ TỰ GÕ (D143): chọn mẫu, gõ thẳng lên popup ================= */
+#mode button.on{background:#111827;color:#fff;font-weight:700}
+body.tu .side,body.tu #btnPaste,body.tu #btnAdd,body.tu .mgr,body.tu:not(.cogia) .scan{display:none!important}
+body.tu .main{grid-template-columns:minmax(0,1fr)}
+body.tu .r2 label:has([data-s=showOld],[data-s=showPromo],[data-s=hotMsg],[data-s=showInst],[data-s=showSpecs],[data-s=showCode]){display:none}
+.mauh{max-width:1180px;margin:0 auto 14px;text-align:center}
+.mauh h2{margin:4px 0 10px;font-size:20px}
+.loc{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.loc button,.kieu button{border:1px solid #cbd5e1;background:#fff;border-radius:999px;padding:6px 13px;cursor:pointer}
+.loc button.on,.kieu button.on{background:#111827;border-color:#111827;color:#fff;font-weight:600}
+.maus{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px;max-width:1180px;margin:0 auto}
+.mau{border:2px solid transparent;background:#fff;border-radius:12px;padding:10px 8px 9px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}
+.mau:hover,.mau:focus-visible{border-color:var(--acc);outline:0}
+.mau .khung{height:142px;display:flex;align-items:center;justify-content:center;margin-bottom:5px}
+.mau i{display:block;overflow:hidden;font-style:normal;text-align:left;box-shadow:0 1px 4px rgba(0,0,0,.22)}
+.mau .pop{transform-origin:0 0;pointer-events:none;outline:none!important;box-shadow:none!important;background:var(--paper,#fff)}
+.mau>small{color:var(--mut);font-size:12px}
+.tg{max-width:1180px;margin:0 auto 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center}
+.tg .mut{flex:1 1 100%;text-align:center;font-size:13px;color:#374151}
+.kieu{display:flex;flex-wrap:wrap;gap:5px}
+.tuo [data-e]{cursor:text;border-radius:.06em}
+.tuo [data-e]:hover{outline:.4mm dashed #2563eb;outline-offset:.3mm}
+.tuo .ph0{opacity:.32}
+.mau .ph0{opacity:1}
+.tuo [contenteditable]{display:inline-block;min-width:.6em;opacity:1;caret-color:#2563eb;white-space:pre}
+.tuo .nn [contenteditable]{white-space:pre-wrap;max-width:100%}
+.tuo .gx:has([contenteditable])::after,.tuo .gx[contenteditable]::after{display:none}
+.tay .ph0{visibility:hidden}
+.nx.mono.tay .fl.gb{background:none;border:max(calc(var(--k)*1.2mm),.4mm) solid #000}
+#dlgTu{width:min(440px,94vw)}
+#tuF{display:flex;flex-direction:column;gap:9px;margin:10px 0}
+#tuF label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:#4b5563;white-space:normal}
+#tuF input{font-size:18px;padding:9px 10px;width:100%}
+#dlgTu .act button{flex:1;padding:10px}
+@media (max-width:760px){.maus{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.mauh h2{font-size:17px}.loc,.kieu{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;max-width:100%}.loc button,.kieu button{flex:none}}
+@media print{.mauh,.maus,.tg{display:none!important}.tuo .ph0,.tuo.rong,.tuo.rong *{visibility:hidden}}
+
 /* ---------- In ---------- */
 @media print{
   html,body{height:auto;background:#fff}
@@ -269,6 +306,7 @@ dialog .act{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
     <div class="r1">
       <a class="home" href="./#today" title="Về tool Thi Đua 351">← Tool chính</a>
       <h1>🏷️ In Pop Up</h1>
+      <div class="seg" id="mode"><button type="button" data-v="tu" title="Chọn mẫu, gõ thẳng lên popup rồi in">✍️ Tự gõ</button><button type="button" data-v="gia" title="Quét mã hoặc tick sản phẩm trong bảng giá">🏷️ Giá có sẵn</button></div>
       <div class="seg" id="chain"><button data-v="tgdd">Thế Giới Di Động</button><button data-v="dmx">Điện Máy Xanh</button></div>
       <form class="scan" id="scanF" autocomplete="off"><input id="scan" size="22" placeholder="Mã sản phẩm in · gõ / quét rồi Enter" title="Gõ hoặc quét mã vạch rồi Enter: sản phẩm được tick để in (quét lại lần nữa = thêm 1 bản). Gõ chữ để tìm theo tên."><button class="b" title="Tìm">🔍</button><button class="b" type="button" id="btnCam" title="Quét mã vạch bằng camera điện thoại">📷</button></form>
       <label>Tiêu đề mẫu in <input data-s="label" list="dl-lbl" size="18" placeholder="Trống: hiện tên chuỗi" title="Chữ ở đầu popup. Mặc định: Sản Phẩm Bán Chạy. Gõ lại mỗi lần in nếu cần, hoặc chọn trong danh sách."></label>
@@ -328,6 +366,11 @@ dialog .act{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
   <div id="camMsg"></div>
   <div class="act"><button class="b pri" id="camClose">Xong</button></div>
 </dialog>
+<dialog id="dlgTu">
+  <b id="tuT"></b>
+  <div id="tuF"></div>
+  <div class="act"><button class="b" type="button" data-a="lui">‹ Trước</button><button class="b" type="button" data-a="toi">Tiếp ›</button><button class="b pri" type="button" data-a="xong">Xong</button></div>
+</dialog>
 <div id="toast"></div>
 
 <script>
@@ -366,8 +409,8 @@ if(!SIZES[S.size])S.size='a5';                 // bản cũ dùng tên khổ kh�
 if(S.printer!=='nhiet')S.printer='a4';
 if(!S.hdr2){if(S.label==='GIÁ SỐC')S.label=DEF.label;S.hdr2=1}   // đầu popup đổi sang hiện tiêu đề
 function load(){
-  try{const o=JSON.parse(localStorage.getItem(KEY)||'{}');return Object.assign({},DEF,o,{items:Array.isArray(o.items)?o.items:[]})}
-  catch{return Object.assign({},DEF,{items:[]})}
+  try{const o=JSON.parse(localStorage.getItem(KEY)||'{}');const items=Array.isArray(o.items)?o.items:[];return Object.assign({mode:items.length||Object.keys(o.cst||{}).length?'gia':'tu'},DEF,o,{items})}
+  catch{return Object.assign({mode:'tu'},DEF,{items:[]})}
 }
 let dirty=false;
 /* Giá chung (cloud) không lưu cả vào máy: chỉ lưu phần riêng của máy này (đã tick, số bản, sửa tay) theo mã */
@@ -551,6 +594,7 @@ async function importFiles(files){
       msgs.push(`${f.name}: ${items.length} popup${before>items.length?` (gộp từ ${before} mã)`:''}${nNew<items.length?`, cập nhật ${items.length-nNew} cái đã có`:''}${up}`);
     }catch(e){msgs.push(`${f.name}: lỗi – ${e.message}`)}
   }
+  if(S.mode==='tu')$('#mode [data-v=gia]').click();   // vừa nạp file giá thì sang bảng Giá có sẵn
   save();renderAll();toast(msgs.join('\n'),6000);
   if(IP.mgr&&IP.reload)IP.reload();   // lấy lại giá chung: mã đã bỏ khỏi file mới cũng biến mất
 }
@@ -602,8 +646,8 @@ function view(it){
 }
 
 /* ---------- Bố cục trang ---------- */
-function geo(){
-  const z=SIZES[S.size]||SIZES.a5,thermal=S.printer==='nhiet';
+function geo(sz=S.size,may=S.printer){
+  const z=SIZES[sz]||SIZES.a5,thermal=may==='nhiet';
   let W,H,cols,rows,m;
   if(thermal){W=z.w;H=z.h;cols=rows=1;m=0}            // máy in nhiệt: mỗi tem một trang đúng khổ popup
   else{                                                 // máy in A4: xếp được nhiều nhất theo chiều dọc hay ngang
@@ -652,7 +696,7 @@ function tplOf(it,v,force){
   return t;
 }
 function popNew(it,g,v,t,force){
-  const d=v.list-v.sale,pc=v.list?Math.round(d/v.list*100):0,ti=v.label||BR[S.chain]||BR.tgdd,ic=iconOf(ti);
+  const d=v.list-v.sale,pc=v.list?Math.round(d/v.list*100):0,ti=v.label||BR[S.chain]||BR.tgdd;
   const gia=n=>`${vnd(n)}<small>đ</small>`,ins=S.showInst?instOf(v.inst):null;
   // hàng: c = phần chiều cao tối đa của thân popup
   const fl=(c,cls,html,e)=>`<div class="fl ${cls}" data-c="${c}"><span${e?` data-e="${e}"`:''}>${html}</span></div>`;
@@ -670,11 +714,16 @@ function popNew(it,g,v,t,force){
   else if(t==='gia')b=ten(.24)+(S.hotMsg&&norm(S.hotMsg)!==norm(v.label)&&v.sale?fl(.13,'up',esc(S.hotMsg)):'')+`<div class="fl gb" data-c=".44"><span data-e="sale">${v.sale?gia(v.sale):'—'}</span></div>`+gop(.1)+km(.18);
   else b=ten(.2)+goc(.19)+`<div class="fl gb" data-c=".38"><span data-e="sale">${gia(v.sale)}</span></div>`+gop(.085)+km(.14);
   const chan=[S.foot,S.showCode?v.code:'',S.showDate?'Ngày in: '+new Date().toLocaleDateString('vi-VN'):''].filter(Boolean).map(esc).join(' · ');
-  return`<div class="pop nx ${g.land?'land':'port'} th-${S.chain==='dmx'?'dmx':'tgdd'}${g.thermal||S.bw?' mono':''}${!g.thermal&&S.cut?' cut':''}${it.id===cur?' on':''}" data-id="${esc(it.id)}"${force?` data-tp="${force}"`:''} style="width:${g.w}mm;height:${g.h}mm;--k:${g.k.toFixed(4)}"><div class="nf">
-  <div class="nh">${ICON[ic]?`<div class="ni"><svg viewBox="0 0 48 48" fill="currentColor">${ICON[ic]}</svg></div>`:''}<div class="nt" data-t="${esc(ti)}"><span>${esc(ti)}</span></div></div>
+  return khung(it,g,ti,b,chan,force);
+}
+// Khung chung: đầu popup, thân, chân, slogan
+function khung(it,g,ti,b,chan,force,them=''){
+  const ic=iconOf(ti),tu=!!them;
+  return`<div class="pop nx${them} ${g.land?'land':'port'} th-${S.chain==='dmx'?'dmx':'tgdd'}${g.thermal||S.bw?' mono':''}${!g.thermal&&S.cut?' cut':''}${it.id===cur?' on':''}" data-id="${esc(it.id)}"${force?` data-tp="${force}"`:''} style="width:${g.w}mm;height:${g.h}mm;--k:${g.k.toFixed(4)}"><div class="nf">
+  <div class="nh">${ICON[ic]?`<div class="ni"><svg viewBox="0 0 48 48" fill="currentColor">${ICON[ic]}</svg></div>`:''}<div class="nt" data-t="${esc(ti)}"><span${tu?' data-e="label"':''}>${esc(ti)}</span></div></div>
   <div class="nb">${b}</div>
   ${chan?`<div class="nc">${chan}</div>`:''}
-  ${S.slogan?`<div class="ns"><span>${esc(S.slogan)}</span></div>`:''}
+  ${S.slogan?`<div class="ns"><span${tu?' data-e="slogan"':''}>${esc(S.slogan)}</span></div>`:''}
 </div></div>`;
 }
 const ins2=v=>instOf(v.inst)||{mon:0,pre:0,term:0};
@@ -718,6 +767,7 @@ function tplStrip(g,list){
 }
 
 function popHTML(it,g,force){
+  if(it.blank)return popTu(it,g,force);
   const v=view(it),tp=tplOf(it,v,force);
   if(tp!=='cu')return popNew(it,g,v,tp,force);
   const off=S.showOld&&v.list>v.sale&&v.sale>0?Math.round((v.list-v.sale)/v.list*100):0;
@@ -801,6 +851,7 @@ function fitPop(p){
 const fitAll=root=>(root||document).querySelectorAll('.pop').forEach(fitPop);
 
 function renderPreview(){
+  if(S.mode==='tu')return veTu();
   const g=geo(),list=printList(),pv=$('#pv');
   $('#pagecss').textContent=g.thermal?`@page{size:${g.W}mm ${g.H}mm;margin:0}`:`@page{size:A4 ${g.sheet==='l'?'landscape':'portrait'};margin:0}`;
   const nSheets=Math.ceil(list.length/g.per),unit=g.thermal?'tem':'tờ';
@@ -914,6 +965,7 @@ $('#scanF').addEventListener('submit',e=>{
 });
 function scanCode(q){
   if(!q)return;
+  if(S.mode==='tu')return quetTu(q);
   if(/^\d{4,}$/.test(q)){
     const it=S.items.find(i=>(i.codes||[]).includes(q))||S.items.find(i=>(i.codes||[]).some(c=>c.endsWith(q)));
     if(it){
@@ -989,7 +1041,7 @@ const renderPreviewSoon=debounce(renderPreview,250);
 
 $('#btnImp').onclick=()=>$('#file').click();
 $('#file').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)importFiles(f)};
-$('#btnPrint').onclick=()=>{if(printList().length)window.print()};
+$('#btnPrint').onclick=()=>{if(S.mode==='tu')return inTu();if(printList().length)window.print()};
 $('#btnAdd').onclick=()=>{
   const id='m:'+Date.now().toString(36);
   S.items.unshift({id,codes:[],name:'Sản phẩm mới',list:0,sale:0,promo:[],specs:[],inst:'',date:'',tag:'',src:'Thêm tay',colors:null,sel:true,qty:1,ov:{}});
@@ -1034,7 +1086,7 @@ $('#list').addEventListener('click',e=>{
   setCur(it.id,false);
   const p=$(`.pop[data-id="${CSS.escape(it.id)}"]`);if(p)p.scrollIntoView({block:'center',behavior:'smooth'});
 });
-$('#pv').addEventListener('click',e=>{const k=e.target.closest('.tpl');if(k){const x=k.parentNode.scrollLeft;S.tpl=k.dataset.tpl;save();renderPreview();const n=$('.tpls');if(n)n.scrollLeft=x;return}if(e.target.isContentEditable)return;const p=e.target.closest('.pop');if(p)setCur(p.dataset.id,true)});
+$('#pv').addEventListener('click',e=>{if(S.mode==='tu')return;const k=e.target.closest('.tpl');if(k){const x=k.parentNode.scrollLeft;S.tpl=k.dataset.tpl;save();renderPreview();const n=$('.tpls');if(n)n.scrollLeft=x;return}if(e.target.isContentEditable)return;const p=e.target.closest('.pop');if(p)setCur(p.dataset.id,true)});
 
 $('#ed').addEventListener('input',e=>{
   const f=e.target.dataset.f,it=byId(cur);if(!f||!it)return;
@@ -1079,6 +1131,252 @@ $('#pv').addEventListener('dblclick',e=>{
   x.addEventListener('blur',()=>end(true));
 });
 document.fonts.load('20px IPSo','0Ấ').then(()=>document.fonts.load('700 20px IPChu','0Ấ')).then(()=>renderPreview()).catch(()=>{});
+
+/* ================= ✍️ TỰ GÕ (D143) =================
+   Chọn mẫu theo ngành hàng → tờ popup trống → bấm vào chữ để gõ → in. Không cần giá chung, không cần đăng nhập.
+   S.tu={on,ten,n,items}: on = đang ở tờ gõ (tắt = bảng chọn mẫu), n = số tờ, items = các popup trống.
+   PRT: 0 đang gõ · 1 đang in, chỉ in ô đã gõ · 2 in tờ trống để viết tay */
+const MAU=[
+  ['dt','Điện thoại, laptop',[['Bàn trải nghiệm','a7dt',['gach','giam','tc']],['Tủ điện thoại','tudt',['gach','giam','tc']],['Laptop','a4',['gach','pct']]]],
+  ['pk','Phụ kiện',[['Phụ kiện','ava8',['pct','gach','giam']],['Phụ kiện, in nhiệt','a8n',['gach','pct']]]],
+  ['tv','TV, tủ lạnh',[['TV, tủ lạnh','a5',['gach','giam','tc']]]],
+  ['ml','Máy lạnh',[['Máy lạnh','a6',['gach','giam','tc']]]],
+  ['mg','Máy giặt',[['Máy giặt','a6',['gach','giam','tc']]]],
+  ['ln','Lọc nước, quạt',[['Máy lọc nước','a4',['pct','ggc']],['Quạt điều hoà','a4',['gach']]]],
+  ['gd','Gia dụng',[['Gia dụng','a7gd',['gach','giam','ggc','pct']]]]];
+const TK={gach:['name','list','sale','note'],giam:['name','off','sale','note'],pct:['name','pc','list','sale','note'],ggc:['name','list','off','sale','note'],tc:['name','mon','pre','term','sale','note']};
+const TF={name:'Tên sản phẩm',list:'Giá gốc',sale:'Giá bán',off:'Số tiền giảm',pc:'Giảm bao nhiêu %',mon:'Góp mỗi tháng',pre:'Trả trước',term:'Số tháng góp',note:'Dòng thêm (khuyến mãi, trả góp…)'};
+const isChu=k=>/^(name|note|label|slogan)$/.test(k);
+let PRT=0,EDIT=null,LATE=false,LOC='all';
+if(!S.tu||!Array.isArray(S.tu.items))S.tu={on:false,ten:'',n:1,items:[]};
+const byTu=id=>S.tu.items.find(i=>i.id===id);
+const daGo=it=>Object.keys(TF).some(k=>it[k]!=null&&it[k]!=='');
+const kTu=()=>TK[S.tpl]?S.tpl:'gach';
+// Giá gốc + giá bán đủ thì tiền giảm và % tự tính; thiếu thì dùng số tự gõ
+function soTu(it){
+  const o={list:it.list,sale:it.sale,off:it.off,pc:it.pc,mon:it.mon,pre:it.pre,term:it.term,name:it.name,note:it.note};
+  if(o.list&&o.sale){o.off=o.list>o.sale?o.list-o.sale:null;o.pc=o.off?Math.round(o.off/o.list*100):null}
+  return o;
+}
+function ghiTu(it,k,v){
+  if(isChu(k)){it[k]=v||'';return}
+  if(k==='pc'&&v!=null)v=Math.max(1,Math.min(99,v));
+  if(k==='pc'&&it.list&&it.sale){if(v!=null&&v!==soTu(it).pc)toast('% đang tự tính từ giá gốc và giá bán. Muốn gõ % khác thì xoá bớt một giá.');return}
+  if(!v&&k!=='pre')v=null;
+  it[k]=v;
+  if(it.off&&it.list&&(k==='off'||!it.sale)){if(it.off<it.list){it.sale=it.list-it.off;it.off=null}}
+  else if(k==='off'&&it.off&&it.sale){it.list=it.sale+it.off;it.off=null}
+  if(it.list&&it.sale){it.off=it.pc=null;if((k==='list'||k==='sale')&&it.sale>it.list)toast('Giá bán đang cao hơn giá gốc, xem lại nhé.',5000)}
+}
+// "8.490.000", "8490k" → số
+function docSo(s){const t=String(s).trim(),m=t.match(/^([\d.,\s]+)k$/i);if(!/\d/.test(t))return null;return m?money(m[1])*1000:money(t)}
+const hienSo=(k,v)=>v==null||v===''?'':(k==='pc'||k==='term'?String(v):v===0?'0':vnd(v));
+function popTu(it,g,force){
+  const o=soTu(it),go=daGo(it),chinh={giam:'off',pct:'pc',ggc:'off',tc:'mon'},ti=S.label||BR[S.chain]||BR.tgdd;
+  if(PRT===1&&!go)return'<div class="slot-empty"></div>';
+  const co=k=>o[k]!=null&&o[k]!=='';
+  let t=force||kTu();if(PRT===1&&chinh[t]&&!co(chinh[t]))t='gach';   // thiếu số giảm / số góp: in kiểu Gạch giá để giá vẫn to
+  const dv={list:'<small>đ</small>',sale:'<small>đ</small>',off:'<small>đ</small>',mon:'<small>đ/tháng</small>',pre:'đ',pc:'%',term:' tháng'};
+  const ph={name:'TÊN SẢN PHẨM',list:'00.000.000',sale:'00.000.000',off:'0.000.000',pc:'00',mon:'0.000.000',pre:'0',term:'00',note:'+ KHUYẾN MÃI / TRẢ GÓP'};
+  // 1 ô gõ: chưa có chữ thì hiện mờ, lúc in thì bỏ
+  const e=(k,cls='',st='')=>co(k)||PRT!==1?`<span data-e="${k}" class="${cls}${co(k)?'':' ph0'}"${st?` style="${st}"`:''}>${isChu(k)?esc(co(k)?o[k]:ph[k]).replace(/\//g,k==='name'?'/<wbr>':'/'):(co(k)?hienSo(k,o[k]):ph[k])+(dv[k]||'')}</span>`:'';
+  const fl=(c,cls,ks,html)=>PRT===1&&!ks.some(co)?'':`<div class="fl ${cls}" data-c="${c}"><span>${html}</span></div>`;
+  const nho=(s,k)=>co(k)||PRT!==1?`<span style="font-size:.6em">${s} </span>`:'';
+  const ten=c=>PRT===1&&!co('name')?'':`<div class="nn" data-c="${c}">${e('name')}</div>`;
+  const them=c=>fl(c,'',['note'],e('note'));
+  const giam=c=>PRT===1&&!co(t==='pct'?'pc':'off')?'':`<div class="fl up" data-c="${c}"><span>Giảm ngay</span></div>`;
+  let b;
+  if(t==='giam')b=ten(.2)+giam(.13)+fl(.36,'gb',['off'],e('off'))+fl(.17,'so',['sale'],nho('CÒN','sale')+e('sale'))+them(.09);
+  else if(t==='pct')b=ten(.18)+giam(.12)+fl(.4,'gb',['pc'],e('pc'))+fl(.17,'so',['list','sale'],e('list','gx','font-size:.62em')+(co('list')&&co('sale')||PRT!==1?'&nbsp; ':'')+e('sale'))+them(.09);
+  else if(t==='ggc')b=ten(.18)+fl(.13,'so',['list'],e('list','gx'))+fl(.12,'up lo',['off'],`GIẢM ${e('off')}${co('pc')&&co('off')?` <span style="font-size:.8em">(-${o.pc}%)</span>`:''}`)+(PRT===1&&!co('sale')?'':`<div class="fl box so" data-c=".36"><span class="hotc">${e('sale')}</span></div>`)+them(.09);
+  else if(t==='tc'){
+    const cl=co('mon')&&co('term')&&co('sale')?(o.pre||0)+o.mon*o.term-o.sale:null,ngay=co('mon')?Math.ceil(o.mon/30/1000)*1000:0;
+    const ph2=[ngay?`Mỗi ngày khoảng ${vnd(ngay)}đ`:'',cl!=null&&cl>=0?`Chênh lệch ${cl<o.term?'0':vnd(cl)}đ`:''].filter(Boolean).join(' · ');
+    b=ten(.17)+'<div class="fl up" data-c=".17"><span>Trả chậm 0%</span></div>'+(PRT===1&&!co('mon')?'':`<div class="fl box so" data-c=".32"><span>${e('mon')}</span></div>`)
+     +fl(.11,'',['pre','term'],(co('pre')||PRT!==1?'Trả trước ':'')+e('pre')+(co('pre')&&co('term')||PRT!==1?' · ':'')+e('term'))+(ph2?`<div class="fl" data-c=".08"><span>${ph2}</span></div>`:'')+fl(.13,'so',['sale'],nho('GIÁ','sale')+e('sale'))+them(.08);
+  }
+  else b=ten(.2)+fl(.19,'so',['list'],e('list','gx'))+fl(.38,'gb',['sale'],e('sale'))+them(.1);
+  const chan=[S.foot,S.showDate?'Ngày in: '+new Date().toLocaleDateString('vi-VN'):''].filter(Boolean).map(esc).join(' · ');
+  return khung(it,g,ti,b,chan,force,' tuo'+(PRT===2?' tay':go||force?'':' rong'));
+}
+/* ----- Bảng chọn mẫu ----- */
+const pa=g=>g.thermal?'#fff':(PAPER[S.paper]||'#fff');
+function veMau(pv){
+  const the=[];
+  for(const[id,,ds]of MAU)if(LOC==='all'||LOC===id)for(const[ten,sz,ks]of ds)for(const k of ks){
+    const g=geo(sz,SIZES[sz].pr),z=Math.min(138/(g.h*MM),150/(g.w*MM));
+    the.push(`<button type="button" class="mau" data-m="${sz}|${k}|${esc(ten)}"><span class="khung"><i style="--paper:${pa(g)};width:${g.w*z}mm;height:${g.h*z}mm">${popHTML({blank:1,id:'mau'},g,k).replace('style="',`style="transform:scale(${z});`)}</i></span><b>${esc(ten)}</b><small>${TPL[k]} · ${g.thermal?'tem '+g.W+'×'+g.H+' mm':`${sz.startsWith('a4')?'A4':sz==='a5'?'A5':sz==='a6'?'A6':/^a7/.test(sz)?'A7':'A8'}, ${g.per} cái/tờ A4`}</small></button>`);
+  }
+  const con=S.tu.items.filter(daGo).length;
+  pv.innerHTML=`<div class="mauh"><h2>Chọn mẫu rồi gõ thẳng lên popup</h2><div class="loc"><button type="button" data-l="all" class="${LOC==='all'?'on':''}">Tất cả</button>${MAU.map(([id,t])=>`<button type="button" data-l="${id}" class="${LOC===id?'on':''}">${t}</button>`).join('')}</div>${con?`<p class="mut" style="margin:10px 0 0">Còn ${con} popup đang gõ dở. Chọn mẫu nào thì chữ đã gõ chuyển sang mẫu đó.</p>`:''}</div><div class="maus">${the.join('')}</div>`;
+  fitAll(pv);
+}
+/* ----- Tờ gõ ----- */
+function soTo(g){   // đủ ô cho n tờ, không bao giờ cắt ô đã gõ
+  const I=S.tu.items;if(S.tu.per!==g.per){S.tu.per=g.per;S.tu.n=1}   // đổi khổ giấy: chỉ giữ số tờ vừa đủ
+  let cuoi=-1;I.forEach((it,i)=>{if(daGo(it))cuoi=i});
+  const n=Math.max(1,S.tu.n||1,Math.ceil((cuoi+1)/g.per));
+  I.length=Math.min(I.length,n*g.per);while(I.length<n*g.per)I.push({blank:1,id:'b'+I.length});
+  return n;
+}
+const hep=()=>matchMedia('(max-width:760px)').matches;
+function veTu(){
+  if(EDIT){LATE=true;return}   // đang gõ dở thì để yên, gõ xong vẽ lại
+  LATE=false;
+  const g=geo(),pv=$('#pv');
+  $('#pagecss').textContent=g.thermal?`@page{size:${g.W}mm ${g.H}mm;margin:0}`:`@page{size:A4 ${g.sheet==='l'?'landscape':'portrait'};margin:0}`;
+  document.body.classList.toggle('cogia',S.tu.on&&S.items.length>0);
+  $('#btnPrint').disabled=!S.tu.on;$('#nSheet').textContent='';
+  if(!S.tu.on)return veMau(pv);
+  const n=soTo(g),z=zoomOf(g),k=kTu(),u=g.thermal?'tem':'tờ';let html='',in_=0;
+  for(let s=0;s<n;s++){
+    const c=S.tu.items.slice(s*g.per,(s+1)*g.per),go=c.some(daGo);if(go)in_++;
+    if(PRT===1&&!go)continue;
+    html+=`<div class="sw" style="width:${g.W*z}mm;height:${g.H*z}mm"><div class="sheet" style="--paper:${pa(g)};width:${g.W}mm;height:${g.H}mm;padding:${g.m}mm;grid-template-columns:repeat(${g.cols},${g.w}mm);grid-template-rows:repeat(${g.rows},${g.h}mm);transform:scale(${z})">${c.map(it=>popHTML(it,g)).join('')}</div></div>`;
+  }
+  if(in_)$('#nSheet').textContent=`(${in_} ${u})`;
+  pv.innerHTML=`<div class="tg"><button class="b" type="button" data-a="doi">← Đổi mẫu</button><b>${esc(S.tu.ten||'')} · ${esc(g.t)}</b><span class="kieu">${Object.keys(TK).map(x=>`<button type="button" data-k="${x}" class="${x===k?'on':''}">${TPL[x]}</button>`).join('')}</span>
+    <button class="b" type="button" data-a="chep" title="Chép popup đang chọn vào các ô còn trống cùng tờ">⧉ Chép ra cả tờ</button><button class="b" type="button" data-a="them">＋ Thêm ${u}</button><button class="b" type="button" data-a="xoa">🗑 Xoá hết chữ</button>
+    <div class="mut">${hep()?'Chạm vào popup để gõ.':'Bấm vào chữ để gõ, <b>Tab</b> hoặc <b>Enter</b> sang ô kế. Gõ <b>8490k</b> là 8.490.000. Dán được nhiều dòng từ Excel (Tên, Giá gốc, Giá bán).'} Ô chưa gõ thì không in.</div></div>`+html+(PRT?'':`<div class="tg"><button class="b" type="button" data-a="them">＋ Thêm ${u}</button><button class="b pri" type="button" data-a="in">🖨 In ngay</button></div>`);
+  fitAll(pv);
+}
+const oGo=()=>$$('.sheet .tuo .nb [data-e]');
+const syncS=k=>{const el=$(`[data-s=${k}]`);if(el)el.value=S[k]??''};
+/* ----- Gõ ngay trên popup (máy tính) ----- */
+function suaTu(id,k){
+  const x=$$('.sheet .tuo').find(p=>p.dataset.id===id)?.querySelector(`[data-e="${k}"]`);if(!x)return;
+  const p=x.closest('.pop'),it=byTu(id),chung=k==='label'||k==='slogan',cu=chung?S[k]||'':isChu(k)?it[k]||'':hienSo(k,soTu(it)[k]);
+  cur=id;$$('.pop').forEach(q=>q.classList.toggle('on',q===p));
+  x.classList.remove('ph0');x.textContent=cu;x.contentEditable='true';x.spellcheck=false;x.inputMode=isChu(k)?'text':'numeric';x.focus();
+  getSelection().selectAllChildren(x);
+  const cuoiDong=()=>{const r=document.createRange();r.selectNodeContents(x);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r)};
+  const xong=(ok=true)=>{
+    if(!EDIT||EDIT.x!==x)return;EDIT=null;
+    const s=x.textContent.replace(/\s+/g,' ').trim();
+    if(ok&&s!==cu){
+      if(chung){S[k]=s;syncS(k)}else ghiTu(it,k,isChu(k)?s:docSo(s));
+      save();
+    }
+    if(chung||LATE)veTu();else{updatePop(it);demTo()}
+  };
+  EDIT={x,id,k,xong};
+  x.oninput=()=>{
+    if(!isChu(k)){const s=x.textContent;if(/^[\d.,\s]+$/.test(s)){const f=hienSo(k,docSo(s))||'';if(f!==s){x.textContent=f;cuoiDong()}}}
+    if(!chung)fitNew(p);
+  };
+  x.onpaste=e=>{
+    e.preventDefault();const s=(e.clipboardData||window.clipboardData).getData('text').replace(/\s+$/,'');
+    if(/\t/.test(s)||(/\n/.test(s)&&k==='name')){xong(false);danTu(id,s);return}
+    document.execCommand('insertText',false,s.replace(/\s+/g,' '));
+  };
+  x.onkeydown=e=>{
+    if(e.key==='Escape'){e.preventDefault();xong(false)}
+    else if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();xong();if(!chung)keTiep(id,k,e.shiftKey?-1:1)}
+  };
+  x.onblur=()=>xong();
+}
+function themTo(){S.tu.n=Math.ceil(S.tu.items.length/geo().per)+1;save();veTu()}
+function keTiep(id,k,d){
+  const vt=()=>{const L=oGo();return L[L.findIndex(x=>x.dataset.e===k&&x.closest('.pop').dataset.id===id)+d]};
+  let n=vt();if(!n&&d>0&&daGo(S.tu.items[S.tu.items.length-1])){themTo();n=vt()}   // hết chỗ thì tự thêm tờ
+  if(n){suaTu(n.closest('.pop').dataset.id,n.dataset.e);$('.tuo.on')?.scrollIntoView({block:'nearest'})}
+}
+function demTo(){const g=geo(),s=new Set();S.tu.items.forEach((it,i)=>{if(daGo(it))s.add(Math.floor(i/g.per))});$('#nSheet').textContent=s.size?`(${s.size} ${g.thermal?'tem':'tờ'})`:''}
+// Dán nhiều dòng từ Excel: mỗi dòng 1 popup, cột Tên · Giá gốc · Giá bán (2 cột: Tên · Giá bán)
+function danTu(id,s){
+  let i=Math.max(0,S.tu.items.findIndex(x=>x.id===id));const g=geo();let n=0;
+  for(const r of s.split(/\r?\n/)){
+    const c=r.split('\t').map(x=>x.trim());if(!c.some(Boolean)||(/^tên|^sản phẩm/i.test(c[0])&&!/\d/.test(c[1]||'')))continue;
+    while(i>=S.tu.items.length)S.tu.items.push({blank:1,id:'b'+S.tu.items.length});
+    const it=S.tu.items[i++];it.name=c[0];it.off=it.pc=null;
+    const a=docSo(c[1]||''),b=docSo(c[2]||'');if(c.length>2){it.list=a||null;it.sale=b||null}else if(c.length>1){it.list=null;it.sale=a||null}
+    n++;
+  }
+  S.tu.n=Math.ceil(S.tu.items.length/g.per);save();veTu();toast(`Đã dán ${n} popup.`);
+}
+/* ----- Gõ trong khung (điện thoại) ----- */
+let DLG=null;
+function moTu(id){
+  const i=S.tu.items.findIndex(x=>x.id===id);if(i<0)return;const it=S.tu.items[i],o=soTu(it);
+  DLG=id;cur=id;$$('.tuo').forEach(p=>p.classList.toggle('on',p.dataset.id===id));
+  $('#tuT').textContent=`Popup ${i+1}/${S.tu.items.length}`;
+  $('#tuF').innerHTML=TK[kTu()].map(k=>`<label>${TF[k]}<input data-t="${k}" autocomplete="off" enterkeyhint="next" ${isChu(k)?'':'inputmode="numeric"'} value="${esc(isChu(k)?o[k]||'':hienSo(k,o[k]))}"></label>`).join('');
+  if(!$('#dlgTu').open)$('#dlgTu').showModal();
+  $('#tuF input').focus();
+}
+$('#tuF').addEventListener('input',e=>{const x=e.target,k=x.dataset.t;if(!isChu(k)&&/^[\d.,\s]+$/.test(x.value))x.value=hienSo(k,docSo(x.value))});
+$('#tuF').addEventListener('change',e=>{
+  const it=byTu(DLG),k=e.target.dataset.t;if(!it)return;
+  ghiTu(it,k,isChu(k)?e.target.value.trim():docSo(e.target.value));save();updatePop(it);demTo();
+  const o=soTu(it);$$('#tuF input').forEach(x=>{const j=x.dataset.t;if(!isChu(j))x.value=hienSo(j,o[j])});
+});
+const luotTu=d=>{const I=S.tu.items,i=I.findIndex(x=>x.id===DLG)+d;if(i===I.length&&daGo(I[i-1]))themTo();const n=I[i];if(n)moTu(n.id);else $('#dlgTu').close()};
+$('#tuF').addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefault();const L=$$('#tuF input'),n=L[L.indexOf(e.target)+1];if(n)n.focus();else{e.target.blur();luotTu(1)}});
+$('#dlgTu').addEventListener('click',e=>{const a=e.target.dataset.a;if(a==='xong')$('#dlgTu').close();else if(a)luotTu(a==='toi'?1:-1)});
+/* ----- Bấm trên khung xem ----- */
+$('#pv').addEventListener('mousedown',e=>{
+  if(S.mode!=='tu'||e.button||hep())return;
+  const x=e.target.closest('.sheet .tuo [data-e]');
+  if(!x||x.isContentEditable)return;
+  e.preventDefault();const id=x.closest('.pop').dataset.id,k=x.dataset.e;   // giữ tên ô trước: lưu ô cũ sẽ vẽ lại popup
+  if(PRT)hetIn();if(EDIT)EDIT.xong();suaTu(id,k);
+});
+$('#pv').addEventListener('click',e=>{
+  if(S.mode!=='tu')return;
+  if(PRT)hetIn();
+  const l=e.target.closest('[data-l]'),m=e.target.closest('[data-m]'),k=e.target.closest('[data-k]'),a=e.target.closest('[data-a]')?.dataset.a,p=e.target.closest('.sheet .tuo');
+  if(l){LOC=l.dataset.l;veTu();return}
+  if(m){
+    const[sz,t,ten]=m.dataset.m.split('|');
+    S.size=sz;S.printer=SIZES[sz].pr;S.tpl=t;S.tu.on=true;S.tu.ten=ten;syncS('size');paintPrinter();save();veTu();$('#pv').scrollTop=0;
+    if(!hep()){const x=oGo()[0];if(x&&!S.tu.items.some(daGo))suaTu(x.closest('.pop').dataset.id,x.dataset.e)}else $('.tg').scrollIntoView();
+    return;
+  }
+  if(k){S.tpl=k.dataset.k;save();veTu();return}
+  if(a==='doi'){S.tu.on=false;save();veTu()}
+  else if(a==='in')inTu();
+  else if(a==='them'){themTo();$$('#pv .sw').pop().scrollIntoView({behavior:'smooth'})}
+  else if(a==='xoa'){if(!S.tu.items.some(daGo)||confirm('Xoá hết chữ đã gõ trên các popup?')){S.tu.items=[];S.tu.n=1;cur=null;save();veTu()}}
+  else if(a==='chep'){
+    const g=geo(),I=S.tu.items,i=I.findIndex(x=>x.id===cur&&daGo(x)),s=i<0?I.findIndex(daGo):i;
+    if(s<0){toast('Gõ xong 1 popup rồi bấm chép.');return}
+    const t0=Math.floor(s/g.per)*g.per;let n=0;
+    for(let j=t0;j<t0+g.per&&j<I.length;j++)if(!daGo(I[j])){for(const f of Object.keys(TF))if(I[s][f]!=null)I[j][f]=I[s][f];n++}
+    save();veTu();toast(n?`Đã chép vào ${n} ô trống.`:'Tờ này không còn ô trống. Bấm ＋ Thêm tờ.');
+  }
+  else if(p&&hep())moTu(p.dataset.id);
+});
+/* ----- Quét mã: lấy giá có sẵn điền vào ô trống kế tiếp ----- */
+function quetTu(q){
+  const it=/^\d{4,}$/.test(q)?(S.items.find(i=>(i.codes||[]).includes(q))||S.items.find(i=>(i.codes||[]).some(c=>c.endsWith(q)))):S.items.find(i=>norm(view(i).name).includes(norm(q)));
+  if(!it){toast(`Không thấy "${q}" trong giá có sẵn. Gõ tay lên popup nhé.`);return}
+  let b=S.tu.items.find(x=>!daGo(x));
+  if(!b){b={blank:1,id:'b'+S.tu.items.length};S.tu.items.push(b);S.tu.n=Math.ceil(S.tu.items.length/geo().per)}
+  const v=view(it),i=instOf(v.inst);b.name=v.name;b.sale=v.sale||null;b.list=v.list>v.sale?v.list:null;
+  if(i){b.mon=i.mon;b.pre=i.pre;b.term=i.term||null}
+  save();veTu();toast('✓ '+v.name,2000);
+}
+/* ----- In ----- */
+function vaoIn(){if(S.mode!=='tu'||!S.tu.on||PRT)return;if(EDIT)EDIT.xong();PRT=S.tu.items.some(daGo)?1:2;veTu()}
+function hetIn(){if(!PRT)return;PRT=0;if(S.mode==='tu')veTu()}
+function inTu(){
+  if(EDIT)EDIT.xong();
+  if(!S.tu.items.some(daGo)&&!confirm('Chưa gõ chữ nào. In tờ trống để viết giá bằng bút?'))return;
+  const thieu=S.tu.items.filter(it=>{const o=soTu(it);return daGo(it)&&!o.sale&&!o.off&&!o.pc&&!o.mon}).length;
+  if(thieu&&!confirm(`${thieu} popup chưa gõ giá. Vẫn in?`))return;
+  vaoIn();window.print();
+}
+window.addEventListener('beforeprint',vaoIn);
+window.addEventListener('afterprint',hetIn);
+/* ----- Đổi giữa Tự gõ và Giá có sẵn: mỗi bên nhớ loại giấy, máy in, kiểu riêng ----- */
+function paintMode(){document.body.classList.toggle('tu',S.mode==='tu');$$('#mode button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.mode))}
+$('#mode').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||b.dataset.v===S.mode)return;
+  if(EDIT)EDIT.xong();
+  S.keep=S.keep||{};S.keep[S.mode]={size:S.size,printer:S.printer,tpl:S.tpl};S.mode=b.dataset.v;Object.assign(S,S.keep[S.mode]||{});
+  cur=null;syncS('size');paintPrinter();paintMode();save();renderAll();
+});
+paintMode();
 
 bindSettings();renderAll();
 </script>
