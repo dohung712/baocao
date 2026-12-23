@@ -57,9 +57,7 @@ Tên file viết tắt: `js/` = `v2/js/`, `pages/` = `v2/js/pages/`. Hàm SQL tr
 | B5 | Bán thêm ngoài thi đua (đề xuất), duyệt | Báo cáo / Quản lý → Duyệt | `pages/report.js`, `pages/admin.js` (approve) | `extra_proposals`, `review_proposal` |
 | B6 | Sửa / xoá báo cáo đã nộp, yêu cầu sửa và duyệt | Lịch sử / Quản lý → Duyệt | `pages/history.js`, `pages/admin.js` | `review_change`, `delete_report_day`, `delete_result` |
 | B7 | Khoá sổ ngày | Quản lý → Khoá sổ | `pages/admin.js` (lock) | `locked_dates` |
-| B8 | BXH sao (tổng sao) | BXH sao | `pages/ranking.js` | `leaderboard`, `staff_stars`, `staff_total` | **30/11: chỉ xếp NV bộ phận All In One** — 
-ank_pool() (setting RANK_POS, bộ phận theo lịch ca gần nhất / XEPCA_CFG.pos; NV chưa có ca thuộc nhóm có người All In One vẫn được xếp) → 
-ankFilter (store.js) lọc + xếp lại hạng ở tab Điểm, Sao, Hôm nay, Của tôi, Trang chủ QL.
+| B8 | BXH sao (tổng sao) | BXH sao | `pages/ranking.js` | `leaderboard`, `staff_stars`, `staff_total` | **30/11: chỉ xếp NV bộ phận All In One** — `rank_pool()` (setting RANK_POS, bộ phận theo lịch ca gần nhất / XEPCA_CFG.pos; NV chưa có ca thuộc nhóm có người All In One vẫn được xếp) → `rankFilter` (store.js) lọc + xếp lại hạng ở tab Điểm, Sao, Hôm nay, Của tôi, Trang chủ QL. **23/12: chỉ dành cho người của 351** (SQL 002120, thử bằng `lock_rank_test.sql`): `rank_pool` kiểm `_require_member`, máy chủ gọi như cũ; `staff_total` không gọi thẳng được nữa, chỉ hàm bên trong dùng, giao diện đọc tổng sao ở `staff_stars` |
 | B9 | Lịch sử báo cáo | Lịch sử | `pages/history.js` | `daily_results` |
 | B10 | Thi đua siêu thị (chỉ tiêu chung) + cột **Còn thiếu / Cần mỗi ngày** (số ngày còn lại lấy theo ảnh BI, không có thì theo lịch) | Siêu thị | `pages/store.js` | `store_contest`, `save_store_contest` |
 | B16 | **Số liệu BI từ ảnh chụp**: QL bỏ ảnh chụp app BI công ty (Doanh thu hợp nhất, BC Thi đua lũy kế, thẻ NV) vào Drive `Tool Báo Cáo/00 - Nhập doanh thu và thi đua` (đường dẫn = cài đặt `BI_DRIVE_PATH`) → AI (Gemini) đọc → doanh thu QĐ / target / dự kiến / còn thiếu / cần bán mỗi ngày từng kênh + toàn siêu thị; ảnh BC Thi đua mới nhất mỗi kênh **thay bảng B10** (TGD, AAR + dòng TỔNG cộng 2 kênh); bảng NV theo BI; NV thấy thẻ chỉ tiêu của mình ở 🏠 Hôm nay. Tự đọc mỗi 5 phút từ 06:00–22:59, **chỉ ảnh úp / sửa trong ngày** (≤ 2 ảnh / lượt, 12 ảnh ≈ 30 phút; ảnh lỗi tự đọc lại sau 10 phút, tối đa 4 lần; AI quá tải → dừng lượt, lượt sau đọc tiếp; nút "Đọc lại" đọc được cả ảnh cũ); AI: `common.ts` gemini() thử `GEMINI_MODELS` (gemini-3.8-flash…), hỏng hết thì tự tìm model flash mới nhất qua ListModels, nút 🤖 Kiểm tra AI (Edge `bi` mode ai_check); dữ liệu cũ giữ nguyên trong `bi_files` (mỗi ảnh 1 dòng), bảng thi đua mỗi ngày lưu 1 bản ở `store_contest_snapshots`, QL bấm "Đọc ảnh mới" hoặc chọn ảnh từ máy; ảnh lỗi → "Đọc lại". Mã siêu thị → kênh: cài đặt `BI_STORES`. Cần Apps Script **bản 3** (`list`, `get`) | Siêu thị (khối 📥 Số liệu BI, 📊 Doanh thu, 👥 NV theo BI); Hôm nay (🎯 Chỉ tiêu) | `js/bi.js`, `pages/store.js`, `pages/today.js`; Edge `bi` (sync / upload / apply), `_shared/bi.ts`, `notify/jobs.ts` (biAuto) | `bi_files`, `_store_contest_set`, `bi_forget` | **30/11: đọc ít lỗi** — (3) checkBi kiểm tra % = thực hiện / mục tiêu (hoặc so tiến độ), đạt ≤ tổng, ngày hợp lệ → lỗi thì AI đọc lại 1 lần chỉ rõ ô nghi sai (
@@ -654,7 +652,7 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `push_status` | function | 000940_jobs.sql:411 |
 | `push_subscribe` | function | 000940_jobs.sql:391 |
 | `push_unsubscribe` | function | 000940_jobs.sql:403 |
-| `rank_pool` | function | 001300_rank_aio.sql:7 |
+| `rank_pool` | function | 002120_lock_rank.sql:5 |
 | `rank_reward_close` | function | 001410_star_bot.sql:111 |
 | `rank_reward_preview` | function | 000870_rank_reward.sql:23 |
 | `remind_suggest` | function | 001920_remind_rank.sql:59 |

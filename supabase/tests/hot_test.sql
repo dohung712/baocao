@@ -23,9 +23,9 @@ end $$;
 select set_config('request.jwt.claims', '{"email":"mgr@x.vn","role":"authenticated"}', false) \g /dev/null
 do $$ declare t0 int; t1 int; h bigint; begin
   select id into h from public.hot_bonuses where staff_id = '1003' and report_date = '2026-10-21';
-  t0 := public.staff_total('1003');
+  t0 := (select total_star from public.staff_stars where id = '1003');   -- như giao diện; staff_total không gọi thẳng được (002120)
   perform public.review_hot_bonus(h, true, null);
-  t1 := public.staff_total('1003');
+  t1 := (select total_star from public.staff_stars where id = '1003');
   if t1 - t0 <> 2000 then raise exception 'duyệt thưởng nóng: tổng sao % → %', t0, t1; end if;
   raise notice 'duyệt ok: +%', t1 - t0;
 end $$;
