@@ -14,7 +14,7 @@ const tel = (p) => String(p).replace(/^(\d{4})(\d{3})(\d{3})$/, "$1 $2 $3");
 
 export function zaloMsg(url, cust = null, me = "") {
   const ten = String(cust?.name || "").trim(), hi = ten ? `Dạ em chào anh/chị ${ten}` : "Dạ em chào anh/chị";
-  return `${hi}, em${me ? " " + me : ""} ở TopZone 351 Nguyễn Hữu Thọ, Đà Nẵng. Em cảm ơn anh/chị đã mua hàng tại siêu thị${cust?.item ? ` (${cust.item})` : ""}.\nNếu tiện, anh/chị cho siêu thị xin vài dòng nhận xét thật về lần mua đó trên Google ạ, tốt hay chưa tốt bên em đều muốn nghe:\n${url}\nNếu anh/chị không muốn nhận tin nữa thì nhắn lại giúp em, em sẽ không làm phiền ạ.`;
+  return `${hi}, em${me ? " " + me : ""} ở siêu thị TopZone và Thế Giới Di Động 351 Nguyễn Hữu Thọ, Đà Nẵng. Em cảm ơn anh/chị đã mua hàng tại siêu thị${cust?.item ? ` (${cust.item})` : ""}.\nNếu tiện, anh/chị cho siêu thị xin vài dòng nhận xét thật về lần mua đó trên Google ạ, tốt hay chưa tốt bên em đều muốn nghe:\n${url}\nNếu anh/chị không muốn nhận tin nữa thì nhắn lại giúp em, em sẽ không làm phiền ạ.`;
 }
 const hm = (t) => new Date(t).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" }), day = (t) => new Date(t).toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" });
 const when = (t) => (day(t) === vnToday() ? hm(t) : `${hm(t)} ngày ${dm(day(t))}`);
@@ -102,7 +102,7 @@ function drawMgr(el) {
     ${s.today ? "" : dayForm(s)}
     <h4>${wait.length ? `${wait.length} đánh giá chờ duyệt` : "Duyệt đánh giá"}</h4>${wait.length ? `<p class="hn-note">Mở danh sách đánh giá, xếp Mới nhất, tìm đúng tên. <a class="hn-link" href="https://search.google.com/local/reviews?placeid=${esc(B.cfg.place)}" target="_blank" rel="noopener">Mở danh sách đánh giá</a></p>${wait.map(claimRow).join("")}` : '<p class="hn-none">Không có đánh giá nào chờ duyệt.</p>'}
     ${did.length ? `<details class="gr-old gr-did"${op ? " open" : ""}><summary><b>Đã xem 3 ngày gần đây</b><span>${did.length}</span></summary>${did.map(claimRow).join("")}</details>` : ""}${recLine(B.rec)}
-    <h4>${seen ? "Từng bạn hôm nay" : "Từng bạn hôm qua"}</h4>${who(l) || '<p class="hn-none">Chưa có nhân viên Topzone.</p>'}
+    <h4>${seen ? "Từng bạn hôm nay" : "Từng bạn hôm qua"}</h4>${who(l) || '<p class="hn-none">Chưa có nhân viên nào.</p>'}
     <p class="hn-note">Khách cũ: ${B.pool.all ? `còn ${B.pool.left}/${B.pool.all} chưa nhắn, đã nhắn ${B.pool.sent}, từ chối nhận tin ${B.pool.stop}` : "chưa nạp danh sách, nhân viên chưa có ai để nhắn"}</p>
     <div class="hn-foot"><button type="button" class="hn-link" data-grm="print">In thẻ mã riêng</button><button type="button" class="hn-link" data-grm="import">Nạp khách cũ</button><button type="button" class="hn-link" data-grm="pic">Tải ảnh gửi nhóm</button>${s.today ? '<button type="button" class="hn-link" data-grm="day">Sửa số hôm nay</button>' : ""}<button type="button" class="hn-link" data-grm="week">7 ngày</button><button type="button" class="hn-link" data-grm="cfg">Cài đặt</button></div>`;
 }

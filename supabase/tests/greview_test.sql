@@ -8,6 +8,7 @@ insert into public.staff(id, name, dept) values ('gr1', 'Gr Một', 'Topzone'), 
 select set_config('app.claim_admin', '1', true) \g /dev/null
 insert into public.memberships(email, role, staff_id, stores, active) values ('gr1@x.vn', 'employee', 'gr1', '{Topzone}', true), ('gr2@x.vn', 'employee', 'gr2', '{Topzone}', true), ('gr3@x.vn', 'employee', 'gr3', '{TGDĐ}', true), ('grq@x.vn', 'owner', 'gr9', '{}', true);
 delete from public.greview_days; delete from public.greview_custs; delete from public.greview_log; delete from public.greview_hits; delete from public.greview_claims;
+do $$ begin if (select value -> 'depts' from public.settings where key = 'GREVIEW') is distinct from '["Topzone", "TGDĐ"]'::jsonb then raise exception 'D142: chưa mở cho TGDĐ'; end if; end $$;
 update public.settings set value = jsonb_build_object('on', true, 'goal', 1000, 'from', public.vn_today() - 10, 'to', public.vn_today() + 89, 'old', 2, 'depts', '["Topzone"]'::jsonb, 'place', 'x') where key = 'GREVIEW';
 insert into public.greview_days(d, total, rating) values (public.vn_today() - 10, 40, 4.3), (public.vn_today() - 7, 50, 4.3), (public.vn_today() - 1, 80, 4.4);
 do $$
@@ -43,7 +44,7 @@ begin
   insert into public.shifts(staff_id, d, slots) values ('gr2', t, '{}') on conflict (staff_id, d) do update set slots = '{}';
   r := public.greview_mine(); perform pg_temp.ok(jsonb_array_length(r -> 'custs') = 0, 'ngày nghỉ không chia');
   -- TGDĐ không thấy mục này, NV không dùng được phần quản lý
-  perform pg_temp.as_user('gr3@x.vn'); perform pg_temp.ok(public.greview_mine() = '{"on": false}'::jsonb, 'TGDĐ không thấy');
+  perform pg_temp.as_user('gr3@x.vn'); perform pg_temp.ok(public.greview_mine() = '{"on": false}'::jsonb, 'nhóm chưa mở thì không thấy');
   perform pg_temp.fails('select public.greview_board()', '%Chỉ quản lý%'); perform pg_temp.fails('select public.greview_import(''[]'')', '%Chỉ quản lý%'); perform pg_temp.fails('select public.greview_day_save(1, 5, 0)', '%Chỉ quản lý%');
   perform pg_temp.as_user('grq@x.vn'); r := public.greview_board();
   perform pg_temp.ok((select (x ->> 'inv')::int = 1 and (x ->> 'served')::int = 2 and (x ->> 'old')::int = 1 from jsonb_array_elements(r -> 'today') x where x ->> 'id' = 'gr1'), 'bảng QL ' || r::text);
@@ -60,7 +61,9 @@ begin
   perform pg_temp.ok(r #>> '{claims,0,name}' = 'Trần Bình' and r #>> '{claims,0,st}' = 'new' and (r ->> 'ok')::int = 0 and (r ->> 'hits')::int = 1, 'khai xong thì chờ duyệt ' || r::text);
   perform pg_temp.fails('select public.greview_claim(''trần bình'')', '%đã ghi khách%'); perform pg_temp.fails('select public.greview_claim('' '')', '%Ghi đúng tên%');
   perform pg_temp.fails(format('select public.greview_check(%s, ''ok'')', i), '%Chỉ quản lý%');
-  perform pg_temp.as_user('gr3@x.vn'); perform pg_temp.fails('select public.greview_claim(''Ai Đó'')', '%Topzone%');
+  perform pg_temp.as_user('gr3@x.vn'); perform pg_temp.fails('select public.greview_claim(''Ai Đó'')', '%chưa mở%');
+  update public.settings set value = value || '{"depts": ["Topzone", "TGDĐ"]}'::jsonb where key = 'GREVIEW'; r := public.greview_mine(); perform pg_temp.ok((r ->> 'on')::boolean and r ->> 'code' ~ '^[a-z0-9]{5}$', 'D142: TGDĐ có mã riêng');
+  r := public.greview_claim('Khách TGDĐ'); perform public.greview_claim_del((r #>> '{claims,0,id}')::bigint); update public.greview_custs set given_to = null, given_on = null where given_to = 'gr3'; update public.settings set value = value || '{"depts": ["Topzone"]}'::jsonb where key = 'GREVIEW';
   perform pg_temp.as_user('gr2@x.vn'); perform pg_temp.fails(format('select public.greview_claim_del(%s)', i), '%không xóa%'); r := public.greview_claim('Trần Bình'); j := (r #>> '{claims,0,id}')::bigint;
   update public.greview_hits set at = now() - interval '2 days' where staff_id = 'gr2';
   perform pg_temp.as_user('grq@x.vn'); r := public.greview_board();
