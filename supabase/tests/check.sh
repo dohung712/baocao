@@ -20,6 +20,7 @@ echo "▶ Cam kết hằng ngày + 3 tin mỗi ca (D126)"; node --experimental-s
 echo "▶ Ảnh BI đọc sẵn + bản tin Gmail sáng (D127)"; node --experimental-strip-types --no-warnings morning_test.mjs
 echo "▶ Trang Sức khỏe (D128)"; node health_test.mjs
 echo "▶ Nút Tải 5 ảnh (D134)"; node --experimental-strip-types --no-warnings export_test.mjs
+echo "▶ 5 ảnh sáng qua Telegram (D135)"; node --experimental-strip-types --no-warnings pics_test.mjs
 echo "▶ Cột Gộp vào (D122)"; node combo_parse_test.mjs | tail -1
 echo "▶ Bản tin nhanh số BI (Agent Số liệu trực tiếp)"; node bi_brief_test.mjs | tail -1
 echo "▶ Chép quỹ cũ (dữ liệu giả)"; node import_quy_test.mjs | head -1

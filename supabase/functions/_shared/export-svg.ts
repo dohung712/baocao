@@ -1,3 +1,4 @@
+// Phông: máy ở siêu thị và nút Tải 5 ảnh dùng Segoe UI; ảnh Telegram (D135) dùng Be Vietnam Pro, rộng hơn chừng 5%: chữ sát mép phải chừa chỗ.
 // D132 (19/12/2026) 5 ảnh xuất mỗi sáng vào Dropbox — phần dựng hình (SVG), không gọi mạng, thử riêng được.
 //   1 Doanh thu · 2 Thi đua TGDĐ · 3 Thi đua Topzone · 4 Nhân viên và xếp hạng · 5 Mốc thứ 2. Máy ở siêu thị vẽ thành PNG (Tool 2027\Xuat-Anh).
 //   Màu: xanh = vượt trội, vàng = trung bình, đỏ = cảnh báo
@@ -20,7 +21,7 @@ function page(title: any, d: any, note: any, body: any) {
   const o: any[] = [R(0, 0, W, 128, "#1256a8"), T(PAD, 62, title, 40, "#ffffff", 700), T(PAD, 102, note, 24, "#d6e7fc"), T(W - PAD, 62, `${d.dow} ${dm(d.date)}/${String(d.date).slice(0, 4)}`, 28, "#ffffff", 700, "end"), T(W - PAD, 102, "351 Nguyễn Hữu Thọ", 22, "#d6e7fc", 400, "end")];
   let y = 128;
   if (d.missing.length) {
-    const l = wrap(`Chưa có số ngày ${dm(d.through)}: ${d.missing.join(", ")}. Phần này đang dùng số cũ gần nhất.`, 23, W - PAD * 2);
+    const l = wrap(`Chưa có số ngày ${dm(d.through)}: ${d.missing.join(", ")}. Phần này đang dùng số cũ gần nhất.`, 23, (W - PAD * 2) * 0.88);
     o.push(R(0, y, W, l.length * 32 + 24, "#fff1c9")); l.forEach((s: any, i: any) => o.push(T(PAD, y + 37 + i * 32, s, 23, "#5c3b00", 600))); y += l.length * 32 + 24;
   }
   const [b, end] = body(y + 32), H = Math.round(end + 36);
@@ -60,7 +61,7 @@ export function conImg(d: any, s: any) {
     o.push(R(PAD, y, W - PAD * 2, c.all.length * h + 44, "#ffffff", 20), T(at100, y + 30, "100%", 19, C.muted, 600, "middle")); y += 38;
     c.all.forEach((m: any, i: any) => {
       const k = monZone(m.fc), yy = y + i * h; if (i) o.push(R(X, yy, W - PAD * 2 - 48, 1.5, C.line));
-      o.push(T(X, yy + 36, fit(m.name, 25, 410), 25, C.ink, 600), T(X, yy + 64, `Đã ${amt(m.actual, m.sl)} / ${amt(m.target, m.sl)}`, 20, C.muted), R(bx, yy + 26, bw, 28, "#e8ecf2", 4), R(bx, yy + 26, (bw * Math.min(150, m.fc)) / 150, 28, C[k], 4), R(at100 - 1.5, yy + 18, 3, 44, C.ink));
+      o.push(T(X, yy + 36, fit(m.name, 25, 392), 25, C.ink, 600), T(X, yy + 64, `Đã ${amt(m.actual, m.sl)} / ${amt(m.target, m.sl)}`, 20, C.muted), R(bx, yy + 26, bw, 28, "#e8ecf2", 4), R(bx, yy + 26, (bw * Math.min(150, m.fc)) / 150, 28, C[k], 4), R(at100 - 1.5, yy + 18, 3, 44, C.ink));
       o.push(T(bx + bw + 106, yy + 51, pct(m.fc), 32, TX[k], 800, "end"), T(W - PAD - 24, yy + 38, m.day, 25, C.ink, 700, "end"), T(W - PAD - 24, yy + 64, m.hint, 18, C.muted, 400, "end"));
     });
     return [o, y + c.all.length * h + 6];
@@ -97,7 +98,7 @@ export function staffImg(d: any) {
 export function weekImg(d: any) {
   return page("Mốc thứ 2", d, d.end ? `Từ nay tới hết ${dm(d.end)}, còn ${d.left} ngày bán` : "Chờ số của tháng mới", (y0: any) => {
     const o: any[] = []; let y = y0; const bw = (W - PAD * 2 - 24) / 2, px = PAD + bw + 24;
-    const tile = (at: any, k: any, l: any) => o.push(R(at, y, bw, 236, C[k], 22), T(at + 28, y + 44, l[0], 23, ON[k], 600), T(at + 26, y + 122, l[1], 72, ON[k], 800), T(at + 28, y + 172, l[2], 27, ON[k], 700), T(at + 28, y + 208, l[3], 21, ON[k], 600));
+    const tile = (at: any, k: any, l: any) => o.push(R(at, y, bw, 236, C[k], 22), T(at + 28, y + 44, l[0], 23, ON[k], 600), T(at + 26, y + 122, l[1], 72, ON[k], 800), T(at + 28, y + 172, l[2], 27, ON[k], 700), T(at + 28, y + 208, l[3], 20, ON[k], 600));
     const wait = (at: any, t: any) => o.push(R(at, y, bw, 236, "#ffffff", 22), T(at + bw / 2, y + 124, t, 24, C.muted, 400, "middle"));
     for (const s of d.stores) {
       const r = s.wr, c = s.wc; o.push(T(PAD, y + 30, s.name, 34, C.ink, 800)); y += 50;
