@@ -12,10 +12,17 @@ export function num(n) {   // máy nghe thường trả số "25" thay vì "twen
   if (n < 1e6) return num(Math.floor(n / 1000)) + " thousand" + (n % 1000 ? " " + num(n % 1000) : "");
   return num(Math.floor(n / 1e6)) + " million" + (n % 1e6 ? " " + num(n % 1e6) : "");
 }
-const SAME = { okay: "ok", colours: "colors", colour: "color", wifi: "wi fi", esim: "e sim", esims: "e sim", gb: "gigabytes", gigabyte: "gigabytes", topzone: "top zone", ipad: "i pad", iphone: "i phone", airpods: "air pods", macbook: "mac book", installments: "instalments", installment: "instalments", usd: "us dollars" };
+const SAME = { okay: "ok", colours: "colors", colour: "color", wifi: "wi fi", esim: "e sim", esims: "e sim", gb: "gigabytes", gigabyte: "gigabytes", topzone: "top zone", ipad: "i pad", iphone: "i phone", airpods: "air pods", macbook: "mac book", installments: "instalments", installment: "instalments", usd: "us dollars",
+  im: "i am", its: "it is", thats: "that is", whats: "what is", heres: "here is", youre: "you are", ill: "i will", dont: "do not", doesnt: "does not", cant: "can not", cannot: "can not", wont: "will not", isnt: "is not" };   // nói "I am" hay "I'm" đều đúng
 export function words(s) {
   return String(s).toLowerCase().replace(/[’']/g, "").replace(/(\d)[.,](?=\d{3})/g, "$1").replace(/%/g, " percent ").replace(/(\d+)\s*gb\b/g, "$1 gigabytes").replace(/\d+/g, (d) => (d.length < 10 ? ` ${num(Number(d))} ` : d))
     .replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean).flatMap((w) => (SAME[w] || w).split(" "));
+}
+// D145 chọn cách nghe khớp nhất. Máy nghe thành tiếng Việt thì không chấm · khác hẳn câu mẫu (dưới 20%) thì coi là máy nghe nhầm: far = true, không ghi điểm
+const VN = /[ăđơưạảãầấẩẫậằắẳẵặẹẻẽềếểễệỉĩịọỏõồốổỗộờớởỡợụủũừứửữựỳỷỹỵ]/i;
+export function best(target, alts) {
+  const l = alts.filter((a) => words(a).length), en = l.filter((a) => !VN.test(a.normalize("NFC"))); if (!en.length) return { vn: l.length > 0, none: !l.length };
+  const b = en.map((a) => ({ ...heard(target, a), said: a })).sort((x, y) => y.pct - x.pct)[0]; return { ...b, pass: b.pct >= SAY_OK, far: b.pct < 20 };
 }
 // Chấm: từ nào của câu mẫu có trong câu máy nghe được (đúng thứ tự). Trả { pct, ok: [true/false theo từng chữ hiển thị] }
 export function heard(target, said) {

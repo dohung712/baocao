@@ -3,7 +3,7 @@
 //   Tiến độ, đếm quên, khoá đăng ký: SQL 002070 (en_excuse, en_tick), 002100 (en_state, en_finish, en_log = ghi từng câu nhớ / nói). Đang học dở thì nhớ trên máy. Nắm bài + kiểm tra miệng của QL: en-check.js
 import { $, esc, toast, confirmBox, vnToday, dm, dow, shortName, weekStart } from "../ui.js";
 import { sb, S, rpc, errMsg, isManager, visibleStaff, staffById, callFn } from "../store.js";
-import { LESSONS, GROUPS, lesson, heard, quiz, session, find, progress, longMins, review, reviewNow, sampleReview, tiles, weakOf, skill, NEXT_DAYS, PASS, SAY_OK } from "../lib-english.js";
+import { LESSONS, GROUPS, lesson, best, quiz, session, find, progress, longMins, review, reviewNow, sampleReview, tiles, weakOf, skill, NEXT_DAYS, PASS, SAY_OK } from "../lib-english.js";
 import { enRule, enNext, setEnDue } from "../en-card.js";
 import { say, hear, hush, canSay, canHear } from "../en-audio.js";
 import { graspOf, graspHtml, weekHtml, oralLine, playOral } from "../en-check.js";
@@ -140,7 +140,7 @@ function play(body, n, { mgr, done, drill = null }) {
   const quit = async (seg) => { stop(); await Promise.race([flush(), new Promise((r) => setTimeout(r, 1500))]); done(seg); };   // chờ ghi xong rồi mới hỏi lại máy chủ
   const total = [0, s.p.length, s.d.length, 0], NAME = ["", "Nghe và nói", "Đóng vai", "Kiểm tra", "Ôn câu cũ"];
   const frame = (inner, pos, max) => { body.innerHTML = `<div class="hn en-play"><div class="en-top"><button type="button" class="hn-link" data-x="quit">‹ Thoát</button><b>${step ? NAME[step] : `Bài ${n}`}</b><span>${max ? `${pos}/${max}` : ""}</span></div>${max ? `<div class="hn-bar"><i style="width:${(pos * 100) / max}%"></i></div>` : ""}${inner}</div>`; keep(); body.firstElementChild.scrollIntoView({ block: "nearest" }); };
-  const go = (st, k = 0) => { step = st; i = k; token++; tries = 0; first = true; rc = null; hush(); draw(); };
+  const go = (st, k = 0) => { step = st; i = k; token++; tries = 0; top = -1; scored = 0; rc = null; hush(); draw(); };
 
   function draw() {
     if (stopped) return;
@@ -166,32 +166,34 @@ function play(body, n, { mgr, done, drill = null }) {
       ${res?.pass ? `<button type="button" class="btn primary block" data-x="next">Câu tiếp</button><button type="button" class="hn-link en-again" data-x="mic">Nói lại câu này</button>` : `${micBtn()}${res?.n >= 2 ? `<button type="button" class="btn block" data-x="next">Qua câu tiếp</button>` : ""}`}</section>`, i + 1, total[1]);
     if (!res) say(en);
   }
-  const sayMsg = (r) => (r.err ? `<span class="c-w">${esc(r.err)}</span>` : r.aloud ? "Tốt, đọc to mỗi ngày là quen miệng." : r.pct >= 90 ? `Rất tốt, đúng ${r.pct}%.` : r.pass ? `Khách nghe hiểu được, đúng ${r.pct}%. Từ gạch chân là từ nên đọc lại.` : `Máy nghe: “${esc(r.said)}”. Đúng ${r.pct}%, bạn nghe lại rồi thử thêm.`);
-  let tries = 0, first = true;   // first: chưa có lần nào máy nghe được câu này
+  const sayMsg = (r) => (r.err ? `<span class="c-w">${esc(r.err)}</span>` : r.aloud ? "Tốt, đọc to mỗi ngày là quen miệng." : r.pct >= 90 ? `Rất tốt, đúng ${r.pct}%.` : r.pass ? `Khách nghe hiểu được, đúng ${r.pct}%. Từ gạch chân là từ nên đọc lại.` : r.far ? `Máy nghe thành “${esc(r.said)}”, khác hẳn câu mẫu nên không chấm lần này. Bạn nói lại, chậm và rõ hơn.` : `Máy nghe: “${esc(r.said)}”. Đúng ${r.pct}%, bạn nghe lại rồi thử thêm.`);
+  let tries = 0, top = -1, scored = 0;   // điểm nói của câu: lấy lần cao hơn trong 2 lần đầu máy nghe được (D145)
   async function mic(en, show) {
-    const my = ++token, b = body.querySelector("[data-x=mic]"); if (b) { b.disabled = true; b.textContent = "Đang nghe…"; b.classList.add("on"); }
+    const my = ++token, b = body.querySelector("[data-x=mic]"); if (b) { b.disabled = true; b.textContent = "Đợi chút…"; }
+    const ready = () => { if (b?.isConnected && my === token) { b.textContent = "Đang nghe, bạn nói đi"; b.classList.add("on"); } };
     let r;
-    try { const alts = await hear(), best = alts.map((a) => ({ ...heard(en, a), said: a })).sort((x, y) => y.pct - x.pct)[0]; r = { ...best, pass: best.pct >= SAY_OK }; } catch (e) { r = { err: errMsg(e), pass: false }; }
-    if (stopped || my !== token) return; r.n = ++tries;
-    if (step === 1 && first && !r.err) { first = false; const [, , pn, pi] = s.p[i]; log({ k: "doc", n: pn, i: pi, pct: r.pct, bad: r.ok.flatMap((o, k) => (o ? [] : [k])) }); }
+    try { r = best(en, await hear(ready)); if (r.vn || r.none) r = { err: r.vn ? "Máy đang nghe thành tiếng Việt nên không chấm được. Bạn thử lại, vẫn vậy thì đọc to rồi qua câu tiếp." : "Máy chưa nghe được tiếng của bạn. Bạn thử lại.", pass: false }; } catch (e) { r = { err: errMsg(e), pass: false, off: e.code === "aborted" }; }
+    if (stopped || my !== token) return; if (r.off) { if (b?.isConnected) { b.disabled = false; b.textContent = "🎤 Bấm rồi nói"; b.classList.remove("on"); } return; }   // tự bấm Nghe lúc đang thu thì không tính lần nào
+    r.n = ++tries;
+    if (step === 1 && !r.err && !r.far && scored++ < 2 && r.pct > top) { top = r.pct; const [, , pn, pi] = s.p[i]; log({ k: "doc", n: pn, i: pi, pct: r.pct, bad: r.ok.flatMap((o, k) => (o ? [] : [k])) }); }
     show(r);
   }
-  // bước ôn câu cũ (D144): chỉ hiện tiếng Việt, tự nhớ rồi nói. 2 lần chưa đúng hoặc bấm Không nhớ thì hiện câu mẫu. Không nói được thì xếp chữ
+  // bước ôn câu cũ (D144): chỉ hiện tiếng Việt, tự nhớ rồi nói. Nói 2 lần máy chưa nhận ra hoặc không nói được thì xếp chữ, xếp sai 2 lần hoặc bấm Không nhớ mới tính là quên (D145)
   let noisy = false, rc = null, kept = rv.length && step === 4 ? 0 : -1;   // rc của câu đang ôn: { ok, how, miss, tile, put[] }
   function drawRecall(res = null) {
     const c = rv[i]; rc ||= { ok: null, miss: 0, tile: noisy || !canHear(), put: [] }; const over = rc.ok !== null, W = (rc.words ||= tiles(c.en)), mix = (rc.mix ||= W.map((_, k) => k).sort((a, b) => W[a].localeCompare(W[b])));
     const later = real && !(c.due > ST.today) ? (rc.ok ? `, ${NEXT_DAYS[Math.min(c.box, 3)]} ngày nữa hỏi lại` : ". Mai tool hỏi lại câu này") : "";
-    const msg = over ? (res && rc.after ? sayMsg(res) : rc.ok ? `<b class="en-ok">Đúng, bạn nhớ câu này${later}.</b>` : `Câu này bạn chưa nhớ${later}.`) : res?.err ? `<span class="c-w">${rc.tile ? "Máy chưa cho dùng micro, bạn chạm từng chữ để xếp thành câu." : esc(res.err)}</span>` : rc.miss ? (rc.tile ? "Chưa đúng thứ tự, bạn xếp lại." : `Máy nghe: “${esc(res?.said || "")}”. Chưa đúng, bạn thử thêm 1 lần.`) : rc.tile ? "Chạm từng chữ để xếp thành câu." : "";
+    const msg = over ? (res && rc.after ? sayMsg(res) : rc.ok ? `<b class="en-ok">Đúng, bạn nhớ câu này${later}.</b>` : `Câu này bạn chưa nhớ${later}.`) : res?.err ? `<span class="c-w">${rc.tile ? "Máy chưa cho dùng micro, bạn chạm từng chữ để xếp thành câu." : esc(res.err) + " Hoặc bấm xếp chữ bên dưới."}</span>` : rc.unsure && rc.tile && !rc.miss && !rc.put.length ? `Máy nghe: “${esc(rc.unsure)}”. Có thể máy nghe nhầm, bạn xếp chữ để chắc là bạn nhớ.` : rc.miss ? (rc.tile ? "Chưa đúng thứ tự, bạn xếp lại." : `Máy nghe: “${esc(res?.said || "")}”. Chưa đúng, bạn thử thêm 1 lần.`) : rc.tile ? "Chạm từng chữ để xếp thành câu." : "";
     frame(`<section class="hn-card en-recall"><p class="en-cap">${drill ? "Nói câu này bằng tiếng Anh" : "Câu đã học, nói lại bằng tiếng Anh"}</p><p class="en-ask">${esc(c.vi)}</p>
       ${over ? `<p class="en-en" lang="en">${mark(c.en, res && !res.err ? res.ok : null)}</p><div class="en-two">${ear(c.en)}<button type="button" class="btn small en-ear" data-say="${esc(c.en)}" data-slow="1">Nghe chậm</button></div>` : rc.tile ? `<div class="en-line" lang="en">${rc.put.map((k) => `<button type="button" data-w="${k}">${esc(W[k])}</button>`).join("")}</div><div class="en-tiles" lang="en">${mix.map((k) => `<button type="button" data-w="${k}" ${rc.put.includes(k) ? "disabled" : ""}>${esc(W[k])}</button>`).join("")}</div>` : ""}
       <div class="en-msg" aria-live="polite">${msg}</div>
       ${over ? `<button type="button" class="btn primary block" data-x="next">${i + 1 < rv.length ? "Câu tiếp" : drill ? "Xem kết quả" : "Vào bài mới"}</button>${canHear() && !rc.ok ? `<button type="button" class="hn-link en-again" data-x="mic">Nói theo mẫu</button>` : ""}`
-        : `${rc.tile ? "" : micBtn()}<button type="button" class="btn block" data-x="forgot">Không nhớ, xem câu mẫu</button>${rc.tile ? (canHear() ? `<button type="button" class="hn-link en-again" data-x="talk">Nói bằng micro</button>` : "") : `<button type="button" class="hn-link en-again" data-x="tile">Chỗ này ồn, không nói được</button>`}`}
+        : `${rc.tile ? "" : micBtn()}<button type="button" class="btn block" data-x="forgot">Không nhớ, xem câu mẫu</button>${rc.tile ? (canHear() ? `<button type="button" class="hn-link en-again" data-x="talk">Nói bằng micro</button>` : "") : `<button type="button" class="hn-link en-again" data-x="tile">Chỗ ồn, máy nghe sai? Xếp chữ</button>`}`}
       ${mgr && !over ? `<button type="button" class="hn-link en-again" data-x="skip">Bỏ qua phần ôn</button>` : ""}</section>`, i + 1, rv.length);
   }
   const settle = (ok, how) => { const c = rv[i]; rc.ok = ok; if (ok) kept++; else wrong.push({ en: c.en, vi: c.vi }); log({ k: "nho", n: c.n, i: c.i, ok, how }); };
   function recalled(r) {   // máy nghe xong 1 lần ở bước ôn
-    if (rc.ok !== null) rc.after = true; else if (!r.err) { if (r.pass) settle(true, "mic"); else if (++rc.miss >= 2) settle(false, "mic"); }
+    if (rc.ok !== null) rc.after = true; else if (!r.err) { if (r.pass) settle(true, "mic"); else if (++rc.miss >= 2) { rc.tile = true; rc.unsure = r.said; rc.miss = 0; } }
     if (!r.err || rc.ok !== null || canHear()) drawRecall(r); else { rc.tile = true; drawRecall(r); }
     if (rc.ok !== null && !rc.after) say(rv[i].en);
   }
