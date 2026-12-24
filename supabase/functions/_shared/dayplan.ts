@@ -3,6 +3,7 @@
 //  • shiftDigests: 3 tin mỗi ca (đầu, giữa, cuối)
 import { rest, rpc, vnParts, addDays } from "./common.ts";
 import { biAlias, matchAll } from "./bi.ts";
+import { doneDay } from "./phone-lib.ts";
 import type { PushData } from "./webpush.ts";
 import { blocksOf, daysIn, digestText, enMissText, enWarnText, gradeOf, lateText, minOf, phaseAt, planOf, storeNeeds, toMin, withWeek } from "./dayplan-lib.ts";
 import { goalRev } from "./morning-lib.ts";
@@ -27,9 +28,10 @@ export async function dayPlanTick(cfg: Record<string, any>) {
     rest(`shifts?select=staff_id,d,slots,ranges&d=gte.${today}&d=lte.${end}`) as Promise<any[]>,
     rest(`week_picks?select=branch,items,updated_at&week_end=eq.${end}`).catch(() => []) as Promise<any[]>,
     rest("staff_power?select=staff_id,power,updated_at").catch(() => []) as Promise<any[]>,
-    rest(`bi_files?select=kind,channel,data_through,processed_at,rev:data->revenue,view:data->>view,n:data->programs->0->>name,hold:data->_check->hold&kind=in.(store_revenue,store_contest)&status=eq.ok&channel=in.(TGD,AAR)&data_through=gte.${ym}-01&order=data_through.desc,processed_at.desc&limit=60`).catch(() => []) as Promise<any[]>,
+    rest(`bi_files?select=kind,channel,data_through,captured_at,processed_at,rev:data->revenue,view:data->>view,n:data->programs->0->>name,hold:data->_check->hold&kind=in.(store_revenue,store_contest)&status=eq.ok&channel=in.(TGD,AAR)&data_through=gte.${ym}-01&order=data_through.desc,captured_at.desc.nullslast,processed_at.desc&limit=60`).catch(() => []) as Promise<any[]>,
   ]);
   const store = (kind: string, ch: string) => stores.find((h) => h.kind === kind && h.channel === ch && h.hold !== true && (kind === "store_revenue" ? h.view !== "day" && h.rev : h.n));
+  const conDay = (ch: string) => { const h = store("store_contest", ch); return h ? doneDay(h.data_through, h.captured_at) : null; };   // D151: ảnh giữa ngày → hôm nay vẫn còn bán
   // có số siêu thị mới, quản lý đổi môn hoặc bạn đổi sức bán sau lần tính trước → tính lại cho bạn chưa nhận
   const stamp = Math.max(0, ...[...picks, ...powers].map((x) => Date.parse(x.updated_at)), ...["TGD", "AAR"].flatMap((c) => [store("store_revenue", c), store("store_contest", c)]).filter(Boolean).map((x) => Date.parse(x.processed_at)));
   const stale = (r: any) => !!r && !r.accepted_at && Date.parse(r.updated_at) < stamp;
@@ -69,8 +71,7 @@ export async function dayPlanTick(cfg: Record<string, any>) {
   const byId = new Map(cards.map((c) => [c.id, shape(c)])), out: Record<string, number> = {};
 
   if (todo.length) {
-    const f: any[] = await rest("bi_files?select=channel,data_through&kind=eq.store_contest&status=eq.ok&month=eq." + ym + "&order=data_through.desc&limit=20").catch(() => []);
-    const needs = new Map(["TGD", "AAR"].map((ch) => [ch, storeNeeds(sc.filter((r) => r.branch === ch), f.find((x) => x.channel === ch)?.data_through || addDays(today, -1))]));
+    const needs = new Map(["TGD", "AAR"].map((ch) => [ch, storeNeeds(sc.filter((r) => r.branch === ch), conDay(ch) || addDays(today, -1))]));
     const t0 = (id: string) => n(mt.find((x) => String(x.staff_id) === id)?.revenue_target);
     const cardOf = (id: string) => { const h = newest(id), t = t0(id); return h ? byId.get(h.id) : t && Number(today.slice(8)) <= 3 ? { through: null, el: 0, tot: daysIn(today), sold: 0, target: t, progs: [] } : null; };   // đầu tháng chưa có thẻ: chia đều target tháng
     // D132: phần còn thiếu tới hết chủ nhật của từng siêu thị → chia theo giờ làm × sức bán
@@ -78,7 +79,7 @@ export async function dayPlanTick(cfg: Record<string, any>) {
     if (cfg.WEEK_GOAL !== false) for (const dept of Object.keys(CH)) {
       const ch = CH[dept], rv = store("store_revenue", ch), k = Number(split[dept]) || 0;
       const wr: any = rv ? weekRev({ actual: rv.rev.dt_qd, target: rv.rev.target, forecast: rv.rev.forecast }, rv.data_through, today, goal) : null;
-      const wc: any = weekCon(sc.filter((r) => r.branch === ch), store("store_contest", ch)?.data_through, today, picks.find((x) => x.branch === ch)?.items || null);
+      const wc: any = weekCon(sc.filter((r) => r.branch === ch), conDay(ch), today, picks.find((x) => x.branch === ch)?.items || null);
       if (!wr && !wc) continue;
       const people = nv.filter((s) => s.dept === dept).map((s) => {
         const id = String(s.id), c: any = cardOf(id); if (!c?.target) return null;
