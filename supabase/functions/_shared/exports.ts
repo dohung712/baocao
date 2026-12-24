@@ -70,7 +70,7 @@ export async function exportImages(cfg: Record<string, any>, force = false, only
   });
   const oldCards = stale(staff);
   const D: any = { oldCards, date: today, dow: DOW[new Date(today + "T00:00:00Z").getUTCDay()], through: yest, missing, stores, people, revThrough: CH.map(([c]) => rev(c)?.data_through).filter(Boolean).sort()[0], end: stores.some((s) => s.wr || s.wc) ? end : null, left: Number(end.slice(8)) - Number(today.slice(8)) + 1 };
-  const files = [["1 Doanh thu", revImg(D)], ["2 Thi đua TGDĐ", conImg(D, stores[0])], ["3 Thi đua Topzone", conImg(D, stores[1])], ["4 Nhân viên và xếp hạng", staffImg(D)], ["5 Mốc thứ 2", weekImg(D)]].map((q: any) => ({ name: `${today} ${q[0]}`, ...q[1] }));
+  const files = [["1 Doanh thu", revImg(D)], ["2 Thi đua TGDĐ", conImg(D, stores[0])], ["3 Thi đua Topzone", conImg(D, stores[1])], ["4 Nhân viên và xếp hạng", staffImg(D)], ["5 MỤC TIÊU", weekImg(D)]].map((q: any) => ({ name: `${today} ${q[0]}`, ...q[1] }));
   if (cfg.GREVIEW?.on) {   // D137 ảnh thứ 6, lỗi thì vẫn đủ 5 ảnh BI
     const g: any = await rpc("greview_export").catch((e) => { console.warn("Đánh giá Google:", (e as Error).message); return null; });
     if (g?.stat) files.push({ name: `${today} 6 Đánh giá Google`, ...greviewImg(D, g) });

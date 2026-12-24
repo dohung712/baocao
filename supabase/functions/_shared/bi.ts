@@ -329,6 +329,11 @@ export async function saveExtraction(f: FileMeta, p: any, actor: string) {
   }
   // thẻ thiếu doanh thu = AI đọc sót → lỗi để lượt sau tự đọc lại (không ghi thẻ trống)
   if (p.kind === "staff_card" && num(p.staff?.revenue_qd) === null) throw new Error("AI đọc sót thẻ NV (thiếu doanh thu), tool sẽ tự đọc lại.");
+  // D151: thẻ ghi 12 môn mà chỉ đọc được 1–2 môn (23/12) → đọc lại; đã thử 3 lần vẫn vậy thì nhận số doanh thu, môn thiếu coi là chưa rõ
+  if (p.kind === "staff_card" && (num(p.staff?.contest_total) ?? 0) >= 4 && ((p.programs || []).length + (p.nodata_programs || []).length) * 2 < num(p.staff?.contest_total)!) {
+    const old: any[] = await rest(`bi_files?select=data&file_id=eq.${encodeURIComponent(f.id)}`).catch(() => []);
+    if ((Number(old[0]?.data?.tries) || 0) < 3) throw new Error("AI đọc sót môn thi đua trên thẻ NV, tool sẽ tự đọc lại.");
+  }
   // bảng thi đua chụp buổi sáng không ghi ngày: số là của hết ngày hôm trước
   // D63: ảnh không ghi ngày → lấy theo giờ chụp (trước đây để trống nên bị xếp sau ảnh cũ, không được dùng)
   if (p.kind === "store_contest" && cap) {

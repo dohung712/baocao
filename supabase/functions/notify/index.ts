@@ -85,7 +85,7 @@ export const ITEMS: Record<string, { label: string; freq: string; time: string; 
   fund: { label: "Quỹ thu chi (chi tiết thu, chi, số dư)", freq: "weekly", time: "09:00", dow: 1, on: true },
   jobday: { label: "📋 Công việc trong ngày theo hạng mục (đã nộp, chưa nộp, số ảnh, số lần trễ)", freq: "daily", time: "22:20", on: true },
   dayshot: { label: "🖼️ Ảnh tổng kết ngày mỗi siêu thị (thẻ việc · cam kết · xếp hạng NV + PG) — gửi ảnh Telegram, báo QL + NV / PG", freq: "daily", time: "22:00", on: true },
-  pics5: { label: "🖼️ 5 ảnh sáng (doanh thu · thi đua TGDĐ · thi đua Topzone · nhân viên và xếp hạng · mốc thứ 2): gửi khi đủ số BI hôm qua, trễ nhất 09:30 gửi phần đang có (giờ ở đây là giờ sớm nhất)", freq: "daily", time: "06:00", on: true },
+  pics5: { label: "🖼️ 5 ảnh sáng (doanh thu · thi đua TGDĐ · thi đua Topzone · nhân viên và xếp hạng · MỤC TIÊU) + danh sách môn chưa ra số: gửi khi đủ số BI hôm qua, trễ nhất 09:30 gửi phần đang có (giờ ở đây là giờ sớm nhất)", freq: "daily", time: "06:00", on: true },
   greview: { label: "⭐ Đánh giá Google Topzone: nhân viên báo, số thật trên map, ai viết gì (chỉ gửi tin nhắn riêng, không gửi nhóm)", freq: "daily", time: "21:40", on: true },
   jobweek: { label: "📋 Tổng kết công việc tuần theo hạng mục (gửi CN: tuần này · ngày khác: tuần trước)", freq: "weekly", time: "09:05", dow: 1, on: true },
   shiftcheck: { label: "⚠️ Lịch ca trùng lịch bận / OFF (gửi ngay khi tool đọc file lịch ca mới)", freq: "daily", time: "00:00", on: true },
@@ -143,7 +143,7 @@ async function compose(kind: string, date: string, cfg: Record<string, any>, opt
   if (kind === PICS) {   // xem trước: chỉ báo đủ / thiếu số; ảnh xem ở Sức khỏe → Tải 5 ảnh
     const c: any = await exportImages(cfg, true, "check"); if (!c) return { text: null, period: date };
     const l = [...c.missing, ...c.oldCards];
-    return { text: `🖼️ 5 ảnh sáng: Doanh thu · Thi đua TGDĐ · Thi đua Topzone · Nhân viên và xếp hạng · Mốc thứ 2.\n${l.length ? "Đang thiếu số hôm qua: " + l.join(", ") + "." : "Đã đủ số hôm qua."}\nXem ảnh: vào Sức khỏe, bấm Tải 5 ảnh.`, period: date };
+    return { text: `🖼️ 5 ảnh sáng: Doanh thu · Thi đua TGDĐ · Thi đua Topzone · Nhân viên và xếp hạng · MỤC TIÊU. Kèm danh sách bạn có môn chưa ra số từ 3 ngày.\n${l.length ? "Đang thiếu số hôm qua: " + l.join(", ") + "." : "Đã đủ số hôm qua."}\nXem ảnh: vào Sức khỏe, bấm Tải 5 ảnh.`, period: date };
   }
   if (kind === GR) return { text: greviewMsg(await rpc("greview_tg"), date, APP_URL), period: date };   // D150: luôn là số tới lúc bấm
   if (kind === "jobday") { const [j, p] = await Promise.all([loadJobs(date, date), loadPush(date).catch(() => undefined)]); return { text: jobDayMsg(store, date, j.jobs, j.types, names, p, j.combo), period: date }; }

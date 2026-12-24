@@ -1,5 +1,5 @@
 // D126 cam kết hằng ngày + 3 tin mỗi ca: node --experimental-strip-types --no-warnings supabase/tests/day_plan_test.mjs
-import { planOf, gradeOf, minOf, storeNeeds, blocksOf, phaseAt, digestText, pushRule, up, money } from "../functions/_shared/dayplan-lib.ts";
+import { planOf, gradeOf, minOf, storeNeeds, blocksOf, phaseAt, digestText, pushRule, up, money, withDry } from "../functions/_shared/dayplan-lib.ts";
 let n = 0; const bad = [];
 const eq = (name, got, want) => { n++; if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(`${name}: ra ${JSON.stringify(got)}, đúng phải ${JSON.stringify(want)}`); };
 
@@ -24,6 +24,14 @@ eq("môn đếm cái làm tròn lên", planOf(card(400, P), 115, new Map([["B", 
 eq("môn tiền: (100 − 50)% × 100 / 13", planOf(card(400, P), 115, new Map([["A", "keo"]])).items[0].q, 3.9);
 eq("số quá nhỏ (dưới 50 nghìn) thì bỏ", planOf(card(400, [{ n: "S", p: 61, b: 0.45 }, ...P]), 115).items.map((x) => x.n), ["D", "A"]);
 eq("siêu thị: giữ / kéo / để sau / đã đủ", [...storeNeeds([{ name: "g", target: 100, actual: 60, forecast: 103.3 }, { name: "k", target: 100, actual: 45, forecast: 77.5 }, { name: "x", target: 100, actual: 10, forecast: 17 }, { name: "d", target: 100, actual: 101, forecast: 174 }], "2026-12-18")], [["g", "giu"], ["k", "keo"]]);
+
+// D151 môn chưa ra số lâu nhất lên đầu, tối đa 4 môn, không trùng tên
+{ const cd = card(400, P), pl = planOf(cd, 115), names = (x) => x.items.map((i) => i.n), moc = { ...pl, items: ["D", "A", "B", "F2"].map((n, i) => ({ n, q: 1, g: i < 3 ? "moc" : "xa" })) };
+  const w = withDry(pl, cd, [{ n: "E", d: 9 }, { n: "A", d: 4 }]); eq("thêm môn trống lên đầu", names(w), ["E", "D", "A"]); eq("số = min chia đều mỗi ngày", [w.items[0].q, w.items[0].g, w.items[0].dry], [0.34, "trong", 9]);
+  const o = withDry(pl, cd, [{ n: "A", d: 4 }]); eq("đã có trong danh sách: chỉ đưa lên đầu, giữ số", [names(o), o.items[0].q, o.items[0].dry], [["A", "D"], 3.9, 4]);
+  eq("đủ 4 môn: thay môn không phải mục tiêu tuần", names(withDry(moc, cd, [{ n: "E", d: 9 }])), ["E", "D", "A", "B"]);
+  eq("môn không có target hoặc đã đủ 100% thì lấy môn kế", names(withDry(pl, cd, [{ n: "F", d: 20 }, { n: "C", d: 12 }, { n: "lạ", d: 11 }, { n: "B", d: 3 }]))[0], "B");
+  eq("không có môn trống thì như cũ", withDry(pl, cd, []), pl); eq("chưa có đề xuất", withDry(null, cd, [{ n: "A", d: 4 }]), null); }
 
 // Chấm: số BI hôm sau trừ hôm trước
 const row = { rev: 30, rev_need: 30, accepted_at: "x", pick: [{ n: "A", q: 4, b: 100 }, { n: "B", q: 1, sl: true, b: 10 }], items: [] };

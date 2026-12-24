@@ -11,9 +11,10 @@ import { CHN, pct, num, hm, storePlan, monOf, lateNote } from "../hn.js";
 import { monBars, monDots } from "../mon-bars.js";
 import { person, rank, split } from "../lib-health.js";
 import { loadWeek, weekHtml, bindWeek } from "../week.js";   // D132
+import { S } from "../store.js";
 
 const CHS = ["TGD", "AAR"], DEPT = { TGD: "TGDĐ", AAR: "Topzone" };
-const SECS = [["wk", "Mốc thứ 2"], ["rev", "Doanh thu"], ["rk", "Xếp hạng"], ["con", "Thi đua"]];
+const SECS = [["wk", "MỤC TIÊU"], ["d7", "7 ngày"], ["rev", "Doanh thu"], ["rk", "Xếp hạng"], ["con", "Thi đua"]];
 
 // Số từng bạn từ thẻ BI (staff_board: cả siêu thị cùng xem được), chỉ bạn đang làm và đúng tháng này
 export async function loadPeople() {
@@ -82,13 +83,19 @@ export function rankHtml(people, me = null) {
     <p class="hn-note">Số từ thẻ BI tới hết ${dm(last[last.length - 1])}${old ? `, có bạn mới tới ${dm(last[0])}` : ""}.</p>`;
 }
 
-// ---------- khung 3 phần + thanh chọn phần ----------
+// ---------- D151 phần 7 ngày: tải sau, lỗi thì chỉ phần này báo lỗi ----------
+let SK = null, skErr = false;
+const d7 = () => (SK ? SK.html({ mgr: S.me?.role !== "employee", me: S.me?.staff_id || null }) : `<section class="hn-card"><p class="hn-none">${skErr ? "Chưa mở được phần này, tải lại trang giúp mình." : "Đang tính chuỗi 7 ngày…"}</p></section>`);
+const skLoad = async (repaint, force = false) => { try { SK ||= await import("../streak.js"); } catch { if (!skErr) { skErr = true; repaint(); } return; } const p = SK.load(force); if (p) { await p; repaint(); } };
+
+// ---------- khung các phần + thanh chọn phần ----------
 export const shell = ({ wk, rev, rk, con }) => `<nav class="wk-seg hl-nav" aria-label="Chọn phần">${SECS.map(([k, l]) => `<button type="button" data-sec="${k}">${l}</button>`).join("")}</nav>
-  ${[["wk", wk], ["rev", rev], ["rk", rk], ["con", con]].map(([k, h]) => `<section class="hl-sec" id="hl-${k}"><h2>${SECS.find(([x]) => x === k)[1]}</h2>${h}</section>`).join("")}`;
+  ${[["wk", wk], ["d7", d7()], ["rev", rev], ["rk", rk], ["con", con]].map(([k, h]) => `<section class="hl-sec" id="hl-${k}"><h2>${SECS.find(([x]) => x === k)[1]}</h2>${h}</section>`).join("")}`;
 
 // Gắn 1 lần cho mỗi lần mở trang; gọi painted() sau mỗi lần vẽ. sec = phần cần nhảy tới (mở từ trang Hôm nay / địa chỉ cũ)
 export function bindNav(view, repaint, sec = "") {
-  let want = sec, lock = 0, cur = "wk";
+  let want = sec, lock = 0, cur = "wk", live = true; const redraw = () => { if (live && view.querySelector(".hl-nav")) repaint(); };
+  const offSk = onChange((w) => { if (live && (w === "contest" || w === "wake" || w === "settings")) skLoad(redraw, true); });
   const head = () => document.querySelector("header.top")?.offsetHeight || 0, get = (k) => view.querySelector("#hl-" + k);
   const mark = (k) => { cur = k; view.querySelectorAll("[data-sec]").forEach((b) => { const on = b.dataset.sec === k; b.classList.toggle("on", on); if (on) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); }); };
   const size = () => view.style.setProperty("--hl-top", head() + "px");
@@ -99,14 +106,15 @@ export function bindNav(view, repaint, sec = "") {
   };
   const jump = (k, smooth) => { const el = get(k); if (!el) return; lock = Date.now() + 700; mark(k); el.scrollIntoView({ block: "start", behavior: smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto" }); };
   const click = (e) => {
+    if (SK?.click(e, redraw, view)) return;
     const s = e.target.closest("[data-sec]"); if (s) return jump(s.dataset.sec, true);
     const f = e.target.closest("[data-rk]"); if (f && f.dataset.rk !== F) { F = f.dataset.rk; repaint(); view.querySelector(`[data-rk="${F}"]`)?.focus({ preventScroll: true }); }
     const y = e.target.closest("[data-rb]"); if (y && y.dataset.rb !== BY) { BY = y.dataset.rb; repaint(); view.querySelector(`[data-rb="${BY}"]`)?.focus({ preventScroll: true }); }
   };
   view.addEventListener("click", click); window.addEventListener("scroll", spy, { passive: true }); window.addEventListener("resize", size);
   return {
-    painted() { size(); mark(cur); spy(); if (want && get(want)) { const k = want; want = ""; setTimeout(() => jump(k, false), 60); } },   // sau khi app.js đưa trang về đầu
-    stop() { view.removeEventListener("click", click); window.removeEventListener("scroll", spy); window.removeEventListener("resize", size); view.style.removeProperty("--hl-top"); },
+    painted() { size(); mark(cur); spy(); skLoad(redraw); if (want && get(want)) { const k = want; want = ""; setTimeout(() => jump(k, false), 60); } },   // sau khi app.js đưa trang về đầu
+    stop() { live = false; offSk(); view.removeEventListener("click", click); window.removeEventListener("scroll", spy); window.removeEventListener("resize", size); view.style.removeProperty("--hl-top"); },
   };
 }
 // Vẽ lại mà giữ nguyên các mục đang mở

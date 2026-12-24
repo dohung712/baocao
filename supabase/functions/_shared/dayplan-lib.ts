@@ -67,6 +67,20 @@ export function withWeek(plan: any, w: any) {
   return { ...plan, rev_need: Math.max(plan.rev_need, rev), items, wk: { end: w.end, rev, base: plan.rev_need, power: Math.round((w.power || 0) * 10) / 10 } };
 }
 
+// D151 (24/12/2026, chủ quản chốt) ưu tiên môn chưa ra số lâu nhất (streak-lib.js: từ 3 ngày làm việc). Số đề xuất = mức min chia đều mỗi ngày.
+//   dry = [{ n: tên môn trong tool, d: số ngày chưa ra số }] sắp theo ngày trống giảm dần. Mỗi sáng 1 môn; danh sách đã đủ chỗ thì thay môn không phải môn mục tiêu của siêu thị
+export function withDry(plan: any, card: any, dry: any[] = [], max = 4) {
+  if (!plan) return plan;
+  for (const x of dry) {
+    const p = (card?.progs || []).find((y: any) => y.n === x.n), b = num(p?.b), tot = num(card?.tot); if (!p || !b || b <= 0 || !tot || (num(p.p) ?? 0) >= 100) continue;
+    const old = plan.items.find((i: any) => i.n === x.n), q = up((b * plan.min_pct) / 100 / tot, p.sl); if (!old && !p.sl && q < 0.05) continue;
+    const rest = plan.items.filter((i: any) => i !== old);
+    if (!old && rest.length >= max) { const k = rest.map((i: any) => i.g).findLastIndex((g: any) => g !== "moc"); if (k >= 0) rest.splice(k, 1); }
+    return { ...plan, items: [old ? { ...old, dry: x.d } : { n: x.n, q, sl: !!p.sl, p: p.p, b, g: "trong", dry: x.d }, ...rest] };
+  }
+  return plan;
+}
+
 // Chấm 1 ngày: c1 = thẻ BI đầu tiên có số tới hết ngày đó, c0 = thẻ ngay trước (không có = đầu tháng). BI thiếu ngày thì chia đều; quá 3 ngày không chấm.
 export function gradeOf(row: any, c0: any, c1: any) {
   const days = Math.max(1, dayNo(c1.through) - (c0 ? dayNo(c0.through) : 0)), r1 = (x: any) => Math.round(x * 100) / 100;

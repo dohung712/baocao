@@ -38,7 +38,7 @@ export function myDay(card, rows) {
 export function myNumber(x, off = false) {
   if (!x) return `<article class="hn-goal"><div class="hn-gh"><b>Doanh thu của bạn</b></div><p class="hn-none">Chưa có số BI của bạn tháng này. Quản lý úp thẻ nhân viên là số hiện ở đây.</p></article>`;
   const [cls, l] = ST[x.st], label = x.st === "done" ? `Đã đạt min ${pct(x.min)}` : l, more = x.pace === null ? null : x.need - x.pace;
-  const sub = x.wk ? `Gồm phần siêu thị cần để kịp mốc thứ 2. Theo mức min ${pct(x.min)} thì cần ${tr(x.wk.base)}` : x.good || x.st === "done" ? `Bạn đang vượt nhịp min ${pct(x.min)}, đẩy thêm 5% để về đích sớm hơn`
+  const sub = x.wk ? `Gồm phần siêu thị cần để kịp MỤC TIÊU sáng thứ 2. Theo mức min ${pct(x.min)} thì cần ${tr(x.wk.base)}` : x.good || x.st === "done" ? `Bạn đang vượt nhịp min ${pct(x.min)}, đẩy thêm 5% để về đích sớm hơn`
     : more === null ? `Chia đều target tháng để đạt min ${pct(x.min)}` : `Đang bán ${tr(x.pace)}/ngày, cần thêm ${tr(Math.max(0, more))} mỗi ngày để đạt min ${pct(x.min)}`;
   return `<article class="hn-goal ${cls}"><div class="hn-gh"><b>Doanh thu của bạn</b>${label ? `<span class="hn-st ${cls}">${label}</span>` : ""}</div>
     <p class="hn-cap">${off ? "Hôm nay bạn nghỉ. Ngày đi làm cần bán" : "Hôm nay bạn cần bán"}</p><p class="hn-big">${big(x.need)}</p><p class="hn-sub">${sub}</p>
@@ -49,12 +49,12 @@ export function myNumber(x, off = false) {
 
 // ---------- Cam kết hôm nay (NV) ----------
 let E = null;   // số NV đang chỉnh, chưa gửi: { key, rev, q: { môn: số }, open }
-const weekUp = (r) => num(r?.wk?.rev) !== null && r.wk.rev > r.wk.base + 0.05;   // D132 phần chia mốc thứ 2 cao hơn số theo mức min
+const weekUp = (r) => num(r?.wk?.rev) !== null && r.wk.rev > r.wk.base + 0.05;   // D132 phần chia mục tiêu tuần cao hơn số theo mức min
 const base = (r) => ({ rev: Number(r.accepted_at ? r.rev : r.rev_need) || 0, items: (r.accepted_at ? r.pick : r.items) || [] });
 const edit = (r) => { const key = r.d + (r.accepted_at || "") + r.rev_need + r.rev; if (E?.key !== key) E = { key, rev: null, q: {}, open: false, b: base(r) }; return E; };
 const stepOf = (v, sl) => (sl ? 1 : v >= 20 ? 5 : v >= 5 ? 1 : v >= 1 ? 0.5 : 0.1);
 const bump = (v, floor, sl, up) => { const s = stepOf(floor, sl), k = up ? Math.floor(v / s + 1e-6) * s + s : Math.ceil(v / s - 1e-6) * s - s; return Math.max(floor, Math.round(k * 100) / 100); };
-const why = (it) => (it.sl || num(it.p) === null ? "" : `Bạn đang ${pct(it.p)}. `) + (it.g === "moc" ? "Môn siêu thị cần đạt trước thứ 2" : it.g === "giu" ? "Bán hôm nay để giữ nhịp 100%" : it.g === "keo" ? "Sắp đủ nhịp 100%" : "Cần đẩy mạnh");
+const why = (it) => (it.sl || num(it.p) === null ? "" : `Bạn đang ${pct(it.p)}. `) + (it.dry ? `Chưa ra số ${it.dry} ngày${it.g === "trong" ? ", hôm nay cần có số" : ""}. ` : "") + (it.g === "trong" ? "" : it.g === "moc" ? "Môn siêu thị cần đạt trước thứ 2" : it.g === "giu" ? "Bán hôm nay để giữ nhịp 100%" : it.g === "keo" ? "Sắp đủ nhịp 100%" : "Cần đẩy mạnh");
 const VD = { dat: ["ok", "Đạt cam kết"], gan: ["warn", "Đạt một phần"], chua: ["bad", "Chưa đạt"] };
 // 1 dòng kết quả đã chấm: "10,4 / 43,6 tr, OPPO 0/1,4 tr"
 const resultTxt = (r) => [`Doanh thu ${val(Math.max(0, r.got_rev), false)} / ${val(r.rev ?? r.rev_need)}`, ...(r.got_items || []).map((x) => `${x.n} ${x.got === null ? "chưa có số" : `${val(x.got, x.sl)} / ${val(x.q, x.sl)}`}`)].join(", ");
@@ -74,7 +74,7 @@ export function commitHtml(rows) {
     : `<div class="hn-n"><b>${val(v, sl)}</b></div>`}</div>`;
   return `<section class="hn-card dc"><div class="hn-h"><h2>Cam kết hôm nay</h2>${done ? `<span class="hn-st ok">Đã nhận ${hm(r.accepted_at)}</span>` : ""}</div>
     ${dueHtml(r, rows.state)}${prev}
-    ${row("", "Doanh thu", weekUp(r) ? `Phần chia để siêu thị kịp mốc thứ 2, tính tới hết ${dm(r.wk.end)}` : `Đủ để về ${pct(r.goal_pct)} target`, rev, b.rev, false)}
+    ${row("", "Doanh thu", weekUp(r) ? `Phần chia để siêu thị kịp MỤC TIÊU sáng thứ 2, tính tới hết ${dm(r.wk.end)}` : `Đủ để về ${pct(r.goal_pct)} target`, rev, b.rev, false)}
     ${b.items.map((it) => row(it.n, it.n, why(it), e.q[it.n] ?? Number(it.q), Number(it.q), it.sl)).join("")}
     ${open ? `<button type="button" class="btn primary block dc-go" data-dc="save" ${done && !up ? "disabled" : ""}>${done ? "Lưu mức mới" : up ? "Nhận mức cao hơn" : "Nhận cam kết"}</button>` : ""}
     <div class="hn-foot"><p class="hn-note">${open ? "Làm được hơn thì bấm +. " : ""}Số BI sáng mai tự chấm.</p>${done && !e.open ? `<button type="button" class="hn-link" data-dc="more">Tăng thêm</button>` : ""}</div>${done && !e.open ? `<button type="button" class="btn block dc-go" data-dc="img">Ảnh cam kết gửi LINE</button>` : ""}</section>`;

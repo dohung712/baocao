@@ -1,6 +1,6 @@
 // Phông: máy ở siêu thị và nút Tải 5 ảnh dùng Segoe UI; ảnh Telegram (D135) dùng Be Vietnam Pro, rộng hơn chừng 5%: chữ sát mép phải chừa chỗ.
 // D132 (19/12/2026) 5 ảnh xuất mỗi sáng vào Dropbox — phần dựng hình (SVG), không gọi mạng, thử riêng được.
-//   1 Doanh thu · 2 Thi đua TGDĐ · 3 Thi đua Topzone · 4 Nhân viên và xếp hạng · 5 Mốc thứ 2. Máy ở siêu thị vẽ thành PNG (Tool 2027\Xuat-Anh).
+//   1 Doanh thu · 2 Thi đua TGDĐ · 3 Thi đua Topzone · 4 Nhân viên và xếp hạng · 5 MỤC TIÊU. Máy ở siêu thị vẽ thành PNG (Tool 2027\Xuat-Anh).
 //   Màu: xanh = vượt trội, vàng = trung bình, đỏ = cảnh báo
 import { money } from "./dayplan-lib.ts";
 const W = 1200, PAD = 44, FONT = "'Segoe UI', Arial, sans-serif";
@@ -96,7 +96,7 @@ export function staffImg(d: any) {
 }
 // s.wr = weekRev(...), s.wc = weekCon(...)
 export function weekImg(d: any) {
-  return page("Mốc thứ 2", d, d.end ? `Từ nay tới hết ${dm(d.end)}, còn ${d.left} ngày bán` : "Chờ số của tháng mới", (y0: any) => {
+  return page("MỤC TIÊU", d, d.end ? `Từ nay tới hết ${dm(d.end)}, còn ${d.left} ngày bán` : "Chờ số của tháng mới", (y0: any) => {
     const o: any[] = []; let y = y0; const bw = (W - PAD * 2 - 24) / 2, px = PAD + bw + 24;
     const tile = (at: any, k: any, l: any) => o.push(R(at, y, bw, 236, C[k], 22), T(at + 28, y + 44, l[0], 23, ON[k], 600), T(at + 26, y + 122, l[1], 72, ON[k], 800), T(at + 28, y + 172, l[2], 27, ON[k], 700), T(at + 28, y + 208, l[3], 20, ON[k], 600));
     const wait = (at: any, t: any) => o.push(R(at, y, bw, 236, "#ffffff", 22), T(at + bw / 2, y + 124, t, 24, C.muted, 400, "middle"));

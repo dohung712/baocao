@@ -2,17 +2,19 @@
 //   Telegram, kho dữ liệu và lượt vẽ ảnh đều giả: không gửi gì ra ngoài
 import assert from "node:assert/strict";
 globalThis.Deno = { env: { get: (k) => (k === "SUPABASE_URL" ? "http://db.test" : "khoa-thu") } };
-let heads = [], logs = [], seq = 0, draws = [], albums = [], fail = new Set(), drawOk = true;
+let streak = [], says = [], sayOk = true, heads = [], logs = [], seq = 0, draws = [], albums = [], fail = new Set(), drawOk = true;
 const J = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
 globalThis.fetch = async (url, init = {}) => {
   url = decodeURIComponent(String(url)); const m = init.method || "GET";
   if (url.endsWith("/functions/v1/notify")) { const b = JSON.parse(init.body); assert.equal(init.headers["x-cron-secret"], "bi-mat"); assert.equal(b.mode, "draw"); draws.push(b.svg); return drawOk ? new Response(new Uint8Array([1, 2, 3, draws.length]), { headers: { "content-type": "image/png" } }) : J({ message: "hết giờ xử lý" }, 546); }
   if (url.startsWith("https://api.telegram.org/")) {
+    if (url.endsWith("/botTOKEN/sendMessage")) { const b = JSON.parse(init.body); says.push(b); return J(sayOk ? { ok: true, result: {} } : { ok: false, description: "bad text" }); }
     assert.ok(url.endsWith("/botTOKEN/sendMediaGroup")); const chat = init.body.get("chat_id"); if (fail.has(chat)) return J({ ok: false, description: "chat not found" });
     const media = JSON.parse(init.body.get("media")), up = media.filter((x) => x.media.startsWith("attach://")); for (const x of up) assert.ok(init.body.get(x.media.slice(9)) instanceof Blob, "có tệp kèm theo");
     albums.push({ chat, media, up: up.length }); return J({ ok: true, result: media.map((_, i) => ({ photo: [{ file_id: "nho" + i }, { file_id: "to" + i }] })) });
   }
   const path = url.replace("http://db.test/rest/v1/", "");
+  if (path === "rpc/_streak_data") return streak === null ? J({ message: "hỏng" }, 500) : J(streak);
   if (path.startsWith("notify_log")) {
     const q = Object.fromEntries([...path.matchAll(/[?&](\w+)=(?:eq|like)\.([^&]*)/g)].map((x) => [x[1], x[2]]));
     if (m === "POST") { const r = { id: ++seq, ...JSON.parse(init.body) }; if (r.ok && logs.some((l) => l.ok && l.kind === r.kind && l.period === r.period)) return J({ message: 'duplicate key value violates unique constraint "notify_log_once"' }, 409); logs.push(r); return J([r], 201); }
@@ -67,4 +69,11 @@ const { hideKey, tgFetch } = await import("../functions/_shared/common.ts"), KEY
 globalThis.fetch = async (url, init) => { if (String(url).includes("api.telegram.org")) throw new TypeError(`error sending request for url (${url})`); return net(url, init); };
 await assert.rejects(tgFetch(`https://api.telegram.org/${KEY}/sendPhoto`), (x) => x.message.includes("api.telegram.org/bot***/sendPhoto") && !x.message.includes("Ab_"));
 reset(); heads = set(); const e6 = await picsJob({}, { ...to, token: KEY.slice(3) }, date, tell); assert.match(e6.err, /bot\*\*\*/); assert.ok(logs.length === 1 && !JSON.stringify(logs).includes("Ab_")); assert.equal(hideKey(null), ""); assert.equal(hideKey("robot 12 việc"), "robot 12 việc"); globalThis.fetch = net;
+// 7. D151: sau album là tin danh sách môn chưa ra số; lượt bổ sung không gửi lại; phần này hỏng thì album vẫn tính là đã gửi
+globalThis.fetch = net; const sc = (d, p) => ({ s: "1", d, r: 1, t: 620, n: 1, p: [["Loa", p]], z: [] });
+streak = { today: date, from: addDays(date, -31), alias: {}, items: [], staff: [{ id: "1", name: "Nguyễn Văn An", dept: "TGDĐ" }], off: [], commits: [], cards: [6, 5, 4, 3, 2, 1].map((i) => sc(addDays(date, -i), i === 6 ? 1 : 1)) };
+reset(); heads = set(); says = []; r = await picsRun({}, to, date); assert.deepEqual([r.sent, says.length, says.map((s) => s.chat_id)], [2, 2, ["10", "-20"]]); assert.match(says[0].text, /Môn chưa ra số từ 3 ngày[\s\S]*Văn An<\/b>: Loa \d+\+? ngày/); assert.equal(says[0].parse_mode, "HTML");
+says = []; await picsRun({}, to, date + EXTRA); assert.equal(says.length, 0, "lượt bổ sung không gửi lại danh sách");
+reset(); sayOk = false; r = await picsRun({}, to, date); assert.deepEqual([r.sent, r.errs.length], [2, 2]); assert.equal(await picsDue({}, at("08:00")), null, "không gửi lại album chỉ vì tin chữ hỏng");
+reset(); sayOk = true; streak = null; says = []; r = await picsRun({}, to, date); assert.deepEqual([r.sent, says.length, r.errs.length], [2, 0, 0], "không lấy được số chuỗi thì chỉ gửi ảnh");
 console.log("pics_test: đạt");

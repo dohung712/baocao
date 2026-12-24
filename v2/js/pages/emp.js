@@ -62,7 +62,7 @@ async function loadNums(live, paint) {
     part("ngày làm việc", rows(sb.from("monthly_targets").select("work_days,month").eq("staff_id", me).order("month", { ascending: false }).limit(3)), (v) => { d.m = month((v || []).find((r) => String(r.month).slice(0, 7) === today.slice(0, 7))?.work_days); }),
     showStore && part("thẻ BI", rows(sb.from("bi_files").select("data,data_through,processed_at").eq("kind", "staff_card").eq("status", "ok").eq("staff_id", me).eq("month", today.slice(0, 7)).order("data_through", { ascending: false }).limit(1)), (v) => { d.card = v?.[0] || null; }),
     showStore && part("cam kết", loadMyDays(me), (v) => { d.dc = v || []; }),   // D126
-    part("mốc thứ 2", loadWeek(false), () => {}),   // D132
+    part("mục tiêu", loadWeek(false), () => {}),   // D132
   ]);
   if (!d.ready) { await Promise.race([all, pause(5000)]); if (live()) { d.ready = true; paint(); } }   // chậm quá 5 giây thì hiện phần đã có
   await all; if (live()) d.ready = true;
