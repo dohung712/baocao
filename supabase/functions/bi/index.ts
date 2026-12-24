@@ -34,6 +34,23 @@ Deno.serve(async (req) => {
     if (body.mode === "img") { if (!okId) throw new Error("Mã ảnh sai."); return json({ status: "success", ...(await biImage(fid)) }); }
     if (body.mode === "ocr") { if (!okId) throw new Error("Mã ảnh sai."); const nums = (Array.isArray(body.ocr) ? body.ocr : []).map(Number).filter((x: number) => isFinite(x)).slice(0, 1500); return json({ status: "success", ...(await biOcr(fid, nums, actor)) }); }
     if (body.mode === "accept") { if (!okId) throw new Error("Mã ảnh sai."); const a = await biAccept(fid, actor); await track(); return json({ status: "success", ...a }); }
+    // D152 iPhone gõ lưng: tạo / xem / xoá mã gửi ảnh (nhận ảnh ở Edge "biphone"). Chủ quản thấy mọi máy, quản lý thấy máy của mình
+    if (body.mode === "phone_list" || body.mode === "phone_off" || body.mode === "phone_new") {
+      const mine = `&off_at=is.null${m.role === "owner" ? "" : `&email=eq.${encodeURIComponent(actor)}`}`;
+      if (body.mode === "phone_off") {
+        const id = Number(body.id); if (!Number.isSafeInteger(id)) throw new Error("Máy không hợp lệ.");
+        await rest(`bi_phones?id=eq.${id}${mine}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ off_at: new Date().toISOString() }) });
+      }
+      let key = "";
+      if (body.mode === "phone_new") {
+        if (((await rest(`bi_phones?select=id&off_at=is.null&email=eq.${encodeURIComponent(actor)}`)) as any[]).length >= 5) throw new Error("Tối đa 5 máy. Xoá máy cũ trước.");
+        key = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replace(/\+/g, "-").replace(/\//g, "_");
+        const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)))].map((x) => x.toString(16).padStart(2, "0")).join("");
+        await rest("bi_phones", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ email: actor, label: String(body.label || "iPhone").trim().slice(0, 40), key_hash: hash }) });
+      }
+      const phones = await rest(`bi_phones?select=id,email,label,created_at,last_at,last_msg${mine}&order=id.desc&limit=30`);
+      return json({ status: "success", phones, ...(key ? { key } : {}) });
+    }
     if (body.mode === "folder") return json({ status: "success", url: await biFolder() });   // D53
     if (body.mode === "apply") {
       const n = await applyContest(actor), p = await proposeFromCards(actor); await track();
