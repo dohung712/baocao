@@ -46,7 +46,7 @@ export async function render(view) {
   $("#jBody").addEventListener("click", (e) => { if (e.target.closest("[data-golate]")) pick("late"); });   // D136: ô "Bỏ lỡ / quá hạn" → tab Việc trễ
   await loadTypes(true).catch(() => {});
   await draw();
-  const off = onChange((w) => { if (w === "jobs" && ["board", "stats", "overview", "late", "cat", "staff"].includes(tab) && $("#jBody")) draw(true); });
+  const off = onChange((w) => { if ((w === "jobs" || w === "wake") && ["board", "stats", "overview", "late", "cat", "staff"].includes(tab) && $("#jBody")) draw(true); });
   return () => off();
 }
 async function draw(quiet = false) {

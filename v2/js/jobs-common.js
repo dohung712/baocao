@@ -25,6 +25,9 @@ export const STATE = {
   done: ["✅", "Đã nộp", "ok"], late: ["⏰", "Nộp trễ", "warn"], missed: ["❌", "Bỏ lỡ", "bad"], over: ["⚠️", "Quá hạn", "bad"], soon: ["⏳", "Sắp tới hạn", "warn"], todo: ["⏳", "Chưa nộp", "mute"],
 };
 
+// D149: chưa tới giờ mở thì ghi "Chưa mở", đừng ghi "Chưa nộp"
+export const LOCKED = ["🔒", "Chưa mở", "mute"], isLocked = (j) => j.status === "todo" && !!j.start_at && Date.parse(j.start_at) > Date.now();
+
 let typesP = null;
 export function loadTypes(force = false) {
   if (force) typesP = null;
@@ -36,8 +39,9 @@ export function loadTypes(force = false) {
     S.jobTypes = data || [];
     S.jobTpl = Object.fromEntries((tp.data || []).map((t) => [t.id, t.rule || {}]));
     S.jobTplList = tp.data || [];   // 30/11/2026 Thiết lập → loại tính điểm từng việc lặp lại
+    if (tp.error) typesP = null;   // thiếu bảng mẫu việc: lần sau hỏi lại
     return S.jobTypes;
-  });
+  }).catch((e) => { typesP = null; throw e; });   // D149: trước đây 1 lần rớt mạng là lỗi giữ luôn tới khi đóng tool
   return typesP;
 }
 
@@ -107,7 +111,7 @@ const groupTxt = (j) => [{ group: "👥 1 người làm cho cả ca", shift_each
 
 // Thẻ việc (danh sách của NV)
 export function jobCard(j, { who = false, today = vnToday() } = {}) {
-  const st = stateOf(j), [ic, lb, cls] = j.info && j.status === "done" ? ["👍", "Đã nhận", "ok"] : STATE[st];
+  const st = stateOf(j), [ic, lb, cls] = j.info && j.status === "done" ? ["👍", "Đã nhận", "ok"] : isLocked(j) ? LOCKED : STATE[st];
   const n = nPhotos(j), t = typeOf(j.type_id);
   const extra = st === "late" ? `nộp trễ ${minsTxt(j.late_min)}${j.penalty ? ` · −${j.penalty}⭐` : ""}`
     : st === "missed" ? `bỏ lỡ${j.penalty ? ` · −${j.penalty}⭐` : ""}`
@@ -163,7 +167,7 @@ export async function uploadPhoto(jobId, idx, b) {
 
 // Hộp nộp việc. Trả về true nếu đã nộp / cập nhật.
 export async function openSubmit(j) {
-  await loadTypes();
+  try { await loadTypes(); } catch (e) { if (!S.jobTypes) { toast(errMsg(e), 4500); return false; } }
   const own = S.me?.staff_id === j.staff_id, mgr = isManager();
   if (!own && !mgr) { toast("Đây không phải việc của bạn"); return false; }
   if (own && !mgr && j.status === "todo" && !(await (await import("./day-commit.js")).commitGate())) return false;   // D131 nhận cam kết trước

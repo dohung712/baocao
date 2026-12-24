@@ -109,11 +109,11 @@ export async function render(view, _p, ctx = {}) {
   }
   async function poll() { if (!alive()) return stop(); if (document.hidden || busy) return; try { if (Date.now() - lateAt > 3e5) late(); if (await peek()) await load(); } catch { /* lần sau thử lại */ } }
 
-  // D136: việc NV đang trễ (cả hôm trước), 1 dòng đầu trang, không có thì ẩn
+  // D136: việc NV đang trễ (cả hôm trước), 1 dòng đầu trang (D149: luôn hiện)
   let lateAt = 0, openLate = () => {};
   function late() {
     lateAt = Date.now();
-    import("../jobs-late.js").then(async (m) => { openLate = m.openLate; const { over } = await m.loadLate(), el = k("late"); if (!alive() || !el) return; el.innerHTML = m.lateLine(over); el.hidden = !over.length; }).catch((e) => console.warn("Việc trễ:", e));
+    import("../jobs-late.js").then(async (m) => { openLate = m.openLate; const l = await m.loadLate(), el = k("late"); if (!alive() || !el) return; el.innerHTML = m.lateLine(l); el.classList.toggle("ok", !l.over.length); el.hidden = false; }).catch((e) => console.warn("Việc trễ:", e));
   }
 
   async function act(b) {
@@ -136,13 +136,13 @@ export async function render(view, _p, ctx = {}) {
     b.disabled = true; try { await act(b); } catch (x) { toast(errMsg(x), 4500); } b.disabled = false;
   };
 
-  const off = onChange((w) => { if (!alive()) return; if (w === "pending") approve(); if (w === "jobs") late(); if (w === "settings") draw(); if (w === "contest") poll(); });
+  const off = onChange((w) => { if (!alive()) return; if (w === "wake") { late(); remind(); load(); } if (w === "pending") approve(); if (w === "jobs") late(); if (w === "settings") draw(); if (w === "contest") poll(); });
   const timer = setInterval(poll, POLL_MS);
   function stop() { if (dead) return; dead = true; clearInterval(timer); view.onclick = null; try { off?.(); } catch { /* bỏ qua */ } try { stopDay?.(); } catch { /* bỏ qua */ } }
 
-  approve(); late();
+  approve(); late(); remind();
   // Phần nhắc việc nạp riêng: lỗi thì chỉ ẩn thẻ này, số mục tiêu vẫn lên
-  import("../job-board.js").then((m) => { if (alive()) return m.remindCard(k("remind"), { ...ctx, lite: true, max: 3 }); }).catch((e) => { console.warn("Nhắc việc:", e); const b = k("remind"); if (b) b.hidden = true; });
+  function remind() { import("../job-board.js").then((m) => { if (alive()) return m.remindCard(k("remind"), { ...ctx, lite: true, max: 3 }); }).catch((e) => { console.warn("Nhắc việc:", e); const b = k("remind"); if (b) b.hidden = true; }); }
   import("../greview.js").then((m) => { if (alive()) return m.mountMgr(k("greview")); }).catch((e) => console.warn("Đánh giá Google:", e));   // D137
   dayList(k("list"), null, ctx, { embed: true, lite: true }).then((c) => { if (dead) c?.(); else stopDay = c; }).catch((e) => { console.warn("Việc trong ngày:", e); });
   load();

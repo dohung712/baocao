@@ -58,8 +58,8 @@ async function learn(p, n, shots) {
 }
 async function nv() {
   const p = await open("ea1@x.vn"); await p.waitForSelector(".ev .en-job", { timeout: 10000 });
-  assert.deepEqual((await p.locator("#tabbar button").allTextContents()).map((x) => x.trim()), ["Hôm nay", "Tiếng Anh2", "＋", "Sức khỏe"], "tab có số bài phải học");
-  assert.match(await p.textContent(".ev .en-job"), /Học bù Tiếng Anh bài 1.*Còn 2 bài, tính cả bài hôm nay/s); assert.match(await p.textContent(".ev"), /[23] việc cần làm/); await p.screenshot({ path: OUT + "/d139-home.png" });
+  assert.deepEqual((await p.locator("#tabbar button").allTextContents()).map((x) => x.trim()), ["Việc hôm nay", "Tiếng Anh2", "＋", "Sức khỏe"], "tab có số bài phải học");
+  assert.match(await p.textContent(".ev .en-job"), /Học bù Tiếng Anh bài 1.*Còn 2 bài, tính cả bài hôm nay/s); assert.match(await p.textContent('.ev [data-jump="open"]'), /^[23]Cần làm$/); await p.screenshot({ path: OUT + "/d139-home.png" });
   await p.click(".ev .en-job"); await p.waitForSelector(".en-hero"); assert.match(await p.textContent(".en-hero"), /Học bù bài ngày.*Bài 1\. Chào khách/s); await p.screenshot({ path: OUT + "/d139-nay.png" });
   // nói sai rồi nói đúng; nghe chậm; thoát giữa chừng mở lại học tiếp
   await p.click(".en-hero [data-lesson]"); await p.click("[data-x=begin]"); await p.waitForSelector(".en-say");
@@ -71,7 +71,7 @@ async function nv() {
   await learn(p, 1, true); await answer(p, 3); await p.waitForSelector(".en-end.bad"); assert.match(await p.textContent(".en-end"), /63%.*Câu cần xem lại/s); assert.equal(psql("select count(*) from public.en_days where staff_id = 'ea1' and done_at is not null"), "0", "chưa đạt 80% thì chưa ghi"); await p.screenshot({ path: OUT + "/d139-sai.png", fullPage: true });
   await p.click("[data-x=redo]"); await answer(p); await p.waitForSelector(".en-end.ok"); assert.match(await p.textContent(".en-end"), /100%.*Đã học bù bài 1\. Còn 1 bài/s);
   await p.click("[data-x=quit]"); await p.waitForFunction(() => /Bài 2\./.test(document.querySelector(".en-hero")?.textContent || "")); assert.match(await p.textContent(".en"), /Tuần này bạn quên 1 lần|Đã học 1\/30/);
-  await learn(p, 2); await answer(p); await p.waitForSelector(".en-end.ok"); assert.equal(await p.locator("#tabbar .badge").count(), 0, "học hết thì tab hết số"); await p.click("[data-x=prog]"); await p.waitForSelector(".en-prog"); await p.click("[data-seg=now]"); await p.waitForFunction(() => /xong bài hôm nay/.test(document.querySelector(".en-hero")?.textContent || ""));
+  await learn(p, 2); await answer(p); await p.waitForSelector(".en-end.ok"); assert.equal(await p.locator("#tabbar [data-page=english] .badge").count(), 0, "học hết thì tab hết số"); await p.click("[data-x=prog]"); await p.waitForSelector(".en-prog"); await p.click("[data-seg=now]"); await p.waitForFunction(() => /xong bài hôm nay/.test(document.querySelector(".en-hero")?.textContent || ""));
   assert.equal(psql("select string_agg(n || ':' || first_score || ':' || tries || ':' || score, ',' order by n) from public.en_days where staff_id = 'ea1' and done_at is not null"), "1:63:2:100,2:100:1:100", "giữ điểm làm lần đầu");
   assert.equal(psql("select count(*) || ',' || count(say) || ',' || min(say) || ',' || (min(due) - public.vn_today()) from public.en_cards where staff_id = 'ea1'"), "12,12,100,1", "điểm nói từng câu, mai mới ôn");
   await p.click(".en-go"); await p.waitForFunction(() => /Đúng trung bình100%Đúng hạn1\/2/.test(document.querySelector(".en-prog")?.textContent || ""));

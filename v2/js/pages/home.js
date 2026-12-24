@@ -27,7 +27,7 @@ export async function render(view, _p, ctx = {}) {
   view.onclick = onClick;
   await load();
   let wait = 0;
-  const off = onChange((w) => { if (["jobs", "agent", "pending", "proposals", "changes", "contest", "results", "cv"].includes(w) && $("#mhBody")) { clearTimeout(wait); wait = setTimeout(load, 800); } });
+  const off = onChange((w) => { if (["jobs", "agent", "pending", "proposals", "changes", "contest", "results", "cv", "wake"].includes(w) && $("#mhBody")) { clearTimeout(wait); wait = setTimeout(load, 800); } });
   const timer = setInterval(() => { if ($("#mhBody") && !document.hidden) load(); }, 120000);
   return () => { off(); clearInterval(timer); clearTimeout(wait); view.onclick = null; };
 }

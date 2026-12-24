@@ -62,4 +62,9 @@ reset(); drawOk = false; const e = await picsJob({}, to, date, tell); assert.mat
 // 5. Vẽ thử không gửi, không ghi · chưa có số nào · quá giờ
 reset(); r = await picsRun({}, to, null, true); assert.deepEqual([r.drawn.length, albums.length, logs.length], [5, 0, 0]);
 assert.equal(await picsDue({}, at("22:00")), null); heads = []; assert.equal(await picsDue({}, at("09:30")), null, "chưa có số nào"); assert.ok(picsCaption(date, Array(200).fill("Doanh thu Topzone"), []).length <= 1000);
+// 6. D149: rớt mạng lúc gọi Telegram, câu báo lỗi có nguyên địa chỉ kèm mã bot → phải che trước khi ghi nhật ký
+const { hideKey, tgFetch } = await import("../functions/_shared/common.ts"), KEY = "bot123456789:" + "Ab_-".repeat(9), net = globalThis.fetch;
+globalThis.fetch = async (url, init) => { if (String(url).includes("api.telegram.org")) throw new TypeError(`error sending request for url (${url})`); return net(url, init); };
+await assert.rejects(tgFetch(`https://api.telegram.org/${KEY}/sendPhoto`), (x) => x.message.includes("api.telegram.org/bot***/sendPhoto") && !x.message.includes("Ab_"));
+reset(); heads = set(); const e6 = await picsJob({}, { ...to, token: KEY.slice(3) }, date, tell); assert.match(e6.err, /bot\*\*\*/); assert.ok(logs.length === 1 && !JSON.stringify(logs).includes("Ab_")); assert.equal(hideKey(null), ""); assert.equal(hideKey("robot 12 việc"), "robot 12 việc"); globalThis.fetch = net;
 console.log("pics_test: đạt");

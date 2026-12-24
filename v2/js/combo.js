@@ -4,7 +4,7 @@
 // Dòng chung (👥): 1 người tick là xong cho cả ca, ghi tên người làm. Nộp: tick các dòng → 📤 Gửi (combo_submit) — gửi được từng phần.
 import { $$, esc, toast, modal, vnToday, shortName } from "./ui.js";
 import { S, rpc, errMsg, staffById, isManager } from "./store.js";
-import { vnAt, whenTxt, minsTxt, stateOf, STATE, prepPhoto, uploadPhoto, thumb } from "./jobs-common.js";
+import { vnAt, whenTxt, minsTxt, stateOf, STATE, LOCKED, isLocked, prepPhoto, uploadPhoto, thumb } from "./jobs-common.js";
 
 export const CARDS = { dau: ["🌅", "Đầu ca"], tt: ["📣", "Truyền thông"], td: ["🎯", "Thi đua"], vs: ["🧹", "Vệ sinh tuần"], cuoi: ["🌙", "Cuối ca"], vscn: ["🧽", "Vệ sinh cuối ngày"] };
 const ORDER = Object.keys(CARDS);
@@ -44,8 +44,7 @@ const label = (j) => (j.combo?.m === "check" ? short(j.checklist?.join(" · "), 
 
 // Thẻ trong danh sách (giống jobCard)
 export function comboCard(c, { today = vnToday(), who = false } = {}) {
-  const st = stateOf(c), [ic, lb, cls] = STATE[st];
-  const lock = c.status === "todo" && c.start_at && Date.parse(c.start_at) > Date.now();
+  const st = stateOf(c), lock = isLocked(c), [ic, lb, cls] = lock ? LOCKED : STATE[st];
   const left = c.items.filter((j) => j.status === "todo" && !j.excused).map(label);
   const extra = st === "over" ? `trễ ${minsTxt(Math.floor((Date.now() - Date.parse(c.due_at)) / 60000))}` : st === "soon" ? `còn ${minsTxt(Math.max(1, Math.floor((Date.parse(c.due_at) - Date.now()) / 60000)))}` : st === "late" ? `xong trễ ${minsTxt(c.late_min)}` : "";
   return `<button type="button" class="jb-card st-${st} cb-card" data-combo="${esc(c.key)}">

@@ -35,7 +35,7 @@ export async function render(view, _p, { go } = {}) {
     <div id="agHealth"></div><div class="chips" id="agF"></div><div id="agBody"><div class="empty">Đang tải…</div></div><div id="agCfg"></div>`;
   $("#agF").onclick = (e) => { const b = e.target.closest("[data-f]"); if (b) { F = b.dataset.f; draw(); } };
   await draw();
-  const off = onChange((w) => { if (["agent", "jobs", "pending", "proposals"].includes(w) && $("#agBody")) draw(true); });
+  const off = onChange((w) => { if (["agent", "jobs", "pending", "proposals", "wake"].includes(w) && $("#agBody")) draw(true); });
   return () => off();
 }
 

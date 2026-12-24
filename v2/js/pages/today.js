@@ -37,7 +37,7 @@ export async function render(view, _p, ctx = {}) {
   import("../guide-track.js").then((m) => m.todayBanner($("#tdGuide"), goFn)).catch(() => {});   // D16: nhắc làm tiếp bài Nhập môn
   view.onclick = onClick;
   await load();
-  const off = onChange((w) => { if (["jobs", "cv", "contest", "score", "results"].includes(w) && $("#tdBody")) load(true); });
+  const off = onChange((w) => { if (["jobs", "cv", "contest", "score", "results", "wake"].includes(w) && $("#tdBody")) load(true); });
   const timer = setInterval(() => { if ($("#tdBody")) draw(); }, 60000);   // cập nhật "còn x phút / quá hạn"
   return () => { off(); clearInterval(timer); };
 }

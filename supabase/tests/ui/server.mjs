@@ -33,6 +33,10 @@ http.createServer((req, res) => {
     });
     return;
   }
+  if (req.method === "GET" && req.url.startsWith("/__db")) {
+    const { email, sql } = JSON.parse(new URLSearchParams(req.url.slice(req.url.indexOf("&"))).get("q"));
+    res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify(runSql(email, sql, req.headers["x-view-as"])));
+  }
   const url = decodeURIComponent(req.url.split("?")[0]);
   let file = normalize(join(ROOT, url));
   if (url.endsWith("/")) file = join(file, "index.html");
