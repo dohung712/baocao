@@ -1,9 +1,11 @@
 // D135 Máy chủ tự gửi 5 ảnh sáng (exports.ts) vào Telegram, không cần máy ở siêu thị.
 //   Đủ doanh thu + thi đua 2 siêu thị + thẻ nhân viên của hôm qua thì gửi ngay; trễ nhất MAIL_LATE (09:30) gửi phần đang có, ghi rõ thiếu gì.
 //   Lần đầu thiếu số siêu thị thì khi đủ gửi thêm 1 lần. Mỗi ảnh vẽ ở 1 lượt gọi riêng (notify {mode: draw}) vì mỗi lượt chỉ có 2 giây xử lý.
-import { rest, vnParts, addDays, tgFetch, URL_BASE } from "./common.ts";
+import { rest, rpc, vnParts, addDays, tgFetch, URL_BASE } from "./common.ts";
 import { exportImages } from "./exports.ts";
 import { MAIL_LATE } from "./morning-lib.ts";
+import { minOf } from "./dayplan-lib.ts";
+import { streaks, teleText } from "./streak-lib.js";   // D151
 
 export const PICS = "pics5", MAX_ERR = 3, EXTRA = " bổ sung";
 export type To = { token: string; chats: string[]; secret: string };
@@ -47,6 +49,16 @@ async function album(token: string, chat: string, pics: (Uint8Array | string)[],
   return (j.result as any[]).map((m) => m.photo?.at(-1)?.file_id).filter(Boolean);
 }
 
+// D151: danh sách bạn nào đang trống môn nào, gửi ngay sau album. Lỗi phần này không làm hỏng lượt gửi ảnh
+export async function streakText(cfg: Record<string, any>): Promise<string | null> {
+  const raw = await rpc("_streak_data"); if (!raw?.cards?.length) return null;
+  return teleText(streaks(raw, (id: string, m: string) => minOf(cfg.STAFF_MIN, id, m)), raw.cards.map((c: any) => c.d).sort().at(-1));
+}
+async function say(token: string, chat: string, text: string) {
+  const j: any = await (await tgFetch(`https://api.telegram.org/bot${token}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: chat, text, parse_mode: "HTML", disable_notification: true }) })).json();
+  if (!j.ok) throw new Error("Telegram: " + (j.description || j.error_code));
+}
+
 // period = null: bấm "Gửi ngay" (không tính là lượt tự gửi) · dry: chỉ vẽ thử, không gửi, không ghi nhật ký
 export async function picsRun(cfg: Record<string, any>, to: To, period: string | null, dry = false) {
   const date = vnParts().date, r: any = await exportImages(cfg, true, true);
@@ -60,7 +72,8 @@ export async function picsRun(cfg: Record<string, any>, to: To, period: string |
     catch (e) { if (/duplicate|unique/i.test(String((e as Error).message))) return { skipped: "đã gửi" }; throw e; }
   }
   const caption = picsCaption(date, r.missing, r.oldCards, !!period?.endsWith(EXTRA), pngs.length), errs: string[] = []; let ids: string[] = [], n = 0;
-  for (const c of to.chats) try { const got = await album(to.token, c, ids.length === pngs.length ? ids : pngs, caption); if (!ids.length) ids = got; n++; } catch (e) { errs.push(String((e as Error).message).slice(0, 150)); }
+  const text = period?.endsWith(EXTRA) ? null : await streakText(cfg).catch((e) => { console.error("chuỗi 7 ngày:", (e as Error).message); return null; });
+  for (const c of to.chats) try { const got = await album(to.token, c, ids.length === pngs.length ? ids : pngs, caption); if (!ids.length) ids = got; n++; if (text) await say(to.token, c, text).catch((e) => { errs.push("danh sách môn trống: " + String((e as Error).message).slice(0, 120)); }); } catch (e) { errs.push(String((e as Error).message).slice(0, 150)); }
   if (id !== null && n) await rest(`notify_log?id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ detail: `${state(r.missing.length)} · gửi ${n} nơi${errs.length ? " · lỗi: " + errs.join("; ") : ""}`.slice(0, 500) }) }).catch(() => {});
   if (!n) { if (id !== null) await rest(`notify_log?id=eq.${id}`, { method: "DELETE" }); throw new Error(errs[0] || "Chưa chọn nơi nhận Telegram."); }   // không nơi nào nhận được: bỏ giữ chỗ để lượt sau thử lại
   return { sent: n, missing: r.missing.length, errs };

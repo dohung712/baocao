@@ -17,7 +17,9 @@ for t in rls_test.sql modules_test.sql scoring_test.sql x3_test.sql hot_test.sql
 done
 echo "▶ Khuôn tóm tắt công việc (AI)"; node --experimental-strip-types --no-warnings ai_summary_test.mjs
 echo "▶ Cam kết hằng ngày + 3 tin mỗi ca (D126)"; node --experimental-strip-types --no-warnings day_plan_test.mjs
+echo "▶ Lượt đề xuất cam kết sáng (D151)"; node --experimental-strip-types --no-warnings day_tick_test.mjs
 echo "▶ Tiếng Anh Topzone: 30 bài, chấm, ra đề (D139)"; node --experimental-strip-types --no-warnings english_lib_test.mjs; node --no-warnings english_hear_test.mjs; node --no-warnings english_nghe_test.mjs; node --no-warnings english_mic_test.mjs
+echo "▶ Chuỗi 7 ngày (D151)"; node --no-warnings streak_test.mjs
 echo "▶ Ảnh BI đọc sẵn + bản tin Gmail sáng (D127)"; node --experimental-strip-types --no-warnings morning_test.mjs
 echo "▶ Trang Sức khỏe (D128)"; node health_test.mjs
 echo "▶ sw.js mở lại tool cũ 1 lần (D149)"; node sw_test.mjs
@@ -29,6 +31,6 @@ echo "▶ Bản tin nhanh số BI (Agent Số liệu trực tiếp)"; node bi_br
 echo "▶ Chép quỹ cũ (dữ liệu giả)"; node import_quy_test.mjs | head -1
 if [ "$1" = "--ui" ]; then
   echo "▶ Giao diện"; cd ui; pkill -f "node server.mjs" || true; (node server.mjs > /tmp/uiserver.log 2>&1 &); sleep 1
-  for r in run3.mjs run4.mjs run5.mjs run6.mjs run7.mjs run8.mjs run9.mjs run10.mjs run11.mjs run12.mjs run13.mjs run14.mjs run15.mjs run16.mjs run17.mjs run18.mjs run19.mjs run20.mjs run21.mjs run22.mjs run23.mjs run24.mjs run25.mjs mobile.mjs; do timeout 240 node --experimental-strip-types --no-warnings $r 2>&1 | grep -E "error|ERROR|Timeout|toast|no browser|overflow|ảnh" | head -8; done
+  for r in run3.mjs run4.mjs run5.mjs run6.mjs run7.mjs run8.mjs run9.mjs run10.mjs run11.mjs run12.mjs run13.mjs run14.mjs run15.mjs run16.mjs run17.mjs run18.mjs run19.mjs run20.mjs run21.mjs run22.mjs run23.mjs run24.mjs run25.mjs run26.mjs mobile.mjs; do timeout 240 node --experimental-strip-types --no-warnings $r 2>&1 | grep -E "error|ERROR|Timeout|toast|no browser|overflow|ảnh" | head -8; done
 fi
 echo "✅ OK"

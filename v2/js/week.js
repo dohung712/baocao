@@ -1,4 +1,4 @@
-// D132 (19/12/2026, chủ quản chốt) Phần "Mốc thứ 2" ở đầu trang Sức khỏe: còn thiếu bao nhiêu môn, bao nhiêu doanh thu để sáng thứ 2 đạt 2 mục tiêu.
+// D132 (19/12/2026, chủ quản chốt) Phần "MỤC TIÊU" (trước 24/12 tên là "Mốc thứ 2") ở đầu trang Sức khỏe: còn thiếu bao nhiêu môn, bao nhiêu doanh thu để sáng thứ 2 đạt 2 mục tiêu.
 //   QL: tick đổi môn (số tính lại ngay), xem phần chia từng bạn. NV: xem mốc siêu thị + chỉnh sức bán của mình (không dưới mức min).
 //   Cách tính ở week-lib.js (máy chủ dùng chung để cộng vào cam kết sáng).
 import { esc, dm, shortName, toast, vnToday } from "./ui.js";

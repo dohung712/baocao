@@ -16,7 +16,7 @@ const mon = (name, fc) => ({ name, fc, actual: fc / 2, target: 60, sl: false, da
 const store = (name) => ({ name, rev: { a: 1800, t: 3000, to: 3450, gap: 1650, need: 183, pace: 82, fc: 84, goal: 115, old: false }, con: { total: 3, now: 1, want: 3, through: today, all: [mon("Phụ kiện", 130), mon("Laptop", 80), mon("Tai nghe", 20)] }, wr: null, wc: null });
 const D = { date: today, dow: "T4", through: today, revThrough: today, missing: [], oldCards: [], stores: [store("TGDĐ"), store("Topzone")], end: null, people: [{ name: "Văn An", dept: "TGDĐ", fc: 120, min: 115, need: 0, ok: 2, total: 3, avg: 80 }, { name: "Thị Bình", dept: "Topzone", fc: 90, min: 115, need: 12, ok: 1, total: 3, avg: 60 }] };
 const files = process.env.REAL ? JSON.parse(readFileSync(process.env.REAL, "utf8")).files
-  : [["1 Doanh thu", revImg(D)], ["2 Thi đua TGDĐ", conImg(D, D.stores[0])], ["3 Thi đua Topzone", conImg(D, D.stores[1])], ["4 Nhân viên và xếp hạng", staffImg(D)], ["5 Mốc thứ 2", weekImg(D)]].map(([n, i]) => ({ name: `${today} ${n}`, ...i }));
+  : [["1 Doanh thu", revImg(D)], ["2 Thi đua TGDĐ", conImg(D, D.stores[0])], ["3 Thi đua Topzone", conImg(D, D.stores[1])], ["4 Nhân viên và xếp hạng", staffImg(D)], ["5 MỤC TIÊU", weekImg(D)]].map(([n, i]) => ({ name: `${today} ${n}`, ...i }));
 const names = files.map((f) => f.name + ".png"), size = (b) => [b.readUInt32BE(16), b.readUInt32BE(20)];
 let reply = { status: "success", files, missing: ["Doanh thu Topzone"] }, asked = [];
 

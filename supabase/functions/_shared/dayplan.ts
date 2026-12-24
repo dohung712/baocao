@@ -4,9 +4,10 @@
 import { rest, rpc, vnParts, addDays } from "./common.ts";
 import { biAlias, matchAll } from "./bi.ts";
 import type { PushData } from "./webpush.ts";
-import { blocksOf, daysIn, digestText, enMissText, enWarnText, gradeOf, lateText, minOf, phaseAt, planOf, storeNeeds, toMin, withWeek } from "./dayplan-lib.ts";
+import { blocksOf, daysIn, digestText, enMissText, enWarnText, gradeOf, lateText, minOf, phaseAt, planOf, storeNeeds, toMin, withDry, withWeek } from "./dayplan-lib.ts";
+import { streaks } from "./streak-lib.js";   // D151
 import { goalRev } from "./morning-lib.ts";
-import { powerOf, weekAssign, weekCon, weekEnd, weekRev, weekSplit } from "./week-lib.js";   // D132 mốc thứ 2
+import { powerOf, weekAssign, weekCon, weekEnd, weekRev, weekSplit } from "./week-lib.js";   // D132 mục tiêu tuần
 
 const APP = "https://dohung712.github.io/baocao/v2/";
 const CH: Record<string, string> = { "TGDĐ": "TGD", "Topzone": "AAR" };
@@ -51,12 +52,15 @@ export async function dayPlanTick(cfg: Record<string, any>) {
   if (!todo.length && !ready.length && !lost.length) return null;
 
   const ids = [...new Set([...(todo.length ? nv.map((s) => newest(String(s.id))?.id) : []), ...ready.flatMap((x) => [x.c1!.id, x.c0?.id])].filter(Boolean))];
-  const [cards, alias, sc, mt] = await Promise.all([
+  const [cards, alias, sc0, mt, dryRaw] = await Promise.all([
     ids.length ? rest(`bi_files?select=id,staff_id,channel,month,data_through,data&id=in.(${ids.join(",")})`) as Promise<any[]> : Promise.resolve([] as any[]),
     biAlias(),
     rest("store_contest?select=name,type,target,actual,forecast,branch&branch=in.(TGD,AAR)") as Promise<any[]>,
     rest(`monthly_targets?select=staff_id,revenue_target&month=eq.${ym}-01`) as Promise<any[]>,
+    todo.length ? rpc("_streak_data").catch((e) => { console.error("chuỗi 7 ngày:", (e as Error).message); return null; }) : null,   // D151: lỗi thì vẫn đề xuất như cũ
   ]);
+  const sc = sc0.filter((r, i) => sc0.findIndex((x) => x.branch === r.branch && x.name === r.name) === i);   // 2 lượt đọc BI ghi chồng nhau làm trùng dòng → 1 môn bị giao 2 lần (23/12)
+  const dry = new Map((dryRaw ? streaks(dryRaw, (id: string, m: string) => minOf(cfg.STAFF_MIN, id, m)) : []).map((p: any) => [p.id, p.flags.map((x: any) => ({ n: x.name, d: x.dry }))]));
   const split = cfg.CONTEST_BI_SPLIT || {}, deptOf = new Map(staff.map((s) => [String(s.id), String(s.dept || "")]));
   // thẻ BI → { through, el, tot, sold, target, progs } với tên môn và target môn theo bảng thi đua siêu thị (target NV = target siêu thị ÷ số NV, đúng cách BI chia)
   const shape = (c: any) => {
@@ -92,7 +96,7 @@ export async function dayPlanTick(cfg: Record<string, any>) {
     }
     const ups = todo.map(({ s }) => {
       const id = String(s.id), card = cardOf(id);
-      const p = card ? withWeek(planOf(card, minOf(cfg.STAFF_MIN, id, ym), needs.get(CH[s.dept])), week.get(id)) : null;
+      const p = card ? withDry(withWeek(planOf(card, minOf(cfg.STAFF_MIN, id, ym), needs.get(CH[s.dept])), week.get(id)), card, dry.get(id) as any[]) : null;
       return p && (stale(now.get(id)) || p.items.length || !now.has(id) || now.get(id).through !== p.through) ? { d: today, staff_id: id, wk: null, ...p, updated_at: new Date().toISOString() } : null;
     }).filter(Boolean) as any[];
     const fresh = ups.filter((x) => !now.has(x.staff_id));

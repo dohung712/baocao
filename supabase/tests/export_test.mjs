@@ -15,7 +15,7 @@ const programs = [["Laptop", 20, 60], ["Phụ kiện", 90, 100], ["Tai nghe", 5,
 const file = (kind, channel, data, o = {}) => ({ id: ++id, kind, channel, staff_id: null, data_through: y, view: "month", n: data.programs?.[0]?.name || null, hold: null, data, ...o });
 const all = (d = y) => [file("store_revenue", "TGD", { revenue: { dt_qd: 1800, target: 3000 } }), file("store_revenue", "AAR", { revenue: { dt_qd: 5000, target: 7000 } }, { data_through: d }), file("store_contest", "TGD", { programs }), file("store_contest", "AAR", { programs }),
   file("staff_card", null, { staff: { revenue_qd: 200, revenue_target: 300, contest_total: 3 }, programs: [{ name: "Laptop", pct: 70 }] }, { staff_id: "1" })];
-const names = ["1 Doanh thu", "2 Thi đua TGDĐ", "3 Thi đua Topzone", "4 Nhân viên và xếp hạng", "5 Mốc thứ 2"].map((n) => `${today} ${n}`);
+const names = ["1 Doanh thu", "2 Thi đua TGDĐ", "3 Thi đua Topzone", "4 Nhân viên và xếp hạng", "5 MỤC TIÊU"].map((n) => `${today} ${n}`);
 
 heads = all(); let r = await exportImages({}, true, true);
 assert.deepEqual(r.files.map((f) => f.name), names, "đủ 5 ảnh, đúng tên");

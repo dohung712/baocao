@@ -30,7 +30,7 @@ jobs:
         run: |
           P="psql -h /tmp -p 5433 -U postgres -d t1 -q -v ON_ERROR_STOP=1"
           bad=0
-          for t in greview_test english_test commit_gate_test week_goal_test lock_rank_test busy_test combo_test commit_test todo_test; do
+          for t in greview_test english_test commit_gate_test week_goal_test streak_test lock_rank_test busy_test combo_test commit_test todo_test; do
             if $P -f supabase/tests/$t.sql > /tmp/$t.out 2>&1; then echo "OK   $t"; else echo "HONG $t"; tail -5 /tmp/$t.out; case $t in greview_test|english_test|commit_gate_test|week_goal_test|lock_rank_test) bad=1;; esac; fi
           done
           exit $bad
