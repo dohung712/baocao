@@ -1,6 +1,7 @@
 // D132 Xuất 5 ảnh mỗi sáng: đủ doanh thu + thi đua 2 siêu thị thì xuất ngay; 09:30 vẫn thiếu thì xuất phần đang có, ghi rõ thiếu gì; có số bổ sung thì xuất lại cùng tên.
 //   Máy chủ tính số, gửi 1 file sang Drive ("Tool Báo Cáo / 03 - Ảnh xuất hằng ngày"); máy ở siêu thị vẽ PNG và lưu vào Dropbox. Tắt: cài đặt DAY_EXPORT = false
 import { rest, rpc, vnParts, addDays } from "./common.ts";
+import { doneDay } from "./phone-lib.ts";   // D152 ảnh thi đua chụp giữa ngày chưa phải số hết ngày
 import { drive, driveReady } from "./drive.ts";
 import { minOf, daysIn } from "./dayplan-lib.ts";
 import { goalRev, MAIL_LATE } from "./morning-lib.ts";
@@ -27,10 +28,10 @@ function cardMon(d: any, through: string) {
 export async function exportImages(cfg: Record<string, any>, force = false, only: boolean | "check" = false) {
   const vn = vnParts(), today = vn.date, yest = addDays(today, -1), ym = today.slice(0, 7), end = weekEnd(today);
   if (!force && (cfg.DAY_EXPORT === false || vn.hm < "06:00" || vn.hm >= "22:00")) return null;
-  const heads: any[] = await rest(`bi_files?select=id,kind,channel,staff_id,data_through,view:data->>view,n:data->programs->0->>name,hold:data->_check->hold&status=eq.ok&kind=in.(store_revenue,store_contest,staff_card)&data_through=gte.${addDays(today, -10)}&order=data_through.desc,processed_at.desc&limit=600`);
+  const heads: any[] = await rest(`bi_files?select=id,kind,channel,staff_id,data_through,captured_at,view:data->>view,n:data->programs->0->>name,hold:data->_check->hold&status=eq.ok&kind=in.(store_revenue,store_contest,staff_card)&data_through=gte.${addDays(today, -10)}&order=data_through.desc,processed_at.desc&limit=600`);
   const ok = heads.filter((h) => h.hold !== true && h.data_through <= yest);
   const rev = (c: string) => ok.find((h) => h.kind === "store_revenue" && h.view !== "day" && h.channel === c), con = (c: string) => ok.find((h) => h.kind === "store_contest" && h.n && h.channel === c);
-  const missing: string[] = []; for (const [c, l] of CH) { if (rev(c)?.data_through !== yest) missing.push("Doanh thu " + l); if (con(c)?.data_through !== yest) missing.push("Thi đua " + l); }
+  const missing: string[] = []; for (const [c, l] of CH) { if (rev(c)?.data_through !== yest) missing.push("Doanh thu " + l); if (doneDay(con(c)?.data_through, con(c)?.captured_at) !== yest) missing.push("Thi đua " + l); }
   if (!force && missing.length && vn.hm < MAIL_LATE) return null;
   const cards = new Map<string, any>(); for (const h of ok) if (h.kind === "staff_card" && h.staff_id && String(h.data_through).slice(0, 7) === yest.slice(0, 7) && !cards.has(String(h.staff_id))) cards.set(String(h.staff_id), h);
   const ids = [...CH.flatMap(([c]) => [rev(c)?.id, con(c)?.id]), ...[...cards.values()].map((h) => h.id)].filter(Boolean).map(Number).sort((a, b) => a - b);

@@ -2,7 +2,7 @@
 //  • 4 mục Doanh thu / Thi đua / Nhân viên / Khác, mỗi mục nhiều ảnh (chọn / kéo thả / Ctrl+V) · xem hôm nay đã có loại ảnh nào · mở thẳng thư mục trên Drive
 import { $, esc, toast, modal, vnToday, addDays, dm } from "./ui.js";
 import { sb, callFn, errMsg, isManager, setting, visibleStaff } from "./store.js";
-import { uploadBi } from "./bi.js";
+import { doneDay, uploadBi } from "./bi.js";
 
 const KIND = [["store_revenue", "📈", "Doanh thu siêu thị"], ["store_contest", "🏁", "Thi đua siêu thị"], ["staff_card", "👤", "Thẻ nhân viên"]];
 const hm = (iso) => new Date(Date.parse(iso) + 7 * 36e5).toISOString().slice(11, 16);
@@ -20,7 +20,7 @@ export const pills = (t) => KIND.map(([k, i, l]) => `<span class="pill ${t[k].n 
 // D63 ✅ Bảng kiểm mỗi sáng: số đến hết HÔM QUA đã vào đủ chưa, ảnh nào lỗi / bị giữ, NV nào thiếu thẻ
 export function biCheck(rows, staff, yesterday) {
   const okRows = rows.filter((r) => r.status === "ok" && !r.data?._check?.hold);
-  const has = (f) => okRows.some((r) => (r.data_through || "") >= yesterday && f(r));
+  const has = (f) => okRows.some((r) => ((r.kind === "store_contest" ? doneDay(r.data_through, r.captured_at) : r.data_through) || "") >= yesterday && f(r));
   const stores = [["TGD", "TGDĐ"], ["AAR", "Topzone"]];
   const rev = stores.map(([c, l]) => [l, has((r) => r.kind === "store_revenue" && r.channel === c)]);
   const con = stores.map(([c, l]) => [l, has((r) => r.kind === "store_contest" && r.channel === c && (r.data?.programs || []).length > 0)]);
@@ -29,7 +29,7 @@ export function biCheck(rows, staff, yesterday) {
   return { rev, con, total: nv.length, missing, errors: rows.filter((r) => r.status === "error").length, held: rows.filter((r) => r.status === "ok" && r.data?._check?.hold).length };
 }
 export async function loadCheck() {
-  const { data, error } = await sb.from("bi_files").select("kind,status,channel,staff_id,data_through,data").gte("processed_at", new Date(Date.now() - 3 * 864e5).toISOString()).order("processed_at", { ascending: false }).limit(500);
+  const { data, error } = await sb.from("bi_files").select("kind,status,channel,staff_id,data_through,captured_at,data").gte("processed_at", new Date(Date.now() - 3 * 864e5).toISOString()).order("processed_at", { ascending: false }).limit(500);
   if (error) throw error;
   return biCheck(data || [], visibleStaff(), addDays(vnToday(), -1));
 }
@@ -67,7 +67,7 @@ export async function openBiQuick({ onSent } = {}) {   // onSent: gọi ngay khi
     <p class="small muted" style="margin:-4px 0 10px">Bấm từng mục để chọn ảnh (chọn được nhiều ảnh), rồi bấm Tải lên.</p>
     <div class="bq-grid" id="bqGrid">${BOX.map((b, i) => `<div class="bq-box" data-box="${i}"></div>`).join("")}</div>
     <div id="bqMsg" class="small" style="min-height:1.4em;margin-top:8px"></div>
-    <div class="modal-actions"><a class="btn" id="bqLink" target="_blank" rel="noopener" ${url() ? `href="${esc(url())}"` : "hidden"}>📁 Thư mục Drive</a><button class="btn" type="button" data-v="cancel">Đóng</button><button class="btn primary" type="button" id="bqSend" disabled>📤 Tải lên</button></div></div>`;
+    <div class="modal-actions"><button class="btn" type="button" data-v="phone">📱 Gõ lưng iPhone</button><a class="btn" id="bqLink" target="_blank" rel="noopener" ${url() ? `href="${esc(url())}"` : "hidden"}>📁 Thư mục Drive</a><button class="btn" type="button" data-v="cancel">Đóng</button><button class="btn primary" type="button" id="bqSend" disabled>📤 Tải lên</button></div></div>`;
   const resTxt = (x, want) => x.error ? x.error : x.dup ? "ảnh này đã đọc trước đó" : x.kind === "other" ? "đã lưu Drive, không thấy số BI" : `${x.hold ? "số nghi sai, xem lại ở trang Siêu thị" : "đã đọc"}${want && x.kind !== want ? ` · đây là ảnh ${boxName(x.kind)}, tool đã ghi đúng mục` : want ? "" : ` · ${boxName(x.kind)}`}`;
   function draw() {
     const g = $("#bqGrid"); if (!g) return;
@@ -104,7 +104,7 @@ export async function openBiQuick({ onSent } = {}) {   // onSent: gọi ngay khi
   }
   const onPaste = (e) => { const f = [...(e.clipboardData?.files || [])].filter((x) => x.type.startsWith("image/")); if (f.length && $("#bqWrap")) { e.preventDefault(); add(active, f); } };
   document.addEventListener("paste", onPaste);
-  await modal(html, { onOpen(mb) {
+  const act = await modal(html, { onOpen(mb) {
     const w = mb.querySelector("#bqWrap"), g = w.querySelector("#bqGrid"), boxOf = (e) => e.target.closest("[data-box]");
     g.addEventListener("change", (e) => { const i = e.target.dataset?.in; if (i !== undefined) add(Number(i), [...e.target.files]); });
     g.addEventListener("click", (e) => {
@@ -120,5 +120,6 @@ export async function openBiQuick({ onSent } = {}) {   // onSent: gọi ngay khi
   } });
   document.removeEventListener("paste", onPaste);
   thumb.forEach((u) => URL.revokeObjectURL(u));
+  if (act === "phone") try { await (await import("./bi-phone.js")).openBiPhone(); } catch (x) { toast(errMsg(x)); }   // D152
   return sent > 0;
 }

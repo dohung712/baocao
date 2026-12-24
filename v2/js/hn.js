@@ -42,6 +42,6 @@ export function monRow(x) {
 // Nhóm môn của 1 siêu thị từ số BI đã tải; null = chưa có ảnh Thi đua đọc được
 export function monOf(bi, ch, today) {
   const f = bi?.contest?.[ch]; if (!f) return null;
-  return groupMon((bi.contestRows || []).filter((r) => r.branch === ch), f.data_through, today);
+  return { ...groupMon((bi.contestRows || []).filter((r) => r.branch === ch), f.data_through, today), live: f.live || null };
 }
-export const lateNote = (through, yesterday) => (through && through < yesterday ? `Số tới hết ${dm(through)}, chưa có ${dm(yesterday)}` : `Số tới hết ${dm(through)}`);
+export const lateNote = (through, yesterday, live = null) => (live ? `Số lúc ${hm(live)} ${dm(new Date(Date.parse(live) + 7 * 36e5).toISOString().slice(0, 10))}` : through && through < yesterday ? `Số tới hết ${dm(through)}, chưa có ${dm(yesterday)}` : `Số tới hết ${dm(through)}`);

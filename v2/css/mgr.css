@@ -69,4 +69,8 @@
 .lv-brief{margin:8px 0;padding:10px 12px;border-radius:12px;background:var(--bg2,#f3f6fb);border:1px solid var(--line);font:inherit;font-size:13.5px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
 .lv-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.lv-bar .muted{flex:1 1 140px}
 .lv-ai{margin-top:8px}
+/* D152 📱 Gõ lưng iPhone (v2/js/bi-phone.js) */
+.bp h4{margin:16px 0 6px}.bp ol,.bp ul{margin:0;padding-left:20px;font-size:14px;line-height:1.55}.bp li+li{margin-top:4px}
+.bp-new,.bp-copy,.bp-dev{display:flex;gap:8px;align-items:center;margin-top:8px}.bp-new input{flex:1;min-width:0}
+.bp-copy>span,.bp-dev>span{flex:1;min-width:0;display:grid;gap:2px}.bp-copy code{overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}.bp-dev small{color:var(--muted)}.bp-msg{white-space:pre-line}
 .lv-ck{margin-top:8px}.lv-ck summary{cursor:pointer;color:var(--muted)}
