@@ -3,7 +3,7 @@
 //   • giao việc 1 lần cho NV / bộ phận · 📢 thông báo cho mọi người (NV bấm Đã nhận, nhắc trước giờ diễn ra) · chữ chạy đầu trang
 // Gọi từ Telegram (webhook, kèm X-Telegram-Bot-Api-Secret-Token) hoặc từ tool (Admin: setup / status / off).
 // Nối: tool → Cài đặt → Telegram → 💬 Bot nhắc việc → Bật bot → nhắn /noi <mã> cho bot.
-import { json, CORS, rest, rpc, member, gemini, vnParts, addDays, URL_BASE } from "../_shared/common.ts";
+import { json, CORS, rest, rpc, member, gemini, vnParts, addDays, tgFetch, URL_BASE } from "../_shared/common.ts";
 import { aiKey } from "../_shared/advisor.ts";
 import { drive, driveVersion } from "../_shared/drive.ts";
 import { rtSync } from "../_shared/rtask.ts";
@@ -21,7 +21,7 @@ const setting = async (k: string) => (await rest("settings?select=value&key=eq."
 async function tg(method: string, body: unknown) {
   const token = await priv("TELEGRAM_BOT_TOKEN");
   if (!token) throw new Error("Chưa có token bot Telegram.");
-  const r = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const r = await tgFetch(`https://api.telegram.org/bot${token}/${method}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (!j.ok) throw new Error("Telegram: " + (j.description || r.status));
   return j.result;

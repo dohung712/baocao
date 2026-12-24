@@ -4,7 +4,7 @@
 //           → 🌟 phong độ tốt · ⚠️ cần quan tâm · 🔴 rủi ro (quá tải / sa sút / né việc), gợi ý trao đổi 1-1
 //  • ask    💬 Hỏi đáp: Giám đốc hỏi bằng lời trên điện thoại, AI trả lời từ dữ liệu thật (thi đua, nhân sự, việc hôm nay, hộp duyệt)
 // Số liệu tính sẵn bằng code rồi mới đưa AI viết nhận định — AI không tự tính, không bịa số.
-import { rest, rpc, vnParts, addDays, gemini } from "./common.ts";
+import { rest, rpc, vnParts, addDays, gemini, tgFetch } from "./common.ts";
 import { planSnapshot } from "./mplan.ts";
 
 const dayStart = (d: string) => encodeURIComponent(`${d}T00:00:00+07:00`);
@@ -195,7 +195,7 @@ export async function tgPlain(chats: string[], text: string) {
   const parts: string[] = []; let s = text;
   while (s.length > 3900) { const i = s.lastIndexOf("\n", 3900); parts.push(s.slice(0, i > 1000 ? i : 3900)); s = s.slice(i > 1000 ? i : 3900); }
   parts.push(s);
-  for (const c of chats) for (const p of parts) await fetch(`https://api.telegram.org/bot${token}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: c, text: p, disable_web_page_preview: true }) });
+  for (const c of chats) for (const p of parts) await tgFetch(`https://api.telegram.org/bot${token}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: c, text: p, disable_web_page_preview: true }) });
   return chats.length;
 }
 export { rpc };

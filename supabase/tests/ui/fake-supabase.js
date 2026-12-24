@@ -7,7 +7,9 @@ const argLit = (v) => {
 const lit = (v) => v === null || v === undefined ? "null" : typeof v === "number" || typeof v === "boolean" ? String(v) : "'" + String(v).replace(/'/g, "''") + "'";
 let EMAIL = localStorage.getItem("fake-email"), FETCH = (...a) => fetch(...a);   // fetch của store.js: gắn x-view-as khi đang Xem như
 
-async function db(sql) {
+async function db(sql, read = false) {
+  // window.__get: câu đọc gửi bằng GET như Supabase thật (thử giới hạn giờ + tự thử lại của store.js)
+  if (read && window.__get) { const r = await FETCH("/__db?/rest/v1/&q=" + encodeURIComponent(JSON.stringify({ email: EMAIL, sql })), { method: "GET" }); return r.json(); }
   const r = await FETCH("/__db?/rest/v1/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: EMAIL, sql }) });
   return r.json();
 }
@@ -23,6 +25,7 @@ class Q {
   neq(c, v) { this.w.push(`${c} <> ${lit(v)}`); return this; }
   is(c, v) { this.w.push(`${c} is ${v === null ? "null" : lit(v)}`); return this; }
   maybeSingle() { this.one = true; return this; }
+  or(f) { const OP = { eq: "=", neq: "<>", gt: ">", gte: ">=", lt: "<", lte: "<=" }; this.w.push("(" + f.split(",").map((x) => { const [c, o, ...v] = x.split("."); return `${c} ${OP[o]} ${lit(v.join("."))}`; }).join(" or ") + ")"); return this; }
   in(c, arr) { this.w.push(`${c} in (${arr.map(lit).join(",")})`); return this; }
   order(c, o = {}) { this.o.push(`${c} ${o.ascending === false ? "desc" : "asc"}`); return this; }
   limit(n) { this.lim = n; return this; }
@@ -52,7 +55,7 @@ class Q {
     return `with r as (delete from ${t}${where} returning 1) select json_build_object('n', count(*)) from r`;
   }
   then(ok, bad) {
-    return db(this.sql()).then((r) => {
+    return db(this.sql(), this.op === "select").catch((e) => ({ error: { message: `${e.name}: ${e.message}` } })).then((r) => {   // mất mạng: supabase-js trả lỗi, không ném
       if (r.error) return { data: null, error: r.error };
       if (this.op === "select" && this.opts.head) return { data: null, count: r.data.count, error: null };
       return { data: this.op === "select" ? (this.one ? (r.data[0] ?? null) : r.data) : null, error: null };
@@ -75,14 +78,14 @@ export function createClient(_url, _key, opt) {
     },
     auth: {
       getUser: async () => ({ data: { user: session()?.user || null } }),
-      getSession: async () => ({ data: { session: session() } }),
+      getSession: async () => (window.__offline ? { data: { session: null }, error: { name: "AuthRetryableFetchError", message: "Failed to fetch" } } : { data: { session: session() }, error: null }),
       signInWithPassword: async ({ email }) => { EMAIL = email; localStorage.setItem("fake-email", email); listeners.forEach((f) => f("SIGNED_IN")); return { error: null }; },
       signOut: async () => { EMAIL = null; localStorage.removeItem("fake-email"); listeners.forEach((f) => f("SIGNED_OUT")); return { error: null }; },
       onAuthStateChange: (f) => { listeners.push(f); return { data: { subscription: { unsubscribe() {} } } }; },
       updateUser: async () => ({ error: null }), signInWithOtp: async () => ({ error: null }), verifyOtp: async () => ({ error: null }), setSession: async () => ({ error: null }),
     },
     storage: { from: () => ({ upload: async () => ({ error: null }), remove: async () => ({ error: null }), createSignedUrl: async () => ({ data: { signedUrl: "data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs=" } }) }) },
-    channel: () => { const c = { on: () => c, subscribe: (cb) => { setTimeout(() => cb("SUBSCRIBED"), 10); return c; } }; return c; },
+    channel: () => { const c = { on: () => c, subscribe: (cb) => { setTimeout(() => cb("SUBSCRIBED"), 10); window.__sub = cb; return c; } }; return c; },
     removeChannel: () => {},
   };
 }

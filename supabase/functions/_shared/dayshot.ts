@@ -1,7 +1,7 @@
 // D122 Ảnh tổng kết ngày mỗi siêu thị (22:00): lấy số liệu → SVG (dayshot-svg.ts) → PNG (resvg-wasm) → lưu kho thidua-v2/dayshot/
 //  → bảng day_shots (NV / PG xem ở 🏠 Ca của tôi) → Telegram gửi ảnh cho QL (chuyển LINE) + thông báo đẩy QL và NV / PG của siêu thị.
 import { initWasm, Resvg } from "npm:@resvg/resvg-wasm@2.6.2";
-import { rest, rpc, addDays, URL_BASE, KEY } from "./common.ts";
+import { rest, rpc, addDays, tgFetch, URL_BASE, KEY } from "./common.ts";
 import { pushMany } from "./webpush.ts";
 import { shotSvg, type ShotData, type CardCell } from "./dayshot-svg.ts";
 
@@ -116,7 +116,7 @@ async function tgPhoto(token: string, chat: string, png: Uint8Array, caption: st
   const fd = new FormData();
   fd.append("chat_id", chat); fd.append("caption", caption); fd.append("parse_mode", "HTML");
   fd.append("photo", new Blob([png], { type: "image/png" }), "tong-ket.png");
-  const r = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, { method: "POST", body: fd });
+  const r = await tgFetch(`https://api.telegram.org/bot${token}/sendPhoto`, { method: "POST", body: fd });
   const j = await r.json(); if (!j.ok) throw new Error("Telegram: " + (j.description || r.status));
 }
 

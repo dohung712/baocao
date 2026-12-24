@@ -15,6 +15,9 @@ export async function rest(path: string, init: RequestInit = {}) {
   if (!r.ok) throw new Error(typeof out === "object" ? (out.message || JSON.stringify(out)) : String(out));
   return out;
 }
+// D149: gọi Telegram mà rớt mạng thì câu báo lỗi chứa nguyên địa chỉ, trong đó có mã bí mật của bot → che đi, kẻo lọt vào nhật ký
+export const hideKey = (t: unknown) => String(t ?? "").replace(/bot\d{6,}:[\w-]{20,}/g, "bot***");
+export const tgFetch = (url: string, init: RequestInit = {}) => fetch(url, init).catch((e) => { throw new Error(hideKey((e as Error)?.message || e)); });
 export const rpc = (fn: string, args: Record<string, unknown> = {}) => rest("rpc/" + fn, { method: "POST", body: JSON.stringify(args) });
 
 export async function authAdmin(path: string, init: RequestInit = {}) {

@@ -2,7 +2,9 @@
 import { $, esc, toast, modal, enableAutoSort } from "./ui.js";
 import { initHelp, helpOn, setHelp } from "./help.js";
 import { renderReminders } from "./reminders.js";
-import { sb, S, rpc, loadStart, loadAll, startRealtime, stopRealtime, onLive, onChange, isManager, roleLabel, errMsg, setting, SUPABASE_URL, SUPABASE_KEY, staffEmail, isHidden } from "./store.js";
+import { sb, S, rpc, loadStart, startRealtime, stopRealtime, onLive, onChange, isManager, roleLabel, errMsg, isNetErr, setting, SUPABASE_URL, SUPABASE_KEY, staffEmail, isHidden } from "./store.js";
+import { wake, startWake, pageOpened } from "./wake.js";   // D149 mở lại tool thì tự lấy việc mới, bản mới
+import { workBadge, startBadge } from "./work-badge.js";   // D149
 import * as rankhub from "./pages/rankhub.js";
 import * as guideTrack from "./guide-track.js";
 import { roleName } from "./roles.js";
@@ -131,11 +133,11 @@ const isTab = (p) => (typeof p.tab === "function" ? p.tab() : !!p.tab);
 function renderNav() {
   const pages = allowed().filter((p) => !p.alias && (!p.nav || p.nav() || p.id === current));
   const on = (p) => current === p.id || (p.group || []).includes(current);
-  const badgeOf = (p) => (p.id === "english" && !isManager() ? enBadge() : p.id === "duyet" && pendingCount() ? `<b class="badge">${pendingCount()}</b>` : "");   // D14b: mọi mục chờ duyệt gom về 📥 Duyệt
+  const badgeOf = (p) => (p.id === "today" && !isManager() ? workBadge() : p.id === "english" && !isManager() ? enBadge() : p.id === "duyet" && pendingCount() ? `<b class="badge">${pendingCount()}</b>` : "");   // D14b: mọi mục chờ duyệt gom về 📥 Duyệt
   const main = pages.filter((p) => !p.more), extra = pages.filter((p) => p.more);
   const tabs = main.filter(isTab), sheet = [...main.filter((p) => !isTab(p)), ...extra];
   // Máy tính: chức năng chính + ☰ Thêm · Điện thoại: thanh dưới + ☰ Thêm (phần còn lại)
-  $("#nav").innerHTML = main.map((p) => `<button type="button" data-page="${p.id}" class="${on(p) ? "on" : ""}"><span>${p.icon}</span> ${p.label}${badgeOf(p)}</button>`).join("")
+  $("#nav").innerHTML = main.map((p) => `<button type="button" data-page="${p.id}" class="${on(p) ? "on" : ""}"><span>${p.icon}</span> ${p.id === "today" ? EMP_TABS[0][2] : p.label}${badgeOf(p)}</button>`).join("")
     + (extra.length ? `<button type="button" class="nav-more ${extra.some(on) ? "on" : ""}" data-more="1"><span>☰</span> Thêm</button>` : "");
   const moreBadge = pendingCount() && sheet.some((p) => p.id === "duyet") ? `<b class="badge">${pendingCount()}</b>` : "";
   $("#tabbar").innerHTML = tabs.map((p) => `<button type="button" data-page="${p.id}" class="${on(p) ? "on" : ""}"><span>${p.icon}</span>${p.label}${badgeOf(p)}</button>`).join("")
@@ -178,10 +180,10 @@ async function moreSheet() {
 
 // D128: thanh dưới của NV còn Hôm nay · ➕ Làm nhanh · Sức khỏe (doanh thu, thi đua, xếp hạng chung 1 trang)
 // D139: Topzone thêm tab Tiếng Anh (siêu thị khác không có trang này nên thanh dưới giữ 3 nút)
-const EMP_TABS = [["today", "🏠", "Hôm nay"], ["english", "🗣️", "Tiếng Anh"], null, ["health", "💚", "Sức khỏe"]];
+const EMP_TABS = [["today", "🏠", "Việc hôm nay"], ["english", "🗣️", "Tiếng Anh"], null, ["health", "💚", "Sức khỏe"]];
 function empTabbar(pages, on) {
   $("#tabbar").innerHTML = EMP_TABS.map((t) => { if (!t) return `<button type="button" class="e-fab" id="btnQuick" aria-label="Làm nhanh">＋</button>`;
-    const p = pages.find((x) => x.id === t[0]); return p ? `<button type="button" data-page="${p.id}" class="${on(p) ? "on" : ""}"><span>${tabIcon(p.id) || t[1]}</span>${t[2]}${p.id === "english" ? enBadge() : ""}</button>` : ""; }).join("");
+    const p = pages.find((x) => x.id === t[0]); return p ? `<button type="button" data-page="${p.id}" class="${on(p) ? "on" : ""}"><span>${tabIcon(p.id) || t[1]}</span>${t[2]}${p.id === "english" ? enBadge() : p.id === "today" ? workBadge() : ""}</button>` : ""; }).join("");
   $("#btnQuick").onclick = () => import("./pages/emp.js").then((m) => m.quick(go)).catch((e) => toast(errMsg(e), 4000));
 }
 
@@ -191,6 +193,7 @@ async function go(id, params = {}) {
   if (cleanup) { try { cleanup(); } catch { /* bỏ qua */ } cleanup = null; }
   current = page.id;
   if (location.hash.slice(1).split("?")[0] !== page.id) history_replace(page.id);
+  if (pageOpened()) return;   // D149: có bản mới → mở lại tool ngay ở trang vừa chọn
   renderNav();
   const view = $("#view");
   view.dataset.v3Page = page.id === "today" && isManager() ? "home" : page.id;   // CSS của trang QL (v3/super.css)
@@ -228,11 +231,28 @@ function remind() {
   onChange((w) => { if (w === "cv") rem(); }); document.addEventListener("remind:refresh", rem);
 }
 
+// ---------- D149 mở tool lúc mạng yếu: phiên đăng nhập vẫn còn trên máy → chờ mạng rồi tự vào, không đưa ra màn đăng nhập ----------
+let bootN = 0, bootT = null;
+const hasSession = () => { try { return !!(S.user || localStorage.getItem("thidua-v2-auth")); } catch { return !!S.user; } };
+function boot(text = "") {
+  clearTimeout(bootT); show("boot");
+  $("#boot").innerHTML = text ? `<div class="spinner"></div><p>${esc(text)}<br>Tool tự mở lại khi có mạng.</p><button type="button" class="btn primary" id="btnRetry">Thử lại</button>` : `<div class="spinner"></div><p>Đang tải…</p>`;
+  if (text) { $("#btnRetry").onclick = () => start(); bootT = setTimeout(start, 5000); }
+  else bootT = setTimeout(() => { if (!$("#boot").hidden) $("#boot p").textContent = "Mạng đang chậm, tool vẫn đang tải…"; }, 8000);
+}
+async function start() {
+  boot(); const n = ++bootN, { data, error } = await sb.auth.getSession().catch((e) => ({ data: {}, error: e })); if (n !== bootN) return;
+  if (data?.session) return enterApp();
+  if (error && hasSession() && (error.name === "AuthRetryableFetchError" || isNetErr(error))) return boot(errMsg({ message: "Failed to fetch" }));
+  show("login");
+}
+addEventListener("online", () => { if ($("#btnRetry") && !$("#boot").hidden) start(); });
+
 async function enterApp() {
-  show("boot");
+  boot(); const n = ++bootN;
   try {
     const pg0 = location.hash.slice(1).split("?")[0]; if (!pg0 || pg0 === "today") import("./pages/today.js").catch(() => {});   // D57 tải sẵn trang đầu
-    const me = await loadStart();
+    const me = await loadStart(); if (n !== bootN) return;
     if (!me) {
       show("login");
       $("#loginMsg").className = "msg err";
@@ -240,7 +260,12 @@ async function enterApp() {
       $("#lnkOut").onclick = (e) => { e.preventDefault(); sb.auth.signOut().then(() => location.reload()); };
       return;
     }
-  } catch (e) { show("login"); $("#loginMsg").className = "msg err"; $("#loginMsg").textContent = errMsg(e); return; }
+  } catch (e) {
+    if (n !== bootN) return;
+    if (isNetErr(e) && hasSession()) return boot(errMsg(e));
+    show("login"); $("#loginMsg").className = "msg err"; $("#loginMsg").textContent = errMsg(e); return;
+  }
+  clearTimeout(bootT);
   $("#storeName").textContent = setting("STORE_NAME", "");
   applyTheme();   // D72 🎨
   $("#btnMe").textContent = S.me.viewAs ? `👁️ ${roleLabel(S.me.role)} · ${S.me.role === "employee" ? (S.allStaff || []).find((s) => s.id === S.me.staff_id)?.name || S.me.staff_id : (S.me.stores || []).join(", ")}` : `👤 ${S.me.email.split("@")[0]} · ${roleName(S.me)}`;
@@ -255,7 +280,7 @@ async function enterApp() {
   initHide(PAGES.map((p) => ({ id: p.id, label: p.label })));
   setTimeout(() => initAvatars(), 700);   // D57 sau khi hiện trang   // D21: 🙂 avatar cạnh tên NV
   initTicker();   // D23: 📢 chữ chạy đầu trang   // D20: 🙈 chế độ ẩn (Admin) · NV: tab / mục bị ẩn biến mất
-  startRealtime();
+  startRealtime(); startBadge(() => current === "today");
   registerSW();   // nhận thông báo đẩy (sw.js) · lưu đệm code theo bản (D57)
   if (S.user?.user_metadata?.must_change) setTimeout(() => setPassword(false, true), 300);
   const id = location.hash.slice(1).split("?")[0] || "today";
@@ -385,25 +410,16 @@ $("#btnMe").onclick = async () => {
 
 // ---------- Điều hướng & đồng bộ ----------
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-page]"); if (b) go(b.dataset.page); });
-window.addEventListener("hashchange", () => { const id = location.hash.slice(1).split("?")[0]; if (id && id !== current) go(id); });
-onLive((ok) => { $("#live").classList.toggle("off", !ok); $("#live em").textContent = ok ? "Trực tuyến" : "Mất kết nối"; });
+window.addEventListener("hashchange", () => { const id = location.hash.slice(1).split("?")[0]; if (id && id !== current) go(id); else if (id === "today") wake("tap"); });   // bấm thông báo khi đang ở đúng trang: lấy việc mới
+onLive((ok, again) => { if (again) wake("rejoin"); $("#live").classList.toggle("off", !ok); $("#live em").textContent = ok ? "Trực tuyến" : "Mất kết nối"; });
 onChange((what) => { if (what === "pending") renderNav(); if (what === "settings") { applyTheme(); $("#storeName").textContent = setting("STORE_NAME", ""); renderNav(); } });
-sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") { stopRealtime(); show("login"); } });
-// D55: quay lại màn hình sau khi rời ≥ 30 giây mới tải lại (chuyển app qua lại nhanh thì thôi)
-let hidAt = 0;
+sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") { bootN++; clearTimeout(bootT); stopRealtime(); show("login"); } });
+startWake(() => { if (current) go(current); });   // D149 (thay phần D55): quay lại màn hình, có mạng lại → tải lại dữ liệu và trang đang mở; sang ngày mới → mở lại trang
 // D56 ghi lần mở tool gần nhất (≤ 10 phút / lần) để biết tài khoản nào lâu không dùng
 let seenAt = 0;
 function seenPing() { if (S.me?.viewAs || Date.now() - seenAt < 6e5) return; seenAt = Date.now(); rpc("seen_ping").catch(() => {}); }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.me) seenPing(); });
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) { hidAt = Date.now(); return; }
-  if (S.me && hidAt && Date.now() - hidAt >= 30000) loadAll().catch(() => {});
-});
 
 enableAutoSort();
 initHelp();
-(async () => {
-  const { data: { session } } = await sb.auth.getSession();
-  if (session) enterApp(); else show("login");
-  console.info("Thi đua v2 ·", SUPABASE_URL);
-})();
+start(); console.info("Thi đua v2 ·", SUPABASE_URL);

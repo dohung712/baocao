@@ -7,6 +7,7 @@ import { revenueMsg, scoreMsg, tiktokMsg, cleanMsg, cleanRemindMsg, cumMsg, busy
 import { jobDayMsg, jobWeekMsg, jobDueMsg, loadJobs, loadPush, weekRange, jobMaintenance, shiftConflictMsg, comboStatus } from "./jobs.ts";
 import { dayShotRun, renderPng } from "../_shared/dayshot.ts";
 import { morningMail } from "../_shared/morning.ts";
+import { hideKey, tgFetch } from "../_shared/common.ts";   // D149
 import { exportImages } from "../_shared/exports.ts";   // D132
 import { PICS, callSelf, picsDue, picsFail, picsJob, picsRun, type To } from "../_shared/pics-tg.ts";   // D135
 
@@ -249,7 +250,7 @@ async function flyerNewText(store: string, auto: boolean, out?: { ids: number[] 
 }
 
 async function telegram(token: string, method: string, body: unknown) {
-  const r = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const r = await tgFetch(`https://api.telegram.org/bot${token}/${method}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const j = await r.json();
   if (!j.ok) throw new Error("Telegram: " + (j.description || r.status));
   return j.result;
@@ -270,7 +271,7 @@ async function picsTo(cfg: Record<string, any>): Promise<To> {   // D135
   return { token, chats, secret: secret || "" };
 }
 async function log(kind: string, period: string, ok: boolean, detail: string) {
-  try { await rest("notify_log", { method: "POST", body: JSON.stringify({ kind, period, ok, detail: detail.slice(0, 500) }) }); } catch { /* đã gửi trong kỳ này */ }
+  try { await rest("notify_log", { method: "POST", body: JSON.stringify({ kind, period, ok, detail: hideKey(detail).slice(0, 500) }) }); } catch { /* đã gửi trong kỳ này */ }
 }
 
 async function member(req: Request) {
@@ -291,7 +292,7 @@ const SYS_LABEL: Record<string, string> = { error: "Bảng việc (toàn bộ)",
   enError: "Tiếng Anh: giao bài, ghi quên", healthError: "Trợ lý: canh lỗi", digestError: "Trợ lý: hộp duyệt" };
 async function heartbeat(jobs: Record<string, any>) {
   const errors: Record<string, string> = {};
-  for (const src of [jobs, jobs?.agent || {}]) for (const [k, v] of Object.entries(src)) if (SYS_LABEL[k] && v) errors[k] = String(v).slice(0, 200);
+  for (const src of [jobs, jobs?.agent || {}]) for (const [k, v] of Object.entries(src)) if (SYS_LABEL[k] && v) errors[k] = hideKey(v).slice(0, 200);
   const now = new Date().toISOString(), d = vnParts().date;
   await rest("system_health?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ key: "tick", at: now, ok: !Object.keys(errors).length, detail: { errors } }) });
   const keys = Object.keys(errors);

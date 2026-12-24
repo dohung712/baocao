@@ -3,9 +3,19 @@
 //   bản mới thì tải lại toàn bộ. Mỗi file lấy từ máy vẫn được hỏi lại ngầm (phòng khi quên tăng số bản). Không đụng dữ liệu Supabase.
 // D13b: báo lại cho tool máy đã nhận / NV bấm mở / NV gạt tắt (mã ack trong thông báo, không gửi thông tin cá nhân).
 self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
-
 const META = "v2-meta", LIB = "v2-lib", scope = new URL(self.registration.scope);
+self.addEventListener("activate", (e) => e.waitUntil((async () => {
+  await self.clients.claim();
+  // D149: tool để mở từ hôm trước vẫn chạy code cũ, không biết hỏi bản mới → 1 lần duy nhất, mở lại các cửa sổ tool đang ẩn. Từ bản này wake.js tự lo
+  if (await caches.has("v2-wake")) return;
+  const had = (await caches.keys()).some((k) => k.startsWith("v2-app-")); await caches.open("v2-wake"); if (!had) return;
+  for (const c of await self.clients.matchAll({ type: "window" })) {
+    const u = new URL(c.url), rel = u.origin === scope.origin && u.pathname.startsWith(scope.pathname) ? u.pathname.slice(scope.pathname.length) : "?";
+    // KHÔNG await: trang mở lại phải chờ sw kích hoạt xong mới tải được, chờ nhau là trang trắng vài phút
+    if (c.visibilityState === "hidden" && (rel === "" || rel === "index.html")) c.navigate(c.url).catch(() => { /* máy không cho: lần mở sau */ });
+  }
+})()));
+
 let ver = null; const checked = new Map();
 const verKey = new Request(scope.href + "__ver");
 async function getVer() { if (ver) return ver; const r = await (await caches.open(META)).match(verKey); ver = r ? await r.text() : null; return ver; }

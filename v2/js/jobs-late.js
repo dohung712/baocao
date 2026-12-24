@@ -15,10 +15,11 @@ const replaced = (j) => j.status === "missed" && /đã báo lần 2|Cho nộp b�
 
 // { over: đang trễ còn nộp được, missed: đã khoá, late: đã nộp trễ }, cũ nhất trước
 export async function loadLate(days = DAYS, now = Date.now()) {
-  const q = () => sb.from("jobs").select("*").gte("due_at", `${addDays(vnToday(), 1 - days)}T00:00:00+07:00`).lt("due_at", new Date(now).toISOString()).eq("excused", false).eq("info", false).order("due_at").limit(1000);
-  const [a, b] = await Promise.all([q().neq("status", "done"), q().eq("status", "done").gt("late_min", 0)]);
-  if (a.error || b.error) throw a.error || b.error;
-  const ids = new Set(visibleStaff().map((s) => String(s.id))), rows = [...(a.data || []), ...(b.data || [])].filter((j) => ids.has(String(j.staff_id)) && !replaced(j));
+  // D149: chưa nộp thì không cắt theo ngày (việc cam kết thi đua nợ 4–5 ngày vẫn phải thấy); bỏ lỡ, nộp trễ thì 7 ngày
+  const q = () => sb.from("jobs").select("*").lt("due_at", new Date(now).toISOString()).eq("excused", false).eq("info", false).order("due_at").limit(1000), week = () => q().gte("due_at", `${addDays(vnToday(), 1 - days)}T00:00:00+07:00`);
+  const res = await Promise.all([q().eq("status", "todo"), week().eq("status", "missed"), week().eq("status", "done").gt("late_min", 0)]), bad = res.find((r) => r.error);
+  if (bad) throw bad.error;
+  const ids = new Set(visibleStaff().map((s) => String(s.id))), rows = res.flatMap((r) => r.data || []).filter((j) => ids.has(String(j.staff_id)) && !replaced(j));
   const pick = (k) => rows.filter((j) => stateOf(j, now) === k);
   return { over: pick("over"), missed: pick("missed"), late: pick("late") };
 }
@@ -27,9 +28,10 @@ export function byStaff(list) {
   return [...m].map(([id, l]) => ({ id, l })).sort((a, b) => b.l.length - a.l.length || nm(a.id).localeCompare(nm(b.id), "vi"));
 }
 
-// ---------- 1 dòng ở trang Hôm nay của QL (không có việc trễ thì ẩn) ----------
-export function lateLine(over) {
+// ---------- 1 dòng ở trang Hôm nay của QL (D149: không có việc trễ vẫn hiện, kèm số 7 ngày, để QL luôn thấy mục này) ----------
+export function lateLine({ over, missed, late }) {
   const p = byStaff(over);
+  if (!p.length) return `<b>0</b><span>việc nhân viên đang trễ<small>${DAYS} ngày qua: ${late.length} việc nộp trễ, ${missed.length} việc bỏ lỡ</small></span><i aria-hidden="true">›</i>`;
   return `<b>${over.length}</b><span>việc nhân viên đang trễ<small>${p.slice(0, 4).map((x) => `${esc(nm(x.id))} ${x.l.length}`).join(", ")}${p.length > 4 ? ` và ${p.length - 4} bạn khác` : ""}</small></span><i aria-hidden="true">›</i>`;
 }
 export function openLate(go) { try { localStorage.setItem("thidua-v2-jobs", "late"); } catch { /* bỏ qua */ } go?.("jobs"); }
@@ -59,7 +61,7 @@ export async function lateTab(body, alive) {
   el.innerHTML = `<section class="hn-card"><div class="hn-h"><h2>Đang trễ, chưa nộp</h2><span>${over.length ? `${over.length} việc, ${n} bạn` : ""}</span></div>
       ${rows(over, true) || '<p class="hn-none">Không có việc nào đang trễ.</p>'}${n > 1 ? `<div class="hn-foot"><button type="button" class="hn-link" data-all>Nhắc cả ${n} bạn</button></div>` : ""}</section>
     ${fold("missed", "Đã bỏ lỡ", missed)}${fold("late", "Đã nộp nhưng trễ", late)}
-    <p class="hn-note">Quá hạn ${h} giờ mà chưa nộp thì việc bị khoá và tính là bỏ lỡ. Chạm vào từng việc để xem, đổi hạn, mở lại hoặc miễn.</p>`;
+    <p class="hn-note">Quá hạn ${h} giờ mà chưa nộp thì việc bị khoá và tính là bỏ lỡ; việc theo cam kết thi đua thì giữ tới khi làm xong hoặc hết vòng. Chạm vào từng việc để xem, đổi hạn, mở lại hoặc miễn.</p>`;
   body.replaceChildren(el);
   const nudge = async (id) => {
     const l = over.filter((j) => String(j.staff_id) === String(id));

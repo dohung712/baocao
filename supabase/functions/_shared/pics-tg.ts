@@ -1,7 +1,7 @@
 // D135 Máy chủ tự gửi 5 ảnh sáng (exports.ts) vào Telegram, không cần máy ở siêu thị.
 //   Đủ doanh thu + thi đua 2 siêu thị + thẻ nhân viên của hôm qua thì gửi ngay; trễ nhất MAIL_LATE (09:30) gửi phần đang có, ghi rõ thiếu gì.
 //   Lần đầu thiếu số siêu thị thì khi đủ gửi thêm 1 lần. Mỗi ảnh vẽ ở 1 lượt gọi riêng (notify {mode: draw}) vì mỗi lượt chỉ có 2 giây xử lý.
-import { rest, vnParts, addDays, URL_BASE } from "./common.ts";
+import { rest, vnParts, addDays, tgFetch, URL_BASE } from "./common.ts";
 import { exportImages } from "./exports.ts";
 import { MAIL_LATE } from "./morning-lib.ts";
 
@@ -42,7 +42,7 @@ async function album(token: string, chat: string, pics: (Uint8Array | string)[],
   const fd = new FormData(); fd.append("chat_id", chat);
   fd.append("media", JSON.stringify(pics.map((p, i) => ({ type: "photo", media: typeof p === "string" ? p : `attach://p${i}`, ...(i ? {} : { caption, parse_mode: "HTML" }) }))));
   pics.forEach((p, i) => { if (typeof p !== "string") fd.append("p" + i, new Blob([p as any], { type: "image/png" }), `p${i}.png`); });
-  const j: any = await (await fetch(`https://api.telegram.org/bot${token}/sendMediaGroup`, { method: "POST", body: fd })).json();
+  const j: any = await (await tgFetch(`https://api.telegram.org/bot${token}/sendMediaGroup`, { method: "POST", body: fd })).json();
   if (!j.ok) throw new Error("Telegram: " + (j.description || j.error_code));
   return (j.result as any[]).map((m) => m.photo?.at(-1)?.file_id).filter(Boolean);
 }

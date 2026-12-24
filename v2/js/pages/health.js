@@ -151,7 +151,7 @@ export const make = (sec) => ({
       const b = e.target.closest("[data-insight]"); if (b) (await import("../staff-insight.js")).openStaffInsight(b.dataset.insight);
     };
     view.addEventListener("click", insight);
-    const off = onChange((w) => { if (w === "contest") load(); if (w === "settings") paint(); });
+    const off = onChange((w) => { if (w === "contest" || w === "wake") load(); if (w === "settings") paint(); });
     await load();
     return () => { dead = true; off(); unWeek(); nav.stop(); view.removeEventListener("click", insight); };
   },

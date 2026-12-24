@@ -24,7 +24,7 @@ function header() {
   if (!top || !me || !S.me) return;
   if (!$(".moi-title", top)) { const t = document.createElement("div"); t.className = "moi-title"; $(".brand", top)?.after(t); }
   const label = (!isEmp() && document.body.dataset.title) || ($("#tabbar button.on") || $("#nav button.on"))?.textContent.replace(/\d+$/, "").replace(/^[^\p{L}]+/u, "").trim() || "";
-  $(".moi-title", top).textContent = isEmp() && page() === "today" ? "Hôm nay" : mode === "jobs" && page() === "today" ? "Việc của tôi" : mode === "shift" && page() === "today" ? "Lịch ca" : label;
+  $(".moi-title", top).textContent = isEmp() && page() === "today" ? "Việc" : mode === "jobs" && page() === "today" ? "Việc của tôi" : mode === "shift" && page() === "today" ? "Lịch ca" : label;
   if (!$(".moi-av", me)) {
     const b = document.createElement("button");
     b.type = "button"; b.className = "moi-av"; b.title = "Tài khoản";

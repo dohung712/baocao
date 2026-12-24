@@ -14,6 +14,12 @@ insert into jobs(id, title, staff_id, due_at, status, late_min) overriding syste
   (990006, 'Nộp trễ', 'rm1', least(now() - interval '1 minute', public._vn_ts(public.vn_today(), '00:30')), 'done', 12),
   (990007, 'Việc xong', 'rm2', now() - interval '1 hour', 'done', 0);
 insert into jobs(id, title, staff_id, due_at, status, src) overriding system value values (990005, '🔔 Lần 2: Vệ sinh', 'rm1', public._vn_ts(public.vn_today() - 1, '14:00'), 'done', 'late2:990004');
+-- D149: rm3 nợ 1 việc quá hạn từ 5 ngày trước (vẫn phải nhắc) · việc bỏ lỡ 5 ngày trước thì không tính · việc nợ nhưng được miễn thì không tính
+insert into staff(id, name, dept) values ('rm3', 'NV Nhac Ba', 'TGDĐ') on conflict do nothing;
+insert into jobs(id, title, staff_id, due_at, status, excused) overriding system value values
+  (990011, 'Chạy RS cũ', 'rm3', public._vn_ts(public.vn_today() - 5, '09:00'), 'todo', false),
+  (990012, 'Bỏ lỡ cũ', 'rm3', public._vn_ts(public.vn_today() - 5, '09:00'), 'missed', false),
+  (990013, 'Được miễn', 'rm3', public._vn_ts(public.vn_today() - 5, '09:00'), 'todo', true);
 -- vòng cam kết đang chạy: rm1 chưa cam kết môn Sim (×2) · rm2 cam kết Laptop 100% mà mới 10% tới ngày 1 → 🔴 còn xa (×2)
 delete from commit_rounds where created_by = 'remind-test';
 insert into commit_rounds(round_date, next_date, deadline, report_at, items, created_by)
@@ -29,6 +35,8 @@ do $$ declare a record; b record; begin
   if not (a.reasons[1] = '⚠️ 2 việc quá hạn: Chụp kệ' and a.reasons[2] like '❌ 1 việc bỏ lỡ: Kiểm kê%' and a.reasons[3] like '🎯 chưa cam kết 1 môn: Sim%') then raise exception 'rm1 lý do sai: %', a.reasons; end if;
   select * into b from public._remind_rank() where staff_id = 'rm2';
   if b.score <> 2 or b.reasons[1] not like '🔴 cam kết còn xa 1 môn: Laptop%' then raise exception 'rm2 sai: % %', b.score, b.reasons; end if;
+  select * into b from public._remind_rank() where staff_id = 'rm3';
+  if b.score is distinct from 3 or b.job_ids <> array[990011]::bigint[] or b.reasons <> array['⚠️ 1 việc quá hạn: Chạy RS cũ'] then raise exception 'rm3 (việc nợ 5 ngày) sai: % % %', b.score, b.job_ids, b.reasons; end if;
   -- QL / chủ quản không bị xếp
   if exists (select 1 from public._remind_rank() r join public.memberships m on m.staff_id = r.staff_id and m.role in ('owner', 'manager') and m.active) then raise exception 'không xếp QL'; end if;
 end $$;
@@ -49,7 +57,7 @@ end $$;
 reset role;
 
 delete from commit_rounds where created_by = 'remind-test';
-delete from jobs where staff_id in ('rm1', 'rm2');
+delete from jobs where staff_id in ('rm1', 'rm2', 'rm3');
 delete from memberships where email = 'rm1@x.vn';
-delete from staff where id in ('rm1', 'rm2');
+delete from staff where id in ('rm1', 'rm2', 'rm3');
 select 'remind_test OK';

@@ -8,8 +8,23 @@ export const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: "thidua-v2-auth" },
   realtime: { params: { eventsPerSecond: 5 } },
   // D72: đang "Xem như" → truy vấn dữ liệu mang header để máy chủ hạ đúng quyền vai đó
-  global: { fetch: (url, opt = {}) => { const va = String(url?.url || url).includes("/rest/v1/") && viewAsHeader(); if (!va) return fetch(url, opt); const h = new Headers(opt.headers); h.set("x-view-as", va); return fetch(url, { ...opt, headers: h }); } },
+  global: { fetch: (url, opt = {}) => { const va = String(url?.url || url).includes("/rest/v1/") && viewAsHeader(); if (!va) return net(url, opt); const h = new Headers(opt.headers); h.set("x-view-as", va); return net(url, { ...opt, headers: h }); } },
 });
+// D149 mạng chập chờn: câu ĐỌC (GET / HEAD) và lượt đổi phiên đăng nhập chờ tối đa 15 giây, không để treo mãi; câu đọc hỏng thì tự thử lại 1 lần.
+// Câu ghi (POST) giữ nguyên: thử lại có thể ghi 2 lần.
+const NET_MS = 15000;
+async function net(url, opt = {}) {
+  const u = String(url?.url || url), read = u.includes("/rest/v1/") && /^(GET|HEAD)$/i.test(opt.method || "GET");
+  if (!read && !u.includes("/auth/v1/token")) return fetch(url, opt);
+  for (let n = 0; ; n++) {
+    const c = new AbortController(), sig = opt.signal; let slow = false;
+    if (sig?.aborted) c.abort(); else sig?.addEventListener("abort", () => c.abort(), { once: true });
+    const t = setTimeout(() => { slow = true; c.abort(); }, NET_MS);
+    try { return await fetch(url, { ...opt, signal: c.signal }); }
+    catch (e) { if (sig?.aborted || n || !read) throw slow ? new TypeError("Failed to fetch (quá 15 giây)") : e; await new Promise((r) => setTimeout(r, 800)); }
+    finally { clearTimeout(t); }
+  }
+}
 
 export const S = {
   user: null, me: null,           // me = dòng memberships của người đang đăng nhập
@@ -19,14 +34,20 @@ export const S = {
 const listeners = new Set();
 export const onChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 const emit = (what) => listeners.forEach((fn) => { try { fn(what); } catch (e) { console.error(e); } });
+export const poke = emit;   // D149 wake.js báo trang đang mở tự tải lại ("wake")
 
 export const isOwner = () => S.me?.role === "owner";
 export const isManager = () => ["owner", "manager"].includes(S.me?.role);
 export const roleLabel = (r) => ({ owner: "Quản lý", manager: "Quản lý", employee: "Nhân viên" }[r] || r);   // D18: Admin = owner + is_admin (js/roles.js)
 
+// D149: mỗi trình duyệt báo mất mạng một kiểu (iPhone: "Load failed", "The network connection was lost.")
+const NET_ERR = /Failed to fetch|NetworkError|Load failed|network connection was lost|appears to be offline|could not connect to the server|timed? ?out|quá \d+ giây|AbortError|aborted a request|aborted without reason|(operation was|fetch is) aborted/i;
+const BUSY = /statement timeout|lock timeout|canceling statement/i;
+export const isNetErr = (e) => { const m = String(e?.message || e || ""); return NET_ERR.test(m) && !BUSY.test(m); };
 export function errMsg(e) {
   const m = e?.message || e?.error_description || String(e || "Lỗi");
-  if (/Failed to fetch|NetworkError/i.test(m)) return "Mất kết nối mạng, thử lại sau.";
+  if (BUSY.test(m)) return "Máy chủ đang bận, thử lại sau ít phút.";
+  if (isNetErr(e)) return "Mất kết nối mạng, thử lại sau.";
   if (/JWT|token is expired/i.test(m)) return "Phiên đăng nhập hết hạn, vui lòng đăng nhập lại.";
   return m.replace(/^.*?ERROR:\s*/, "");
 }
@@ -147,7 +168,8 @@ export function startRealtime() {
       clearTimeout(timers[table]); timers[table] = setTimeout(() => Promise.resolve().then(refresh[table]).catch(console.error), 400);
     });
   }
-  channel.subscribe((status) => liveCb(status === "SUBSCRIBED"));
+  let joined = false;   // D149: nối lại sau khi rớt → trong lúc rớt có thể đã lỡ thay đổi, app.js gọi wake()
+  channel.subscribe((status) => { const ok = status === "SUBSCRIBED", again = ok && joined; if (ok) joined = true; liveCb(ok, again); });
 }
 export function stopRealtime() { if (channel) sb.removeChannel(channel); channel = null; }
 

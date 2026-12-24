@@ -303,7 +303,16 @@ button.hs-br{width:100%;font:inherit;color:inherit;background:none;border:0;text
 .ev .jb-list{margin:10px 0 0}.ev .jb-list:empty{display:none}.ev h4.ev-bad{font-size:14px;color:var(--bad)}
 .ev .jb-card{box-shadow:none;border:1px solid var(--line)}.ev .e-more{margin-top:6px}
 @media(max-width:560px){.ev{padding:16px 12px}.ev .jb-card{padding-inline:10px}}
-.hn-late span small{display:block;font-size:13px;color:var(--muted);line-height:1.4}.hn-late b{color:var(--bad)}
+/* D149: trang việc của NV vẽ theo ô (.sl), 4 ô đếm, việc đã xong và việc trễ 7 ngày hiện ngay */
+.sl{display:contents}.ev .hn-h .hn-link{padding:6px 0;font-weight:600}
+.ev-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}
+.ev-t{min-height:58px;padding:7px 2px;border:1px solid var(--line);border-radius:12px;background:var(--bg);font:inherit;color:var(--ink);text-align:center;cursor:pointer}
+.ev-t b{display:block;font-size:21px;font-weight:800;line-height:1.15}.ev-t span{display:block;font-size:12.5px;line-height:1.3;color:var(--muted)}
+.ev-t.bad{background:var(--bad);border-color:var(--bad);color:#fff}.ev-t.bad span{color:#fff}
+.ev-err{font-size:13.5px;line-height:1.45;color:var(--bad);margin-top:6px!important}.ev .banner.ev-err{margin:10px 0;font-size:14px}
+.ev-r{min-height:52px;padding:8px 0}.ev-r .hn-t b{font-size:14.5px}.ev h4{margin-top:18px!important}.ev h4+.hn-none{padding:4px 0 0}
+.ev .e-nhac{white-space:normal;height:auto;line-height:1.4;overflow-wrap:anywhere}.ev .e-nhac.bad{color:var(--bad);border-color:var(--bad);border-style:solid}html:not(.mgr-ui) .tabbar .badge{right:auto}.ev .hn-none .hn-link{padding:0;min-height:0}
+.hn-late span small{display:block;font-size:13px;color:var(--muted);line-height:1.4}.hn-late b{color:var(--bad)}.hn-late.ok>b{color:var(--muted)}
 .lt-p{border-top:1px solid var(--line);padding:10px 0}.hn-h+.lt-p,.lt-b>.lt-p:first-child{border-top:0}
 .lt-b{padding:0 18px 12px}.lt-h{display:flex;align-items:center;gap:10px}.lt-h b{font-size:15.5px;font-weight:700}.lt-h span{flex:1;font-size:13px;color:var(--muted)}
 .lt-j{display:block;width:100%;min-height:44px;padding:8px 0;border:0;background:none;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
