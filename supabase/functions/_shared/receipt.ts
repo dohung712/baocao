@@ -133,7 +133,14 @@ export async function rtZeroAlert() {
   const zero = check.filter((t) => !have.some((j) => j.template_id === t.id));
   await setSetting("RT_ZERO_SENT", { d: vn.date, ids: [...done, ...check.map((t) => t.id)] });
   if (!zero.length) return null;
+  // D153: ngày không ai trực vệ sinh → nói rõ đã giao đăng ký cho ai mà chưa làm
+  let ask = "";
+  if (zero.some((t) => t.rule?.who === "cleaning")) try {
+    const js: any[] = await rest(`jobs?select=staff_id&src=like.clreg:${vn.date}:*`), ids = [...new Set(js.map((j) => String(j.staff_id)))];
+    const st: any[] = ids.length ? await rest(`staff?select=name&id=in.(${ids.map(encodeURIComponent).join(",")})`) : [];
+    if (st.length) ask = `. Tool đã giao đăng ký ngày này cho ${st.map((s) => s.name).join(", ")} nhưng chưa ai chọn ngày này`;
+  } catch { /* thiếu tên vẫn gửi */ }
   const text = `⚠️ ${zero.length} VIỆC LẶP LẠI TỚI GIỜ MÀ KHÔNG GIAO ĐƯỢC CHO AI (hôm nay ${vn.date.slice(8)}/${vn.date.slice(5, 7)}):\n`
-    + zero.map((t) => `• ${t.title} — ${REASON[t.rule?.who] || "không có NV phù hợp"}`).join("\n") + `\n\nCần làm thì giao tay cho người cụ thể (app hoặc nhắn bot).`;
+    + zero.map((t) => `• ${t.title} — ${REASON[t.rule?.who] || "không có NV phù hợp"}${t.rule?.who === "cleaning" ? ask : ""}`).join("\n") + `\n\nCần làm thì giao tay cho người cụ thể (app hoặc nhắn bot).`;
   return tellOwner(text, `⚠️ ${zero.length} việc lặp lại không ai nhận`, zero.slice(0, 3).map((t) => t.title).join(" · "), "rt-zero");
 }

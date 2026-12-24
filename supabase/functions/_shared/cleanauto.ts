@@ -65,7 +65,7 @@ export async function cleanAssign(vn = vnParts()) {
     const dueDay = addDays(d, -1) >= today ? addDays(d, -1) : today, dueHm = dueDay === today && vn.hm >= "21:00" ? "23:30" : "21:00";
     const lastId = maxId[0]?.id || 0;
     await mkJob({ title: `🧹 Đăng ký lịch vệ sinh — gợi ý ${dowTxt(d)} ${dmTxt(d)}`, staff_id: sid, due_at: ts(dueDay, dueHm), src: `clreg:${d}:${sid}:${lastId}`,
-      detail: `Tháng này bạn đang có ${x.n + (owed.get(sid) || 0)} lần vệ sinh — ít nhất nhóm${owed.get(sid) ? ` (còn nợ ${owed.get(sid)} lần bù)` : ""}. Ngày ${dowTxt(d)} ${dmTxt(d)} đang trống lịch.\nMở 🏠 Hôm nay → ô 🧹 Đăng ký vệ sinh, đăng ký ngày ${dmTxt(d)} (hoặc 1 ngày trống khác). Đăng ký xong việc này tự hoàn thành.` });
+      detail: `Tháng này bạn đang có ${x.n + (owed.get(sid) || 0)} lần vệ sinh — ít nhất nhóm${owed.get(sid) ? ` (còn nợ ${owed.get(sid)} lần bù)` : ""}. Ngày ${dowTxt(d)} ${dmTxt(d)} đang trống lịch.\nMở 🏠 Hôm nay → ô 🧹 Đăng ký vệ sinh, đăng ký ngày ${dmTxt(d)} (hoặc 1 ngày trống khác). Chưa đăng ký thì các chức năng khác tạm khoá, đăng ký xong dùng lại được ngay.` });
     made.push(`${short(x.s.name)}→${dmTxt(d)}`);
   }
   return { empty: empty.length, created: made.length, made };
@@ -102,26 +102,16 @@ export async function cleanLate(vn = vnParts(), since = "2026-12-01") {   // lu�
   return { late: late.length, tg };
 }
 
-// ---------- tự xong / miễn ----------
+// ---------- miễn bù ----------
+// D153: đăng ký xong thì việc tự xong ngay trong CSDL (trigger cleaning_reg_done, mỗi lần đăng ký xong 1 việc). Ở đây chỉ còn việc bù được QL miễn
 export async function cleanSync() {
-  const open: any[] = await rest("jobs?select=id,staff_id,src,created_at&status=eq.todo&or=(src.like.clreg:*,src.like.clmake:*)");
-  let done = 0, excused = 0;
-  if (open.length) {
-    const minId = Math.min(...open.map((j) => Number(String(j.src).split(":")[3]) || 0));
-    const regs: any[] = await rest(`cleaning?select=id,staff_id,clean_date&id=gt.${minId}`);
-    // việc bù được QL miễn
-    const rej: any[] = await rest("agent_items?select=job_id,data&kind=eq.clean_late&status=eq.rejected");
-    const rejIds = new Set(rej.flatMap((x) => [x.job_id, ...((x.data?.job_ids as number[]) || [])]).filter(Boolean));
-    // mỗi lần đăng ký mới chỉ "trả" cho 1 việc (việc bù + việc đăng ký thường cần 2 lần đăng ký)
-    const used = new Set<number>();
-    for (const j of open.sort((a, b) => String(a.src).localeCompare(String(b.src)))) {
-      if (rejIds.has(j.id)) { await rest(`jobs?id=eq.${j.id}`, { method: "PATCH", body: JSON.stringify({ status: "done", excused: true, done_at: new Date().toISOString(), done_by: "tu-dong", note: "QL miễn vệ sinh bù" }) }); excused++; continue; }
-      const after = Number(String(j.src).split(":")[3]) || 0;
-      const r = regs.find((x) => x.staff_id === j.staff_id && x.id > after && !used.has(x.id));
-      if (r) { used.add(r.id); await rest(`jobs?id=eq.${j.id}`, { method: "PATCH", body: JSON.stringify({ status: "done", done_at: new Date().toISOString(), done_by: "tu-dong", note: `Đã đăng ký vệ sinh ngày ${dmTxt(r.clean_date)}` }) }); done++; }
-    }
-  }
-  return done || excused ? { done, excused } : null;
+  const open: any[] = await rest("jobs?select=id&status=eq.todo&src=like.clmake:*");
+  if (!open.length) return null;
+  const rej: any[] = await rest("agent_items?select=job_id,data&kind=eq.clean_late&status=eq.rejected");
+  const rejIds = new Set(rej.flatMap((x) => [x.job_id, ...((x.data?.job_ids as number[]) || [])]).filter(Boolean));
+  let excused = 0;
+  for (const j of open) if (rejIds.has(j.id)) { await rest(`jobs?id=eq.${j.id}`, { method: "PATCH", body: JSON.stringify({ status: "done", excused: true, done_at: new Date().toISOString(), done_by: "tu-dong", note: "QL miễn vệ sinh bù" }) }); excused++; }
+  return excused ? { excused } : null;
 }
 
 // ---------- tổng kết ngày 1 & 16 ----------

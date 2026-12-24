@@ -223,6 +223,13 @@ async function go(id, params = {}) {
 }
 function history_replace(id) { try { history.replaceState(null, "", "#" + id); } catch { location.hash = id; } }
 
+// D153: chưa đăng ký lịch vệ sinh → màn hình cảnh báo, tạm khoá chức năng khác (tải riêng: lỗi thì tool vẫn chạy, máy chủ vẫn chặn)
+let cgBound = false;
+function cleanGate() {
+  const chk = () => import("./clean-gate.js").then((m) => m.checkCleanGate()).catch(() => {});
+  chk(); if (cgBound) return; cgBound = true;
+  onChange((w) => { if (w === "cv" && $("#cleanGate")) chk(); }); document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("#app").hidden) chk(); });
+}
 // Nhắc việc theo lịch đăng ký (vệ sinh) — gắn sự kiện 1 lần
 let remBound = false;
 function remind() {
@@ -285,7 +292,7 @@ async function enterApp() {
   if (S.user?.user_metadata?.must_change) setTimeout(() => setPassword(false, true), 300);
   const id = location.hash.slice(1).split("?")[0] || "today";
   go(id);
-  remind();
+  remind(); cleanGate();
   setTimeout(() => guideTrack.start(go), 1500);   // D16: 🆕 Có gì mới (hiện lại tới khi bấm Đã hiểu)
 }
 

@@ -223,6 +223,7 @@ tErrAlert báo cả dòng tự sửa. |
 | D134 | **Nút Tải 5 ảnh ở Sức khỏe** (23/12, chủ quản). Sáng 23/12 máy chủ xuất số lúc 07:22 nhưng máy ở siêu thị không vẽ (nhật ký `Xuat-Anh/nhat-ky.txt` dừng ở 22/12). Nút `[data-pics]` đầu trang (`pages/health.js`, chỉ QL) → `v2/js/day-pics.js` `savePics` → `notify {mode: export_files}` (`exportImages(cfg, true, true)`: chỉ dựng SVG rồi trả về, không gửi Drive, không ghi `notify_log`) → máy đang mở tool vẽ PNG 1,5× và lưu 5 file, tên giống ảnh trong Dropbox; iPhone mở bảng chia sẻ. Thử: `tests/export_test.mjs`, `ui/run21.mjs` (`REAL=<file .anh.json>` để vẽ bộ số thật) |
 | D135 | **5 ảnh sáng tự gửi Telegram** (23/12, chủ quản), không cần máy ở siêu thị. `_shared/pics-tg.ts`: tick của `notify` gọi `picsDue` mỗi 5 phút (mục `pics5` trong `ITEMS`, giờ cài = giờ sớm nhất): đủ doanh thu + thi đua 2 siêu thị + thẻ NV của hôm qua thì gửi, trễ nhất 09:30 (`MAIL_LATE`) gửi phần đang có; lần đầu thiếu số siêu thị thì khi đủ gửi thêm 1 lần (tối đa 2 lần / ngày). `notify {mode: pics_run}` chạy nền, vẽ từng ảnh bằng `{mode: draw}` (mỗi lượt 2 giây xử lý, dùng `renderPng` của D122), gửi 1 album `sendMediaGroup` tới `NOTIFY_CHAT_IDS`; nơi thứ 2 dùng lại `file_id`. `notify_log` kind `pics5` giữ chỗ trước khi gửi (chống trùng), `pics5-error` tối đa 3 lần / ngày rồi nhắn 1 tin. Thử không gửi: `{mode: pics_run, dry: true}` (cần `x-cron-secret`). Bật / tắt, Gửi ngay: Quản lý → Telegram. Test: `tests/pics_test.mjs` |
 | D136 | **Việc hôm nay lên đầu trang NV + mục Việc trễ cho QL** (23/12, chủ quản). Từ D126 việc của NV nằm trong mục gập giữa trang nên NV báo không thấy việc; bảng việc và ảnh gửi LINE chỉ tính trong ngày nên việc trễ hôm trước không hiện. NV: `pages/emp.js` `drawHome` khối `.ev` đầu trang, luôn mở, việc trễ trên cùng; mở trang là đã xem (`job_seen`); nút ➕ báo giờ mở khi việc chưa tới giờ nộp. QL: `v2/js/jobs-late.js` (`loadLate` 7 ngày, bỏ việc đã báo lần 2 / cho nộp bù; `lateTab` = Việc → Theo dõi → Việc trễ, `lateLine` = dòng `.hn-late` ở `pages/qlhome.js`, `carryHtml` = dòng chưa nộp từ hôm trước trong `job-board.js`). Việc Thi đua (`combo.k = td`) gắn cam kết đang chạy thì `job_tick` không khoá sau 24 giờ, đúng thiết kế. Test: `tests/ui/run22.mjs` |
+| D153 | **🧹 Vệ sinh: khoá khi chưa đăng ký, ảnh nộp đâu cũng ghi nhận** (24/12, chủ quản). (1) Trước đây thẻ việc "Nhân sự đk lịch vệ sinh" (4 ảnh) và Lịch vệ sinh (`cleaning.photos`) là 2 nơi tách rời, luật trễ chỉ xem Lịch vệ sinh → NV nộp ở thẻ việc vẫn bị báo trễ. Giờ trigger `jobs_clean_sync` chép ảnh thẻ việc sang `cleaning`, `clean_report` tự hoàn tất thẻ việc (3–6 ảnh, trang yêu cầu 4). Dữ liệu từ 01/12 đã chép lại, nộp đúng ngày thì bỏ `late_at`. QL bắt nộp lại: xoá ảnh, giữ ngày nộp đầu. (2) Còn nợ việc `clreg:` / `clmake:` (kể cả bỏ lỡ trong 14 ngày) → `clean_gate()` trả `wait`, `v2/js/clean-gate.js` phủ kín màn hình với 5 ngày trống gần nhất; máy chủ chặn hoàn tất việc khác (`jobs_clean_gate`) và gửi báo cáo ngày (`daily_results_clean_gate`). QL, chế độ xem thử, việc được miễn bù: không khoá. Hết ngày trống trong 14 ngày: không khoá. Tắt: cài đặt `CLEAN_GATE` = false. (3) Đăng ký xong việc tự xong ngay (`cleaning_reg_done`), mỗi lần đăng ký chỉ xong 1 việc (trước đây 1 lần xong cả 3). Tin "không giao được cho ai" ghi tên người đã được giao đăng ký. Thử: `clean_gate_test.sql`, `ui/run27.mjs`. |
 | D152 | **📱 Gõ lưng iPhone gửi ảnh BI** (24/12, chủ quản). Phím tắt iPhone POST ảnh thô tới Edge `biphone` (không đăng nhập, mã trong header `ma`, bảng `bi_phones` chỉ lưu SHA-256, hàm `bi_phone_hit` kiểm mã + tối đa 80 ảnh / ngày). Mã chỉ gửi được ảnh, trả về 1 câu về chính ảnh đó (`phoneText`), chờ tối đa 25 giây rồi đọc tiếp ở nền. Tạo / xoá mã: `bi` mode `phone_new` `phone_list` `phone_off`, giao diện `v2/js/bi-phone.js` (hộp Úp ảnh BI và thẻ Số liệu trực tiếp). **Ảnh thi đua giữa ngày** (`_shared/phone-lib.ts`, web `doneDay` ở `bi.js`, sửa thì sửa cả 2): chụp trước 22:00 thì số tính tới hết hôm trước, tool ghi "Số lúc HH:MM"; bản tin sáng và ảnh xuất vẫn đòi ảnh sáng hôm sau. Bảng Realtime (`view = day`) không vào lũy kế; ảnh bị cắt hoặc target thấp bất thường thì giữ lại chờ QL. Kiểm thử `phone_test.mjs`, `bi_phone_test.sql`. |
 | D151 | **Sức khỏe: phần 7 ngày, đổi tên "Mốc thứ 2" thành MỤC TIÊU** (24/12, chủ quản). Doanh thu: ngày đạt = bán từ mức min × target tháng ÷ số ngày của tháng. Môn: có số = % lũy kế tăng, vượt số = tăng từ mức min ÷ số ngày (115% → 3,7%). OFF không làm đứt chuỗi. Cảnh báo: dự kiến < 140% **và** lũy kế < 90% **và** trống từ 3 ngày làm việc; kèm số lần nhận cam kết sáng môn đó trong tháng. Xem theo nhân viên / theo môn, nhân viên xem được cả siêu thị, quản lý có nút Nhắc. Môn trống lâu nhất lên đầu đề xuất cam kết sáng (`withDry`), danh sách gửi Telegram ngay sau 5 ảnh sáng (`streakText`). Kèm sửa: môn bị giao 2 lần khi `store_contest` trùng dòng; thẻ NV đọc sót quá nửa số môn thì đọc lại (tối đa 3 lần) | `v2/js/streak.js`, `v2/js/streak-lib.js` = `_shared/streak-lib.js` (2 bản giống hệt), `pages/health.js`, `_shared/{dayplan,dayplan-lib,pics-tg,bi}.ts`, migration 2170 (`streak_board`, `_streak_data`), test `streak_test.{mjs,sql}`, `day_tick_test.mjs`, `ui/run26.mjs` |
 | D150 | **Đánh giá Google: tin Telegram mỗi tối cho quản lý** (24/12, chủ quản). Mục `greview` trong `ITEMS` (21:40, đổi giờ ở Quản lý → Telegram): khách nhân viên báo từ lần gửi trước (đối chiếu tên với map, cảnh báo tên trùng tên nhân viên), số thật trên map, từng đánh giá mới (tên, sao, nội dung). **Chỉ gửi tin nhắn riêng**, không gửi nhóm (`cfgOf` / `privateChats`: bỏ id âm). `_shared/greview-tg.ts` soạn tin; SQL 002160: `greview_reviews`, `greview_put(tổng, sao, [đánh giá])` ghi số đọc từ Google (chỉ service_role, gửi lại không trùng), `greview_tg()` lấy số. Tới giờ mà chưa có số map hôm nay thì chờ tối đa 35 phút rồi gửi phần đang có. **Nguồn**: việc hẹn giờ của Claude trên máy chủ quản (21:20, ngoài repo) đọc trang quản lý Google rồi gọi `greview_put`; thư Google báo thiếu nhiều (24/12: map tăng 6, thư có 1), map mở không đăng nhập chỉ cho xem số tổng và 5 đánh giá. Google duyệt Business Profile API thì thay việc hẹn giờ bằng gọi API |
@@ -393,6 +394,14 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `_busy_need` | function | 002030_commit_gate.sql:20 |
 | `_busy_reset_off` | function | 001250_off_bcnb.sql:13 |
 | `_busy_thu` | function | 001590_busy_thursday.sql:12 |
+| `_clean_free` | function | 002190_clean_gate.sql:90 |
+| `_clean_from_job` | function | 002190_clean_gate.sql:11 |
+| `_clean_gate` | function | 002190_clean_gate.sql:113 |
+| `_clean_gate_report` | function | 002190_clean_gate.sql:127 |
+| `_clean_job_sync` | function | 002190_clean_gate.sql:29 |
+| `_clean_owe` | function | 002190_clean_gate.sql:80 |
+| `_clean_reg_done` | function | 002190_clean_gate.sql:66 |
+| `_clean_wait` | function | 002190_clean_gate.sql:95 |
 | `_combo_name` | function | 002000_vs_cuoi_ngay.sql:264 |
 | `_combo_pen` | function | 002000_vs_cuoi_ngay.sql:9 |
 | `_commit_achieve` | function | 001610_commit_track.sql:81 |
@@ -400,7 +409,7 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `_commit_check` | function | 001890_commit_min.sql:9 |
 | `_commit_due` | function | 002030_commit_gate.sql:178 |
 | `_commit_edit_min` | function | 001620_commit_lock.sql:8 |
-| `_commit_gate` | function | 002030_commit_gate.sql:266 |
+| `_commit_gate` | function | 002190_clean_gate.sql:142 |
 | `_commit_gate_report` | function | 002030_commit_gate.sql:279 |
 | `_commit_job` | function | 001980_combo_jobs.sql:302 |
 | `_commit_late` | function | 002030_commit_gate.sql:190 |
@@ -449,6 +458,7 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `_hrm_plan` | function | 001240_hrm_bookmarklet.sql:32 |
 | `_inactive_due` | function | 001490_inactive_accounts.sql:53 |
 | `_inactive_list` | function | 001490_inactive_accounts.sql:27 |
+| `_is_clean_job` | function | 002190_clean_gate.sql:5 |
 | `_is_pg` | function | 000910_pg_reports.sql:35 |
 | `_item_measure` | function | 000820_cumulative.sql:38 |
 | `_item_no_pen` | function | 000890_items_quick_violation_docs.sql:51 |
@@ -534,9 +544,10 @@ Tạo lại bằng `node supabase/scripts/fn-index.mjs` (tên file rút gọn: `
 | `check_hot_bonus` | function | 001410_star_bot.sql:88 |
 | `claim_admin` | function | 001110_admin_roles.sql:60 |
 | `clean_delete` | function | 000600_modules.sql:232 |
+| `clean_gate` | function | 002190_clean_gate.sql:100 |
 | `clean_reassign` | function | 000810_zone_staff_map.sql:26 |
 | `clean_register` | function | 000600_modules.sql:206 |
-| `clean_report` | function | 000600_modules.sql:218 |
+| `clean_report` | function | 002190_clean_gate.sql:45 |
 | `combo_submit` | function | 002000_vs_cuoi_ngay.sql:195 |
 | `commit_board` | function | 001840_staff_board.sql:55 |
 | `commit_delete` | function | 001600_commit_edit.sql:3 |
