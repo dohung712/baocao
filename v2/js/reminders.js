@@ -21,8 +21,8 @@ export async function renderReminders(go) {
   const [cum, fl] = await Promise.all([setting("CUM_MANUAL", false) === true ? rpc("cum_form", { p_staff: me }).catch(() => null) : null,rpc("flyer_todo", { p_staff: me, p_date: today }).catch(() => [])]);
   if (tok !== busy) return;
   const items = [], c0 = (cl.data || []).find((c) => c.clean_date === today), c1 = (cl.data || []).find((c) => c.clean_date === tm);
-  // D13: báo cáo vệ sinh theo lịch đăng ký là việc trong 🏠 Hôm nay (nộp 4 ảnh) — dải nhắc chỉ báo trước ngày mai
-  void c0;
+  // D153: nhắc tới khi có ảnh (nộp ở thẻ việc hay ở Lịch vệ sinh đều tính; ngày không có ca thì không có thẻ việc)
+  if (c0 && (c0.photos || []).length < 3) items.push(["cl" + today, `🧹 <b>Hôm nay bạn trực vệ sinh, chưa có ảnh.</b> Nộp 4 ảnh ở thẻ việc, hoặc bấm Mở rồi chọn ô hôm nay.`]);
   if (c1) items.push(["cl" + tm, `🧹 <b>Ngày mai (${dow(tm)} ${dmy(tm)}) bạn trực vệ sinh</b> theo lịch đăng ký — việc sẽ hiện ở 🏠 Hôm nay.`]);
   const done = new Set((ck.data || []).map((x) => x.zone_id));
   const mine = (zs.data || []).filter((z) => zoneStaff(z).includes(me) && !done.has(z.id));
