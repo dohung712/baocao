@@ -11,7 +11,7 @@ begin
   r := public.bi_phone_hit(h); perform pg_temp.ok(r ->> 'email' = 'bpq@x.vn' and (select n = 1 and d = public.vn_today() from public.bi_phones where key_hash = h), 'mã đúng ' || r::text);
   perform pg_temp.ok(public.bi_phone_hit(repeat('b', 64)) ->> 'err' = 'key', 'mã lạ');
   update public.bi_phones set n = 80 where key_hash = h; perform pg_temp.ok(public.bi_phone_hit(h) ->> 'err' = 'max', 'đủ 80 ảnh');
-  update public.bi_phones set d = d - 1 where key_hash = h; perform pg_temp.ok(public.bi_phone_hit(h) ? 'id' and (select n = 1 from public.bi_phones where key_hash = h), 'sang ngày đếm lại');
+  update public.bi_phones set d = d - 1 where key_hash = h; r := public.bi_phone_hit(h); perform pg_temp.ok(r ? 'id' and (select n = 1 from public.bi_phones where key_hash = h), 'sang ngày đếm lại');
   update public.memberships set active = false where email = 'bpq@x.vn'; perform pg_temp.ok(public.bi_phone_hit(h) ->> 'err' = 'key', 'người tạo đã nghỉ');
   update public.memberships set active = true where email = 'bpq@x.vn'; update public.bi_phones set off_at = now() where key_hash = h; perform pg_temp.ok(public.bi_phone_hit(h) ->> 'err' = 'key', 'máy đã xoá');
   perform pg_temp.ok(not has_function_privilege('authenticated', 'public.bi_phone_hit(text)', 'execute') and not has_function_privilege('anon', 'public.bi_phone_hit(text)', 'execute'), 'chỉ máy chủ gọi');
