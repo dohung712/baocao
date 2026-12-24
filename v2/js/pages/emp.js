@@ -169,7 +169,7 @@ function storeBlock() {
   const today = vnToday(), yesterday = addDays(today, -1), chs = myChs(), goal = revGoal();
   if (!chs.some((c) => D.bi.rev?.[c])) return "";
   const mon = (c) => { const m = monOf(D.bi, c, today); if (!m || !(m.giu.length + m.keo.length)) return "";
-    return `<section class="hn-card"><div class="hn-h"><h2>Môn ${CHN[c]} cần đẩy</h2><span${m.through < yesterday ? ' class="warn"' : ""}>${lateNote(m.through, yesterday)}</span></div>
+    return `<section class="hn-card"><div class="hn-h"><h2>Môn ${CHN[c]} cần đẩy</h2><span${m.through < yesterday ? ' class="warn"' : ""}>${lateNote(m.through, yesterday, m.live)}</span></div>
       ${m.giu.length ? `<h4>Giữ trên 100%</h4>${m.giu.slice(0, 2).map(monRow).join("")}` : ""}${m.keo.length ? `<h4>Kéo lên 100%</h4>${m.keo.slice(0, 3).map(monRow).join("")}` : ""}
       <div class="hn-foot"><button type="button" class="hn-link" data-go="td">Xem tất cả môn</button></div></section>`; };
   return `<div class="hn-goals${chs.length < 2 ? " one" : ""}">${chs.map((c) => storeCard(c, D.bi, goal)).join("")}</div>${chs.map(mon).join("")}`;

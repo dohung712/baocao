@@ -22,7 +22,7 @@ export async function loadPeople() {
 }
 
 // ---------- khối dùng chung ----------
-const conNote = (m, y) => `<span${m.through < y ? ' class="warn"' : ""}>${lateNote(m.through, y)}</span>`;
+const conNote = (m, y) => `<span${m.through < y ? ' class="warn"' : ""}>${lateNote(m.through, y, m.live)}</span>`;
 const amt = (x, v) => (x.qty ? String(v).replace(".", ",") : tr(v));
 // D130: mỗi môn 1 thanh màu, cột phải = số cần bán
 const need = (x) => ({ sub: `Đã ${amt(x, x.actual)} / ${amt(x, x.target)}`, act: x.g === "chac" ? ["Đủ", "giữ nhịp"] : x.g === "giu" ? [amt(x, x.need), "giữ hôm nay"] : [amt(x, x.per), "cần mỗi ngày"] });
