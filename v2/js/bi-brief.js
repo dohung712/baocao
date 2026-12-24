@@ -88,8 +88,9 @@ export function briefParts(bi, now = Date.now(), opt = {}) {
   // 🏁 Thi đua toàn siêu thị
   if (rows.length) {
     const ok = rows.filter((r) => num(r.forecast) !== null && Number(r.forecast) >= 100).length, done = rows.filter((r) => Number(r.rate_month) >= 100).length;
+    const live = bi?.contest ? Object.values(bi.contest).map((r) => r.live).filter(Boolean).sort().pop() : null;
     const thr = bi?.contest ? Object.values(bi.contest).map((r) => r.data_through).filter(Boolean).sort().pop() : null;
-    lines.push(`🏁 Thi đua toàn siêu thị${thr ? ` (tới hết ${dm(thr)})` : ""}: ${ok}/${rows.length} môn dự kiến ≥ 100%${done ? ` · đã đạt ${done}` : ""}`);
+    lines.push(`🏁 Thi đua toàn siêu thị${live ? ` (lúc ${hm(live)})` : thr ? ` (tới hết ${dm(thr)})` : ""}: ${ok}/${rows.length} môn dự kiến ≥ 100%${done ? ` · đã đạt ${done}` : ""}`);
     const near = rows.filter((r) => num(r.forecast) !== null && Number(r.forecast) >= 70 && Number(r.forecast) < 100).sort((a, b) => b.forecast - a.forecast).slice(0, 4);
     const weak = rows.filter((r) => num(r.forecast) !== null && Number(r.forecast) < 70).sort((a, b) => a.forecast - b.forecast).slice(0, 2);
     const left = (r) => Math.max(0, Number(r.target) - Number(r.actual));

@@ -12,6 +12,12 @@ import { ocrNums, verifyPending } from "./bi-ocr.js";
 const COLS = "id,file_id,name,url,kind,channel,staff_id,captured_at,data_through,month,data,status,error,processed_at";
 const CH = { TGD: "TGDĐ", AAR: "Topzone" };
 const n = (x) => (x === null || x === undefined || x === "" || isNaN(Number(x)) ? null : Number(x));
+// D152 Ảnh thi đua chụp ngay trong ngày (trước 22:00): ngày đó chưa xong nên tính số tới hết hôm trước. Máy chủ giống hệt: _shared/phone-lib.ts
+export function doneDay(through, capIso) {
+  const t = String(through || ""); if (!t) return null;
+  const cap = capIso ? new Date(Date.parse(capIso) + 7 * 36e5).toISOString() : "";
+  return cap.slice(0, 10) === t && cap.slice(11, 16) < "22:00" && t.slice(8) !== "01" ? new Date(Date.parse(t + "T00:00:00Z") - 864e5).toISOString().slice(0, 10) : t;
+}
 const newer = (a, b) => (a.data_through || "") > (b.data_through || "") || ((a.data_through || "") === (b.data_through || "") && (a.captured_at || "") > (b.captured_at || ""));
 
 // Số ngày còn lại trong tháng khi không có ảnh BI: tính theo lịch (hôm nay vẫn còn bán)
@@ -65,14 +71,15 @@ export async function loadBi(asOf = null, recent = 0) {   // recent: chỉ lấy
     total = plan(a, t, chs[0].el, chs[0].tot, fc);
   }
   const days = chs[0] ? { el: chs[0].el, tot: chs[0].tot, left: chs[0].left } : (() => { const c = calDays(); return { el: c.el, tot: c.tot, left: c.tot - c.el }; })();
-  const through = [...Object.values(rev), ...Object.values(contest)].map((r) => r.data_through).filter(Boolean).sort().pop() || null;
+  const isLive = (r) => doneDay(r.data_through, r.captured_at) !== r.data_through;
+  const through = [...Object.values(rev), ...Object.values(contest)].map((r) => (r.kind === "store_contest" ? doneDay(r.data_through, r.captured_at) : r.data_through)).filter(Boolean).sort().pop() || null;
   const maxOf = (rows, k) => rows.map((r) => r[k]).filter(Boolean).sort().pop() || null;
   // 30/11/2026: ảnh số nghi sai (giữ lại, chờ QL xem) · ảnh 3 ngày gần đây chưa so Tesseract
   const held = ok.filter((r) => r.data?._check?.hold);
   // D127: ảnh thi đua đọc ra 0 môn mà chưa có ảnh nào mới hơn thay → đưa vào danh sách lỗi để có nút Đọc lại
   const blank = inM.filter((r) => r.kind === "store_contest" && r.channel && !(r.data?.programs || []).length && (!contest[r.channel] || newer(r, contest[r.channel]))).map((r) => ({ ...r, error: "Chưa đọc được môn nào, bấm Đọc lại" }));
   const since = Date.now() - 3 * 864e5, toVerify = ok.filter((r) => ["store_revenue", "store_contest", "staff_card"].includes(r.kind) && !r.data?._check?.ocr && Date.parse(r.processed_at) > since);
-  return { asOf, dates, day: dayFrom(ok, asOf || vd(new Date().toISOString())), contestRows: contestRowsFrom(contest, days), month, rev: P, total, contest, cards: [...cards.values()], errors: [...(data || []).filter((r) => r.status === "error"), ...blank], count: (data || []).length, days, through, held, toVerify,
+  return { asOf, dates, day: dayFrom(ok, asOf || vd(new Date().toISOString())), contestRows: contestRowsFrom(contest, days), month, rev: P, total, contest: Object.fromEntries(Object.entries(contest).map(([c, r]) => [c, isLive(r) ? { ...r, data_through: doneDay(r.data_through, r.captured_at), live: r.captured_at } : r])), cards: [...cards.values()], errors: [...(data || []).filter((r) => r.status === "error"), ...blank], count: (data || []).length, days, through, held, toVerify,
     last: (data || [])[0]?.processed_at || null,
     // thời gian cập nhật: tool đọc ảnh lúc (processed_at) · BI chụp / cập nhật lúc (captured_at)
     revAt: maxOf(Object.values(rev), "processed_at"), revCap: maxOf(Object.values(rev), "captured_at"),
@@ -102,7 +109,7 @@ export function dayHtml(bi) {
 const nk = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/\s+/g, " ").trim();
 const rr1 = (x) => Math.round(x * 10) / 10;
 function contestRowsFrom(contest, days) {
-  const out = [], sum = new Map(), el = days?.el, tot = days?.tot;
+  const out = [], sum = new Map(), el = days?.el, tot = days?.tot, live = Object.values(contest).some((r) => doneDay(r.data_through, r.captured_at) !== r.data_through);
   for (const ch of ["TGD", "AAR"]) {
     const r = contest[ch]; if (!r) continue;
     for (const p of r.data?.programs || []) {
@@ -110,12 +117,12 @@ function contestRowsFrom(contest, days) {
       const type = p.unit === "SL" ? "SỐ LƯỢNG" : "DOANH THU", actual = n(p.actual) ?? 0, target = n(p.target) ?? 0;
       const rate = n(p.pct) ?? (target ? (actual * 100) / target : 0), fc = n(p.forecast) ?? (el && tot ? (rate * tot) / el : rate);
       out.push({ name, type, actual, target, rate_month: rr1(rate), forecast: rr1(fc), rank: p.rank ? String(p.rank) : "-", branch: ch, updated_at: r.processed_at });
-      const k = nk(name) + "|" + type, s = sum.get(k) || { name, type, actual: 0, target: 0, fc: [] };
-      s.actual += actual; s.target += target; s.fc.push(fc); sum.set(k, s);
+      const k = nk(name) + "|" + type, s = sum.get(k) || { name, type, actual: 0, target: 0, fc: [], fw: 0 };
+      s.actual += actual; s.target += target; s.fc.push(fc); s.fw += fc * target; sum.set(k, s);
     }
   }
   for (const s of sum.values()) {
-    const rate = s.target ? (s.actual * 100) / s.target : 0, fc = s.target ? (el && tot ? (rate * tot) / el : s.fc.reduce((a, b) => a + b, 0) / s.fc.length) : 0;
+    const rate = s.target ? (s.actual * 100) / s.target : 0, fc = s.target ? (live ? s.fw / s.target : el && tot ? (rate * tot) / el : s.fc.reduce((a, b) => a + b, 0) / s.fc.length) : 0;
     out.push({ name: s.name, type: s.type, actual: Math.round(s.actual * 100) / 100, target: Math.round(s.target * 100) / 100, rate_month: rr1(rate), forecast: rr1(fc), rank: "-", branch: "TỔNG" });
   }
   return out;

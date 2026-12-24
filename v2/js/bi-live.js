@@ -37,7 +37,7 @@ export function liveAgentCard(el, opt = {}) {
     <p class="tiny muted lv-how">Chụp màn hình BI (Doanh thu · Thi đua · Thẻ NV) bất cứ lúc nào trong ngày → bấm Úp ảnh → AI đọc ngay, bản tin bên dưới tự cập nhật.</p>
     <div class="lv-warn" data-lv-warn hidden></div>
     <pre class="lv-brief" data-lv-text>Đang đọc số BI…</pre>
-    <div class="lv-bar"><button class="btn small" type="button" data-lv="copy">📋 Chép bản tin</button><button class="btn small" type="button" data-lv="sync">📥 Đọc ảnh trong Drive</button><button class="btn small ghost" type="button" data-lv="refresh">🔄 Làm mới</button><span class="small muted" data-lv-msg></span></div>
+    <div class="lv-bar"><button class="btn small" type="button" data-lv="copy">📋 Chép bản tin</button><button class="btn small" type="button" data-lv="phone">📱 Gõ lưng iPhone</button><button class="btn small" type="button" data-lv="sync">📥 Đọc ảnh trong Drive</button><button class="btn small ghost" type="button" data-lv="refresh">🔄 Làm mới</button><span class="small muted" data-lv-msg></span></div>
     <div class="tiny muted lv-ai" data-lv-ai></div>
     <details class="lv-ck"><summary class="small">✅ Bảng kiểm: số tới hết hôm qua đã vào đủ chưa</summary><div data-lv-ck><span class="small muted">Đang kiểm…</span></div></details></div>`;
   const q = (s) => el.querySelector(s), msg = (t) => { const m = q("[data-lv-msg]"); if (m) m.textContent = t || ""; };
@@ -84,6 +84,7 @@ export function liveAgentCard(el, opt = {}) {
   el.onclick = async (e) => {
     const b = e.target.closest("[data-lv]"); if (!b) return;
     const k = b.dataset.lv;
+    if (k === "phone") { try { await (await import("./bi-phone.js")).openBiPhone(); } catch (x) { toast(errMsg(x)); } return; }
     if (k === "copy") { const t = cur ? parts().text : ""; if (!t) return toast("Chưa có bản tin"); toast((await copyText(t)) ? "Đã chép bản tin" : "Không chép được"); return; }
     if (k === "refresh") { b.disabled = true; msg("Đang làm mới…"); await refresh(true); msg(""); b.disabled = false; return; }
     if (k === "up") {
