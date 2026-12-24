@@ -19,7 +19,7 @@ function monCard(ch, bi, today, yesterday) {
   const m = monOf(bi, ch, today);
   if (!m) return `<article class="hn-card"><div class="hn-h"><h3>${CHN[ch]}</h3></div><p class="hn-none">Chưa đọc được ảnh Thi đua ${CHN[ch]} tháng này.</p></article>`;
   const giu = m.giu.slice(0, 3), keo = m.keo.slice(0, 3), old = m.through < yesterday;
-  return `<article class="hn-card"><div class="hn-h"><h3>${CHN[ch]}</h3><span${old ? ' class="warn"' : ""}>${lateNote(m.through, yesterday)}</span></div>
+  return `<article class="hn-card"><div class="hn-h"><h3>${CHN[ch]}</h3><span${old ? ' class="warn"' : ""}>${lateNote(m.through, yesterday, m.live)}</span></div>
     ${giu.length ? `<h4>Giữ trên 100%</h4>${giu.map(monRow).join("")}` : ""}
     ${keo.length ? `<h4>Kéo lên 100%</h4>${keo.map(monRow).join("")}` : ""}
     ${giu.length + keo.length ? "" : '<p class="hn-none">Hôm nay không có môn nào sát mốc 100%.</p>'}
