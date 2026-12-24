@@ -10,6 +10,7 @@ import { morningMail } from "../_shared/morning.ts";
 import { hideKey, tgFetch } from "../_shared/common.ts";   // D149
 import { exportImages } from "../_shared/exports.ts";   // D132
 import { PICS, callSelf, picsDue, picsFail, picsJob, picsRun, type To } from "../_shared/pics-tg.ts";   // D135
+import { GR, grWait, greviewMsg, privateChats } from "../_shared/greview-tg.ts";   // D150
 
 const URL_BASE = Deno.env.get("SUPABASE_URL")!;
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -85,6 +86,7 @@ export const ITEMS: Record<string, { label: string; freq: string; time: string; 
   jobday: { label: "📋 Công việc trong ngày theo hạng mục (đã nộp, chưa nộp, số ảnh, số lần trễ)", freq: "daily", time: "22:20", on: true },
   dayshot: { label: "🖼️ Ảnh tổng kết ngày mỗi siêu thị (thẻ việc · cam kết · xếp hạng NV + PG) — gửi ảnh Telegram, báo QL + NV / PG", freq: "daily", time: "22:00", on: true },
   pics5: { label: "🖼️ 5 ảnh sáng (doanh thu · thi đua TGDĐ · thi đua Topzone · nhân viên và xếp hạng · mốc thứ 2): gửi khi đủ số BI hôm qua, trễ nhất 09:30 gửi phần đang có (giờ ở đây là giờ sớm nhất)", freq: "daily", time: "06:00", on: true },
+  greview: { label: "⭐ Đánh giá Google Topzone: nhân viên báo, số thật trên map, ai viết gì (chỉ gửi tin nhắn riêng, không gửi nhóm)", freq: "daily", time: "21:40", on: true },
   jobweek: { label: "📋 Tổng kết công việc tuần theo hạng mục (gửi CN: tuần này · ngày khác: tuần trước)", freq: "weekly", time: "09:05", dow: 1, on: true },
   shiftcheck: { label: "⚠️ Lịch ca trùng lịch bận / OFF (gửi ngay khi tool đọc file lịch ca mới)", freq: "daily", time: "00:00", on: true },
   jobdue: { label: "⏰ Nhắc công việc sắp tới hạn / quá hạn chưa nộp ảnh (gửi ngay lúc tới giờ; số phút trước hạn: JOB_REMIND_BEFORE_MIN)", freq: "daily", time: "00:00", on: true },
@@ -143,6 +145,7 @@ async function compose(kind: string, date: string, cfg: Record<string, any>, opt
     const l = [...c.missing, ...c.oldCards];
     return { text: `🖼️ 5 ảnh sáng: Doanh thu · Thi đua TGDĐ · Thi đua Topzone · Nhân viên và xếp hạng · Mốc thứ 2.\n${l.length ? "Đang thiếu số hôm qua: " + l.join(", ") + "." : "Đã đủ số hôm qua."}\nXem ảnh: vào Sức khỏe, bấm Tải 5 ảnh.`, period: date };
   }
+  if (kind === GR) return { text: greviewMsg(await rpc("greview_tg"), date, APP_URL), period: date };   // D150: luôn là số tới lúc bấm
   if (kind === "jobday") { const [j, p] = await Promise.all([loadJobs(date, date), loadPush(date).catch(() => undefined)]); return { text: jobDayMsg(store, date, j.jobs, j.types, names, p, j.combo), period: date }; }
   if (kind === "shiftcheck") {   // gửi thử: đối chiếu lịch ca đang có 14 ngày tới với lịch bận
     const list = await rpc("_shift_conflicts", { p_from: date, p_to: addDays(date, 13) });
@@ -265,6 +268,12 @@ async function sendAll(text: string, cfg: Record<string, any>) {
   }
   return chats.length;
 }
+// D150: Đánh giá Google có tên khách và tên từng nhân viên nên chỉ gửi tin nhắn riêng
+const cfgOf = (kind: string, cfg: Record<string, any>) => {
+  if (kind !== GR) return cfg;
+  const chats = privateChats(cfg); if (!chats.length) throw new Error("Chưa có tin nhắn riêng nào trong nơi nhận Telegram.");
+  return { ...cfg, NOTIFY_CHAT_IDS: chats };
+};
 async function picsTo(cfg: Record<string, any>): Promise<To> {   // D135
   const [token, secret] = await Promise.all([privateSetting("TELEGRAM_BOT_TOKEN"), privateSetting("CRON_SECRET")]), chats: string[] = Array.isArray(cfg.NOTIFY_CHAT_IDS) ? cfg.NOTIFY_CHAT_IDS.map(String).filter(Boolean) : [];
   if (!token || !chats.length) throw new Error("Chưa cài bot / nơi nhận Telegram.");
@@ -382,8 +391,9 @@ async function tick() {
       continue;
     }
     try {
+      if (it.id === GR && grWait(await rpc("greview_tg"), now.date, now.hm, it.time)) continue;   // D150: chờ số map của hôm nay
       const m = await compose(it.id, now.date, cfg);
-      if (m.text) await sendAll(m.text, cfg);
+      if (m.text) await sendAll(m.text, cfgOf(it.id, cfg));
       await log(it.id, period, true, m.text ? "auto" : "không có nội dung");
       done.push(it.id);
     } catch (e) { await log(it.id + "-error", period + " " + now.hm, false, String((e as Error).message)); }
@@ -431,7 +441,7 @@ Deno.serve(async (req) => {
       return json({ status: "success", message: `Đã gửi ${r.length} ảnh tới ${chats.length} nơi nhận.` });
     }
     if (mode === "send") {
-      const msg = await compose(kind, date, cfg, opt); if (!msg.text) throw new Error("Đầu mục này hôm nay không có nội dung để gửi."); const n = await sendAll(msg.text, cfg);
+      const msg = await compose(kind, date, cfg, opt); if (!msg.text) throw new Error("Đầu mục này hôm nay không có nội dung để gửi."); const n = await sendAll(msg.text, cfgOf(kind, cfg));
       await log("manual", kind + " " + msg.period, true, m.email);
       return json({ status: "success", message: `Đã gửi tới ${n} nơi nhận.` });
     }

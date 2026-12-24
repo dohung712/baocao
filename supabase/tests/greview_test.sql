@@ -83,5 +83,20 @@ begin
   perform pg_temp.ok(public.greview_export() -> 'stat' is not null, 'ảnh sáng');
   perform pg_temp.ok(not has_function_privilege('anon', 'public.greview_mine()', 'execute') and not has_function_privilege('authenticated', 'public.greview_export()', 'execute') and not has_function_privilege('authenticated', 'public._greview_stat()', 'execute'), 'quyền gọi hàm');
   perform pg_temp.ok(not has_table_privilege('authenticated', 'public.greview_custs', 'select') and not has_table_privilege('anon', 'public.greview_custs', 'select'), 'số điện thoại khách không đọc thẳng được');
+  -- D150: số đọc từ Google và tin Telegram
+  delete from public.greview_reviews; delete from public.notify_log where kind = 'greview';
+  r := public.greview_put(103, 4.6, jsonb_build_array(jsonb_build_object('author', ' Bưởi  Mẫu ', 'stars', 5, 'body', 'Câu thử...', 'posted', t - 1, 'src', 'mail'), jsonb_build_object('author', 'Lan', 'stars', '9', 'posted', t, 'src', 'web'), jsonb_build_object('author', '', 'posted', t), jsonb_build_object('author', 'X', 'posted', 'hôm qua'), jsonb_build_object('author', 'Y', 'posted', t + 2)));
+  perform pg_temp.ok((r ->> 'new')::int = 2 and (r ->> 'bad')::int = 3, 'ghi đánh giá ' || r::text);
+  perform pg_temp.ok((select total = 103 and rating = 4.6 and updated_by = 'Google' from public.greview_days where d = t), 'số map hôm nay');
+  r := public.greview_put(null, null, jsonb_build_array(jsonb_build_object('author', 'bưởi mẫu', 'stars', 5, 'body', 'Câu thử thứ nhất, đủ cả câu', 'posted', t - 3, 'src', 'web')));
+  perform pg_temp.ok((r ->> 'old')::int = 1 and (select count(*) from public.greview_reviews) = 2 and (select body from public.greview_reviews where author = 'Bưởi Mẫu') = 'Câu thử thứ nhất, đủ cả câu' and (select total from public.greview_days where d = t) = 103, 'trùng thì giữ nội dung dài hơn, không đụng số tổng');
+  perform pg_temp.fails('select public.greview_put(900, 4.5)', '%Lệch%'); perform pg_temp.fails('select public.greview_put(103, null)', '%không hợp lệ%'); perform pg_temp.fails('select public.greview_put(103, 4.5, ''{}'')', '%không hợp lệ%');
+  delete from public.greview_claims; insert into public.greview_claims(staff_id, d, name, at) values ('gr1', t, 'Buoi mau', now()), ('gr1', t - 2, 'Cũ', now() - interval '3 days');
+  r := public.greview_tg();
+  perform pg_temp.ok((r #>> '{map,total}')::int = 103 and (r #>> '{map,prev}')::int = 80 and jsonb_array_length(r -> 'claims') = 1 and jsonb_array_length(r -> 'revs') = 2 and (r ->> 'wait')::int = 2 and r -> 'recent' @> '["Bưởi Mẫu"]', 'số cho tin ' || r::text);
+  insert into public.notify_log(kind, period, ok, detail, sent_at) values ('greview', 'thu', true, '', now() + interval '1 minute');
+  r := public.greview_tg(); perform pg_temp.ok(jsonb_array_length(r -> 'claims') = 0 and jsonb_array_length(r -> 'revs') = 0, 'đã gửi rồi thì không báo lại');
+  perform pg_temp.ok(not has_function_privilege('authenticated', 'public.greview_tg()', 'execute') and not has_function_privilege('anon', 'public.greview_put(int,numeric,jsonb)', 'execute') and not has_function_privilege('authenticated', 'public.greview_put(int,numeric,jsonb)', 'execute') and has_function_privilege('service_role', 'public.greview_put(int,numeric,jsonb)', 'execute')
+    and not has_table_privilege('authenticated', 'public.greview_reviews', 'select') and not has_table_privilege('anon', 'public.greview_reviews', 'select'), 'quyền D150');
 end $$;
 rollback;

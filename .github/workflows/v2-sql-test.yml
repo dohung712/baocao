@@ -41,6 +41,7 @@ jobs:
           node --experimental-strip-types --no-warnings supabase/tests/week_test.mjs
           node --experimental-strip-types --no-warnings supabase/tests/english_lib_test.mjs
           node --experimental-strip-types --no-warnings supabase/tests/greview_test.mjs
+          node --experimental-strip-types --no-warnings supabase/tests/greview_tg_test.mjs
           node --experimental-strip-types --no-warnings supabase/tests/export_test.mjs
           node --experimental-strip-types --no-warnings supabase/tests/pics_test.mjs
           node --experimental-strip-types --no-warnings supabase/tests/morning_test.mjs
