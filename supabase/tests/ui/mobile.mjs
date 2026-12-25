@@ -24,7 +24,7 @@ for (const [name, vp] of [["6.5in-412", { width: 412, height: 915 }], ["6.1in-39
     await p.screenshot({ path: `${OUT}/${name}-report-view.png` });
     // gửi báo cáo khi chưa nhập DT → phải báo thiếu
     const rev = await p.$("#xRev"); if (rev) { await rev.fill(""); await p.click("#btnSend"); await p.waitForTimeout(600); console.log("thiếu DT:", await p.textContent("#toast")); await rev.fill("35"); await p.waitForTimeout(300); }
-    await p.click("#btnSend"); await p.waitForTimeout(2500);
+    if (await p.$("[data-ld=n]")) await p.fill("[data-ld=n]", "0"); await p.click("#btnSend"); await p.waitForTimeout(2500);
     await p.screenshot({ path: `${OUT}/${name}-done.png` });
     const dl = p.waitForEvent("download", { timeout: 8000 }).catch(() => null);
     await p.click("#doneImg"); const d = await dl;

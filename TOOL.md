@@ -46,6 +46,7 @@ B16 · Số liệu BI từ ảnh chụp · common.ts, js/bi.js
 B16b · Duyệt số BI của NV trước khi nối vào bảng điểm · js/bi-approve.js, pages/store.js
 B16c · Tự cập nhật số BI của NV (bỏ bước duyệt, 23/11/2026) · js/bi.js, js/bi-approve.js
 B16d · Phân tích từng NV theo thẻ BI · js/staff-insight.js, js/bi.js
+D156 · 📝 Báo cáo cuối ngày: tổng quan từng NV · lib-day.js, day-note.js
 
 ## docs/tool/cam-ket.md: Cam kết, vòng cam kết, trọng tâm
 D30 · 🏆 Trợ Lý top 1 · _shared/top1.ts, pages/top1.js

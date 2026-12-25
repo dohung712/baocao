@@ -17,7 +17,7 @@ await p.waitForSelector("#app:not([hidden])", { timeout: 30000 }); await p.waitF
 const ins = await p.$$("input.actual"); for (const i of ins) await i.fill("");
 if (ins[0]) await ins[0].fill("3");
 await p.click("#btnSend"); await p.waitForTimeout(500); console.log("chưa nhập DT:", await p.textContent("#toast"));
-await p.fill("#xRev", "0"); await p.waitForTimeout(800); await p.click("#btnSend"); await p.waitForTimeout(2500);
+await p.fill("#xRev", "0"); await p.waitForTimeout(800); if (await p.$("[data-ld=n]")) await p.fill("[data-ld=n]", "0"); await p.click("#btnSend"); await p.waitForTimeout(2500);
 console.log("gửi:", await p.$("#doneImg") ? "OK (có nút ảnh)" : "KHÔNG");
 const dl = p.waitForEvent("download", { timeout: 8000 }).catch(() => null); await p.click("#doneImg"); const d = await dl;
 if (d) { await d.saveAs(`${OUT}/report.png`); console.log("ảnh:", d.suggestedFilename()); } else console.log("không tải ảnh, toast:", await p.textContent("#toast"));

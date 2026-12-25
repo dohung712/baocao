@@ -12,7 +12,7 @@ echo "▶ JS syntax";  for f in ../../v2/js/*.js ../../v2/js/pages/*.js; do node
 echo "▶ DB dựng lại + migrations"; bash reset_local.sh 2>&1 | grep -E "ERROR|ready" || true
 echo "▶ So với luật bản cũ"; node compare_legacy.mjs | tail -1
 P="psql -h /tmp -p 5433 -U postgres -d t1 -q -v ON_ERROR_STOP=1"
-for t in rls_test.sql modules_test.sql scoring_test.sql x3_test.sql hot_test.sql tiktok_test.sql fund_test.sql tasks_test.sql zones_test.sql cum_test.sql todo_test.sql rank_test.sql flyer_test.sql commit_test.sql remind_test.sql combo_test.sql vscn_test.sql greview_test.sql english_test.sql lock_rank_test.sql staff_lock_test.sql; do
+for t in rls_test.sql modules_test.sql scoring_test.sql x3_test.sql hot_test.sql tiktok_test.sql fund_test.sql tasks_test.sql zones_test.sql cum_test.sql todo_test.sql rank_test.sql flyer_test.sql commit_test.sql remind_test.sql combo_test.sql vscn_test.sql greview_test.sql english_test.sql lock_rank_test.sql staff_lock_test.sql day_report_test.sql; do
   if $P -f $t > /tmp/$t.out 2>&1; then echo "  ✓ $t"; else echo "  ✗ $t"; tail -5 /tmp/$t.out; exit 1; fi
 done
 echo "▶ Khuôn tóm tắt công việc (AI)"; node --experimental-strip-types --no-warnings ai_summary_test.mjs
@@ -22,6 +22,7 @@ echo "▶ Tiếng Anh Topzone: 30 bài, chấm, ra đề (D139)"; node --experim
 echo "▶ Chuỗi 7 ngày (D151)"; node --no-warnings streak_test.mjs
 echo "▶ Ảnh BI đọc sẵn + bản tin Gmail sáng (D127)"; node --experimental-strip-types --no-warnings morning_test.mjs
 echo "▶ Trang Sức khỏe (D128)"; node health_test.mjs
+echo "▶ Báo cáo cuối ngày (D156)"; node day_report_test.mjs
 echo "▶ sw.js mở lại tool cũ 1 lần (D149)"; node sw_test.mjs
 echo "▶ Nút Tải 5 ảnh (D134)"; node --experimental-strip-types --no-warnings export_test.mjs
 echo "▶ 5 ảnh sáng qua Telegram (D135)"; node --experimental-strip-types --no-warnings pics_test.mjs

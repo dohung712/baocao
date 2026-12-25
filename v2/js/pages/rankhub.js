@@ -6,8 +6,8 @@ import { toolOn } from "../tools.js";
 
 const TABS = [["score", "🏅 Điểm", () => import("./score.js")], ["ranking", "⭐ Sao", () => import("./ranking.js")], ["me", "👤 Của tôi", () => import("./me.js")], ["commit", "🎯 Cam kết", () => import("./commit.js")], ["race", "🏁 Agent", () => import("./race.js")], ["nvtrack", "👥 Chi tiết NV", () => import("./staff-track.js")]];   // D55: tải khi mở
 // D124: với QL trang này là tab "Nhân viên" — gom xếp hạng, chi tiết, cam kết, doanh thu NV tự báo
-const MGR_TABS = [["score", "Điểm thưởng"], ["minset", "Mức min"], ["nvtrack", "Từng người"], ["commit", "Cam kết"], ["selfrev", "Tự báo"], ["ranking", "Sao"], ["race", "Agent"]];
-const MGR_MOD = { selfrev: () => import("./selfrev.js"), minset: () => import("./minset.js") };
+const MGR_TABS = [["dayrep", "Báo cáo ngày"], ["score", "Điểm thưởng"], ["minset", "Mức min"], ["nvtrack", "Từng người"], ["commit", "Cam kết"], ["selfrev", "Tự báo"], ["ranking", "Sao"], ["race", "Agent"]];
+const MGR_MOD = { dayrep: () => import("./day-report.js"), selfrev: () => import("./selfrev.js"), minset: () => import("./minset.js") };
 const tabsNow = () => (isManager() ? MGR_TABS.map(([id, l]) => [id, l, TABS.find(([x]) => x === id)?.[2] || MGR_MOD[id]]) : TABS).filter(([id]) => toolOn(id) && !isHidden(id));
 export const anyOpen = () => TABS.some(([id]) => !isHidden(id));
 let sub = null;

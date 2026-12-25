@@ -94,7 +94,7 @@
 | `_jobs_lock_shift` | function | 001160_rt_v2.sql:13 |
 | `_keep_one_owner` | function | 000830_manager_owner.sql:8 |
 | `_late_auto` | function | 001980_combo_jobs.sql:325 |
-| `_lock_area` | function | 002200_staff_lock.sql:29 |
+| `_lock_area` | function | 002210_day_report.sql:102 |
 | `_lock_clear` | function | 002200_staff_lock.sql:184 |
 | `_lock_excuse` | function | 002200_staff_lock.sql:89 |
 | `_lock_has` | function | 002200_staff_lock.sql:23 |
@@ -107,6 +107,7 @@
 | `_member_for_staff` | function | 000600_modules.sql:125 |
 | `_memberships_guard` | function | 001110_admin_roles.sql:35 |
 | `_mins_txt` | function | 000940_jobs.sql:132 |
+| `_miss_days` | function | 002210_day_report.sql:16 |
 | `_mtk_job_sync` | function | 001770_mtk_full.sql:50 |
 | `_mtk_job_text` | function | 001770_mtk_full.sql:42 |
 | `_mtk_mine` | function | 001750_mtk_field.sql:16 |
@@ -199,7 +200,10 @@
 | `current_streaks` | function | 000400_notify.sql:6 |
 | `day_commit_report` | function | 002030_commit_gate.sql:294 |
 | `day_commit_save` | function | 002030_commit_gate.sql:315 |
+| `day_note_get` | function | 002210_day_report.sql:25 |
+| `day_note_save` | function | 002210_day_report.sql:34 |
 | `day_shot_list` | function | 001990_day_shots.sql:15 |
+| `day_sum` | function | 002210_day_report.sql:54 |
 | `delete_rating` | function | 000700_scoring.sql:297 |
 | `delete_report_day` | function | 000200_logic.sql:284 |
 | `delete_result` | function | 000200_logic.sql:296 |
@@ -403,6 +407,7 @@
 | `commitments` | table | 001280_commit.sql:20 |
 | `daily_results` | table | 000100_core.sql:40 |
 | `day_commits` | table | 002020_day_commit.sql:3 |
+| `day_notes` | table | 002210_day_report.sql:5 |
 | `day_shots` | table | 001990_day_shots.sql:4 |
 | `en_cards` | table | 002100_english_recall.sql:6 |
 | `en_days` | table | 002070_english.sql:5 |

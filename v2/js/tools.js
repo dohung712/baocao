@@ -30,6 +30,7 @@ const LIST = [
   ["super", "⚡", "Điều hành chi tiết", 0, "dieu hanh chi tiet ai line fanpage bao cao", P("super")],
   ["board0", "🏠", "Bảng điều hành (cũ)", 0, "bang dieu hanh cu ghim", P("board0")],
   ["mine", "🙋", "Việc của tôi", 0, "viec cua toi ca nhan nop anh lich ca", P("mine")],
+  ["dayrep", "📝", "Báo cáo ngày của từng nhân viên", 1, "bao cao cuoi ngay tong quan tung nhan vien cam ket giai trinh mon do tim khach viec", P("dayrep")],
   ["selfrev", "👥", "NV tự báo doanh thu (số tạm)", 1, "doanh thu nhan vien tu bao cuoi ngay so tam chua bao lech bi", P("selfrev")],
   ["live", "📸", "Agent Số liệu trực tiếp (úp ảnh BI)", 1, "agent so lieu truc tiep up anh bi doanh thu thi dua realtime ban tin nhanh chep gui nhom luot ai", P("today")],
   ["health", "💚", "Sức khỏe: doanh thu, thi đua, xếp hạng", 1, "suc khoe doanh thu nhan vien sieu thi thi dua xep hang top bottom", P("health")],

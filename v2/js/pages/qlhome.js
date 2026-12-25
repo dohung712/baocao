@@ -61,6 +61,7 @@ export async function render(view, _p, ctx = {}) {
     <p class="hn-total" data-k="total"></p>
     <button type="button" class="hn-approve" data-page="duyet" data-k="approve" hidden></button>
     <section data-k="mon"></section>
+    <button type="button" class="hn-approve" data-page="dayrep">Báo cáo cuối ngày của từng nhân viên</button>
     <div class="hn-2"><section class="hn-card" data-k="staff" hidden></section><section class="hn-card" data-k="remind"></section></div>
     <section class="hn-card gr" data-k="greview" hidden></section>
     <section class="hn-card" data-k="day"><div class="hn-h"><h2>Việc trong ngày</h2><button type="button" class="hn-link" data-page="work">Mở tab Việc</button></div><div data-k="list"></div></section>
