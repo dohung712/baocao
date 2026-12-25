@@ -187,6 +187,7 @@
 | `busy_off_decide` | function | 002030_commit_gate.sql:136 |
 | `busy_register` | function | 000840_report_todo_media.sql:47 |
 | `busy_set` | function | 002070_english.sql:188 |
+| `busy_why` | function | 002260_busy_why.sql:4 |
 | `can_see_staff` | function | 001110_admin_roles.sql:17 |
 | `can_see_task` | function | 000790_tasks_notes_autohide.sql:22 |
 | `check_hot_bonus` | function | 001410_star_bot.sql:88 |

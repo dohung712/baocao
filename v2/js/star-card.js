@@ -1,5 +1,5 @@
 // D159 ⭐ Thẻ sao ở trang chủ nhân viên + phần dùng chung với trang Sao & luật
-import { esc, fmt, vnToday, dm } from "./ui.js";
+import { esc, fmt, vnToday, dm, modal } from "./ui.js";
 import { rpc, setting, S, staffById } from "./store.js";
 import { GROUPS, gName, rules, starCfg, starOn, starTrial } from "./star-lib.js";
 
@@ -20,6 +20,10 @@ export function busyRulesHtml() {
     ["Siêu thị dự kiến dưới đích doanh thu", "Vẫn gửi được nhưng phải chờ quản lý duyệt, chưa duyệt thì chưa tính. Bạn nào doanh thu cá nhân dự kiến đạt đích thì không cần chờ."]];
   return `<dl class="st-r">${l.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join("")}<div><dt>Cần nghỉ gấp</dt><dd>Gặp quản lý. Quản lý đăng ký hộ được mọi trường hợp và không trừ sao.</dd></div></dl>`;
 }
+// D160: lý do riêng (đỏ) rồi tới luật chung · l = reasons() ở busy-why.js, hoặc câu máy chủ trả về
+const whyList = (l) => l.map((r) => `<div class="bw-r"><b>${esc(r.t)}</b>${r.s ? `<p>${esc(r.s)}</p>` : ""}${r.fix ? `<p class="bw-fix">${esc(r.fix)}</p>` : ""}</div>`).join("");
+export const whyBox = (l, title) => `<section class="st bw-box" role="status"><h3>${esc(title)}</h3>${whyList(l)}</section>`;
+export const whyModal = (l, title) => modal(`<div class="st bw-box in"><h3>${esc(title)}</h3>${whyList(l)}<h4>Luật chung: khi nào không đăng ký bận được</h4>${busyRulesHtml()}</div><div class="modal-actions"><button type="button" class="btn primary" data-v="ok">Đã hiểu</button></div>`);
 // Bảng 6 nhóm và mức sao
 export const levelTable = (c) => `<div class="st-g">${GROUPS.map(([g, n]) => `<div class="st-l"><span>${n}</span><span class="st-a">${amtHtml(c[g][0], c[g][1])}</span></div>`).join("")}</div>`;
 

@@ -120,6 +120,7 @@ C12 · 📈 Cập nhật lũy kế tuần · js/cumulative.js, pages/admin-score
 C13 · 🏆 Thưởng hạng tháng · pages/admin-score.js
 C11 · Trang cá nhân · pages/me.js
 D159 · Sao tự động · pages/stars.js, star-card.js
+D160 · Vì sao chưa đăng ký bận được · js/busy-why.js, star-card.js
 
 ## docs/tool/giao-dien.md: Giao diện, menu, quyền, hướng dẫn, tài khoản
 D18 · Phân cấp quyền + bảo mật + chụp trang + đổi giao diện · js/guard.js, js/snap.js

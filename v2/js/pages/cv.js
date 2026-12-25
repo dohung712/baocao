@@ -1,6 +1,6 @@
 // Trang CV: Việc, TikTok, Vệ sinh, Lịch bận, Roadshow, Biên bản vi phạm (cv-vio.js), Quỹ, Thống kê
 import { $, $$, esc, fmt, toast, modal, confirmBox, vnToday, vnHM, addDays, weekStart, dmy, dm, dow, monthGrid, ymOf, shiftMonth, monthLabel, shortName, norm, copyText, download, csv, centerTab } from "../ui.js";
-import { sb, S, rpc, onChange, isManager, visibleStaff, staffById, setting, errMsg, isHidden } from "../store.js";
+import { sb, S, rpc, onChange, isManager, visibleStaff, staffById, setting, errMsg, isNetErr, isHidden } from "../store.js";
 import { uploadAll, removeAll, fillPhotos, compress } from "../photos.js";
 import { parseSchedule } from "../lib-hrm.js";
 import { fund } from "./cv-fund.js";
@@ -11,6 +11,7 @@ import { mtk } from "./cv-mtk.js";
 import { violationDocs } from "./cv-vio.js";
 import { CV_DROPPED } from "../simplify.js";
 import { toolOn } from "../tools.js";   // D124: QL cất Roadshow / Tờ rơi kiểu cũ
+import { whyModal } from "../star-card.js";   // D160
 import { busyWeek, busyCheck, deadline as busyDl } from "./cv-busy.js";
 
 const TABS = [["tasks", "📋 Việc"], ["tiktok", "📱 TikTok"], ["clean", "🧹 Vệ sinh"], ["busy", "📅 Lịch bận"], ["rs", "🏃 Roadshow"], ["flyer", "📄 Tờ rơi"], ["mtk", "📣 Truyền thông"], ["vio", "📄 Biên bản"], ["fund", "💵 Quỹ"], ["stats", "📊 Thống kê"]];
@@ -240,10 +241,10 @@ async function busy(body) {
         await rpc("busy_delete", { p_staff: sid, p_date: d }); toast("Đã xoá");
       } else {
         const r = await rpc("busy_set", { p_staff: state.staff, p_date: d, p_type: state.type, p_shifts: state.shifts });   // đăng ký lại = sửa
-        toast((r.status === "full" ? "⛔ " : "✅ ") + r.message, 4500);
+        if (r.status === "full" && !isManager()) whyModal([{ t: r.message }], `${dow(d)} ${dmy(d).slice(0, 5)}: bạn chưa đăng ký được`); else toast((r.status === "full" ? "⛔ " : "✅ ") + r.message, 4500);
       }
       draw();
-    } catch (x) { err(x); }
+    } catch (x) { if (isManager() || isNetErr(x) || v.startsWith("del:")) err(x); else whyModal([{ t: errMsg(x) }], `${dow(d)} ${dmy(d).slice(0, 5)}: bạn chưa đăng ký được`); }
   };
 }
 const state = {};
