@@ -9,35 +9,42 @@ const hm = (iso) => new Date(Date.parse(iso) + 7 * 36e5).toISOString().slice(11,
 
 // Ảnh tool đọc được trong ngày hôm nay, gom theo loại
 export async function biToday() {
-  const { data, error } = await sb.from("bi_files").select("kind,status,processed_at").gte("processed_at", vnToday() + "T00:00:00+07:00").order("processed_at", { ascending: false }).limit(300);
+  const { data, error } = await sb.from("bi_files").select("kind,status,data_through,processed_at").gte("processed_at", vnToday() + "T00:00:00+07:00").order("processed_at", { ascending: false }).limit(300);
   if (error) throw error;
   const out = { errors: (data || []).filter((r) => r.status === "error").length };
-  for (const [k] of KIND) { const l = (data || []).filter((r) => r.kind === k && r.status === "ok"); out[k] = { n: l.length, at: l[0]?.processed_at || null }; }
+  for (const [k] of KIND) { const l = (data || []).filter((r) => r.kind === k && r.status === "ok"); out[k] = { n: l.length, at: l[0]?.processed_at || null, thr: l.map((r) => r.data_through || "").sort().pop() || null }; }
+  const c = out.staff_card; c.old = !!c.thr && c.thr < addDays(vnToday(), -1);   // ảnh úp hôm nay nhưng BI chưa lên số hôm qua
   return out;
 }
-export const pills = (t) => KIND.map(([k, i, l]) => `<span class="pill ${t[k].n ? "ok" : "warn"}">${i} ${l}: ${t[k].n ? `${t[k].n} ảnh · ${hm(t[k].at)}` : "chưa có"}</span>`).join(" ") + (t.errors ? ` <span class="pill bad">${t.errors} ảnh lỗi</span>` : "");
+export const pills = (t) => KIND.map(([k, i, l]) => `<span class="pill ${t[k].n && !t[k].old ? "ok" : "warn"}">${i} ${l}: ${t[k].n ? `${t[k].n} ảnh · ${hm(t[k].at)}${t[k].old ? ` · số mới tới ${dm(t[k].thr)}` : ""}` : "chưa có"}</span>`).join(" ") + (t.errors ? ` <span class="pill bad">${t.errors} ảnh lỗi</span>` : "");
 
 // D63 ✅ Bảng kiểm mỗi sáng: số đến hết HÔM QUA đã vào đủ chưa, ảnh nào lỗi / bị giữ, NV nào thiếu thẻ
+// late: hôm nay đã úp thẻ, tool đọc được, nhưng số in trên thẻ chưa tới hôm qua (BI lên số thẻ NV trễ) → khác với chưa úp ảnh
 export function biCheck(rows, staff, yesterday) {
+  const from = Date.parse(addDays(yesterday, 1) + "T00:00:00+07:00");
   const okRows = rows.filter((r) => r.status === "ok" && !r.data?._check?.hold);
   const has = (f) => okRows.some((r) => ((r.kind === "store_contest" ? doneDay(r.data_through, r.captured_at) : r.data_through) || "") >= yesterday && f(r));
   const stores = [["TGD", "TGDĐ"], ["AAR", "Topzone"]];
   const rev = stores.map(([c, l]) => [l, has((r) => r.kind === "store_revenue" && r.channel === c)]);
   const con = stores.map(([c, l]) => [l, has((r) => r.kind === "store_contest" && r.channel === c && (r.data?.programs || []).length > 0)]);
   const nv = staff.filter((s) => s.dept === "TGDĐ" || s.dept === "Topzone");
-  const missing = nv.filter((s) => !has((r) => r.kind === "staff_card" && r.staff_id === s.id)).map((s) => s.name);
-  return { rev, con, total: nv.length, missing, errors: rows.filter((r) => r.status === "error").length, held: rows.filter((r) => r.status === "ok" && r.data?._check?.hold).length };
+  const lack = nv.filter((s) => !has((r) => r.kind === "staff_card" && r.staff_id === s.id));
+  const thr = (s) => okRows.filter((r) => r.kind === "staff_card" && r.staff_id === s.id && r.data_through && Date.parse(r.processed_at) >= from).map((r) => r.data_through).sort().pop();
+  const late = lack.map((s) => ({ name: s.name, thr: thr(s) })).filter((x) => x.thr), missing = lack.filter((s) => !thr(s)).map((s) => s.name);
+  return { rev, con, total: nv.length, missing, late, errors: rows.filter((r) => r.status === "error").length, held: rows.filter((r) => r.status === "ok" && r.data?._check?.hold).length };
 }
 export async function loadCheck() {
-  const { data, error } = await sb.from("bi_files").select("kind,status,channel,staff_id,data_through,captured_at,data").gte("processed_at", new Date(Date.now() - 3 * 864e5).toISOString()).order("processed_at", { ascending: false }).limit(500);
+  const { data, error } = await sb.from("bi_files").select("kind,status,channel,staff_id,data_through,captured_at,processed_at,data").gte("processed_at", new Date(Date.now() - 3 * 864e5).toISOString()).order("processed_at", { ascending: false }).limit(500);
   if (error) throw error;
   return biCheck(data || [], visibleStaff(), addDays(vnToday(), -1));
 }
 export function checkHtml(c) {
   const line = (label, list) => `<div><b>${label}:</b> ${list.map(([l, ok]) => `<span class="pill ${ok ? "ok" : "warn"}">${ok ? "✅" : "⚠️ thiếu"} ${l}</span>`).join(" ")}</div>`;
-  return `<div class="small" style="margin-top:8px;display:grid;gap:4px"><div class="tiny muted">Bảng kiểm: số đến hết ${dm(addDays(vnToday(), -1))}</div>
+  const yest = addDays(vnToday(), -1), lack = c.missing.length + c.late.length, days = [...new Set(c.late.map((x) => x.thr))].sort();
+  return `<div class="small" style="margin-top:8px;display:grid;gap:4px"><div class="tiny muted">Bảng kiểm: số đến hết ${dm(yest)}</div>
     ${line("📈 Doanh thu", c.rev)}${line("🏁 Thi đua", c.con)}
-    <div><b>👤 Thẻ NV:</b> <span class="pill ${c.missing.length ? "warn" : "ok"}">${c.total - c.missing.length}/${c.total}</span>${c.missing.length ? ` <span class="muted">thiếu: ${esc(c.missing.join(", "))}</span>` : ""}</div>
+    <div><b>👤 Thẻ NV:</b> <span class="pill ${lack ? "warn" : "ok"}">${c.total - lack}/${c.total}</span>${c.missing.length ? ` <span class="muted">chưa có số: ${esc(c.missing.join(", "))}</span>` : ""}</div>
+    ${days.map((d) => { const l = c.late.filter((x) => x.thr === d); return `<div>⏳ <b>Đã đọc ${l.length} thẻ, nhưng số trên thẻ mới tới ${dm(d)}</b> <span class="muted">(${esc(l.map((x) => x.name).join(", "))}). Lúc chụp, BI chưa lên số ${dm(yest)}: mở lại BI, thẻ ghi tới ${dm(yest)} thì chụp và úp lại.</span></div>`; }).join("")}
     ${c.errors || c.held ? `<div><span class="pill bad">${c.errors ? `${c.errors} ảnh lỗi` : ""}${c.errors && c.held ? " · " : ""}${c.held ? `${c.held} ảnh số nghi sai` : ""}</span> <a href="#store" class="linkish">xem ở Siêu thị</a></div>` : ""}</div>`;
 }
 
