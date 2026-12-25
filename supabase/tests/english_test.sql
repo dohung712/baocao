@@ -13,9 +13,12 @@ do $$
 #variable_conflict use_column
 declare t date := public.vn_today(); w0 date := date_trunc('week', public.vn_today())::date - 7; r jsonb; e public.en_days; ai public.agent_items; hit boolean; n int; i int;
 begin
-  -- 1. Giao bài: có ca mới giao, OFF thì không, TGDĐ thì không học
+  -- 1. Giao bài: có ca mới giao, OFF thì không, TGDĐ học tự nguyện, PG không học
   insert into public.shifts(staff_id, d, slots, hours, source) values ('en1', t, '{2,3}', 6, 'test'), ('en2', t, '{2,3}', 6, 'test'), ('en3', t, '{}', 0, 'test');
-  perform pg_temp.as_user('en2@x.vn'); perform pg_temp.ok(not (public.en_state() ->> 'on')::boolean, 'TGDĐ không học');
+  perform pg_temp.as_user('en2@x.vn'); r := public.en_state(); perform pg_temp.ok((r ->> 'on')::boolean and (r ->> 'free')::boolean and jsonb_array_length(r -> 'days') = 1, 'D161: TGDĐ học tự nguyện ' || r::text);
+  update public.en_days set d = t - 5 where staff_id = 'en2'; perform public.en_tick(); r := public.en_state();
+  perform pg_temp.ok((r ->> 'week_miss')::int = 0 and jsonb_array_length(r -> 'locks') = 0 and not (r #>> '{days,0,missed}')::boolean and public._busy_lock_why('en2', t + 7) is null, 'D161: TGDĐ nghỉ 5 ngày không tính quên, không khoá');
+  update public.staff set dept = 'PG' where id = 'en2'; delete from public.en_days where staff_id = 'en2'; perform pg_temp.ok(not (public.en_state() ->> 'on')::boolean, 'PG không học'); update public.staff set dept = 'TGDĐ' where id = 'en2';
   perform pg_temp.as_user('en3@x.vn'); r := public.en_state(); perform pg_temp.ok((r ->> 'on')::boolean and jsonb_array_length(r -> 'days') = 0, 'OFF không giao bài ' || r::text);
   perform pg_temp.as_user('en1@x.vn'); r := public.en_state(); perform pg_temp.ok(r #>> '{days,0,n}' = '1' and jsonb_array_length(r -> 'days') = 1, 'có ca thì giao bài 1');
   r := public.en_state(); perform pg_temp.ok(jsonb_array_length(r -> 'days') = 1, '1 ngày 1 bài');

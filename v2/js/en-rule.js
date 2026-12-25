@@ -1,8 +1,9 @@
 // D139 Tiếng Anh Topzone: ai được học (tách riêng cho nhẹ, app.js nạp ngay lúc mở tool)
 import { S, setting, staffById, isManager } from "./store.js";
 
-export const enRule = () => ({ on: true, from: "2026-12-24", hm: "23:00", dept: "Topzone", free: ["Quản Lý"], days: 30, pass: 80, per: 3, ...(setting("EN_RULE", {}) || {}) });
+export const enRule = () => ({ on: true, from: "2026-12-24", hm: "23:00", dept: "Topzone", free: ["Quản Lý", "TGDĐ"], days: 30, pass: 80, per: 3, ...(setting("EN_RULE", {}) || {}) });
 export const isLearner = () => { const r = enRule(); return r.on !== false && !isManager() && staffById(S.me?.staff_id)?.dept === r.dept; };
+// D161 Nhân viên TGDĐ học tự nguyện, cùng chế độ với quản lý
 // D146 Quản lý tự học: có mã nhân viên thì lưu tiến độ, không hạn, không tính quên (SQL _en_free)
 export const isFree = () => { const r = enRule(), id = S.me?.staff_id; return r.on !== false && !!id && (isManager() || (r.free || []).includes(staffById(id)?.dept)); };
 export const enPage = () => (isManager() ? enRule().on !== false : isLearner() || isFree());

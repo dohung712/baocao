@@ -57,7 +57,7 @@
 | `_en_me` | function | 002110_english_manager.sql:68 |
 | `_en_next` | function | 002140_english_ahead.sql:17 |
 | `_en_recount` | function | 002140_english_ahead.sql:42 |
-| `_en_rule` | function | 002140_english_ahead.sql:9 |
+| `_en_rule` | function | 002270_english_tgdd.sql:4 |
 | `_en_today` | function | 002140_english_ahead.sql:13 |
 | `_en_work` | function | 002070_english.sql:40 |
 | `_ensure_contest_items` | function | 000720_report_items_from_contest.sql:59 |

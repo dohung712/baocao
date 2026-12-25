@@ -209,6 +209,7 @@ D151 · Sức khỏe: phần 7 ngày, đổi tên "Mốc thứ 2" thành MỤC T
 D128 · Sức khỏe: 1 trang cho Doanh thu + Thi đua + Xếp hạng · pages/health.js, emp.js
 
 ## docs/tool/tieng-anh.md: Tiếng Anh Topzone
+D161 · Tiếng Anh: nhân viên TGDĐ học tự nguyện · pages/english.js
 D148 · Tiếng Anh: học trước được ghi nhận
 D147 · Tiếng Anh: máy nghe đúng giọng nhân viên trên iPhone · js/nghe.js, js/nghe-worker.js
 D146 · Tiếng Anh: quản lý học và thử, không tính quy định phạt · en-rule.js

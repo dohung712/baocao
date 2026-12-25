@@ -25,7 +25,7 @@ import { sameProg } from "../prog-match.js";
 import { loadPeople, conStore, rankHtml, storeHero, shell, bindNav } from "./health.js";
 import { loadWeek, weekHtml, bindWeek } from "../week.js";   // D132
 import { splitCombo, comboCard, openCombo } from "../combo.js";   // D122 thẻ gộp
-import { isLearner } from "../en-card.js";   // D139 Tiếng Anh Topzone
+import { isLearner, isFree } from "../en-card.js";   // D139 Tiếng Anh Topzone
 import { W, fit, forget, loadWork, workParts, markSeen } from "../emp-work.js";   // D149
 import { feed, fill, slot, pause, rows } from "../feed.js";
 
@@ -35,7 +35,7 @@ const APPS = [
   ["cv:rs", "🏍️", "Roadshow"], ["cv:vio", "📋", "Biên bản"], ["cv:fund", "💵", "Quỹ"], ["report", "📝", "Báo cáo ngày"],
   ["theme", "🎨", "Giao diện"], ["store", "🏢", "Siêu thị"], ["history", "🕒", "Đã nộp"], ["assistant", "💬", "Hỏi đáp"], ["ai", "🤖", "Trợ lý AI"], ["top1", "🏆", "Trợ lý top 1"], ["english", "🗣️", "Tiếng Anh"], ["guide", "📖", "Hướng dẫn"], ["rules", "📜", "Rule"],
 ];
-const appOk = (k) => k === "english" ? isLearner() : toolOn(k.replace("cv:", "")) && (   // D126: công cụ QL đang cất thì NV cũng không thấy
+const appOk = (k) => k === "english" ? isLearner() || isFree() : toolOn(k.replace("cv:", "")) && (   // D126: công cụ QL đang cất thì NV cũng không thấy
   k.startsWith("cv:") ? !isHidden("cv") && !isHidden("cv." + k.slice(3)) : !isHidden(k));
 const appsHtml = () => `<div class="td-apps">${APPS.filter(([k]) => appOk(k)).map(([k, i, l]) => `<button type="button" class="td-app" data-go="${k}"><span>${i}</span>${esc(l)}</button>`).join("")}</div>`;
 const upd = (iso) => { if (!iso) return ""; const d = new Date(Date.parse(iso) + 7 * 3600e3).toISOString(); return `${d.slice(11, 16)} ${d.slice(8, 10)}/${d.slice(5, 7)}`; };
