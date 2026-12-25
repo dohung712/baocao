@@ -10,7 +10,7 @@ import { morningMail } from "../_shared/morning.ts";
 import { hideKey, tgFetch } from "../_shared/common.ts";   // D149
 import { exportImages } from "../_shared/exports.ts";   // D132
 import { PICS, callSelf, picsDue, picsFail, picsJob, picsRun, type To } from "../_shared/pics-tg.ts";   // D135
-import { GR, grWait, greviewMsg, privateChats } from "../_shared/greview-tg.ts";   // D150
+import { askMsg, GR, grWait, greviewMsg, privateChats } from "../_shared/greview-tg.ts";   // D150
 
 const URL_BASE = Deno.env.get("SUPABASE_URL")!;
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -268,6 +268,14 @@ async function sendAll(text: string, cfg: Record<string, any>) {
   }
   return chats.length;
 }
+// D156: sau tin tối, gửi thêm tin có nút duyệt. Bot tự chặn người không có quyền bấm; lỗi ở đây không làm hỏng tin chính
+async function sendAsk(kind: string, cfg: Record<string, any>) {
+  if (kind !== GR) return;
+  try {
+    const a = askMsg(await rpc("greview_ask")), token = a && (await privateSetting("TELEGRAM_BOT_TOKEN")); if (!a || !token) return;
+    for (const chat of privateChats(cfg)) await telegram(token, "sendMessage", { chat_id: chat, text: a.text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: a.kb });
+  } catch (e) { await log("greview-ask-error", vnParts().date + " " + vnParts().hm, false, String((e as Error).message)); }
+}
 // D150: Đánh giá Google có tên khách và tên từng nhân viên nên chỉ gửi tin nhắn riêng
 const cfgOf = (kind: string, cfg: Record<string, any>) => {
   if (kind !== GR) return cfg;
@@ -393,7 +401,7 @@ async function tick() {
     try {
       if (it.id === GR && grWait(await rpc("greview_tg"), now.date, now.hm, it.time)) continue;   // D150: chờ số map của hôm nay
       const m = await compose(it.id, now.date, cfg);
-      if (m.text) await sendAll(m.text, cfgOf(it.id, cfg));
+      if (m.text) { await sendAll(m.text, cfgOf(it.id, cfg)); await sendAsk(it.id, cfg); }
       await log(it.id, period, true, m.text ? "auto" : "không có nội dung");
       done.push(it.id);
     } catch (e) { await log(it.id + "-error", period + " " + now.hm, false, String((e as Error).message)); }
@@ -441,7 +449,7 @@ Deno.serve(async (req) => {
       return json({ status: "success", message: `Đã gửi ${r.length} ảnh tới ${chats.length} nơi nhận.` });
     }
     if (mode === "send") {
-      const msg = await compose(kind, date, cfg, opt); if (!msg.text) throw new Error("Đầu mục này hôm nay không có nội dung để gửi."); const n = await sendAll(msg.text, cfgOf(kind, cfg));
+      const msg = await compose(kind, date, cfg, opt); if (!msg.text) throw new Error("Đầu mục này hôm nay không có nội dung để gửi."); const n = await sendAll(msg.text, cfgOf(kind, cfg)); await sendAsk(kind, cfg);
       await log("manual", kind + " " + msg.period, true, m.email);
       return json({ status: "success", message: `Đã gửi tới ${n} nơi nhận.` });
     }
