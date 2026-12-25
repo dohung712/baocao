@@ -305,6 +305,8 @@
 | `mtk_zones_save` | function | 001750_mtk_field.sql:40 |
 | `my_lock` | function | 002200_staff_lock.sql:160 |
 | `notif_read` | function | 001430_notif_inbox.sql:10 |
+| `nudge_list` | function | 002240_item_nudge.sql:28 |
+| `nudge_save` | function | 002240_item_nudge.sql:15 |
 | `pg_report_form` | function | 000910_pg_reports.sql:59 |
 | `pg_report_save` | function | 000910_pg_reports.sql:79 |
 | `pg_week_save` | function | 001640_shift_fix.sql:180 |
@@ -434,6 +436,7 @@
 | `hrm_tokens` | table | 001240_hrm_bookmarklet.sql:5 |
 | `item_adjustments` | table | 000820_cumulative.sql:19 |
 | `item_measures` | table | 000820_cumulative.sql:7 |
+| `item_nudges` | table | 002240_item_nudge.sql:3 |
 | `items` | table | 000100_core.sql:26 |
 | `job_folders` | table | 000940_jobs.sql:68 |
 | `job_nudges` | table | 001010_recurring.sql:40 |

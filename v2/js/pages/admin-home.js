@@ -5,6 +5,7 @@ import { isAdmin } from "../roles.js";
 
 // go: { tab, sub, focus } = tab trong Quản lý · { page } = trang khác
 export const FEATURES = [
+  { c: "D158", t: "Sức khỏe, phần Theo dõi: chọn 7, 10, 15 ngày hoặc từ đầu tháng, so với kỳ trước · nhắc theo từng môn, nhắc xong biết bạn đó đã ra số chưa · bấm tên môn hay tên nhân viên ở đâu cũng ra đủ chỉ số · tải ảnh từng phần hoặc tất cả", w: "Sức khỏe, phần Theo dõi", k: "theo dõi 7 ngày 10 ngày 15 ngày đầu tháng nhắc môn thi đua tải ảnh sức khỏe", go: { page: "health" } },
   { c: "D157", t: "Báo cáo cuối ngày làm lại: mỗi nhân viên 1 thẻ 8 ô (doanh thu, cam kết, dự kiến tháng, môn, việc, tìm khách, Google, sao) · môn từ 3 ngày chưa về số tô đỏ, nhân viên phải giải trình · ảnh gửi LINE gọn, tổng quan ở trên, chi tiết ở dưới", w: "Nhân viên → Báo cáo ngày · Hôm nay, nút Báo cáo cuối ngày của từng nhân viên", k: "báo cáo cuối ngày tổng quan từng nhân viên môn đỏ giải trình tìm khách ảnh line", go: { page: "dayrep" } },
   { c: "D156", t: "Duyệt khách đánh giá Google ngay trong Telegram: tin tối có nút Duyệt / Không, hoặc nhắn bot /duyet lúc nào cũng được", w: "Telegram riêng của quản lý, bot nhắc việc", k: "duyệt đánh giá google telegram bot nút duyet", go: { tab: "telegram" } },
   { c: "D155", t: "Báo cáo cuối ngày có ô ghi tên khách đánh giá Google, mỗi dòng 1 tên, khách quét mã chung cũng ghi được · tin Telegram tối dời sang 22:30 để đủ tên khách báo cuối ngày", w: "Báo cáo ca ngày, ô Khách đánh giá Google hôm nay", k: "đánh giá google báo cáo cuối ngày tên khách mã chung", go: { page: "report" } },

@@ -19,7 +19,7 @@ echo "▶ Khuôn tóm tắt công việc (AI)"; node --experimental-strip-types 
 echo "▶ Cam kết hằng ngày + 3 tin mỗi ca (D126)"; node --experimental-strip-types --no-warnings day_plan_test.mjs
 echo "▶ Lượt đề xuất cam kết sáng (D151)"; node --experimental-strip-types --no-warnings day_tick_test.mjs
 echo "▶ Tiếng Anh Topzone: 30 bài, chấm, ra đề (D139)"; node --experimental-strip-types --no-warnings english_lib_test.mjs; node --no-warnings english_hear_test.mjs; node --no-warnings english_nghe_test.mjs; node --no-warnings english_mic_test.mjs
-echo "▶ Chuỗi 7 ngày (D151)"; node --no-warnings streak_test.mjs
+echo "▶ Theo dõi 7 / 10 / 15 ngày, đầu tháng (D151, D158)"; node --no-warnings streak_test.mjs
 echo "▶ Ảnh BI đọc sẵn + bản tin Gmail sáng (D127)"; node --experimental-strip-types --no-warnings morning_test.mjs
 echo "▶ Trang Sức khỏe (D128)"; node health_test.mjs
 echo "▶ Báo cáo cuối ngày (D157)"; node day_report_test.mjs

@@ -14,7 +14,7 @@ import { loadWeek, weekHtml, bindWeek } from "../week.js";   // D132
 import { S } from "../store.js";
 
 const CHS = ["TGD", "AAR"], DEPT = { TGD: "TGDĐ", AAR: "Topzone" };
-const SECS = [["wk", "MỤC TIÊU"], ["d7", "7 ngày"], ["rev", "Doanh thu"], ["rk", "Xếp hạng"], ["con", "Thi đua"]];
+const SECS = [["wk", "MỤC TIÊU"], ["d7", "Theo dõi"], ["rev", "Doanh thu"], ["rk", "Xếp hạng"], ["con", "Thi đua"]];
 
 // Số từng bạn từ thẻ BI (staff_board: cả siêu thị cùng xem được), chỉ bạn đang làm và đúng tháng này
 export async function loadPeople() {
@@ -83,19 +83,21 @@ export function rankHtml(people, me = null) {
     <p class="hn-note">Số từ thẻ BI tới hết ${dm(last[last.length - 1])}${old ? `, có bạn mới tới ${dm(last[0])}` : ""}.</p>`;
 }
 
-// ---------- D151 phần 7 ngày: tải sau, lỗi thì chỉ phần này báo lỗi ----------
+// ---------- D151, D158 phần Theo dõi: tải sau, lỗi thì chỉ phần này báo lỗi ----------
 let SK = null, skErr = false;
-const d7 = () => (SK ? SK.html({ mgr: S.me?.role !== "employee", me: S.me?.staff_id || null }) : `<section class="hn-card"><p class="hn-none">${skErr ? "Chưa mở được phần này, tải lại trang giúp mình." : "Đang tính chuỗi 7 ngày…"}</p></section>`);
+const d7 = () => (SK ? SK.html({ mgr: S.me?.role !== "employee", me: S.me?.staff_id || null }) : `<section class="hn-card"><p class="hn-none">${skErr ? "Chưa mở được phần này, tải lại trang giúp mình." : "Đang tính số theo dõi…"}</p></section>`);
 const skLoad = async (repaint, force = false) => { try { SK ||= await import("../streak.js"); } catch { if (!skErr) { skErr = true; repaint(); } return; } const p = SK.load(force); if (p) { await p; repaint(); } };
 
 // ---------- khung các phần + thanh chọn phần ----------
-export const shell = ({ wk, rev, rk, con }) => `<nav class="wk-seg hl-nav" aria-label="Chọn phần">${SECS.map(([k, l]) => `<button type="button" data-sec="${k}">${l}</button>`).join("")}</nav>
-  ${[["wk", wk], ["d7", d7()], ["rev", rev], ["rk", rk], ["con", con]].map(([k, h]) => `<section class="hl-sec" id="hl-${k}"><h2>${SECS.find(([x]) => x === k)[1]}</h2>${h}</section>`).join("")}`;
+const PIC = { wk: "MỤC TIÊU", d7: "Theo dõi", rev: "Doanh thu", rk: "Nhân viên và xếp hạng", con: "Thi đua" };   // D158: nút Tải ảnh của từng phần (chỉ QL)
+export const shell = ({ wk, rev, rk, con, mgr = false }) => `<nav class="wk-seg hl-nav" aria-label="Chọn phần">${SECS.map(([k, l]) => `<button type="button" data-sec="${k}">${l}</button>`).join("")}</nav>
+  ${[["wk", wk], ["d7", d7()], ["rev", rev], ["rk", rk], ["con", con]].map(([k, h]) => `<section class="hl-sec" id="hl-${k}"><div class="hl-sh"><h2>${SECS.find(([x]) => x === k)[1]}</h2>${mgr ? `<button type="button" class="hn-link" data-pics="${k}" aria-label="Tải ảnh phần ${PIC[k]}">Tải ảnh</button>` : ""}</div>${h}</section>`).join("")}`;
 
 // Gắn 1 lần cho mỗi lần mở trang; gọi painted() sau mỗi lần vẽ. sec = phần cần nhảy tới (mở từ trang Hôm nay / địa chỉ cũ)
 export function bindNav(view, repaint, sec = "") {
   let want = sec, lock = 0, cur = "wk", live = true; const redraw = () => { if (live && view.querySelector(".hl-nav")) repaint(); };
   const offSk = onChange((w) => { if (live && (w === "contest" || w === "wake" || w === "settings")) skLoad(redraw, true); });
+  const onMon = () => redraw(); document.addEventListener("mon-closed", onMon);
   const head = () => document.querySelector("header.top")?.offsetHeight || 0, get = (k) => view.querySelector("#hl-" + k);
   const mark = (k) => { cur = k; view.querySelectorAll("[data-sec]").forEach((b) => { const on = b.dataset.sec === k; b.classList.toggle("on", on); if (on) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); }); };
   const size = () => view.style.setProperty("--hl-top", head() + "px");
@@ -114,7 +116,7 @@ export function bindNav(view, repaint, sec = "") {
   view.addEventListener("click", click); window.addEventListener("scroll", spy, { passive: true }); window.addEventListener("resize", size);
   return {
     painted() { size(); mark(cur); spy(); skLoad(redraw); if (want && get(want)) { const k = want; want = ""; setTimeout(() => jump(k, false), 60); } },   // sau khi app.js đưa trang về đầu
-    stop() { live = false; offSk(); view.removeEventListener("click", click); window.removeEventListener("scroll", spy); window.removeEventListener("resize", size); view.style.removeProperty("--hl-top"); },
+    stop() { live = false; offSk(); document.removeEventListener("mon-closed", onMon); view.removeEventListener("click", click); window.removeEventListener("scroll", spy); window.removeEventListener("resize", size); view.style.removeProperty("--hl-top"); },
   };
 }
 // Vẽ lại mà giữ nguyên các mục đang mở
@@ -132,7 +134,7 @@ function conPeople(c, people) {
 export const make = (sec) => ({
   async render(view) {
     const today = vnToday(); let dead = false, bi = null, people = [], err = "";
-    view.innerHTML = `<div class="hn hl"><header class="hn-top"><div><h1>Sức khỏe</h1><p data-k="src">Đang đọc số BI…</p></div><button type="button" class="btn primary" data-pics>Tải 5 ảnh</button></header><div class="hl-body"><div class="hn-goal hn-skel"></div></div></div>`;
+    view.innerHTML = `<div class="hn hl"><header class="hn-top"><div><h1>Sức khỏe</h1><p data-k="src">Đang đọc số BI…</p></div><button type="button" class="btn primary" data-pics>Tải tất cả ảnh</button></header><div class="hl-body"><div class="hn-goal hn-skel"></div></div></div>`;
     const box = view.querySelector(".hl-body"), alive = () => !dead && box.isConnected;
     const paint = () => {
       if (!alive()) return;
@@ -140,7 +142,7 @@ export const make = (sec) => ({
       view.querySelector('[data-k="src"]').textContent = bi?.through ? `Số BI tới hết ${dm(bi.through)}${bi.days?.left != null ? `, còn ${bi.days.left} ngày bán` : ""}` : err || "Chưa có số BI tháng này";
       const cols = (f) => `<div class="hn-2">${CHS.map((c) => `<div class="hl-col">${f(c)}</div>`).join("")}</div>`;
       repaintKeep(box, (err ? `<div class="banner bad"><div>${esc(err)}</div></div>` : "") + shell({
-        wk: weekHtml(bi, { mgr: true, people }),
+        mgr: true, wk: weekHtml(bi, { mgr: true, people }),
         rev: `<div class="hs-two">${CHS.map((c) => storeHero(c, bi || {}, goal)).join("")}</div>` + links([["minset", "Đặt mức min"], ["store", "Số BI đầy đủ, xem lại từng ngày"]]),
         rk: rankHtml(people),
         con: cols((c) => conStore(c, bi || {}) + conPeople(c, people)) + links([["nvtrack", "Bảng nhân viên × môn"]]),
@@ -155,7 +157,7 @@ export const make = (sec) => ({
     };
     const unWeek = bindWeek(view, { bi: () => bi, paint, mgr: true });
     const insight = async (e) => {
-      const d = e.target.closest("[data-pics]"); if (d) return import("../day-pics.js").then((m) => m.savePics(d), () => toast("Chưa mở được, tải lại trang rồi bấm lại", 4000));   // D134
+      const d = e.target.closest("[data-pics]"); if (d) return import("../day-pics.js").then((m) => m.saveHealth(d, d.dataset.pics), () => toast("Chưa mở được, tải lại trang rồi bấm lại", 4000));   // D134
       const b = e.target.closest("[data-insight]"); if (b) (await import("../staff-insight.js")).openStaffInsight(b.dataset.insight);
     };
     view.addEventListener("click", insight);

@@ -202,6 +202,7 @@ D133 · Đọc ảnh BI nhanh hơn · biside.ts
 D134 · Nút Tải 5 ảnh ở Sức khỏe · pages/health.js, v2/js/day-pics.js
 D135 · 5 ảnh sáng tự gửi Telegram · _shared/pics-tg.ts
 D152 · 📱 Gõ lưng iPhone gửi ảnh BI · v2/js/bi-phone.js, _shared/phone-lib.ts
+D158 · Sức khỏe: phần 7 ngày thành Theo dõi · app.js, v2/js/streak.js
 D151 · Sức khỏe: phần 7 ngày, đổi tên "Mốc thứ 2" thành MỤC TIÊU · v2/js/streak.js, v2/js/streak-lib.js
 D128 · Sức khỏe: 1 trang cho Doanh thu + Thi đua + Xếp hạng · pages/health.js, emp.js
 

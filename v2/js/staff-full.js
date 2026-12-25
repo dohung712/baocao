@@ -11,6 +11,7 @@ import { pct, num } from "./hn.js";
 import { slotText } from "./lib-shift.js";
 import { loadPeople, zone } from "./pages/health.js";
 import { bar, monBars, monZone } from "./mon-bars.js";
+import * as SK from "./streak.js";   // D158 phần Theo dõi 7 / 10 / 15 ngày / đầu tháng
 
 const ZN = { g: "Vượt trội", y: "Trung bình", r: "Cảnh báo" };
 const VD = { dat: ["ok", "Đạt"], gan: ["warn", "Đạt một phần"], chua: ["bad", "Chưa đạt"] };
@@ -30,9 +31,10 @@ async function load(id, full) {
     score ? rpc("score_board", { p_from: m, p_to: t, p_full: false }).then(rankFilter) : none,
     full ? read(sb.from("day_commits").select("*").eq("staff_id", id).gte("d", m).order("d", { ascending: false })) : none,
     full ? read(sb.from("violations").select("v_date,type,points,note").eq("staff_id", id).gte("v_date", m).lte("v_date", t).order("v_date", { ascending: false })) : none,
+    SK.load(),
   ]);
   const o = { bad: [] }, nm = { cards: "thẻ BI", people: "bảng xếp hạng", sheet: "việc và báo cáo", shifts: "ca làm", score: "điểm tháng", commits: "cam kết", vio: "vi phạm" };
-  r.forEach((x, i) => { const k = keys[i]; if (x.status === "fulfilled") o[k] = x.value || []; else { o[k] = []; o.bad.push(nm[k]); console.warn("Trang nhân viên:", k, x.reason); } });
+  r.forEach((x, i) => { const k = keys[i]; if (!k) return; if (x.status === "fulfilled") o[k] = x.value || []; else { o[k] = []; o.bad.push(nm[k]); console.warn("Trang nhân viên:", k, x.reason); } });
   return o;
 }
 
@@ -115,7 +117,7 @@ function html(D, id, full) {
   const x = D.people.find((p) => p.id === id) || (cur && String(cur.data_through || "").slice(0, 7) === today.slice(0, 7) ? person({ staff_id: id, name: staffById(id)?.name, through: cur.data_through, el: cur.data?.days_elapsed, tot: cur.data?.days_total, s: cur.data?.staff, programs: cur.data?.programs, nodata: cur.data?.nodata_programs }, today) : null);
   const thr = x?.through || cur?.data_through, url = /^https:\/\//.test(cur?.url || "") ? cur.url : "";
   const parts = [
-    a ? says(a) : "", contest(x), a ? versus(a) : "", a ? months(a) : "", a ? eff(a) : "", a ? mix(a) : "", a ? delta(a) : "",
+    a ? says(a) : "", `<div data-k="sk">${SK.personHtml(id)}</div>`, contest(x), a ? versus(a) : "", a ? months(a) : "", a ? eff(a) : "", a ? mix(a) : "", a ? delta(a) : "",
     commits(D), work(D), shifts(D), score(D, id, full)].filter(Boolean);
   return `${D.bad.length ? `<div class="banner bad"><div>Chưa đọc được: ${D.bad.join(", ")}. Đóng rồi mở lại để thử.</div></div>` : ""}
     <p class="nv-src">${thr ? `Số BI tới hết ${dm(thr)}` : "Chưa có thẻ BI tháng này"}${url ? ` · <a href="${esc(url)}" target="_blank" rel="noopener">Xem ảnh gốc</a>` : ""}</p>
@@ -126,14 +128,16 @@ function html(D, id, full) {
 export async function openStaffFull(staffId) {
   const id = String(staffId), st = staffById(id), full = isManager() || id === String(S.me?.staff_id || ""), name = st?.name || id;
   const initials = (n) => shortName(n).split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase(), ini = st ? initials(name) : "";
-  await modal(`<div class="hn hl nv"><header class="nv-h"><span class="hs-av" aria-hidden="true">${esc(ini)}</span><div><h3>${esc(st ? name : "Nhân viên")}</h3><p>${esc([st?.dept, id].filter(Boolean).join(" · "))}</p></div><button type="button" class="btn" data-v="ok">Đóng</button></header>
+  const r = await modal(`<div class="hn hl nv"><header class="nv-h"><span class="hs-av" aria-hidden="true">${esc(ini)}</span><div><h3>${esc(st ? name : "Nhân viên")}</h3><p>${esc([st?.dept, id].filter(Boolean).join(" · "))}</p></div><button type="button" class="btn" data-v="ok">Đóng</button></header>
     <div class="hl-body" data-k="body"><p class="hn-none">Đang gom số${st ? ` của ${esc(shortName(name))}` : ""}…</p></div></div>`, {
     onOpen: async (box) => {
       const el = box.querySelector('[data-k="body"]'), D = await load(id, full);
       if (!el.isConnected) return;   // đã đóng
-      const p = D.people.find((x) => x.id === id);   // NV không đọc được danh sách nhân viên: lấy tên đồng đội từ bảng xếp hạng
+      const p = D.people.find((x) => x.id === id) || SK.people().find((x) => x.id === id);   // NV không đọc được danh sách nhân viên: lấy tên đồng đội từ bảng xếp hạng
       if (!st && p) { box.querySelector(".nv-h h3").textContent = p.name; box.querySelector(".nv-h p").textContent = [p.dept, id].filter(Boolean).join(" · "); box.querySelector(".nv-h .hs-av").textContent = initials(p.name); }
+      el.addEventListener("click", (e) => { const s = e.target.closest("[data-sks]"); if (!s) return; SK.setSpan(s.dataset.sks); const b = el.querySelector('[data-k="sk"]'); b.innerHTML = SK.personHtml(id); b.querySelector(`[data-sks="${SK.span()}"]`)?.focus({ preventScroll: true }); });
       try { el.innerHTML = html(D, id, full); } catch (e) { console.error(e); el.innerHTML = `<div class="banner bad"><div>Chưa hiện được số của bạn này. Đóng rồi mở lại để thử.</div></div>`; }
     },
   });
+  document.dispatchEvent(new CustomEvent("mon-closed")); return r;   // trang Sức khỏe vẽ lại nếu đã đổi số ngày
 }

@@ -422,6 +422,11 @@ $("#btnMe").onclick = async () => {
 
 // ---------- Điều hướng & đồng bộ ----------
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-page]"); if (b) go(b.dataset.page); });
+// D158: bấm tên môn thi đua ở bất kỳ đâu → trang của môn; trong trang đó bấm tên bạn → trang của bạn
+document.addEventListener("click", async (e) => {
+  const m = e.target.closest("[data-mon]"), p = m ? null : e.target.closest(".mon [data-insight]"); if (!m && !p) return; e.preventDefault();
+  try { if (m) await (await import("./item-sheet.js")).openItem(m.dataset.mon); else await (await import("./staff-insight.js")).openStaffInsight(p.dataset.insight); } catch (x) { console.error(x); toast("Chưa mở được, tải lại trang rồi bấm lại", 4000); }
+});
 window.addEventListener("hashchange", () => { const id = location.hash.slice(1).split("?")[0]; if (id && id !== current) go(id); else if (id === "today") wake("tap"); });   // bấm thông báo khi đang ở đúng trang: lấy việc mới
 onLive((ok, again) => { if (again) wake("rejoin"); $("#live").classList.toggle("off", !ok); $("#live em").textContent = ok ? "Trực tuyến" : "Mất kết nối"; });
 onChange((what) => { if (what === "pending") renderNav(); if (what === "settings") { applyTheme(); $("#storeName").textContent = setting("STORE_NAME", ""); renderNav(); } });

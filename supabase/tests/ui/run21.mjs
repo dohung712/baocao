@@ -37,7 +37,7 @@ async function open(email, opt, init) {
   await p.waitForSelector("#app:not([hidden])", { timeout: 15000 }); await p.waitForTimeout(700); await p.evaluate(() => { location.hash = "#health"; });   // chờ trang đầu mở xong rồi mới chuyển
   await p.waitForSelector(".hl-nav", { timeout: 10000 }).catch(async (e) => { await p.screenshot({ path: OUT + "/pics-loi.png" }); throw e; }); await p.waitForTimeout(300); return p;
 }
-const btn = "[data-pics]", busy = (p) => p.waitForFunction((s) => document.querySelector(s)?.disabled, btn, { timeout: 5000 }), idle = (p) => p.waitForFunction((s) => { const x = document.querySelector(s); return x && !x.disabled && x.textContent === "Tải 5 ảnh"; }, btn, { timeout: 30000 });
+const btn = ".hn-top [data-pics]", busy = (p) => p.waitForFunction((s) => document.querySelector(s)?.disabled, btn, { timeout: 5000 }), idle = (p) => p.waitForFunction((s) => { const x = document.querySelector(s); return x && !x.disabled && x.textContent === "Tải tất cả ảnh"; }, btn, { timeout: 30000 });
 try {
   b = await chromium.launch({ env: { ...process.env, LC_ALL: "C.UTF-8" } });   // máy thử không đặt ngôn ngữ thì Chrome đổi tên file có dấu thành "download"
   // ---- máy tính

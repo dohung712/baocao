@@ -25,7 +25,7 @@ async function open(email, w) {
 const row = (p, id) => p.locator(`#hl-d7 .sk-r[data-insight="${id}"]`), noOver = async (p) => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll("#hl-d7 *")].every((e) => e.getBoundingClientRect().right <= innerWidth + 1)), "không tràn ngang");
 try {
   b = await chromium.launch(); let p = await open("dohung712@gmail.com", 390);
-  assert.deepEqual(await p.locator(".hl-nav button").allTextContents(), ["MỤC TIÊU", "7 ngày", "Doanh thu", "Xếp hạng", "Thi đua"]); assert.ok(!(await p.textContent("#view")).includes("Mốc thứ 2"));
+  assert.deepEqual(await p.locator(".hl-nav button").allTextContents(), ["MỤC TIÊU", "Theo dõi", "Doanh thu", "Xếp hạng", "Thi đua"]); assert.ok(!(await p.textContent("#view")).includes("Mốc thứ 2"));
   assert.ok(await p.evaluate(() => [...document.querySelectorAll(".hl-nav button")].every((e) => e.scrollWidth <= e.clientWidth + 1 && e.offsetHeight < 60)), "5 nút vừa 1 hàng"); await noOver(p);
   if (Number(day(5).slice(8)) < Number(day(1).slice(8))) assert.match(await row(p, "r26a").locator(".sk-v").textContent(), /^4\/\d.*đạt liền [45]/s);   // 5 thẻ cùng tháng: mỗi ngày +30 tr
   assert.match(await row(p, "r26b").locator(".sk-v").textContent(), /hụt liền/);
@@ -35,7 +35,7 @@ try {
   assert.equal(pushes.length, 1); assert.deepEqual(pushes[0].ids, ["r26a"]); assert.match(pushes[0].body, /Zeta Loa: \d+\+? ngày, chưa cam kết lần nào/); await p.screenshot({ path: OUT + "/r26-ql.png", fullPage: true });
   await p.click('[data-skf="Topzone"]'); assert.equal(await row(p, "r26a").count(), 0); assert.equal(await row(p, "r26b").count(), 1); await p.click('[data-skf=""]');
   await p.click('[data-skb="i"]'); const it = p.locator('#hl-d7 details[data-k="sk-izeta loa"]'); await it.locator("summary").click(); assert.match(await it.textContent(), /Văn Zét[\s\S]*Thị Yến|Thị Yến[\s\S]*Văn Zét/); await noOver(p);
-  await p.click('.hl-nav [data-sec="d7"]'); await p.waitForTimeout(900); assert.ok(await p.evaluate(() => Math.abs(document.querySelector("#hl-d7").getBoundingClientRect().top) < 180), "bấm 7 ngày thì tới đúng phần"); await p.context().close();
+  await p.click('.hl-nav [data-sec="d7"]'); await p.waitForTimeout(900); assert.ok(await p.evaluate(() => Math.abs(document.querySelector("#hl-d7").getBoundingClientRect().top) < 180), "bấm Theo dõi thì tới đúng phần"); await p.context().close();
   // nhân viên: thấy cả siêu thị, mình đứng đầu, không có nút Nhắc
   p = await open("r26a@x.vn", 360); assert.equal(await p.locator("#hl-d7 button.sk-r").first().getAttribute("data-insight"), "r26a"); assert.equal(await row(p, "r26b").count(), 1); assert.equal(await p.locator("[data-skn],[data-ska]").count(), 0); await noOver(p); await p.context().close();
   // tải phần 7 ngày lỗi: các phần khác vẫn hiện

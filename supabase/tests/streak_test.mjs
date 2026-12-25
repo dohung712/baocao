@@ -1,9 +1,9 @@
 // D151 chuỗi 7 ngày: node --no-warnings supabase/tests/streak_test.mjs
 import assert from "node:assert/strict"; import { readFileSync } from "node:fs";
-import { streaks, byItem, nudge, teleText } from "../functions/_shared/streak-lib.js";
+import { streaks, byItem, nudge, nudgeItem, after, teleText } from "../functions/_shared/streak-lib.js";
 const rd = (p) => readFileSync(new URL(p, import.meta.url), "utf8").replace(/\r\n/g, "\n"); assert.equal(rd("../functions/_shared/streak-lib.js"), rd("../../v2/js/streak-lib.js"), "2 bản streak-lib.js giống hệt");
 const D = (n) => `2026-12-${String(n).padStart(2, "0")}`, min = () => 115;
-const run = (o, m = min) => streaks({ today: D(24), from: "2026-11-23", alias: {}, items: [], staff: [{ id: "1", name: "Nguyễn Văn An", dept: "TGDĐ" }], off: [], commits: [], ...o }, m)[0];
+const run = (o, m = min, span) => streaks({ today: D(24), from: "2026-11-23", alias: {}, items: [], staff: [{ id: "1", name: "Nguyễn Văn An", dept: "TGDĐ" }], off: [], commits: [], ...o }, m, span)[0];
 const card = (d, r, p = [], o = {}) => ({ s: "1", d: d > 0 ? D(d) : `2026-11-${30 + d}`, r, t: 620, n: 9, p, z: [], ...o }), k = (l) => l.map((c) => c.k).join(" ");
 // Doanh thu: min = 620 × 115% ÷ 31 = 23 tr
 let p = run({ cards: [16, 17, 18, 19, 20, 21, 22, 23].map((d, i) => card(d, [100, 123, 130, 153, 153, 176, 199, 222][i])), off: [{ s: "1", d: D(20) }] });
@@ -33,4 +33,12 @@ assert.match(nudge(p).body, /Trả chậm FE: 3 ngày, cam kết 2 lần, đạt
 const t = teleText([{ ...p, name: "Trần <B>" }], D(23)); assert.match(t, /tới hết 23\/12/); assert.match(t, /Trần &lt;B&gt;<\/b>: Trả chậm FE 3 ngày \(cam kết 2, đạt 1\)/); assert.equal(teleText([{ ...p, flags: [] }], D(23)), null);
 const many = Array.from({ length: 90 }, (_, i) => ({ ...p, name: "Bạn số " + i })); const big = teleText(many, D(23)); assert.ok(big.length <= 4096 && (big.match(/<b>/g).length === big.match(/<\/b>/g).length), "tin dài vẫn đúng thẻ");
 assert.deepEqual(streaks({ today: D(24), from: D(1), staff: [{ id: "1", name: "A", dept: "TGDĐ" }], cards: [] }, min), []);
+// D158 chọn 7 / 10 / 15 ngày / đầu tháng, so kỳ trước, nhắc theo môn, theo dõi sau nhắc
+{ const cards = Array.from({ length: 31 }, (_, i) => i - 7).map((n) => card(n, n > 0 ? n * 23 : 700 + n * 23, [["Loa", n > 0 ? Math.min(n, 19) * 2 : 50]])).filter((c) => c.d >= "2026-11-23" && c.d <= D(23));
+  const at = (span) => run({ cards }, min, span);
+  assert.deepEqual([7, 10, 15, "m"].map((s) => { const q = at(s); return [q.days.length, q.days[0], q.rev.cells.length, q.items[0].cells.length]; }), [[7, D(17), 7, 7], [10, D(14), 10, 10], [15, D(9), 15, 15], [23, D(1), 23, 23]]);
+  const a = at(7), m = at("m"); assert.deepEqual([a.rev.ok, a.rev.n, a.rev.pre.ok, a.rev.pre.n, a.rev.sum], [7, 7, 7, 7, 161]); assert.deepEqual([a.items[0].gain, a.items[0].was, a.items[0].dry], [6, 14, 4]); assert.deepEqual([m.rev.pre, m.items[0].was, m.items[0].gain], [null, null, 38], "từ đầu tháng thì không có kỳ trước");
+  assert.deepEqual([at(15).items[0].dry, at("m").items[0].flag], [4, a.items[0].flag], "đổi số ngày xem không đổi cảnh báo");
+  assert.deepEqual([after(a.items[0], D(18)), after(a.items[0], D(20)), after(a.items[0], D(24))], ["ok", "no", "wait"]); const n = nudgeItem(a.items[0]); assert.equal(n.title, "Loa: 4 ngày chưa ra số"); assert.match(n.body, /Lũy kế 38%, dự kiến 51%, chưa cam kết lần nào\.\nCần thêm 7,8% target mỗi ngày/);
+  const j = streaks({ today: "2026-12-01", from: "2026-10-31", alias: {}, items: [], staff: [{ id: "1", name: "A", dept: "TGDĐ" }], off: [], commits: [], cards: [card(-1, 10), card(0, 40)] }, min, "m")[0]; assert.deepEqual([j.days.length, j.days[0]], [30, "2026-11-01"], "ngày 1: xem trọn tháng trước"); }
 console.log("✓ streak_test");
