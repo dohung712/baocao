@@ -1,16 +1,24 @@
 # CLAUDE.md: hướng dẫn cho Claude khi sửa repo này
 
-Phiên mới / máy mới: đọc **HANDOFF.md** (bối cảnh, cách chạy, việc đang dở). Sau đó đọc **TOOL.md**: mã chức năng (A1…G3) → trang, file giao diện, hàm SQL; luật tính; chỉ mục hàm SQL (mục 8).
-Người dùng sẽ gửi "Sửa <mã>: …". Chỉ mở đúng file/hàm của mã đó; đừng đọc cả repo.
+Người dùng sẽ gửi "Sửa <mã>: …" (mã A1…H2). Chỉ mở đúng file / hàm của mã đó.
+
+## Tiết kiệm token (bắt buộc)
+- Không đọc cả file `TOOL.md`, `docs/sql-index.md`, `docs/tool/*.md`, `docs/lich-su-handoff.md`: **grep** đúng mã, từ khoá hoặc tên hàm.
+  - Có mã: `grep -n "^| D11 |" docs/tool/*.md` · chưa có mã: `grep -i "tờ rơi" TOOL.md` · hàm SQL: ``grep '`ten_ham`' docs/sql-index.md``
+- File code dài: grep tìm chỗ rồi đọc đoạn quanh đó (offset / limit), không đọc cả file. Không mở `index.html` ở gốc, `backend/`, `v2/asr/`.
+- `HANDOFF.md` ngắn, chỉ đọc khi cần bối cảnh. Kết quả lệnh dài thì lọc bằng `tail` / `grep`.
+- Chỉ chụp màn hình khi đổi bố cục hoặc người dùng nhờ. Thử 2 lần chưa được thì dừng, nói rõ vướng gì.
 
 ## Quy trình nhanh
-1. Tra mã trong TOOL.md → file JS (`v2/js/pages/…`) và/hoặc hàm SQL (bản mới nhất theo mục 8; `grep -n "function public.<tên>"` trong file đó).
+1. Grep mã (cách ở trên) → file JS (`v2/js/pages/…`) và/hoặc hàm SQL (bản mới nhất theo `docs/sql-index.md`; `grep -n "function public.<tên>"` trong file đó).
 2. Sửa:
    - JS: Edit trực tiếp.
    - SQL: tạo migration MỚI `supabase/migrations/2026111500XXXX_v2_<tên>.sql` (số kế tiếp), `create or replace` nguyên hàm. Không sửa migration cũ. Đổi chữ ký thì `drop function` trước.
-3. Kiểm tra: `bash supabase/tests/check.sh` (thêm `--ui` nếu đổi giao diện lớn). Phải ra `diffs=0` và `✅ OK`.
+3. Kiểm tra theo mức:
+   - Chỉ đổi chữ, màu, CSS: `node --check` file JS vừa sửa, không cần check.sh.
+   - Đổi logic JS, SQL, Edge Function: `bash supabase/tests/check.sh` (thêm `--ui` nếu đổi giao diện lớn). Phải ra `diffs=0` và `✅ OK`.
 4. Commit + `git -c push.negotiate=true push origin main`, rồi `gh run list -R dohung712/baocao -L 2` để xem workflow "Supabase v2 deploy" và Pages đều success.
-5. Nếu đổi chức năng/hàm: cập nhật dòng tương ứng trong TOOL.md, chạy `node supabase/scripts/fn-index.mjs` để làm mới mục 8. Chức năng quản lý mới → thêm 1 dòng vào `FEATURES` (và `PLAN` nếu là việc định kỳ) trong `v2/js/pages/admin-home.js`, và 1 dòng gợi ý vào mảng `H` trong `v2/js/help.js`.
+5. Nếu đổi chức năng/hàm: sửa dòng của mã trong `docs/tool/<nhóm>.md` (mã mới thì thêm 1 dòng, tối đa khoảng 400 ký tự: làm gì, file, hàm; không ghi nhật ký), rồi chạy `node docs/tool-index.mjs` để tạo lại `TOOL.md` và `docs/sql-index.md`. Chức năng quản lý mới → thêm 1 dòng vào `FEATURES` (và `PLAN` nếu là việc định kỳ) trong `v2/js/pages/admin-home.js`, và 1 dòng gợi ý vào mảng `H` trong `v2/js/help.js`.
 6. **Hướng dẫn sống (D16) — BẮT BUỘC mỗi lần đổi chức năng người dùng thấy:** sửa bản gốc RIÊNG `guide.json` (KHÔNG để trong kho mã công khai — trên máy chủ quản: thư mục Dropbox `Topzone 2027\huong-dan\guide.json`) — cập nhật thẻ (`cards`) liên quan, thêm 1 mục `news` (id mới dạng `YYYY-MM-DD-<tên>`, `roles` đúng: nv / ql / gd, 2–4 dòng nói bấm ở đâu), đổi `version`; thêm / sửa bước `onboard` hoặc `qlday` nếu cần. rồi chủ quản nạp vào tool: 📖 Hướng dẫn → ⚙️ Nội dung (lưu ở bảng `guide_content`, đọc qua `guide_get`: phải đăng nhập, mỗi vai trò chỉ nhận phần của mình + vai trò thấp hơn). NV / QL sẽ thấy 🆕 Có gì mới khi mở tool, AI 💬 Hỏi cách dùng tự theo.
 7. Trả lời người dùng bằng tiếng Việt, ngắn: đã đổi gì, xem ở đâu.
 
