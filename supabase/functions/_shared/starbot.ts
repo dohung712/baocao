@@ -8,6 +8,7 @@
 import { rest, rpc, vnParts, addDays } from "./common.ts";
 import { pushMany } from "./webpush.ts";
 import { tgAdmins } from "./receipt.ts";
+import { dmS, planText, staffNote, starCfg, starOn, starTrial } from "./star-lib.js";   // D159
 
 const APP = "https://dohung712.github.io/baocao/v2/";
 const fmt = (n: number) => Math.round(n).toLocaleString("vi-VN");
@@ -77,7 +78,7 @@ export async function starDay(cfg: Record<string, any>, date: string, send = tru
   }
   const topBad = [...itemMinus.entries()].sort((a, b) => a[1].s - b[1].s).slice(0, 5);
   if (topBad.length) L.push("", "📉 Môn bị trừ sao nhiều nhất:", ...topBad.map(([k, v]) => `• ${k}: ${sgn(v.s)}⭐ (${v.n} NV)`));
-  const plan = await allocPlan(cfg, date, itemPlus);
+  const auto = starCfg(cfg.STAR_AUTO), plan = starOn(auto, date) || starTrial(auto, date) ? [] : await allocPlan(cfg, date, itemPlus);   // D159: đã có danh sách nhóm môn mỗi tuần
   if (plan.length) L.push("", "🎯 Gợi ý phân bổ sao cho môn thi đua quan trọng:", ...plan, "→ Áp dụng: Quản lý → Môn & sao (Gợi ý sao theo kết quả siêu thị).");
   const text = L.join("\n");
   if (send) {
@@ -120,9 +121,34 @@ async function allocPlan(cfg: Record<string, any>, date: string, itemPlus: Map<s
   return out.slice(0, 16);
 }
 
+// ---------- C. ⭐ Sao tự động (D159): ngày 1 + thứ 2 đề xuất nhóm môn, 10:00 tự áp dụng, môn đủ 100% về 0/0, báo người không báo cáo ----------
+export async function autoTick(cfg: Record<string, any>) {
+  const auto = starCfg(cfg.STAR_AUTO); if (!auto.on || vnParts().date < auto.trial_from) return null;
+  const ev: any[] = (await rpc("star_tick", {})) || []; if (!ev.length) return null;
+  const mg = await mgrIds(), sm = await staffMap(), tell = (title: string, body: string, tag: string) => mg.length ? pushMany(mg.map((sid) => ({ staff_id: sid, data: { title, body, url: APP + "#stars", tag, kind: "manual" } }))).catch(() => {}) : null;
+  for (const p of ev.filter((x) => x.t === "plan")) {
+    const trial = !starOn(auto, p.d_from);
+    await tgAdmins(planText(p, auto, trial), trial ? undefined : { inline_keyboard: [[{ text: "✅ Áp dụng ngay", callback_data: `sao:${p.id}` }]] }).catch(() => 0);
+    await tell(`Đề xuất sao ${p.dept}`, trial ? "Bản xem thử, chưa tính thật. Bấm để xem và đổi nhóm môn." : `Tới ${auto.at} tự áp dụng. Bấm để xem và đổi nhóm môn.`, "star-plan-" + p.dept);
+  }
+  for (const p of ev.filter((x) => x.t === "applied")) {
+    const trial = p.status === "trial", n = staffNote(p, auto, trial), to = [...sm.values()].filter((x) => x.dept === p.dept && !isTest(x.id, x.name) && !mg.includes(String(x.id)));
+    if (!trial) await tgAdmins(`⭐ Đã áp dụng nhóm môn ${p.dept} từ ${dmS(p.d_from)}. Muốn đổi môn nào thì nhắn, ví dụ: sao laptop chủ lực`).catch(() => 0);
+    if (to.length) await pushMany(to.map((x) => ({ staff_id: String(x.id), data: { ...n, url: APP + "#stars", tag: "star-week", kind: "manual" } }))).catch(() => {});
+  }
+  const done = ev.filter((x) => x.t === "done"), nr = ev.filter((x) => x.t === "noreport");
+  if (done.length) await tgAdmins(`⭐ Môn đủ 100% lũy kế, từ hôm nay không cộng không trừ:\n${done.map((x) => `• ${x.item} (${x.dept}): ${String(Math.round(x.pct * 10) / 10).replace(".", ",")}%`).join("\n")}`).catch(() => 0);
+  if (nr.length) {
+    await tgAdmins(`📝 Không báo cáo ngày ${dmS(nr[0].d)}:\n${nr.map((x) => `• ${x.name}: ${x.amount ? `trừ ${fmt(x.amount)} sao` : "đang 0 sao nên không trừ"}`).join("\n")}`).catch(() => 0);
+    await pushMany(nr.map((x) => ({ staff_id: String(x.staff), data: { title: `Bạn chưa báo cáo ngày ${dmS(x.d)}`, body: x.amount ? `Đã trừ ${fmt(x.amount)} sao. Có lý do chính đáng thì nhắn quản lý.` : "Bạn đang 0 sao nên không bị trừ. Nhớ báo cáo mỗi ngày có ca.", url: APP + "#report", tag: "no-report", kind: "manual" } }))).catch(() => {});
+  }
+  return { plan: ev.length - done.length - nr.length, done: done.length, noReport: nr.length };
+}
+
 export async function starTick(cfg: Record<string, any>) {
   if (cfg.STARBOT_ON === false) return null;
   const vn = vnParts(), out: Record<string, unknown> = {};
+  { const a = await autoTick(cfg).catch((e) => ({ error: String((e as Error).message).slice(0, 100) })); if (a) out.auto = a; }   // D159
   if (vn.hm >= "07:00") { const h = await hotAlert(cfg).catch((e) => ({ error: String((e as Error).message).slice(0, 100) })); if (h) out.hot = h; }
   const st = (cfg.STARBOT_STATE && typeof cfg.STARBOT_STATE === "object") ? cfg.STARBOT_STATE : {};
   if (vn.hm >= String(cfg.STARBOT_HM || "22:30") && st.day !== vn.date) {

@@ -36,6 +36,7 @@ const store = lazy(() => import("./pages/store.js"));
 const admin = lazy(() => import("./pages/admin.js"));
 const cv = lazy(() => import("./pages/cv.js"));
 const rules = lazy(() => import("./pages/rules.js"));
+const stars = lazy(() => import("./pages/stars.js"));   // D159
 const assistant = lazy(() => import("./pages/assistant.js"));
 const todayMgr = lazy(() => import("./pages/today.js"));
 // D69: nhân viên dùng bộ trang riêng "Ca của tôi" (pages/emp.js); quản lý giữ trang Hôm nay cũ
@@ -111,6 +112,7 @@ const PAGES = [
   { id: "top1", icon: "🏆", label: "Trợ Lý top 1", mod: top1, more: true, nav: () => toolOn("top1"), ok: () => true },
   { id: "inpopup", icon: "🏷️", label: "In Pop Up", mod: null, more: true, nav: () => false },   // D118 trang riêng inpopup.html: go() mở thẳng · có ở đây để tìm bằng 🔎 và ẩn được theo bộ phận
   { id: "guide", icon: "📖", label: "Hướng dẫn", mod: guide, more: true, ok: () => true },
+  { id: "stars", icon: "⭐", label: "Sao và luật", mod: stars, more: true, ok: () => true },   // D159
   { id: "rules", icon: "📜", label: "Rule", mod: rules, more: true },
   { id: "mine", icon: "🙋", label: "Việc của tôi", mod: todayMgr, manager: true, ok: () => true, alias: true },
   { id: "all", icon: "▦", label: "Tất cả", mod: allTools, manager: true, ok: () => true, alias: true },

@@ -176,7 +176,7 @@ function storeBlock() {
 }
 // Khung cố định, mỗi ô vẽ lại khi có thay đổi: thẻ việc luôn nằm đầu trang, các thẻ nạp riêng (đánh giá Google, ảnh tổng kết, cam kết vòng) không bị dựng lại mỗi phút
 const HOME = `<div class="hn">${slot("top")}<section class="hn-card ev" data-k="viec">${["head", "late", "open", "done", "next", "hist"].map((k) => slot("w-" + k)).join("")}</section>
-  ${slot("num")}${slot("dc")}<section class="hn-card gr" id="empGreview" hidden></section><div id="empPush"></div>${slot("store")}${slot("cta")}<div id="empCommit"></div>${slot("navs")}${slot("shift")}<section id="empShot" hidden></section>${slot("apps")}</div>`;
+  ${slot("num")}${slot("dc")}<section class="hn-card st" id="empStar" hidden></section><section class="hn-card gr" id="empGreview" hidden></section><div id="empPush"></div>${slot("store")}${slot("cta")}<div id="empCommit"></div>${slot("navs")}${slot("shift")}<section id="empShot" hidden></section>${slot("apps")}</div>`;
 function drawHome(box, { w, d }) {
   if (!box.firstElementChild) box.innerHTML = HOME;
   const today = vnToday(), now = Date.now(), staff = staffById(S.me.staff_id), slots = setting("SHIFT_SLOTS", []), sh = (W.shifts || []).find((x) => x.d === today);
@@ -203,6 +203,7 @@ function drawHome(box, { w, d }) {
 // Các thẻ nạp riêng: lúc mở trang, lúc mở lại tool, sau khi nộp việc; để mở lâu thì 5 phút 1 lần
 function homeMounts() {
   commitCard($("#empCommit"));
+  if (myChs().length === 1) import("../star-card.js").then((m) => m.mountStar($("#empStar"))).catch((e) => console.warn("Thẻ sao:", e));   // D159
   import("../dayshot.js").then((m) => m.mountDayShot($("#empShot"))).catch((e) => console.warn("Ảnh tổng kết:", e));   // D122: nạp riêng, lỗi chỉ ẩn thẻ
   if (myChs().length === 1) import("../greview.js").then((m) => m.mountMine($("#empGreview"))).catch((e) => console.warn("Đánh giá Google:", e));   // D137
   drawPush();

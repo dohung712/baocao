@@ -10,6 +10,7 @@ import { rtSync } from "../_shared/rtask.ts";
 import { NEW_TAB, parseRow2 } from "../_shared/rtask2.ts";
 import { pushMany } from "../_shared/webpush.ts";
 import { askMsg, isAsk, matchedIds } from "../_shared/greview-tg.ts";   // D156
+import { cfgText, dmS, parseStar, planText, setText, starCfg, starOn } from "../_shared/star-lib.js";   // D159
 import { QL_TAG, qlAddFromText, qlDone, dlTxt, leftTxt, doneKb } from "../_shared/qlpost.ts";   // D44c #quantrong
 
 const APP_URL = "https://dohung712.github.io/baocao/v2/";
@@ -276,6 +277,7 @@ const HELP = `🤖 Bot nhắc việc — nhắn bằng lời, mình soạn bản
 • Thông báo: "thông báo cả siêu thị họp 8h sáng mai, nhớ có mặt đúng giờ"
 • Chữ chạy: "chữ chạy: tuần này đẩy mạnh trả góp 0%, hiện tới chủ nhật"
 • ⭐ /duyet: duyệt khách đánh giá Google nhân viên báo, bấm nút là xong
+• ⭐ /sao: xem nhóm môn · "sao laptop chủ lực" · "sao loa 400 200" · "sao việc trễ 50" · "sao duyệt"
 • "danh sách" — xem việc lặp lại và số dòng · /huy — bỏ bản nháp
 🧠 Dạy bot: "nhớ: việc hình ảnh luôn 2 ảnh", "nhớ: Trâm phụ trách kho" · "các luật đã nhớ" · "quên luật số 2"
 Bot tự học từ những bản anh bấm ✅ Lưu và những lần anh sửa ("sai rồi, ý anh là…").`;
@@ -314,6 +316,27 @@ async function loadCtx() {
 }
 const okKb = (id: number) => ({ reply_markup: { inline_keyboard: [[{ text: "✅ Lưu", callback_data: `ok:${id}` }, { text: "❌ Huỷ", callback_data: `no:${id}` }]] } });
 
+// D159 ⭐ lệnh "sao …": xem / duyệt / đổi nhóm môn / đổi mức. Trả null nếu tin không phải lệnh sao (để AI xử lý như cũ)
+async function starSay(text: string): Promise<string | null> {
+  if (!/^\/?\S{0,6}\s*sao(?=$|[\s:,])/i.test(text)) return null;
+  const its: any[] = await rest("items?select=name,store&active=eq.true&limit=1000"), DEP = ["TGDĐ", "Topzone"];
+  const items = its.flatMap((x) => (x.store === "Chung" ? DEP : [x.store]).filter((d: string) => DEP.includes(d)).map((dept: string) => ({ dept, name: x.name })));
+  const p: any = parseStar(text, items); if (!p) return null;
+  if (p.k === "ask") return p.msg;
+  const c = starCfg(await setting("STAR_AUTO")), by = String((await priv("TGBOT_EMAIL")) || "telegram"), today = vnParts().date;
+  if (p.k === "cfg") { await rpc("_star_cfg_set", { p: p.set, p_by: by }); return cfgText(p.set); }
+  if (p.k === "set") { const out: string[] = []; for (const d of p.depts) out.push(setText(await rpc("_star_set", { p_dept: d, p_item: p.name, p_g: p.g, p_bonus: p.bonus, p_pen: p.pen, p_by: by }), c)); return out.join("\n"); }
+  const plans: any[] = await rest("star_plans?select=*&order=d_from.desc,dept&limit=4"), cur = plans.filter((x) => x.d_from === plans[0]?.d_from);
+  if (!cur.length) return `Chưa có danh sách nào. Mình gửi đề xuất đầu tiên ngày ${dmS(c.trial_from)}, tính thật từ ${dmS(c.from)}.`;
+  if (p.k === "ok") {
+    const open = cur.filter((x) => x.status === "open"); if (!open.length) return "Không có danh sách nào đang chờ.";
+    for (const x of open) await rpc("_star_apply", { p_id: x.id, p_by: by });
+    return `✅ Đã ${starOn(c, open[0].d_from) ? "áp dụng" : "ghi nhận bản xem thử"}: ${open.map((x) => x.dept).join(", ")}, từ ${dmS(open[0].d_from)}.`;
+  }
+  const lv: any[] = await rest(`star_levels?select=dept,item,g,bonus,pen,d_from&d_from=lte.${today}&order=d_from.desc,id.desc&limit=1000`);
+  return cur.map((x) => { const on = x.status === "on"; return planText(on ? { ...x, rows: x.rows.map((r: any) => { const l = lv.find((y) => y.dept === x.dept && y.item === r.name); return l ? { ...r, g: l.g, bonus: l.bonus, pen: l.pen } : r; }) } : x, c, !starOn(c, x.d_from)).replace(/^⭐ Đề xuất/, on ? "⭐ Đang chạy:" : "⭐ Đề xuất").replace(on ? /\nTới [^\n]*tự áp dụng\./ : /$^/, ""); }).join("\n\n──────\n");
+}
+
 async function onMessage(m: any) {
   const chat = String(m.chat.id), from = String(m.from?.id || ""), text = s(m.text || m.caption || "");
   if (m.chat.type !== "private" || !text) return;
@@ -332,6 +355,7 @@ async function onMessage(m: any) {
   if (isAsk(text)) {   // D156
     const a = askMsg(await rpc("greview_ask")); return void (await say(chat, a?.text || "✅ Không có khách nào chờ duyệt.", { parse_mode: "HTML", ...(a ? { reply_markup: a.kb } : {}) }));
   }
+  { let a: string | null = null; try { a = await starSay(text); } catch (x) { a = "⚠️ " + (x as Error).message; } if (a) return void (await say(chat, a)); }   // D159
   // D44c 📌 #quantrong: việc có deadline của QL → trang 🗂️ Công việc (🔴 Gấp) + nhắc hằng ngày tới khi bấm ✅
   if (QL_TAG.test(text)) {
     try {
@@ -381,6 +405,12 @@ async function onCallback(q: any) {
     const r = await qlDone(Number(id), String((await priv("TGBOT_EMAIL")) || "telegram")).catch(() => null);
     await tg("answerCallbackQuery", { callback_query_id: q.id, text: r ? "✅ Đã báo xong — thôi nhắc việc này" : "Không tìm thấy việc" }).catch(() => {});
     if (r) await say(chat, `✅ Đã xong: “${r.title}” — tool thôi nhắc việc này.`).catch(() => {});
+    return;
+  }
+  if (act === "sao") {   // D159 ⭐ áp dụng danh sách nhóm môn ngay
+    const r = await rpc("_star_apply", { p_id: Number(id), p_by: String((await priv("TGBOT_EMAIL")) || "telegram") }).catch((e) => ({ error: (e as Error).message }));
+    await tg("answerCallbackQuery", { callback_query_id: q.id, text: r.error ? String(r.error).slice(0, 190) : r.already ? "Danh sách này đã áp dụng rồi" : "Đã áp dụng" }).catch(() => {});
+    if (!r.error) { await tg("editMessageReplyMarkup", { chat_id: chat, message_id: msgId, reply_markup: { inline_keyboard: [] } }).catch(() => {}); if (!r.already) await say(chat, `✅ Đã áp dụng nhóm môn ${r.dept} từ ${dmS(r.d_from)}. Đổi môn nào thì nhắn, ví dụ: sao laptop chủ lực`).catch(() => {}); }
     return;
   }
   if (/^gr[moxua]$/.test(act)) {   // D156 ⭐ duyệt khách đánh giá Google; xong thì vẽ lại chính tin đó

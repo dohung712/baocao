@@ -1,6 +1,7 @@
 // CV → 📅 Lịch bận (làm lại 23/11/2026, D12d): đăng ký bận / OFF theo tuần trên điện thoại (bận theo đúng Ca 1–6 của tool sắp ca),
 // nối với lịch ca: file ca mới đọc vào → so với lịch bận → báo chỗ xếp nhầm (Telegram "shiftcheck" + thông báo QL + tab Đối chiếu).
 import { $, esc, toast, confirmBox, vnToday, vnHM, addDays, weekStart, dmy, dm, dow, shortName } from "../ui.js";
+import { busyRulesHtml } from "../star-card.js";   // D159
 import { sb, S, rpc, isManager, visibleStaff, staffById, setting, errMsg } from "../store.js";
 
 const SL = () => { const s = setting("SHIFT_SLOTS", []); return Array.isArray(s) ? s : []; };
@@ -47,8 +48,10 @@ export async function busyWeek(bz, redraw) {
     ${isManager() ? `<label class="small" style="margin-top:8px">Nhân viên<select id="bwStaff">${visibleStaff().map((s) => `<option value="${esc(s.id)}" ${s.id === staff ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>` : ""}
     ${lockOn() ? `<div class="banner ${late ? "bad" : "warn"} bw-dl"><div>${late ? `🔒 Đã quá hạn đăng ký tuần này (${esc(dl.hm)} ${dl.label} ${dm(dl.day)}) — nhờ quản lý đăng ký hộ.` : `⏰ Hạn đăng ký tuần ${dm(W.wk)}–${dm(days[6])}: <b>${esc(dl.hm)} ${dl.label} ${dm(dl.day)}</b>. Sau hạn chỉ quản lý sửa được.`}</div></div>` : ""}
     ${gateHtml}
+    ${gate?.fee && !mgr ? `<div class="banner ${gate.star > 0 ? "warn" : "bad"}"><div>${gate.star > 0 ? `<b>Mỗi ngày đăng ký bận trừ ${gate.fee} sao</b>Bạn đang có ${gate.star.toLocaleString("vi-VN")} sao. Bỏ đăng ký thì trả lại. OFF không trừ sao.` : `<b>Bạn đang có 0 sao nên chưa đăng ký bận được</b>Có sao lại là mở ngay. Cần gấp thì nhờ quản lý.`}</div></div>` : ""}
     <p class="tiny muted" style="margin:6px 0 2px">Chọn từng ngày: <b>Đi làm</b> · <b>OFF</b> (nghỉ cả ngày) · <b>Bận</b> (bắt buộc chọn ca bận, chưa chọn ca thì chưa lưu). Mỗi siêu thị mỗi ngày tối đa <b>${max} người</b> đăng ký bận / OFF. Tool sắp ca dựa vào đây; khi có lịch ca mới, tool tự báo nếu bị xếp vào giờ bận.</p>
     <p class="tiny" style="margin:2px 0">🛌 <b>Xin OFF:</b> phải viết <b>báo cáo nội bộ (BCNB)</b> xin OFF rồi tick “Đã gửi BCNB”. Đang <b>top ${topN}</b> thi đua hoặc doanh thu (lũy kế từ ngày 1, hoặc T2–T5 tuần này) → được xếp OFF; chưa top thì quản lý xét duyệt. Chưa gửi BCNB thì có đăng ký cũng không xếp OFF.</p>
+    <details class="st-d bw-why"><summary>Khi nào không đăng ký bận được?</summary><div class="st">${busyRulesHtml()}</div></details>
     <div class="bw-days">${days.map((d) => {
       const b = mine.get(d) || {}, has = mine.has(d), st = W.pend.has(d) ? "BAN" : has ? (b.type === "OFF" ? "OFF" : "BAN") : "";
       const n = all.filter((x) => x.busy_date === d && x.staff_id !== staff && !(x.need_ok && x.off_ok === false) && (staffById(x.staff_id)?.dept || "") === myDept).length + (has ? 1 : 0), full = !isManager() && n >= max && !has;

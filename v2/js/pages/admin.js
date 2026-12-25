@@ -5,6 +5,8 @@ import { scoreAdmin, setScoreSub } from "./admin-score.js";
 import { home } from "./admin-home.js";
 import { starCardHtml, bindStarCard, dailyTarget, dailyPct, dailyMin } from "../star-rules.js";
 import { suggestHtml, bindSuggest } from "./admin-suggest.js";
+import { autoOn, autoSoon } from "../star-card.js";   // D159
+const starBanner = () => (autoSoon() ? `<div class="banner info"><div><b>${autoOn() ? "Sao thưởng / phạt đã chạy tự động" : "Sắp chuyển sang sao tự động"}</b> Xem và đổi nhóm môn ở trang <button type="button" class="hn-link" data-page="stars">Sao và luật</button>${autoOn() ? ", hoặc nhắn bot. Ở đây chỉ còn target và Bật / Tắt môn." : "."}</div></div>` : "");
 import { isAdmin, roleName } from "../roles.js";
 import { loadLocks, lockPill, isLocked, openLock } from "../staff-lock.js";   // D154
 import { sb, S, rpc, rankFilter, notify, callFn, onChange, isOwner, isManager, loadStaff, loadItems, loadSettings, loadLocked, loadPending, depts, staffById, setting, errMsg, roleLabel, visibleStaff } from "../store.js";
@@ -222,7 +224,7 @@ async function profile(s, o, edit) {
 
 // ---------- Môn thi đua ----------
 // Chủ quản chọn giữa ⚡ Chỉnh nhanh (mặc định) và 📋 Bảng chi tiết; quản lý chỉ có Chỉnh nhanh cho bộ phận mình phụ trách
-const viewSwitch = (cur) => isOwner() ? `<div class="subtabs it-view" id="itView"><button type="button" data-iv="quick" class="${cur === "quick" ? "on" : ""}">⚡ Chỉnh nhanh theo bộ phận</button><button type="button" data-iv="detail" class="${cur === "detail" ? "on" : ""}">📋 Bảng chi tiết (thêm/xoá môn, target, X2/X3)</button></div>` : "";
+const viewSwitch = (cur) => isOwner() ? `<div class="subtabs it-view" id="itView"><button type="button" data-iv="quick" class="${cur === "quick" ? "on" : ""}">⚡ Chỉnh nhanh theo bộ phận</button><button type="button" data-iv="detail" class="${cur === "detail" ? "on" : ""}">📋 Bảng chi tiết (thêm/xoá môn, target${autoOn() ? "" : ", X2/X3"})</button></div>` : "";
 function bindViewSwitch(body) {
   $("#itView")?.addEventListener("click", (e) => {
     const b = e.target.closest("[data-iv]"); if (!b) return;
@@ -247,17 +249,17 @@ async function items(body) {
     return people.length ? { m: 0 } : { m: "" };   // m: 1 môn tháng · 0 ngoài môn tháng (NV không báo cáo) · "" bộ phận chưa giao môn tháng
   };
   if (F.ch && !chans.includes(F.ch)) F.ch = "";
-  body.innerHTML = `${viewSwitch("detail")}${suggestHtml()}<div class="card"><div class="card-h"><h2>📋 Danh mục môn thi đua</h2>
+  body.innerHTML = `${viewSwitch("detail")}${starBanner()}${autoOn() ? "" : suggestHtml()}<div class="card${autoOn() ? " no-star" : ""}"><div class="card-h"><h2>📋 Danh mục môn thi đua</h2>
       <div class="row it-filter"><select id="itCh" style="width:auto" title="Lọc theo kênh / bộ phận áp dụng"><option value="">🔎 Tất cả kênh</option>${chans.map((c) => `<option value="${esc(c)}" ${c === F.ch ? "selected" : ""}>${esc(c)} (${S.items.filter((i) => i.store === c).length})</option>`).join("")}</select>
         <select id="itSt" style="width:auto"><option value="">Bật + tắt</option><option value="on" ${F.st === "on" ? "selected" : ""}>Đang bật</option><option value="off" ${F.st === "off" ? "selected" : ""}>Đang tắt</option><option value="month" ${F.st === "month" ? "selected" : ""}>📅 Môn tháng này</option><option value="out" ${F.st === "out" ? "selected" : ""}>Ngoài môn tháng</option></select>
         <input id="itQ" placeholder="Tìm tên môn…" value="${esc(F.q)}" style="width:150px"></div>
       <button class="btn small" id="itAdd" type="button">+ Thêm môn</button><button class="btn small primary" id="itSave" type="button">💾 Lưu tất cả</button></div>
-    <div class="banner info"><div><b>Khai báo môn, target, sao thưởng, sao phạt</b>
+    ${autoOn() ? "" : `<div class="banner info"><div><b>Khai báo môn, target, sao thưởng, sao phạt</b>
       • <b>Áp dụng</b>: “Chung” = mọi bộ phận; chọn bộ phận để môn chỉ áp dụng cho bộ phận đó (trùng tên thì ưu tiên môn của bộ phận).<br>
       • <b>Target/ngày</b>: số cần đạt mỗi ngày để <i>Về số</i>. • <b>Sao thưởng</b>: cộng khi đạt ≥ 100% target. <b>Nhân sao</b>: môn X2 đạt ≥ ${fmt(setting("DOUBLE_BONUS_RATE", 150))}% → ×2; môn X3 đạt ≥ ${fmt(setting("DOUBLE_BONUS_RATE", 150))}% → ×2, ≥ ${fmt(setting("TRIPLE_BONUS_RATE", 200))}% → ×3.<br>
       • <b>Sao phạt</b>: số sao trừ khi chưa đạt nhiều ngày liền (mốc bắt đầu trừ, tăng ca, hệ số lũy tiến: <b>Cài đặt → Thưởng & trừ sao</b>).<br>
       • <b>📅 Môn tháng</b> (đã dán / giao target tháng): NV báo cáo theo <b>target tháng ÷ số ngày làm × ${dailyPct()}%</b> (tối thiểu ${dailyMin()}) — ô Target/ngày chỉ để tham khảo; sao thưởng/phạt và ô <b>Bật</b> vẫn theo bảng này. Môn <b>“Ngoài môn tháng”</b> thì NV không báo cáo dù đang Bật.<br>
-      • Target/sao <b>riêng từng nhân viên</b>: tab <b>Target NV</b>. Giao môn riêng cho nhân viên: tab <b>Nhân sự</b> → Sửa → Môn riêng.</div></div>
+      • Target/sao <b>riêng từng nhân viên</b>: tab <b>Target NV</b>. Giao môn riêng cho nhân viên: tab <b>Nhân sự</b> → Sửa → Môn riêng.</div></div>`}
     <div class="row it-bulk"><span class="small muted" id="itCount"></span><span class="grow"></span><button class="btn small" id="itAllOn" type="button">☑️ Bật tất cả đang hiện</button><button class="btn small" id="itAllOff" type="button">⬜ Tắt tất cả đang hiện</button></div>
     <div class="tbl-wrap"><table><thead><tr><th>Thứ tự</th><th>Áp dụng</th><th>Tên môn</th><th class="num">Target/ngày</th><th class="num">Sao thưởng</th><th class="num">Sao phạt</th><th>Nhân sao</th><th>Bật</th><th></th></tr></thead><tbody id="itRows">
     ${S.items.map((i) => row(i)).join("")}</tbody></table></div></div>`;
@@ -272,7 +274,7 @@ async function items(body) {
       <td><select name="mult" style="width:auto"><option value="">—</option><option value="x2" ${i.is_x2 && !i.is_x3 ? "selected" : ""}>X2</option><option value="x3" ${i.is_x3 ? "selected" : ""}>X3</option></select></td><td><input type="checkbox" name="active" ${i.active !== false ? "checked" : ""}></td>
       <td><button class="btn small ghost danger" data-del type="button">🗑️</button></td></tr>`;
   }
-  bindSuggest(() => items(body)); bindViewSwitch(body);
+  if (!autoOn()) bindSuggest(() => items(body)); bindViewSwitch(body);
   // Lọc theo kênh / trạng thái / tên: chỉ ẩn dòng, "Lưu tất cả" vẫn lưu mọi môn
   const applyFilter = () => {
     const q = F.q.trim().toLowerCase(); let n = 0;
@@ -340,15 +342,15 @@ async function itemsQuick(body) {
       ${c ? `<div class="qv"><span class="pos">+</span><input type="number" data-f="bonus" min="0" step="10" inputmode="numeric" value="${esc(c.bonus_star)}" aria-label="Sao thưởng ${esc(n)} ${esc(s)}"><span class="neg">−</span><input type="number" data-f="penalty" min="0" step="10" inputmode="numeric" value="${esc(c.penalty_star)}" aria-label="Sao phạt ${esc(n)} ${esc(s)}"></div>
       <div class="tiny qc-note">${c.src === "inh" ? "theo Chung" : zero ? "không trừ sao" : ""}</div>` : `<div class="tiny muted">Chưa áp dụng · bật để thêm</div>`}</td>`;
   };
-  body.innerHTML = `${viewSwitch("quick")}${own ? suggestHtml() : ""}<div class="card"><div class="card-h"><h2>⚡ Môn & sao: chỉnh nhanh</h2>
+  body.innerHTML = `${viewSwitch("quick")}${starBanner()}${own && !autoOn() ? suggestHtml() : ""}<div class="card${autoOn() ? " no-star" : ""}"><div class="card-h"><h2>⚡ ${autoOn() ? "Bật / tắt môn" : "Môn & sao: chỉnh nhanh"}</h2>
       <div class="row it-filter"><input id="qQ" placeholder="Tìm tên môn…" value="${esc(q)}" style="width:170px"></div></div>
-    <div class="banner info"><div><b>Sửa là tự lưu.</b> Mỗi cột là 1 bộ phận: <b class="pos">+</b> sao thưởng · <b class="neg">−</b> sao phạt · công tắc <b>Bật/Tắt</b> (tắt = môn không hiện trong báo cáo của bộ phận đó).<br>
+    ${autoOn() ? `<div class="banner info"><div><b>Sửa là tự lưu.</b> Công tắc Bật / Tắt: tắt thì môn không hiện trong báo cáo của bộ phận đó.</div></div>` : `<div class="banner info"><div><b>Sửa là tự lưu.</b> Mỗi cột là 1 bộ phận: <b class="pos">+</b> sao thưởng · <b class="neg">−</b> sao phạt · công tắc <b>Bật/Tắt</b> (tắt = môn không hiện trong báo cáo của bộ phận đó).<br>
       • Sao phạt <b>0</b> = <b>không trừ sao</b>: môn nằm cuối form báo cáo, tô màu xanh.${hasChung ? "<br>• Ô chữ nghiêng “theo Chung” = bộ phận đang dùng mức của cột Chung; sửa ô đó sẽ tạo mức riêng, bấm ↺ để quay về mức Chung." : ""}
-      ${own ? "<br>• Thêm/xoá môn, target, X2/X3, thứ tự: chuyển sang <b>📋 Bảng chi tiết</b>." : `<br>• Bạn chỉnh được: <b>${esc(cols.join(", ") || "chưa được giao bộ phận nào")}</b>.`}</div></div>
+      ${own ? "<br>• Thêm/xoá môn, target, X2/X3, thứ tự: chuyển sang <b>📋 Bảng chi tiết</b>." : `<br>• Bạn chỉnh được: <b>${esc(cols.join(", ") || "chưa được giao bộ phận nào")}</b>.`}</div></div>`}
     ${cols.length ? `<div class="row it-bulk"><span class="small muted" id="qCount"></span><span class="grow"></span><span class="small" id="qState"></span></div>
     <div class="tbl-wrap"><table class="qtbl nosort"><thead><tr><th class="qn">Môn</th>${cols.map((s) => `<th class="qh">${esc(s)}<div class="qh-act"><button type="button" class="btn small" data-col="${esc(s)}" data-on="1">Bật hết</button><button type="button" class="btn small ghost" data-col="${esc(s)}" data-on="0">Tắt hết</button></div></th>`).join("")}</tr></thead>
       <tbody id="qRows"></tbody></table></div>` : `<div class="banner warn"><div>Tài khoản của bạn chưa được giao bộ phận nào. Nhờ chủ quản cấp ở Quản lý → Phân quyền.</div></div>`}</div>`;
-  if (own) bindSuggest(() => items(body));
+  if (own && !autoOn()) bindSuggest(() => items(body));
   bindViewSwitch(body);
   if (!cols.length) return;
   const setState = (t) => { const el = $("#qState"); if (el) el.textContent = t; };
@@ -510,7 +512,7 @@ async function settings(body) {
   const rules = Array.isArray(setting("ITEM_RULES", [])) ? setting("ITEM_RULES", []) : [];
   const itemNames = [...new Set(S.items.map((i) => i.name))];
   body.innerHTML = `<div class="card" style="margin-bottom:14px" id="goalCard"><div class="card-h"><h2>🚩 Mục tiêu chung của siêu thị</h2><button class="btn small primary" id="goalEdit" type="button">✏️ Đổi mục tiêu</button></div>${goalNote() || `<p class="small muted">Đang tắt (100%).</p>`}</div>
-    ${starCardHtml()}
+    ${autoOn() ? `<div hidden>${starCardHtml()}</div>${starBanner()}` : starCardHtml()}
     <div class="card" style="margin-bottom:14px" id="genCard"><div class="card-h"><h2>⚙️ Cài đặt chung</h2><button class="btn small primary" id="stSave" type="button">💾 Lưu</button></div>
       <div class="fields">
         <label>Tên siêu thị<input id="st_STORE_NAME" value="${esc(setting("STORE_NAME", ""))}"></label>
@@ -533,7 +535,7 @@ async function settings(body) {
     <div class="card" style="margin-bottom:14px"><div class="card-h"><h2>🤖 Trợ lý AI (tuỳ chọn)</h2><span class="pill ${aiStatus.GEMINI_API_KEY ? "ok" : "mute"}">${aiStatus.GEMINI_API_KEY ? "Đã bật" : "Chưa bật"}</span></div>
       <p class="small muted">Trợ lý luôn trả lời được các câu thống kê thường gặp. Muốn hỏi tự do (AI), lấy khoá miễn phí tại <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a> rồi dán vào đây. Khoá chỉ lưu ở máy chủ.</p>
       <div class="row"><input id="aiKey" type="password" class="grow" style="width:auto" placeholder="${aiStatus.GEMINI_API_KEY ? "•••••• (đã lưu — dán khoá mới để thay)" : "AIza…"}" autocomplete="off"><button class="btn" id="aiSave" type="button">Lưu khoá</button>${aiStatus.GEMINI_API_KEY ? `<button class="btn ghost danger" id="aiDel" type="button">Gỡ</button>` : ""}</div></div>
-    <div class="card"><div class="card-h"><h2>🎯 Quy tắc tăng ca / trừ sao riêng</h2><button class="btn small" id="ruAdd" type="button">+ Thêm quy tắc</button><button class="btn small primary" id="ruSave" type="button">💾 Lưu quy tắc</button></div>
+    <div class="card" ${autoOn() ? "hidden" : ""}><div class="card-h"><h2>🎯 Quy tắc tăng ca / trừ sao riêng</h2><button class="btn small" id="ruAdd" type="button">+ Thêm quy tắc</button><button class="btn small primary" id="ruSave" type="button">💾 Lưu quy tắc</button></div>
       <p class="small muted">Quy tắc cụ thể hơn được ưu tiên: theo nhân viên &gt; theo bộ phận &gt; theo môn. Để trống ngưỡng = dùng ngưỡng chung.</p>
       <div class="tbl-wrap"><table><thead><tr><th>Môn</th><th>Bộ phận</th><th>Nhân viên (mã, cách nhau dấu phẩy)</th><th class="num">Ngưỡng tăng ca</th><th class="num">Ngưỡng trừ sao</th><th>Không trừ sao</th><th></th></tr></thead><tbody id="ruRows">
       ${rules.map(ruleRow).join("")}</tbody></table></div></div>`;

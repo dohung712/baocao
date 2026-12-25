@@ -83,6 +83,7 @@ const LIST = [
   ["assistant", "💬", "Trợ lý hỏi đáp", 4, "tro ly hoi dap", P("assistant")],
   ["top1", "🥇", "Trợ lý top 1", 4, "top 1 tong ket ngay", P("top1")],
   ["guide", "📖", "Hướng dẫn", 4, "huong dan cach dung nhap mon", P("guide")],
+  ["stars", "⭐", "Sao và luật", 3, "sao tu dong nhom mon chu luc quan tam gan ve so luat thuong phat tru", P("stars")],   // D159
   ["rules", "📜", "Rule", 4, "rule luat quy dinh", P("rules")],
   ["theme", "🎨", "Đổi giao diện", 4, "giao dien mau tet noel hieu ung", { act: "theme" }],
   ["inpopup", "🏷️", "In Pop Up", 5, "in popup pop up gia tem bang gia san pham quet ma may in nhiet a4 a5 a6 a7 a8", { act: "url", url: "inpopup.html" }],   // D118

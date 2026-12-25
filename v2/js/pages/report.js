@@ -315,6 +315,11 @@ function resultCell(item, pr) {
   const rate = Math.round((Number(v) || 0) / (Number(item.target) || 1) * 100);
   if (!pr) return rate >= 100 ? `<span class="pill ok">Về số ${rate}%</span>` : `<span class="pill mute">${rate}%</span>`;
   const chooser = `<span class="choice"><button type="button" data-item="${esc(item.name)}" data-comp="DUNG_SAO" class="${(st.comps[item.name] || "DUNG_SAO") === "DUNG_SAO" ? "on" : ""}">Dùng sao</button><button type="button" data-item="${esc(item.name)}" data-comp="TANG_CA" class="${st.comps[item.name] === "TANG_CA" ? "on" : ""}">Tăng ca</button></span>`;
+  if (pr.auto) {   // D159: thưởng theo nhóm môn, máy chủ tính sẵn, không còn chọn tăng ca
+    const x2 = pr.x2 && pr.starChange > 0 ? ' <span class="pill star">X2</span>' : "";
+    if (pr.status === "Về số") return `<span class="pill ok">Về số ${pr.rate}%</span> ${starHtml(pr.starChange)}${x2}`;
+    return `<span class="pill mute">${pr.rate}%</span> ${pr.starChange > 0 ? `<span class="pill info">Nửa mức</span> ${starHtml(pr.starChange)}${x2}` : pr.starChange < 0 ? starHtml(pr.starChange) : `<span class="pill mute">Chưa trừ</span>`}`;
+  }
   if (pr.status === "Về số") { const k = item.bonus ? Math.round(pr.starChange / item.bonus) : 1; return `<span class="pill ok">Về số ${pr.rate}%</span> ${starHtml(pr.starChange)}${k >= 2 ? ` <span class="pill star">X${k}</span>` : ""}`; }
   let label;
   if (pr.compensation === "GHI_NHAN") label = `<span class="pill mute">Ghi nhận chuỗi</span>`;

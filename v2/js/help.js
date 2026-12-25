@@ -140,6 +140,8 @@ const H = [
   ["#sgBox", "📊 Gợi ý sao theo kết quả siêu thị", "Dán kết quả hiện tại → tick Tập trung / Target thấp → tool gợi ý thưởng/phạt từng môn → Áp dụng hoặc Copy gửi nhóm.", true],
   [".sgF", "Tập trung", "Môn tập trung của tháng: 5 điểm (+500/−250 sao). Tick được lưu cả tháng.", true],
   [".sgL", "Target thấp", "Môn target thấp chạy đầu tháng: 3 điểm, và được xét thưởng nóng khi bán vượt.", true],
+  ["#stF", "Nhắn cho agent", "Gõ như nhắn tin: sao laptop chủ lực, sao loa 400 200, sao việc trễ 50, sao duyệt. Bot Telegram hiểu cùng các câu này.", true],
+  ["#empStar", "Sao và luật", "Môn nào đang được nhiều sao, khi nào bị trừ. Bấm để xem đủ từng môn."],
   ["#starCard", "⭐ Thưởng & trừ sao", "Chỉnh ngưỡng X2/X3, ngày bắt đầu trừ sao, tăng ca, hệ số. Bảng xem trước cho thấy ngày 1–10 bị gì.", true],
   ["#hideCard", "🙈 Ẩn trang / chức năng", "Tick để ẩn trang hoặc chức năng với nhân viên / quản lý.", true],
   ["#genCard", "⚙️ Cài đặt chung", "Tên siêu thị, giờ chốt, target báo cáo ngày (%), trọng số điểm, phạt trễ, TikTok, roadshow, thời gian hiện gợi ý.", true],
