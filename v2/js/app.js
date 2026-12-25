@@ -11,6 +11,7 @@ import { roleName } from "./roles.js";
 import { initGuard } from "./guard.js";
 import { initSnap } from "./snap.js";
 import { applyLayout, initLayoutBtn } from "./layout.js";
+import { initLock, lockPage, lockText, myLock } from "./staff-lock.js";   // D154
 import { initHide } from "./hidemode.js";
 import { initAvatars } from "./avatar.js";
 import { initTicker } from "./ticker.js";
@@ -199,6 +200,7 @@ async function go(id, params = {}) {
   view.dataset.v3Page = page.id === "today" && isManager() ? "home" : page.id;   // CSS của trang QL (v3/super.css)
   view.innerHTML = `<div class="empty"><div class="spinner" style="margin:0 auto 8px"></div>Đang tải…</div>`;
   const token = ++navToken;
+  if (lockPage(page.id, view)) return;   // D154: phần đang bị quản lý khoá
   try {
     const c = (await page.mod.render(view, params, { go })) || null;
     if (token !== navToken) { try { c?.(); } catch { /* bỏ qua */ } return; } // đã chuyển trang khác trong lúc tải
@@ -264,7 +266,9 @@ async function enterApp() {
       show("login");
       $("#loginMsg").className = "msg err";
       $("#loginMsg").innerHTML = `Tài khoản <b>${esc(S.user?.email || "")}</b> chưa được cấp quyền. Nhờ chủ quản thêm email này trong <i>Quản lý → Phân quyền</i>. <a href="#" id="lnkOut">Đăng xuất</a>`;
-      $("#lnkOut").onclick = (e) => { e.preventDefault(); sb.auth.signOut().then(() => location.reload()); };
+      const bye = (e) => { e.preventDefault(); sb.auth.signOut().then(() => location.reload()); };
+      $("#lnkOut").onclick = bye;
+      myLock().then((l) => { if (!l || n !== bootN || !$("#lnkOut")) return; $("#loginMsg").innerHTML = `${esc(lockText(l))} <a href="#" id="lnkOut">Đăng xuất</a>`; $("#lnkOut").onclick = bye; });   // D154
       return;
     }
   } catch (e) {
@@ -292,7 +296,7 @@ async function enterApp() {
   if (S.user?.user_metadata?.must_change) setTimeout(() => setPassword(false, true), 300);
   const id = location.hash.slice(1).split("?")[0] || "today";
   go(id);
-  remind(); cleanGate();
+  remind(); cleanGate(); initLock(() => go(current || "today"));
   setTimeout(() => guideTrack.start(go), 1500);   // D16: 🆕 Có gì mới (hiện lại tới khi bấm Đã hiểu)
 }
 

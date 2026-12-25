@@ -118,6 +118,10 @@ async function holdRule(list: { staff_id: string; data: PushData }[]) {
 }
 export async function pushMany(list: { staff_id: string; data: PushData }[]) {
   list = list.filter((x) => x.staff_id);
+  try {   // D154: tài khoản bị khoá không nhận thông báo; không đọc được danh sách khoá thì gửi như cũ
+    const off = new Set(((await rest("rpc/_push_off", { method: "POST", body: "{}" })) as string[]).map(String));
+    if (off.size) list = list.filter((x) => !off.has(String(x.staff_id)));
+  } catch { /* bỏ qua */ }
   const rule = await holdRule(list), keep = list.map((x, i) => ({ x, r: rule[i] })).filter((k) => k.r !== "drop"), held = keep.map((k) => k.r === "hold");
   const heldN = new Set(keep.filter((k) => k.r === "hold").map((k) => k.x.staff_id)).size;
   list = keep.map((k) => k.x);

@@ -89,6 +89,7 @@ export const FEATURES = [
   { c: "C3", t: "Target báo cáo ngày (200%, tối thiểu 0,5)", w: "Cài đặt → Cài đặt chung", k: "target ngày 200% tối thiểu", go: { tab: "settings", focus: "#genCard" }, owner: true },
   { c: "F4", admin: true, t: "Ẩn trang / chức năng với nhân viên", w: "Cài đặt → Ẩn trang", k: "ẩn trang chức năng nhân viên", go: { tab: "settings", focus: "#hideCard" }, owner: true },
   { c: "F5", t: "Trọng số điểm, giờ chốt, phạt trễ, TikTok…", w: "Cài đặt → Cài đặt chung", k: "trọng số giờ chốt trễ tiktok roadshow", go: { tab: "settings", focus: "#genCard" }, owner: true },
+  { c: "F1c", t: "Khoá / Mở lại nhân viên: khoá riêng công việc, số liệu, ca, thông báo; tạm khoá đăng nhập; nghỉ việc", w: "Quản lý → Nhân sự → nút Khoá", k: "khoá khóa mở lại tài khoản nhân viên nghỉ việc tạm khoá đăng nhập công việc số liệu data", go: { tab: "staff" }, owner: true },
   { c: "F1", t: "Thêm / ẩn nhân viên, đổi bộ phận", w: "Quản lý → Nhân sự", k: "nhân viên thêm ẩn bộ phận", go: { tab: "staff" } },
   { c: "A2", t: "Cấp / đặt lại mật khẩu nhân viên", w: "Quản lý → Tài khoản NV", k: "mật khẩu tài khoản đăng nhập", go: { tab: "accounts" }, owner: true },
   { c: "A3", admin: true, t: "Phân quyền quản lý, đặt mật khẩu cho quản lý", w: "Quản lý → Phân quyền", k: "phân quyền quản lý email mật khẩu trưởng ca", go: { tab: "members" }, owner: true },

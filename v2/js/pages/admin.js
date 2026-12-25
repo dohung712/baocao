@@ -6,6 +6,7 @@ import { home } from "./admin-home.js";
 import { starCardHtml, bindStarCard, dailyTarget, dailyPct, dailyMin } from "../star-rules.js";
 import { suggestHtml, bindSuggest } from "./admin-suggest.js";
 import { isAdmin, roleName } from "../roles.js";
+import { loadLocks, lockPill, isLocked, openLock } from "../staff-lock.js";   // D154
 import { sb, S, rpc, rankFilter, notify, callFn, onChange, isOwner, isManager, loadStaff, loadItems, loadSettings, loadLocked, loadPending, depts, staffById, setting, errMsg, roleLabel, visibleStaff } from "../store.js";
 
 const TABS = [
@@ -121,6 +122,7 @@ async function staff(body) {
   const own = isOwner(), itemNames = [...new Set(S.items.map((i) => i.name))], today = vnToday();
   // F1b Nhân sự 360°: số liệu tháng từ staff_overview (báo cáo, nộp trễ, vi phạm, quyền vào tool)
   const ov = new Map(((await rpc("staff_overview", {}).catch(() => [])) || []).map((r) => [r.staff_id, r]));
+  const locks = own ? await loadLocks().catch(() => null) : null;   // D154 trạng thái khoá từng người
   if (!body.isConnected) return;
   const yday = addDaysISO(today, -1);
   const repCell = (s, o) => {
@@ -129,6 +131,7 @@ async function staff(body) {
     const stale = !o.last_report || o.last_report < yday;   // quá 1 ngày chưa báo cáo
     return `<b>${o.report_days}</b> ngày${o.off_days ? ` <span class="tiny muted">· OFF ${o.off_days}</span>` : ""}<div class="tiny ${stale ? "neg" : "muted"}">${o.last_report === today ? "✅ hôm nay" : o.last_report ? `${stale ? "⚠️ " : ""}gần nhất ${dmy(o.last_report).slice(0, 5)}` : "⚠️ chưa báo cáo"}</div>`;
   };
+  const canLock = (s) => !!locks && !locks.get(s.id)?.mgr;
   const list = [...S.staff].sort((a, b) => (a.hidden - b.hidden) || (a.dept || "").localeCompare(b.dept || "", "vi") || (a.sort || 0) - (b.sort || 0));
   body.innerHTML = `<div class="card"><div class="card-h"><h2>👥 Nhân sự & quỹ sao</h2>${own ? `<button class="btn small primary" id="sfAdd" type="button">+ Thêm nhân viên</button>` : ""}</div>
     <p class="small muted" style="margin:0 0 10px">Bấm tên để xem <b>hồ sơ 360°</b>. Số liệu tháng ${today.slice(5, 7)}: số ngày đã báo cáo, nộp trễ, vi phạm. Dòng đỏ = âm sao.</p>
@@ -141,8 +144,8 @@ async function staff(body) {
       <td class="num">${o ? (o.late ? `<span class="pill warn">${o.late}</span>` : "0") : "—"}</td>
       <td class="num">${o ? (o.violations ? `<span class="pill bad">${o.violations}</span>` : "0") : "—"}</td>
       <td class="small">${o ? (o.has_access ? "✅ Có" : '<span class="neg">⛔ Chưa có</span>') : "—"}</td>
-      <td>${s.hidden ? '<span class="pill mute">Đang ẩn</span>' : '<span class="pill ok">Hoạt động</span>'}</td>
-      <td class="num"><button class="btn small" data-edit="${esc(s.id)}" type="button">${own ? "Sửa" : "Thao tác"}</button></td></tr>`; }).join("")}
+      <td>${lockPill(s, locks?.get(s.id))}</td>
+      <td class="num">${canLock(s) ? `<button class="btn small" data-lock="${esc(s.id)}" type="button">${isLocked(s, locks.get(s.id)) ? "Mở lại" : "Khoá"}</button> ` : ""}<button class="btn small" data-edit="${esc(s.id)}" type="button">${own ? "Sửa" : "Thao tác"}</button></td></tr>`; }).join("")}
     </tbody></table></div></div>`;
   const edit = async (s) => {
     const isNew = !s;
@@ -152,7 +155,7 @@ async function staff(body) {
       <label>Họ và tên<input name="name" value="${esc(s.name)}" required></label>
       <label>Tổng sao hiện tại<input name="total" type="number" step="1" value="${s.total_star}"></label>
       <label>Môn riêng (bỏ trống = dùng bộ môn của bộ phận)<select name="assigned" multiple size="6">${itemNames.map((n) => `<option ${s.assigned_items?.includes(n) ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
-      <label class="inline"><input type="checkbox" name="hidden" ${s.hidden ? "checked" : ""}> Ẩn nhân viên (đã nghỉ, giữ lịch sử)</label>
+      ${isNew ? "" : `<p class="small muted" style="margin:0">Nghỉ việc hoặc cần khoá: dùng nút <b>Khoá</b> ở danh sách Nhân sự.</p>`}
       <datalist id="deptList">${depts().map((d) => `<option>${esc(d)}</option>`).join("")}</datalist>` : `<p class="muted">Tổng sao: <b>${fmt(s.total_star)}⭐</b></p>`}
       </form><div class="modal-actions">${!isNew ? `<button class="btn" data-v="reset" type="button">↺ Reset chuỗi</button>` : ""}${own && !isNew ? `<button class="btn danger" data-v="delete" type="button">Xoá</button>` : ""}<span class="grow"></span><button class="btn" data-v="cancel">Huỷ</button>${own ? `<button class="btn primary" data-v="submit">Lưu</button>` : ""}</div>`,
       { onOpen: (b) => { const sel = b.querySelector("select[name=assigned]"); if (sel) sel.addEventListener("mousedown", (e) => { if (e.target.tagName === "OPTION") { e.preventDefault(); e.target.selected = !e.target.selected; } }); } });
@@ -160,12 +163,12 @@ async function staff(body) {
     try {
       if (v === "reset") { if (await confirmBox("Reset chuỗi?", `Chuỗi chưa về của <b>${esc(s.name)}</b> sẽ tính lại từ hôm nay.`, "Reset")) { await rpc("reset_streak", { p_staff: s.id }); toast("Đã reset chuỗi"); } return; }
       if (v === "delete") {
-        if (!(await confirmBox("Xoá nhân viên?", `Xoá <b>${esc(s.name)}</b> sẽ xoá <b>toàn bộ lịch sử báo cáo</b> của người này. Nếu chỉ nghỉ việc, hãy dùng <b>Ẩn</b>.`, "Xoá vĩnh viễn", true))) return;
+        if (!(await confirmBox("Xoá nhân viên?", `Xoá <b>${esc(s.name)}</b> sẽ xoá <b>toàn bộ lịch sử báo cáo</b> của người này. Nếu chỉ nghỉ việc, hãy dùng <b>Khoá</b>.`, "Xoá vĩnh viễn", true))) return;
         const { error } = await sb.from("staff").delete().eq("id", s.id); if (error) throw error; toast("Đã xoá"); await loadStaff(); return staff(body);
       }
       const sel = $("#modalBody select[name=assigned]");
       const assigned = sel ? [...sel.selectedOptions].map((o) => o.value) : s.assigned_items;
-      const row = { name: v.name.trim(), dept: v.dept.trim(), assigned_items: assigned, hidden: v.hidden === "on", updated_at: new Date().toISOString() };
+      const row = { name: v.name.trim(), dept: v.dept.trim(), assigned_items: assigned, hidden: !!s.hidden, updated_at: new Date().toISOString() };
       if (isNew) { const { error } = await sb.from("staff").insert({ id: v.id.trim(), ...row, base_star: Number(v.total) || 0, sort: S.staff.length + 1 }); if (error) throw error; }
       else {
         const { error } = await sb.from("staff").update(row).eq("id", s.id); if (error) throw error;
@@ -177,6 +180,7 @@ async function staff(body) {
   $("#sfAdd")?.addEventListener("click", () => edit(null));
   body.onclick = (e) => {
     const p = e.target.closest("[data-prof]"); if (p) return profile(staffById(p.dataset.prof), ov.get(p.dataset.prof), edit);
+    const k = e.target.closest("[data-lock]"); if (k) return openLock(staffById(k.dataset.lock), locks?.get(k.dataset.lock)).then((ok) => { if (ok && body.isConnected) staff(body); });
     const b = e.target.closest("[data-edit]"); if (b) edit(staffById(b.dataset.edit));
   };
 }

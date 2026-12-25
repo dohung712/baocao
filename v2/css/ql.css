@@ -362,3 +362,7 @@ button.sk-r{cursor:pointer}.sk-h0{border-top:0;min-height:0;padding:8px 0 4px}.s
 .cg-on body{overflow:hidden}.cg-box{width:100%;max-width:420px;margin:auto;background:var(--card);border:1px solid var(--line);border-top:4px solid var(--bad);border-radius:14px;padding:20px}
 .cg-box h2{margin:0 0 8px;font-size:20px;color:var(--bad)}.cg-box p{margin:0 0 14px;line-height:1.5}.cg-days{display:grid;gap:8px;margin-bottom:14px}
 .cg-days .btn{display:flex;justify-content:space-between;align-items:center;min-height:48px;width:100%}.cg-days small{color:var(--muted);font-weight:400}
+/* D154 Khoá / Mở lại nhân viên */
+.lk-ks,.lk-as{display:grid;gap:4px;margin:0}.lk-as{border:1px solid var(--line);border-radius:10px;padding:8px 12px}.lk-as[hidden],#lkTime[hidden],#lkDay[hidden]{display:none}.lk-as legend{font-weight:700;padding:0 4px}
+.lk-k{display:flex;flex-direction:row;align-items:flex-start;gap:10px;min-height:44px;padding:6px 0;cursor:pointer}.lk-k input{width:20px;height:20px;margin:2px 0 0;flex:none}.lk-k b,.lk-k small{display:block}.lk-k small{font-weight:400;color:var(--muted);line-height:1.4}
+.lk-now{align-items:center;margin-bottom:12px}#lkMsg:empty{display:none}#lockBar{margin-bottom:12px}

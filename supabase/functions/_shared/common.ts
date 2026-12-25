@@ -36,6 +36,12 @@ export async function member(req: Request): Promise<Member> {
   const user = await u.json();
   const rows = await rest("memberships?select=email,role,staff_id,stores&active=eq.true&email=eq." + encodeURIComponent(String(user.email || "").toLowerCase()));
   if (!rows[0]) throw new Error("Tài khoản chưa được cấp quyền.");
+  // D154: nhân viên bị khoá từng phần → chặn cả đường nộp ảnh việc và Trợ lý (đọc số liệu)
+  const area = ({ tasks: "jobs", assistant: "view" } as Record<string, string>)[new URL(req.url).pathname.split("/").filter(Boolean).pop() || ""];
+  if (area && rows[0].role === "employee" && rows[0].staff_id) {
+    const l = (await rest("staff_locks?select=areas,until&kind=eq.part&staff_id=eq." + encodeURIComponent(rows[0].staff_id)))[0];
+    if (l?.areas?.includes(area) && (!l.until || Date.parse(l.until) > Date.now())) throw new Error("Quản lý đang tạm khoá phần này của bạn. Cần dùng thì liên hệ quản lý.");
+  }
   return rows[0];
 }
 export function vnParts(d = new Date()) {
