@@ -9,6 +9,7 @@ import { drive, driveVersion } from "../_shared/drive.ts";
 import { rtSync } from "../_shared/rtask.ts";
 import { NEW_TAB, parseRow2 } from "../_shared/rtask2.ts";
 import { pushMany } from "../_shared/webpush.ts";
+import { askMsg, isAsk, matchedIds } from "../_shared/greview-tg.ts";   // D156
 import { QL_TAG, qlAddFromText, qlDone, dlTxt, leftTxt, doneKb } from "../_shared/qlpost.ts";   // D44c #quantrong
 
 const APP_URL = "https://dohung712.github.io/baocao/v2/";
@@ -274,6 +275,7 @@ const HELP = `🤖 Bot nhắc việc — nhắn bằng lời, mình soạn bản
 • 📌 Việc quan trọng của QL (có deadline): dán nguyên văn + thêm #quantrong → lưu ngay vào trang 🗂️ Công việc, nhắc mỗi ngày tới khi bấm ✅ Xong
 • Thông báo: "thông báo cả siêu thị họp 8h sáng mai, nhớ có mặt đúng giờ"
 • Chữ chạy: "chữ chạy: tuần này đẩy mạnh trả góp 0%, hiện tới chủ nhật"
+• ⭐ /duyet: duyệt khách đánh giá Google nhân viên báo, bấm nút là xong
 • "danh sách" — xem việc lặp lại và số dòng · /huy — bỏ bản nháp
 🧠 Dạy bot: "nhớ: việc hình ảnh luôn 2 ảnh", "nhớ: Trâm phụ trách kho" · "các luật đã nhớ" · "quên luật số 2"
 Bot tự học từ những bản anh bấm ✅ Lưu và những lần anh sửa ("sai rồi, ý anh là…").`;
@@ -327,6 +329,9 @@ async function onMessage(m: any) {
   }
   if (!(await admins()).includes(from)) return;   // người lạ: im lặng
   if (/^\/(start|help|huongdan)\b/i.test(text)) return void (await say(chat, HELP));
+  if (isAsk(text)) {   // D156
+    const a = askMsg(await rpc("greview_ask")); return void (await say(chat, a?.text || "✅ Không có khách nào chờ duyệt.", { parse_mode: "HTML", ...(a ? { reply_markup: a.kb } : {}) }));
+  }
   // D44c 📌 #quantrong: việc có deadline của QL → trang 🗂️ Công việc (🔴 Gấp) + nhắc hằng ngày tới khi bấm ✅
   if (QL_TAG.test(text)) {
     try {
@@ -376,6 +381,19 @@ async function onCallback(q: any) {
     const r = await qlDone(Number(id), String((await priv("TGBOT_EMAIL")) || "telegram")).catch(() => null);
     await tg("answerCallbackQuery", { callback_query_id: q.id, text: r ? "✅ Đã báo xong — thôi nhắc việc này" : "Không tìm thấy việc" }).catch(() => {});
     if (r) await say(chat, `✅ Đã xong: “${r.title}” — tool thôi nhắc việc này.`).catch(() => {});
+    return;
+  }
+  if (/^gr[moxua]$/.test(act)) {   // D156 ⭐ duyệt khách đánh giá Google; xong thì vẽ lại chính tin đó
+    const ans = (text: string) => tg("answerCallbackQuery", { callback_query_id: q.id, text: text.slice(0, 190) }).catch(() => {});
+    try {
+      const ids = act === "gra" ? matchedIds(q.message?.reply_markup) : [Number(id)], st = act === "grx" ? "no" : act === "gru" ? "new" : "ok";
+      const r: any[] = await rpc("greview_check_tg", { p_ids: ids, p_st: st, p_email: String((await priv("TGBOT_EMAIL")) || "") });
+      const one = r[0], h = (v: unknown) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const did = !one ? "Khách này đã được xử lý trước đó." : r.length > 1 ? `✅ Vừa duyệt ${r.length} khách khớp tên.` : `${st === "ok" ? "✅ Vừa duyệt" : st === "no" ? "❌ Không duyệt" : "↩️ Đã đưa lại vào chờ duyệt"}: ${h(one.name)} (${h(one.staff)})`;
+      await ans(one ? (st === "ok" ? `Đã duyệt ${r.length} khách` : st === "no" ? "Đã ghi không duyệt" : "Đã hoàn tác") : "Đã xử lý trước đó");
+      const a = askMsg(await rpc("greview_ask"), { text: did, undo: r.length === 1 && st !== "new" ? Number(one.id) : undefined })!;
+      await tg("editMessageText", { chat_id: chat, message_id: msgId, text: a.text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: a.kb }).catch((e) => /not modified/.test((e as Error).message) ? null : say(chat, a.text, { parse_mode: "HTML", reply_markup: a.kb }));   // tin quá cũ không sửa được thì gửi tin mới
+    } catch (e) { await ans((e as Error).message); await say(chat, "⚠️ " + (e as Error).message).catch(() => {}); }
     return;
   }
   if (/^ia[hdkxc]$/.test(act)) {   // D56 💤 tài khoản không hoạt động: ẩn · xoá (hỏi lại) · giữ

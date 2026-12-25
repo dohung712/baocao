@@ -98,5 +98,13 @@ begin
   r := public.greview_tg(); perform pg_temp.ok(jsonb_array_length(r -> 'claims') = 0 and jsonb_array_length(r -> 'revs') = 0, 'đã gửi rồi thì không báo lại');
   perform pg_temp.ok(not has_function_privilege('authenticated', 'public.greview_tg()', 'execute') and not has_function_privilege('anon', 'public.greview_put(int,numeric,jsonb)', 'execute') and not has_function_privilege('authenticated', 'public.greview_put(int,numeric,jsonb)', 'execute') and has_function_privilege('service_role', 'public.greview_put(int,numeric,jsonb)', 'execute')
     and not has_table_privilege('authenticated', 'public.greview_reviews', 'select') and not has_table_privilege('anon', 'public.greview_reviews', 'select'), 'quyền D150');
+  -- D156: duyệt bằng nút Telegram
+  r := public.greview_ask(); perform pg_temp.ok(jsonb_array_length(r -> 'wait') = 2 and r -> 'done' = '[]' and jsonb_array_length(r -> 'revs') = 2, 'danh sách chờ ' || r::text);
+  i := (select id from public.greview_claims where name = 'Buoi mau');
+  perform pg_temp.fails(format('select public.greview_check_tg(array[%s], ''ok'', ''gr1@x.vn'')', i), '%tài khoản quản lý%'); perform pg_temp.fails(format('select public.greview_check_tg(array[%s], ''ok'', '''')', i), '%tài khoản quản lý%'); perform pg_temp.fails(format('select public.greview_check_tg(array[%s], ''xx'', ''grq@x.vn'')', i), '%Không rõ%');
+  r := public.greview_check_tg(array[i, i, -1], 'ok', 'GRQ@x.vn'); perform pg_temp.ok(jsonb_array_length(r) = 1 and (select st = 'ok' and checked_by = 'grq@x.vn' and checked_at is not null from public.greview_claims where id = i), 'duyệt ' || r::text);
+  perform pg_temp.ok(public.greview_check_tg(array[i], 'no', 'grq@x.vn') = '[]' and (select st from public.greview_claims where id = i) = 'ok', 'đã xử lý thì nút cũ không đổi được'); perform pg_temp.ok(public.greview_ask() -> 'done' = '["Buoi mau"]', 'đã duyệt');
+  r := public.greview_check_tg(array[i], 'new', 'grq@x.vn'); perform pg_temp.ok(jsonb_array_length(r) = 1 and (select st = 'new' and checked_by is null and checked_at is null from public.greview_claims where id = i), 'hoàn tác');
+  perform pg_temp.ok(not has_function_privilege('authenticated', 'public.greview_ask()', 'execute') and not has_function_privilege('anon', 'public.greview_check_tg(bigint[],text,text)', 'execute') and not has_function_privilege('authenticated', 'public.greview_check_tg(bigint[],text,text)', 'execute') and has_function_privilege('service_role', 'public.greview_check_tg(bigint[],text,text)', 'execute'), 'quyền D156');
 end $$;
 rollback;

@@ -51,9 +51,41 @@ export function greviewMsg(g: any, today: string, appUrl: string): string | null
   if (revs.length > 30) L.push(`… và ${revs.length - 30} đánh giá nữa.`);
   if (gain !== null && gain > revs.length) L.push(`Còn ${gain - revs.length} đánh giá mới chưa đọc được tên và nội dung.`);
   if (revs.some((r) => r.stars && r.stars <= 3)) L.push("🔴 Có đánh giá thấp, bạn nên trả lời sớm.");
-  if (g.wait) L.push("", `Đang chờ bạn duyệt: <b>${g.wait}</b> khách. Mở tool: ${appUrl}#today`);
+  if (g.wait) L.push("", `Đang chờ bạn duyệt: <b>${g.wait}</b> khách. Bấm duyệt ở tin dưới, hoặc mở tool: ${appUrl}#today`);
   return L.join("\n");
 }
+
+// ---------- D156 Duyệt bằng nút ----------
+// Ghi "Chị Hương", trên map là "Tử Đinh Hương": chỉ gợi ý để quản lý tự nhìn, không tính là khớp
+const XUNG = new Set(["anh", "chi", "em", "co", "chu", "bac", "ong", "ba", "ban", "khach", "ten"]);
+export function nearName(claim: string, author: string): boolean {
+  const c = words(claim).filter((w) => !XUNG.has(w)), a = words(author);
+  return !!c.length && c.join("").length >= 2 && c.every((w) => a.includes(w));
+}
+export const ASK_MAX = 15;   // số khách trong 1 tin, bấm xong tự hiện tiếp
+// a = greview_ask(). Nút grm = khớp tên (được gom vào "Duyệt tất cả"), gro = duyệt lẻ, grx = không duyệt, gru = hoàn tác, gra = duyệt đúng các nút grm đang hiện
+export function askMsg(a: any, did: { text: string; undo?: number } | null = null): { text: string; kb: any } | null {
+  const wait: any[] = a?.wait || [], revs: any[] = a?.revs || [], done: string[] = a?.done || [];
+  if (!wait.length && !did) return null;
+  const undo = did?.undo ? [[{ text: "↩️ Hoàn tác", callback_data: `gru:${did.undo}` }]] : [], head = did ? [did.text, ""] : [];
+  if (!wait.length) return { text: [...head, "✅ Hết khách chờ duyệt."].join("\n"), kb: { inline_keyboard: undo } };
+  const L = [...head, `⭐ <b>Khách đánh giá Google chờ duyệt: ${wait.length}</b>`], rows: any[] = []; let match = 0;
+  wait.slice(0, ASK_MAX).forEach((c, i) => {
+    const hit = revs.filter((r) => sameName(c.name, r.author)), near = hit.length ? [] : revs.filter((r) => nearName(c.name, r.author)).slice(0, 2);
+    const twice = hit.length > 0 && (done.some((n) => hit.some((r) => sameName(n, r.author))) || wait.some((o) => o.id !== c.id && hit.some((r) => sameName(o.name, r.author)))), own = ownName(c.name, c.staff) || hit.some((r) => ownName(r.author, c.staff));
+    const good = hit.length === 1 && !twice && !own; if (good) match++;
+    const r = hit[0], b = String(r?.body || "").replace(/\s+/g, " ").trim();
+    L.push("", `${i + 1}. <b>${esc(c.name)}</b> · ${esc(c.staff)} báo ${dm(c.d)}`,
+      own ? "⚠️ Trùng tên nhân viên, hỏi lại trước khi duyệt" : twice ? "⚠️ Đánh giá này có 2 lần báo, kiểm tra trùng" : hit.length > 1 ? `⚠️ Có ${hit.length} người cùng tên trên map` : r ? `✅ Khớp: ${esc(r.author)}${r.stars ? ` · ${r.stars} sao` : ""} · ${dm(r.posted)}` : near.length ? `❓ Gần giống: ${near.map((x) => esc(x.author)).join(", ")}` : "⏳ Chưa thấy tên trên map");
+    if (good && b) L.push(`“${esc(b.length > 90 ? b.slice(0, 90).trimEnd() + "…" : b)}”`);
+    rows.push([{ text: `✅ ${i + 1}. ${[...String(c.name)].slice(0, 22).join("")}`, callback_data: `${good ? "grm" : "gro"}:${c.id}` }, { text: `❌ ${i + 1}`, callback_data: `grx:${c.id}` }]);
+  });
+  if (wait.length > ASK_MAX) L.push("", `Còn ${wait.length - ASK_MAX} khách nữa, duyệt xong phần này sẽ hiện tiếp.`);
+  return { text: L.join("\n"), kb: { inline_keyboard: [...undo, ...(match > 1 ? [[{ text: `✅ Duyệt cả ${match} khách khớp tên`, callback_data: "gra:0" }]] : []), ...rows] } };
+}
+// "Duyệt cả" chỉ lấy đúng các khách đang hiện trong tin, khách mới báo sau đó không bị duyệt lây
+export const matchedIds = (markup: any): number[] => (markup?.inline_keyboard || []).flat().map((b: any) => String(b?.callback_data || "").match(/^grm:(\d+)$/)?.[1]).filter(Boolean).map(Number);
+export const isAsk = (t: string) => /^\/duyet\b/i.test(t) || /^duyet( khach)?( danh gia)?( google)?$/.test(words(t).join(" "));
 
 // Chỉ gửi tới tin nhắn riêng: id nhóm của Telegram luôn là số âm
 export const privateChats = (cfg: Record<string, any>) => (Array.isArray(cfg.NOTIFY_CHAT_IDS) ? cfg.NOTIFY_CHAT_IDS.map(String) : []).filter((x: string) => /^\d+$/.test(x));

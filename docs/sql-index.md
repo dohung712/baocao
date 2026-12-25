@@ -232,9 +232,11 @@
 | `fund_log` | function | 000770_fund.sql:79 |
 | `fund_save` | function | 001390_fund_5min.sql:3 |
 | `fund_summary` | function | 000920_fund_notify.sql:3 |
+| `greview_ask` | function | 002230_greview_ask.sql:4 |
 | `greview_board` | function | 002060_greview_track.sql:142 |
 | `greview_cfg_save` | function | 002050_greview.sql:158 |
 | `greview_check` | function | 002060_greview_track.sql:121 |
+| `greview_check_tg` | function | 002230_greview_ask.sql:13 |
 | `greview_claim` | function | 002090_greview_tgdd.sql:4 |
 | `greview_claim_del` | function | 002060_greview_track.sql:112 |
 | `greview_contact_save` | function | 002060_greview_track.sql:131 |

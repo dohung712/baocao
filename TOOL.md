@@ -174,6 +174,7 @@ D142 · Đánh giá Google: thêm nhân viên TGDĐ
 D143 · 🏷️ In Pop Up: ✍️ Tự gõ · v2/inpopup.html
 D138 · Đánh giá Google: chỉ dùng số kiểm được · g/index.html, greview-print.js
 D137 · Đánh giá Google Topzone · v2/js/greview.js
+D156 · Duyệt khách đánh giá Google bằng nút Telegram · _shared/greview-tg.ts, tgbot/index.ts
 D155 · Ghi tên khách đánh giá Google trong báo cáo cuối ngày · pages/report.js, greview.js
 
 ## docs/tool/so-lieu.md: Số liệu BI, thi đua, Sức khỏe, 5 ảnh
