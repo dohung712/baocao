@@ -11,7 +11,7 @@ export const AREAS = [
 ];
 const nameOf = (a) => AREAS.find((x) => x[0] === a)?.[1] || a;
 const names = (l) => (l || []).map(nameOf).join(", ");
-const untilTxt = (iso) => { if (!iso) return "tới khi quản lý mở lại"; const d = new Date(Date.parse(iso) + 7 * 36e5).toISOString(); return `tới ${d.slice(11, 16)} ${dow(d.slice(0, 10))} ${dmy(d.slice(0, 10))}`; };
+const untilTxt = (iso) => { if (!iso) return "tới khi quản lý mở lại"; const d = new Date(Date.parse(iso) + 7 * 36e5).toISOString(), y = addDays(d.slice(0, 10), -1); return d.slice(11, 16) === "00:00" ? `hết ${dow(y)} ${dmy(y)}` : `tới ${d.slice(11, 16)} ${dow(d.slice(0, 10))} ${dmy(d.slice(0, 10))}`; };
 const live = (l) => l && (!l.until || Date.parse(l.until) > Date.now());
 
 // ---------- Quản lý ----------
@@ -44,7 +44,7 @@ export async function openLock(s, x) {
       <div class="lk-ks">${opt("part", "Khoá từng phần", "Vẫn đăng nhập được, chỉ khoá phần bạn chọn")}${opt("temp", "Tạm khoá đăng nhập", "Không vào tool được, tên vẫn trong danh sách")}${opt("quit", "Nghỉ việc", "Khoá đăng nhập và ẩn tên, giữ toàn bộ dữ liệu cũ")}</div>
       <fieldset class="lk-as" id="lkAreas"><legend>Phần cần khoá</legend>${AREAS.map(([k, t, d]) => `<label class="lk-k"><input type="checkbox" name="a_${k}" ${l?.areas?.includes(k) ? "checked" : ""}><span><b>${t}</b><small>${d}</small></span></label>`).join("")}</fieldset>
       <div class="fields" id="lkTime"><label>Khoá tới<select name="till"><option value="">Khi tôi mở lại</option><option value="${today}">Hết hôm nay</option><option value="${addDays(today, 2)}">Hết 3 ngày</option><option value="${addDays(today, 6)}">Hết 7 ngày</option><option value="pick" ${l?.until ? "selected" : ""}>Chọn ngày</option></select></label>
-        <label id="lkDay">Hết ngày<input type="date" name="day" min="${today}" value="${l?.until ? new Date(Date.parse(l.until) + 7 * 36e5).toISOString().slice(0, 10) : addDays(today, 1)}"></label></div>
+        <label id="lkDay">Hết ngày<input type="date" name="day" min="${today}" value="${l?.until ? new Date(Date.parse(l.until) + 7 * 36e5 - 1000).toISOString().slice(0, 10) : addDays(today, 1)}"></label></div>
       <label>Lý do (nhân viên đọc được)<input name="reason" maxlength="300" value="${esc(l?.reason || "")}"></label>
       <p class="msg err" id="lkMsg" role="alert"></p>
     </form><div class="modal-actions"><button class="btn" type="button" data-v="cancel">Huỷ</button><button class="btn danger" type="button" id="lkGo" data-v="submit">${on ? "Lưu thay đổi" : "Khoá"}</button></div>`, { onOpen: (b) => {
