@@ -32,6 +32,33 @@ export async function mountMine(el) {
   try { M = await rpc("greview_mine"); MFOR = owner(); } catch (e) { MAT = 0; console.warn("Đánh giá Google:", e); return; }
   drawMine(el.isConnected ? el : document.getElementById("empGreview"));
 }
+// ---------- D154 Ô ghi tên khách trong báo cáo cuối ngày ----------
+// Mỗi dòng 1 tên, gửi cùng báo cáo. Không bắt buộc và không có mốc phải đạt (Google cấm giao chỉ tiêu đánh giá). box.text giữ chữ đang gõ khi trang vẽ lại.
+export async function mountReport(el, box) {
+  if (!el) return;
+  if (MFOR !== owner() || Date.now() - MAT >= FRESH) try { M = await rpc("greview_mine"); MFOR = owner(); MAT = Date.now(); } catch (e) { console.warn("Đánh giá Google:", e); if (MFOR !== owner()) return; }
+  drawReport(el, box);
+}
+function drawReport(el, box) {
+  if (!el.isConnected || !M?.on) return;
+  const l = (M.claims || []).filter((c) => day(c.at) === vnToday());
+  el.innerHTML = `<div class="card gr-rep" style="margin-top:12px"><div class="card-h"><h3>Khách đánh giá Google hôm nay</h3><span class="tiny muted">${l.length ? `đã ghi ${l.length} khách` : "không có thì bỏ trống"}</span></div>
+    ${l.map((c) => `<div class="hn-row"><div class="hn-t"><b>${esc(c.name)}</b></div><small class="${ST[c.st]?.[1] || ""}">${ST[c.st]?.[0] || ""}</small>${c.st === "new" ? `<button type="button" class="hn-link" data-grd="${c.id}" aria-label="Xóa ${esc(c.name)}">Xóa</button>` : ""}</div>`).join("")}
+    <label>${l.length ? "Thêm khách khác" : "Tên khách hiện trên Google"}, mỗi dòng 1 tên<textarea rows="3" maxlength="2000" placeholder="Nguyễn Văn A&#10;Trần B">${esc(box.text || "")}</textarea></label>
+    <p class="tiny muted" style="margin:6px 0 0">Khách quét mã nào cũng ghi được. Chỉ ghi tên khách đã đăng xong, tool gửi cùng báo cáo để quản lý duyệt.</p></div>`;
+  el.querySelector("textarea").oninput = (e) => { box.text = e.target.value; };
+  el.onclick = async (e) => {
+    const b = e.target.closest("[data-grd]"); if (!b) return; b.disabled = true;
+    try { Object.assign(M, await rpc("greview_claim_del", { p_id: Number(b.dataset.grd) })); drawReport(el, box); } catch (x) { b.disabled = false; toast(errMsg(x), 4500); }
+  };
+}
+// Gửi các tên đang gõ. Tên đã ghi rồi thì bỏ qua; tên lỗi giữ lại trong ô, không chặn báo cáo. Trả về { n: số khách hôm nay, err }
+export async function saveReport(el, box) {
+  const seen = new Set(), names = String(box.text || "").split(/\r?\n/).map((s) => s.replace(/^\s*(?:[-•*]|\d{1,2}[.)])\s*/, "").replace(/\s+/g, " ").trim()).filter((s) => s && !seen.has(s.toLowerCase()) && seen.add(s.toLowerCase())), left = []; let err = "";
+  for (const n of names) try { Object.assign(M, await rpc("greview_claim", { p_name: n })); } catch (x) { const m = errMsg(x); if (!/đã ghi khách/.test(m)) { left.push(n); err = m; } }
+  box.text = left.join("\n"); if (el?.isConnected) drawReport(el, box);
+  return { n: (M?.claims || []).filter((c) => day(c.at) === vnToday()).length, err };
+}
 const ST = { new: ["Chờ quản lý xem", "gr-y"], ok: ["Đã thấy trên map", "gr-g"], no: ["Không thấy trên map", "gr-r"] };
 function drawMine(el) {
   if (!el) return; el.hidden = !M?.on; if (!M?.on) return;

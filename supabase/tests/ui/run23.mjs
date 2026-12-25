@@ -32,7 +32,9 @@ const db = { hits: 3, ok: 4, old: 0, mine: [], cl: [{ id: 21, name: "Phạm <Hoa
 const rpc = (fn, a) => {
   calls.push([fn, a]); const cnt = () => ({ code: "a7f2c", hits: db.hits, ok: db.ok, old: db.old, claims: db.mine });
   if (fn === "greview_mine") return db.tgdd ? { on: false } : { on: true, place: db.cfg.place, stat: db.st, custs: db.custs, ...cnt() };
-  if (fn === "greview_claim") { if (/trùng/.test(a.p_name)) return { __err: "Bạn đã ghi khách này rồi." }; db.mine = [{ id: 31, name: a.p_name, at: iso(0), st: "new" }, ...db.mine]; return cnt(); }
+  if (fn === "greview_claim") { if (/trùng/.test(a.p_name)) return { __err: "Bạn đã ghi khách trùng rồi." }; if (/lỗi/.test(a.p_name)) return { __err: "Mất mạng." }; db.mine = [{ id: 31 + db.mine.length, name: a.p_name, at: iso(0), st: "new" }, ...db.mine]; return cnt(); }
+  if (fn === "report_form") return { items: [{ name: "Bảo hiểm", target: 1, bonus: 10, penalty: 5, streak: 0, noPen: false }], existing: [], total_star: 100, locked: false, after_cutoff: false, proposal: null };
+  if (fn === "submit_daily_report" || fn === "preview_daily_report" || fn === "preview_report") return { status: "success", rows: [{ itemName: "Bảo hiểm", actual: 1, target: 1, rate: 100, starChange: 10, status: "Về số", compensation: "DUNG_SAO", streak: 1, needed: 5 }], day_change: 10, total_before: 100, old_day_change: 0, total_star: 110 };
   if (fn === "greview_claim_del") { db.mine = db.mine.filter((c) => c.id !== a.p_id); return cnt(); }
   if (fn === "greview_check") { db.cl.find((c) => c.id === a.p_id).st = a.p_st; return { status: "success" }; }
   if (fn === "greview_contact_save") { db.cfg = { ...db.cfg, who: a.p_name, tel: a.p_phone.replace(/\D/g, "") }; return db.cfg; }
@@ -71,6 +73,15 @@ try {
     const [x, y] = sent.map((s) => JSON.parse(s)); assert.deepEqual([x.c, x.h, y.c, y.h], ["a7f2c", "s", "quay", "b"]); assert.match(x.v, /^[a-z0-9]{20}$/); assert.equal(x.v, y.v, "cùng máy thì cùng mã máy");
     sent.length = 0; await g.goto(G0).catch(() => {}); await g.waitForURL(/google\.com/); assert.equal(sent.length, 0, "không có mã thì không ghi"); await c.close();
   }
+
+  // D154: ghi tên khách trong báo cáo cuối ngày, gửi cùng báo cáo; tên trùng bỏ qua, tên lỗi giữ lại trong ô và không chặn báo cáo
+  db.mine = []; p = await open("n1@x.vn"); await p.waitForTimeout(1500); await shut(p); await p.evaluate(() => { location.hash = "#report"; }); await p.waitForSelector("#grRep .gr-rep textarea", { timeout: 15000 });
+  await p.fill("#grRep textarea", "1. Lê  <Mai>\n\nlê <mai>\n- Võ Tâm\ntrùng khách\nlỗi mạng"); await p.fill("#xRev", "5"); await p.locator("#grRep").scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await p.screenshot({ path: OUT + "/d154-bc.png" }); assert.ok((await wide(p)) <= 0, "báo cáo không tràn ngang");
+  const b4 = calls.length; await p.click("#btnSend"); await p.waitForFunction(() => /Đã gửi báo cáo/.test(document.querySelector("#modalBody")?.textContent || ""), null, { timeout: 15000 });
+  const sentC = calls.slice(b4); assert.deepEqual(sentC.filter((c) => c[0] === "greview_claim").map((c) => c[1].p_name), ["Lê <Mai>", "Võ Tâm", "trùng khách", "lỗi mạng"]); assert.equal(sentC.filter((c) => c[0] === "submit_daily_report").length, 1, "tên lỗi không chặn báo cáo");
+  assert.match(await p.locator("#modalBody pre").textContent(), /Khách đánh giá Google: 2/); assert.ok(sentC.findIndex((c) => c[0] === "greview_claim") < sentC.findIndex((c) => c[0] === "submit_daily_report"));
+  db.keep = await p.evaluate(() => document.querySelector("#grRep textarea")?.value); await p.click('#modalBody [data-v="ok"]'); await p.waitForTimeout(800); assert.match(await p.locator("#grRep").textContent(), /đã ghi 2 khách/); assert.doesNotMatch(await p.innerHTML("#grRep"), /<mai>/i); assert.equal(await p.inputValue("#grRep textarea"), "lỗi mạng", "giữ tên lỗi sau khi gửi");
+  await p.locator("#grRep").scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await p.screenshot({ path: OUT + "/d154-xong.png" }); await p.click("[data-grd]"); await p.waitForFunction(() => /đã ghi 1 khách/.test(document.querySelector("#grRep").textContent)); await p.context().close(); db.mine = [];
 
   const before = calls.length; db.tgdd = true; p = await open("n2@x.vn"); await p.waitForSelector("#empGreview", { state: "attached", timeout: 15000 }); await p.waitForTimeout(500); assert.ok(calls.slice(before).some((c) => c[0] === "greview_mine")); assert.ok(await p.locator("#empGreview").isHidden(), "TGDĐ không thấy thẻ"); await p.context().close();
 
