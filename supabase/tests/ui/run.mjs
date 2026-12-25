@@ -35,7 +35,7 @@ const shot = (p, name) => p.screenshot({ path: `${OUT}/${name}.png`, fullPage: t
   await p.waitForTimeout(1200);
   await shot(p, "1-report-filled");
   console.log("sum:", (await p.textContent("#rSum")).replace(/\s+/g, " ").trim());
-  await p.click("#btnSend"); await p.waitForTimeout(1500);
+  if (await p.$("[data-ld=n]")) await p.fill("[data-ld=n]", "0"); await p.click("#btnSend"); await p.waitForTimeout(1500);
   await shot(p, "2-report-done");
   console.log("modal:", (await p.textContent("#modalBody")).replace(/\s+/g, " ").slice(0, 200));
   await p.click('#modalBody [data-v="ok"]');

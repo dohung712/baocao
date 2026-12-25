@@ -24,7 +24,7 @@ const rev = await p.$("#xRev"); if (rev) await rev.fill("12");
 await p.waitForTimeout(800);
 console.log("overflow-x:", await p.evaluate(() => document.documentElement.scrollWidth - innerWidth));
 await p.locator("#todoCard").scrollIntoViewIfNeeded(); await p.screenshot({ path: OUT + "/report-todo.png" });
-await p.click("#btnSend"); await p.waitForTimeout(2500);
+if (await p.$("[data-ld=n]")) await p.fill("[data-ld=n]", "0"); await p.click("#btnSend"); await p.waitForTimeout(2500);
 console.log("tin gửi:", ((await p.textContent("#modalBody pre").catch(() => "")) || "").split("\n").filter((l) => /Truyền thông|📌/.test(l)).join(" | "));
 console.log("DB:", psql("select posts || '/' || line_reports from media_reports where staff_id = '1001' and report_date = public.vn_today()"));
 const dl = p.waitForEvent("download", { timeout: 8000 }).catch(() => null);

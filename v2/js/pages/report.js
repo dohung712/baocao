@@ -1,7 +1,8 @@
 // Trang Báo cáo ca ngày
 import { $, $$, esc, fmt, sign, starHtml, initials, toast, modal, vnToday, vnHM, dmy, dm, dow, debounce, copyText, shortName } from "../ui.js";
 import { sb, S, rpc, onChange, isManager, visibleStaff, staffById, setting, errMsg, isHidden } from "../store.js";
-import { reportPng, shareOrDownload } from "../report-image.js";
+import { dayImage, dayImageName, shareOrDownload } from "../report-image.js";
+import { loadNote, noteHtml, leadHtml, paintRed, bindLead, checkNote, saveNote, noteText } from "../day-note.js";   // D157
 import { multLabel } from "../star-rules.js";
 import { openCum } from "../cumulative.js";
 import { keepTodo } from "../simplify.js";
@@ -34,7 +35,7 @@ export async function render(view, params, ctx) {
   }
   view.innerHTML = `
     <div class="page-h"><div><h1>Báo cáo ca ngày</h1><p>Nộp trước <b>${esc(setting("CUTOFF_TIME", "22:20"))}</b> mỗi ngày<span class="hide-m"> · số liệu tính sao ở máy chủ</span></p></div>
-      ${isHidden("history") ? "" : `<button class="btn small" type="button" data-page="history">🕒 Báo cáo đã nộp</button>`}</div>
+      ${isHidden("history") ? "" : `${isManager() ? `<button class="btn small" type="button" data-page="dayrep">Tổng quan từng nhân viên</button>` : ""}<button class="btn small" type="button" data-page="history">🕒 Báo cáo đã nộp</button>`}</div>
     <div id="missing"></div>
     <div class="report-head ${isManager() ? "" : "solo"}">
       <label>Ngày làm việc<input type="date" id="rDate" max="${vnToday()}" value="${st.date}"></label>
@@ -99,14 +100,17 @@ async function load() {
   st.extra = p?.content || ""; st.extraStars = p ? String(p.stars) : "";
   const { data: rv } = await sb.from("revenue_entries").select("amount").eq("staff_id", st.staffId).eq("entry_date", st.date).eq("kind", "daily");
   st.revenueOld = rv?.[0]?.amount ?? null; st.revenue = st.revenueOld == null ? "" : String(+st.revenueOld);
-  const [md, td, cj, dcr] = await Promise.all([
+  const [md, td, cj, dcr, ds] = await Promise.all([
     sb.from("media_reports").select("posts,line_reports").eq("staff_id", st.staffId).eq("report_date", st.date).then((r) => r.data || []).catch(() => []),
     todoAll(),
     // D122: thẻ gộp hôm nay của NV (🌙 Cuối ca → bước 1 của báo cáo; 📣 Truyền thông → tự điền ô truyền thông)
     sb.from("jobs").select("*").eq("staff_id", st.staffId).gte("due_at", new Date(`${st.date}T00:00:00+07:00`).toISOString()).lt("due_at", new Date(`${st.date}T23:59:59+07:00`).toISOString())
       .then((r) => (r.data || []).filter((j) => j.combo)).catch(() => []),
     sb.from("day_commits").select("*").eq("staff_id", st.staffId).eq("d", st.date).maybeSingle().then((r) => r.data).catch(() => null),   // D131 cam kết của ngày
+    rpc("day_sum", { p_date: st.date, p_staff: st.staffId }).then((r) => r?.[0] || null).catch(() => null),   // D157 việc được giao trong ngày
+    loadNote(st),
   ]);
+  st.jobs = ds?.jobs || null;
   st.dc = dcr?.accepted_at ? dcr : null; st.dcAct = dcr?.rep?.acts || "";
   st.dcGot = Object.fromEntries((dcr?.rep?.items || []).map((x) => [x.n, String(x.got)]));
   const cards = splitCombo(cj).cards;
@@ -150,12 +154,7 @@ function drawHead() {
   $("#btnImg")?.addEventListener("click", async (e) => {
     e.target.disabled = true;
     try {
-      const rows = ex.filter((r) => !["PHAT_TRE", "TIKTOK_PHAT"].includes(r.compensation)).map((r) => {
-        const it = f.items.find((i) => i.name === r.item_name), rate = Number(r.rate_pct);
-        return { name: r.item_name, actual: Number(r.actual), target: Number(it?.target || 0) || (rate > 0 ? Number(r.actual) * 100 / rate : 0), rate: Math.round(rate || 0), star: r.star_change, status: r.status, comp: r.compensation, streak: it?.streak ?? 0, needed: it?.penalty };
-      });
-      const late = ex.filter((r) => ["PHAT_TRE", "TIKTOK_PHAT"].includes(r.compensation)).map((r) => ({ name: r.item_name, star: r.star_change }));
-      await exportImage(rows, late, ex.reduce((a, r) => a + r.star_change, 0), f.total_star);
+      await shareOrDownload(await dayImage(st.staffId, st.date, { todo: imgTodo() }), dayImageName(st.staffId, st.date));
     } catch (x) { toast(errMsg(x)); }
     e.target.disabled = false;
   });
@@ -172,10 +171,12 @@ function drawBody() {
       <thead><tr><th>#</th><th>Môn thi đua</th><th class="num">Thực đạt</th><th>Target · Chuỗi</th><th>Kết quả</th></tr></thead>
       <tbody id="rRows"></tbody>
     </table></div>
+    ${noteHtml()}
     ${needRev() ? `<div class="card rev-card" style="margin-top:12px" id="revCard"><div class="card-h"><h3>💰 Doanh thu quy đổi trong ca <span class="req">* bắt buộc</span></h3></div>
       <label class="rev-in"><span>DT QĐ ngày ${dm(st.date)} <span class="muted">(${esc(setting("REVENUE_UNIT", ""))})</span></span><input id="xRev" type="number" step="any" min="0" inputmode="decimal" enterkeyhint="done" value="${esc(st.revenue)}" placeholder="Nhập số, không bán được ghi 0"></label>
       <p class="tiny muted" style="margin:6px 0 0">Tính vào điểm xếp hạng (lũy kế tháng).</p></div>` : ""}
     ${dcCard()}
+    ${leadHtml(st)}
     ${needMedia() ? `<div class="card media-card" style="margin-top:12px" id="mediaCard"><div class="card-h"><h3>📣 Báo cáo truyền thông ngày</h3><span class="tiny muted">${st.mediaAuto ? "✨ tự điền từ thẻ 📣 Truyền thông — sửa nếu cần" : "chọn số, không có chọn 0"}</span></div>
       ${MEDIA.map(([k, l]) => `<div class="media-row"><span>${l}</span><div class="media-pick" data-mk="${k}">${[0, 1, 2, 3].map((n) => `<button type="button" data-mv="${n}" class="${st.media[k] === String(n) ? "on" : ""}">${n}</button>`).join("")}
         <input type="number" min="0" max="99" step="1" inputmode="numeric" data-mi="${k}" placeholder="Khác" value="${Number(st.media[k]) > 3 ? esc(st.media[k]) : ""}" class="${Number(st.media[k]) > 3 ? "on" : ""}"></div></div>`).join("")}</div>` : ""}
@@ -193,11 +194,11 @@ function drawBody() {
   st.cb = st.cuoi && $("#rpCb") ? mountCombo($("#rpCb"), st.cuoi) : null;
   if (!f.items.length) return;
   if (grOn()) mountReport($("#grRep"), st.gr);
-  drawRows(); drawSum();
+  bindLead(st); drawRows(); drawSum();
   const rows = $("#rRows");
   rows.addEventListener("input", (e) => {
     const inp = e.target.closest("input.actual"); if (!inp) return;
-    st.inputs[inp.dataset.item] = inp.value; drawRowLocal(inp.dataset.item); schedule();
+    st.inputs[inp.dataset.item] = inp.value; drawRowLocal(inp.dataset.item); paintRed(st); schedule();
   });
   rows.addEventListener("click", (e) => {
     if (e.target.closest("[data-nopen]")) { st.nopenOpen = !nopenOpen(); drawRows(); return; }   // mở / thu gọn nhóm môn không trừ sao
@@ -274,6 +275,7 @@ function drawTodo() {
   const el = $("#todoCard"); if (!el) return;
   const list = [...(st.todo || [])].sort((a, b) => (LV[a.lv] ?? 3) - (LV[b.lv] ?? 3));
   el.innerHTML = `<div class="card todo-card" style="margin-top:12px"><div class="card-h"><h3>📌 Việc cần làm & lịch sắp tới</h3>${list.length ? `<span class="pill ${list.some((t) => t.lv === "bad") ? "bad" : list.some((t) => t.lv === "warn") ? "warn" : "info"}">${list.length}</span>` : ""}</div>
+    ${st.jobs?.n ? `<p class="small" style="margin:0 0 8px">Việc được giao hôm nay: xong <b>${st.jobs.done}/${st.jobs.n}</b></p>` : ""}
     ${list.length ? `<div class="todo-list">${list.map((t, i) => `<button type="button" class="todo-i ${esc(t.lv)}" data-td="${i}" ${t.go ? "" : "disabled"}><span class="todo-ic">${esc(t.icon)}</span><span class="grow"><b>${esc(t.t)}</b>${t.d ? `<small>${esc(t.d)}</small>` : ""}</span>${t.go ? "<span class=\"todo-go\">›</span>" : ""}</button>`).join("")}</div>`
       : `<p class="small ok-t" style="margin:0">✅ Không còn việc nào cần làm — tốt lắm!</p>`}</div>`;
   el.onclick = (e) => {
@@ -344,6 +346,7 @@ function drawRows() {
       <td class="c-res" data-res="${esc(it.name)}">${resultCell(it, pr)}</td></tr>`;
   }).join("") + (prev.filter((r) => r.compensation === "PHAT_TRE").map((r) => `<tr class="late"><td class="c-no">!</td><td class="item" colspan="3"><b>${esc(r.itemName)}</b></td><td class="c-res">${starHtml(r.starChange)}</td></tr>`).join(""));
   if (focused) { const el = $(`input.actual[data-item="${CSS.escape(focused)}"]`); if (el) { el.focus(); const v = el.value; el.value = ""; el.value = v; } }
+  paintRed(st);
 }
 function drawRowLocal(name) {
   const it = st.form.items.find((i) => i.name === name);
@@ -378,8 +381,9 @@ async function submit(reason = null) {
     const { data } = await sb.from("day_commits").select("*").eq("staff_id", st.staffId).eq("d", st.date).maybeSingle();
     if (data?.accepted_at) { st.dc = data; st.inputs = a; st.revenue = rv; st.media = md; drawBody(); $("#dcRep")?.scrollIntoView({ block: "center" }); return toast("Điền kết quả cam kết và hành động đã làm rồi gửi lại", 4500); }
   }
+  if (!checkNote(st)) return;   // D157
   btn.disabled = true; st.busy = true;
-  try { if (!(await saveDc())) { st.busy = false; btn.disabled = false; return; } } catch (e) { st.busy = false; btn.disabled = false; return toast(errMsg(e), 5000); }
+  try { if (!(await saveDc())) { st.busy = false; btn.disabled = false; return; } await saveNote(st); } catch (e) { st.busy = false; btn.disabled = false; return toast(errMsg(e), 5000); }
   // D122 bước 1: thẻ 🌙 Cuối ca phải xong hết các dòng đang mở rồi mới gửi báo cáo
   if (st.cb?.open && !st.cbDone) {
     try { const r = await st.cb.submit(true); st.cbDone = true; toast("🌙 Cuối ca: " + (r.message || "đã lưu"), 3000); }
@@ -431,7 +435,7 @@ async function showDone(res) {
   const ok = items.filter((r) => r.status === "Về số");
   const text = [
     `📝 BÁO CÁO THI ĐUA ${dmy(st.date)} – ${s.name || st.staffId}`,
-    ...dcText(),
+    ...dcText(), ...noteText(st),
     `✅ Về số ${ok.length}/${items.length} môn · Sao ca: ${sign(res.day_change)}⭐ · Tổng: ${fmt(res.total_star)}⭐`,
     ...items.map((r) => `${r.status === "Về số" ? "✅" : r.compensation === "TANG_CA" ? "⏰" : r.compensation === "GHI_NHAN" ? "▫️" : "❌"} ${r.itemName}: ${fmt(r.actual, 2)}/${fmt(r.target, 2)} (${r.rate}%)${r.starChange ? " " + sign(r.starChange) + "⭐" : ""}`),
     ...res.rows.filter((r) => ["PHAT_TRE", "TIKTOK_PHAT"].includes(r.compensation)).map((r) => `⚠️ ${r.itemName}: ${sign(r.starChange)}⭐`),
@@ -439,38 +443,21 @@ async function showDone(res) {
     st.extra.trim() ? `🎁 Bán thêm: ${st.extra.trim()} (đề xuất ${fmt(Number(st.extraStars) || 0)}⭐)` : "",
     mediaText(), st.grN ? `⭐ Khách đánh giá Google: ${st.grN}` : "", ...todoText(),
   ].filter(Boolean).join("\n");
-  const imgRows = items.map((r) => ({ name: r.itemName, actual: r.actual, target: r.target, rate: r.rate, star: r.starChange, status: r.status, comp: r.compensation, streak: r.streak, needed: r.needed }));
-  const late = res.rows.filter((r) => ["PHAT_TRE", "TIKTOK_PHAT"].includes(r.compensation)).map((r) => ({ name: r.itemName, star: r.starChange }));
-  let blob = null; const ready = imageBlob(imgRows, late, res.day_change, res.total_star, true).then((b) => (blob = b)).catch(() => null);
+  let blob = null, url = ""; const ready = dayImage(st.staffId, st.date, { todo: imgTodo() }).then((b) => { blob = b; url = URL.createObjectURL(b); }).catch((e) => console.warn("Ảnh báo cáo:", e));
   const v = await modal(`<h3>✅ Đã gửi báo cáo</h3>
     <div class="kpis" style="margin-bottom:10px"><div><small>Về số</small><b class="pos">${ok.length}/${items.length}</b></div><div><small>Sao ca này</small><b class="${res.day_change >= 0 ? "pos" : "neg"}">${sign(res.day_change)}⭐</b></div><div><small>Tổng sao</small><b class="star">${fmt(res.total_star)}⭐</b></div></div>
-    <pre class="preview">${esc(text)}</pre>
+    <div class="rp-img" id="doneView"><p class="muted small">Đang tạo ảnh…</p></div>
+    <details><summary>Xem bản chữ</summary><pre class="preview">${esc(text)}</pre></details>
     <div class="modal-actions wrap"><button class="btn primary" id="doneImg" type="button">🖼️ Lưu / gửi ảnh (Zalo, Line)</button><button class="btn" data-v="copy">📋 Copy chữ</button><button class="btn" data-v="ok">Xong</button></div>`,
-    { onOpen: (box) => box.querySelector("#doneImg").addEventListener("click", async () => { await ready; if (blob) shareOrDownload(blob, imgName()); else toast("Không tạo được ảnh"); }) });
+    { onOpen: (box) => {
+      box.querySelector("#doneImg").addEventListener("click", async () => { await ready; if (blob) shareOrDownload(blob, dayImageName(st.staffId, st.date)); else toast("Không tạo được ảnh"); });
+      ready.then(() => { const w = box.querySelector("#doneView"); if (w) w.innerHTML = url ? `<img src="${url}" alt="Ảnh báo cáo cuối ngày">` : `<p class="muted small">Chưa tạo được ảnh, dùng Copy chữ.</p>`; });
+    } });
+  if (url) URL.revokeObjectURL(url);
   if (v === "copy") toast((await copyText(text)) ? "Đã copy" : "Không copy được");
 }
 
-// ---------- Ảnh báo cáo ----------
-const imgName = () => `bao-cao_${st.staffId}_${st.date}.png`;
-async function imageBlob(rows, late, dayChange, total, fresh = false) {
-  const s = staffById(st.staffId) || {};
-  // H.QUA: thực đạt ở lần báo cáo gần nhất trước ngày này
-  let pv = [];
-  try { ({ data: pv } = await sb.from("daily_results").select("report_date,item_name,actual,status").eq("staff_id", st.staffId).lt("report_date", st.date).order("report_date", { ascending: false }).limit(80)); } catch { pv = []; }
-  const lastDay = pv?.[0]?.report_date, prev = new Map((pv || []).filter((r) => r.report_date === lastDay && ["Về số", "Chưa về"].includes(r.status)).map((r) => [r.item_name, Number(r.actual)]));
-  rows = rows.map((r) => ({ ...r, prev: prev.has(r.name) ? prev.get(r.name) : null }));
-  const ex = st.form.existing?.find((r) => r.submitted_at);
-  return reportPng({ store: setting("STORE_NAME", "") || "Thi Đua & BXH", name: s.name || st.staffId, id: st.staffId, dept: s.dept || "", date: st.date, dateLabel: `${dow(st.date)} ${dmy(st.date)}`,
-    updatedAt: !fresh && ex ? new Date(ex.submitted_at) : new Date(), prevDay: lastDay || null,
-    rows, late, commit: st.dc?.rep || null, dayChange, total, totalBefore: total - dayChange, okCount: rows.filter((r) => r.status === "Về số").length,
-    revenue: st.revenue !== "" ? Number(st.revenue) : null, unit: setting("REVENUE_UNIT", ""), extra: st.extra.trim(), extraStars: Number(st.extraStars) || 0,
-    media: needMedia() && (st.media.posts !== "" || st.media.line !== "") ? { posts: Number(st.media.posts) || 0, line: Number(st.media.line) || 0 } : null,
-    todo: (st.todo || []).slice().sort((a, b) => (LV[a.lv] ?? 3) - (LV[b.lv] ?? 3)) });
-}
-async function exportImage(rows, late, dayChange, total) {
-  const blob = await imageBlob(rows, late, dayChange, total);
-  await shareOrDownload(blob, imgName());
-}
+const imgTodo = () => (st.todo || []).slice().sort((a, b) => (LV[a.lv] ?? 3) - (LV[b.lv] ?? 3));   // việc sắp tới trong ảnh
 
 // ---------- Thưởng nóng: popup chúc mừng có hoa ----------
 async function celebrate(list) {
