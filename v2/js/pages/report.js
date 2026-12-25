@@ -8,6 +8,7 @@ import { keepTodo } from "../simplify.js";
 import { pgReport, isPgStaff } from "./report-pg.js";
 import { commitGate } from "../day-commit.js";   // D131
 import { val as cVal } from "../commit-image.js";
+import { mountReport, saveReport } from "../greview.js";   // D155
 import { splitCombo, mountCombo } from "../combo.js";   // D122 bước 1 = thẻ 🌙 Cuối ca
 
 const LS_STAFF = "thidua-v2-staff";
@@ -90,6 +91,7 @@ async function load() {
   body.innerHTML = `<div class="empty">Đang tải bảng môn…</div>`;
   try { st.form = orderItems(await rpc("report_form", { p_staff: st.staffId, p_date: st.date })); }
   catch (e) { body.innerHTML = `<div class="banner bad"><div><b>Không tải được</b>${esc(errMsg(e))}</div></div>`; return; }
+  if (st.gr?.k !== st.staffId + st.date) st.gr = { k: st.staffId + st.date, text: "" };   // D155: gửi xong trang tải lại, tên chưa ghi được vẫn còn trong ô
   st.inputs = {}; st.comps = {}; st.preview = null; st.nopenOpen = null; st.cbDone = false;
   const ex = st.form.existing || [];
   for (const r of ex) { if (["PHAT_TRE", "TIKTOK_PHAT"].includes(r.compensation)) continue; st.inputs[r.item_name] = String(+r.actual); st.comps[r.item_name] = r.compensation === "TANG_CA" ? "TANG_CA" : "DUNG_SAO"; }
@@ -177,6 +179,7 @@ function drawBody() {
     ${needMedia() ? `<div class="card media-card" style="margin-top:12px" id="mediaCard"><div class="card-h"><h3>📣 Báo cáo truyền thông ngày</h3><span class="tiny muted">${st.mediaAuto ? "✨ tự điền từ thẻ 📣 Truyền thông — sửa nếu cần" : "chọn số, không có chọn 0"}</span></div>
       ${MEDIA.map(([k, l]) => `<div class="media-row"><span>${l}</span><div class="media-pick" data-mk="${k}">${[0, 1, 2, 3].map((n) => `<button type="button" data-mv="${n}" class="${st.media[k] === String(n) ? "on" : ""}">${n}</button>`).join("")}
         <input type="number" min="0" max="99" step="1" inputmode="numeric" data-mi="${k}" placeholder="Khác" value="${Number(st.media[k]) > 3 ? esc(st.media[k]) : ""}" class="${Number(st.media[k]) > 3 ? "on" : ""}"></div></div>`).join("")}</div>` : ""}
+    <div id="grRep"></div>
     <div id="todoCard"></div>
     <div class="card" style="margin-top:12px" ${isHidden("report.extra") ? "hidden" : ""}>
       <div class="card-h"><h3>🎁 Bán thêm ngoài danh mục thi đua <span class="muted small">(chờ quản lý duyệt · tối đa ${fmt(hotMax())}⭐)</span></h3></div>
@@ -189,6 +192,7 @@ function drawBody() {
   drawHead(); drawTodo();
   st.cb = st.cuoi && $("#rpCb") ? mountCombo($("#rpCb"), st.cuoi) : null;
   if (!f.items.length) return;
+  if (grOn()) mountReport($("#grRep"), st.gr);
   drawRows(); drawSum();
   const rows = $("#rRows");
   rows.addEventListener("input", (e) => {
@@ -224,6 +228,8 @@ function drawBody() {
     st.media[k] = i.value === "" ? "" : String(Math.max(0, Math.floor(Number(i.value) || 0))); drawMedia(k, true);
   });
 }
+// D155: tên khách ghi cho chính mình và tính vào hôm nay, nên chỉ hiện ở báo cáo hôm nay của mình
+const grOn = () => st.date === vnToday() && st.staffId === S.me.staff_id;
 // ---------- D131 Cam kết hôm nay: % hoàn thành + hành động đã làm ----------
 const ACT_MIN = 30;
 const dcPct = (got, q) => (Number(q) > 0 ? Math.round((Math.max(0, Number(got) || 0) * 100) / Number(q)) : 100);
@@ -379,6 +385,7 @@ async function submit(reason = null) {
     try { const r = await st.cb.submit(true); st.cbDone = true; toast("🌙 Cuối ca: " + (r.message || "đã lưu"), 3000); }
     catch (e) { st.busy = false; btn.disabled = false; $("#rpCombo")?.scrollIntoView({ block: "start", behavior: "smooth" }); return toast("Bước 1 · Cuối ca: " + errMsg(e), 5000); }
   }
+  st.grN = 0; if (grOn()) { const g = await saveReport($("#grRep"), st.gr); st.grN = g.n; if (g.err) toast("Tên khách đánh giá Google chưa ghi được: " + g.err, 5000); }   // D155, lỗi không chặn báo cáo
   try {
     const res = await rpc("submit_daily_report", {
       p_staff: st.staffId, p_date: st.date, p_reports: payload(),
@@ -430,7 +437,7 @@ async function showDone(res) {
     ...res.rows.filter((r) => ["PHAT_TRE", "TIKTOK_PHAT"].includes(r.compensation)).map((r) => `⚠️ ${r.itemName}: ${sign(r.starChange)}⭐`),
     st.revenue !== "" ? `💰 DT QĐ: ${fmt(Number(st.revenue), 2)} ${setting("REVENUE_UNIT", "")}` : "",
     st.extra.trim() ? `🎁 Bán thêm: ${st.extra.trim()} (đề xuất ${fmt(Number(st.extraStars) || 0)}⭐)` : "",
-    mediaText(), ...todoText(),
+    mediaText(), st.grN ? `⭐ Khách đánh giá Google: ${st.grN}` : "", ...todoText(),
   ].filter(Boolean).join("\n");
   const imgRows = items.map((r) => ({ name: r.itemName, actual: r.actual, target: r.target, rate: r.rate, star: r.starChange, status: r.status, comp: r.compensation, streak: r.streak, needed: r.needed }));
   const late = res.rows.filter((r) => ["PHAT_TRE", "TIKTOK_PHAT"].includes(r.compensation)).map((r) => ({ name: r.itemName, star: r.starChange }));
