@@ -5,11 +5,11 @@
 import { esc, fmt, vnToday, dm, addDays, monthLabel, shiftMonth, modal, confirmBox, toast } from "../ui.js";
 import { rpc, errMsg, onChange } from "../store.js";
 import { revGoal } from "../goal.js";
-import { ALL, axis, at, nextMonth, parse, series, total, years } from "../lib-months.js";
+import { ALL, axis, at, forecast, grow, guess, nextMonth, nextTarget, parse, quarters, series, total, years } from "../lib-months.js";
 
 const NAME = { TGD: "TGDĐ 933", AAR: "Topzone 10341", [ALL]: "Cả hai siêu thị" };
 let YEAR = "", MODE = "each", SEL = "";   // năm đang xem · từng siêu thị / cộng cả hai · tháng đang chọn
-const pc = (v) => (v === null ? "—" : `${Math.round(v)}%`), yo = (v) => (v === null ? "—" : `${v >= 0 ? "+" : "−"}${Math.abs(Math.round(v))}%`), mil = (v) => (v === null ? "—" : fmt(v));
+const pc = (v) => (v === null ? "—" : `${Math.round(v)}%`), yo = (v) => (v === null ? "—" : `${Math.round(v) > 0 ? "+" : Math.round(v) < 0 ? "−" : ""}${Math.abs(Math.round(v))}%`), mil = (v) => (v === null ? "—" : fmt(v));
 const zone = (x) => (x.a === null ? "" : x.to ? "p" : x.t === null ? "u" : x.pct >= revGoal() ? "g" : x.pct >= 100 ? "y" : "r");
 const word = (x) => ({ g: "vượt trội", y: "đạt target", r: "chưa đạt", p: `mới tới ${dm(x.to)}` })[zone(x)];
 
@@ -35,17 +35,41 @@ function chartYear(l) {
 }
 const lg = (l) => `<p class="mt-lg">${l.map(([k, t]) => `<span><i class="${k}"></i>${t}</span>`).join("")}</p>`;
 
+// Mức tăng của tháng đang chọn: target đặt cạnh doanh thu
+function growBox(rows, c, m) {
+  const g = grow(rows, c, m), row = (t, a, b) => `<tr><th scope="row">${t}</th><td>${yo(a)}</td><td>${yo(b)}</td></tr>`;
+  return `<table class="mt-gr"><thead><tr><th>Mức tăng tháng ${Number(m.slice(5))}</th><th>Target</th><th>Doanh thu</th></tr></thead><tbody>${row("So tháng trước", g.tm, g.am)}${row("So cùng kỳ", g.ty, g.ay)}</tbody></table>`;
+}
+// Dự kiến tháng đang chạy và ước target tháng sau: chỉ ở năm đang có target mới nhất
+const about = (v) => fmt(Math.round(v / 100) * 100), WHY = { tet: "Tháng mua sắm trước Tết, target các lần trước đều cao hẳn", near: "Tháng quanh Tết, target hay lên xuống mạnh", norm: "Tính theo doanh thu cùng kỳ" };
+function ahead(rows, c) {
+  const run = rows.filter((r) => r.to && r.a !== null && r.m.startsWith(YEAR)).map((r) => r.m).sort().pop(), f = run ? forecast(rows, c, run) : null, nt = nextTarget(rows), g = nt && shiftMonth(nt, -1).startsWith(YEAR) ? guess(rows, c, nt) : null, box = (h, b, t) => `<div><p>${h}</p><b>${b}</b><small>${t}</small></div>`;
+  if (!f && !g) return "";
+  return `<div class="mt-ah">${f ? box(`Dự kiến hết tháng ${Number(run.slice(5))}`, `${mil(f.a)} tr`, `${f.pct === null ? "" : `${pc(f.pct)} target. `}${f.yoy === null ? "" : `${Math.round(f.yoy) ? `${yo(f.yoy)} so` : "Ngang"} cùng kỳ. `}Tính theo mức bán tới ${dm(f.to)}`) : ""}
+    ${g ? box(`Ước target ${monthLabel(nt).toLowerCase()}`, `${about(g.lo)} – ${about(g.hi)} tr`, `Khoảng giữa ${about(g.mid)} tr. ${WHY[g.kind]}. ${g.err !== null ? `Đoán lại ${g.tests} tháng đã qua, lệch trung bình ${Math.round(g.err)}%.` : c === ALL ? "Cộng số ước của 2 siêu thị." : `Mới có ${g.n} tháng cùng loại để so.`}${g.weak ? " <strong>Chỉ để tham khảo.</strong>" : ""}`) : ""}</div>`;
+}
+// Tăng so cùng kỳ theo quý
+function quarterBox(rows, c) {
+  const l = quarters(rows, c, Number(YEAR)), h = l.filter((x) => x.yoy !== null); if (!h.length) return "";
+  const z = h[h.length - 1], p = h[h.length - 2], d = p ? z.yoy - p.yoy : 0, note = !p || z.n < 3 || p.n < 3 || Math.abs(d) < 10 ? "" : `Đà tăng quý ${z.q} ${d < 0 ? "chậm lại" : "nhanh hơn"}: ${yo(p.yoy)} → ${yo(z.yoy)}.`;
+  return `<h4>Doanh thu tăng so với cùng kỳ, theo quý</h4><div class="mt-q">${l.map((x) => `<div><small>Quý ${x.q}</small><b>${yo(x.yoy)}</b><small>${x.yoy === null ? "" : x.est ? "ước tính" : x.n < 3 ? `${x.n} tháng` : x.pct === null ? "" : `đạt ${pc(x.pct)}`}</small></div>`).join("")}</div>${note ? `<p class="mt-nt">${note}</p>` : ""}`;
+}
+
 function card(rows, c) {
   const y = Number(YEAR), l = series(rows, c, y), s = total(l), sel = l.find((x) => x.m === SEL) || l[0], old = l.some((x) => x.prev !== null), run = l.some((x) => x.a !== null && x.to), goal = Math.round(revGoal()), tg = l.some((x) => x.t !== null), no = l.some((x) => zone(x) === "u");
   const st = (v, t) => `<div><b>${v}</b><small>${t}</small></div>`;
   return `<section class="hn-card mt" data-c="${c}"><div class="hn-h"><h3>${NAME[c]}</h3><span>${s.n ? `${s.n} tháng đủ số của ${y}` : `Năm ${y} chưa có tháng nào đủ số`}</span></div>
     ${s.n ? `<div class="mt-k">${s.tn ? st(pc(s.pct), s.tn < s.n ? `đạt target, tính ${s.tn} tháng có target` : "đạt target") : ""}${st(`${mil(s.a)} tr`, s.tn === s.n ? `target ${mil(s.t)} tr` : `doanh thu ${s.n} tháng`)}${s.tn ? st(`${s.hit}/${s.tn}`, "tháng từ 100%") : ""}${s.yoy === null ? "" : st(yo(s.yoy), `so với ${y - 1}${s.yn < s.n ? `, ${s.yn} tháng` : ""}`)}</div>` : ""}
+    ${ahead(rows, c)}
     <p class="mt-say" aria-live="polite">${say(sel)}</p>
     <h4>${tg ? "Doanh thu so với target (triệu)" : "Doanh thu từng tháng (triệu)"}</h4>${chartTarget(l)}
     ${lg([...(tg ? [["g", `Từ ${goal}%`], ["y", goal > 101 ? `100–${goal - 1}%` : "Từ 100%"], ["r", "Dưới 100%"]] : []), ...(no ? [["u", "Không có target"]] : []), ...(run ? [["p", "Chưa hết tháng"]] : []), ...(tg ? [["t", "Target"]] : [])])}
     ${old ? `<h4>Doanh thu ${y} so với ${y - 1} (triệu)</h4>${chartYear(l)}${lg([["n", y], ["o", y - 1]])}` : `<p class="hn-note">Chưa có số năm ${y - 1} để so.</p>`}
+    <div class="mt-gb">${growBox(rows, c, sel.m)}</div>${quarterBox(rows, c)}
     <details class="hn-det" data-k="tb-${c}"><summary>Bảng số từng tháng</summary><table class="mt-tb"><thead><tr><th>Tháng</th><th>Target</th><th>Doanh thu</th><th>Đạt</th><th>So ${y - 1}</th></tr></thead><tbody>
-      ${l.filter((x) => x.t !== null || x.a !== null).map((x) => `<tr><td><button type="button" class="hn-link" data-edit="${x.m}" aria-label="Sửa số tháng ${x.i + 1}">Tháng ${x.i + 1}</button></td><td>${mil(x.t)}</td><td>${mil(x.a)}${x.to ? `<small>tới ${dm(x.to)}</small>` : ""}</td><td><span class="mt-p ${zone(x)}">${pc(x.pct)}</span></td><td>${yo(x.yoy)}</td></tr>`).join("")}</tbody></table></details></section>`;
+      ${l.filter((x) => x.t !== null || x.a !== null).map((x) => `<tr><td><button type="button" class="hn-link" data-edit="${x.m}" aria-label="Sửa số tháng ${x.i + 1}">Tháng ${x.i + 1}</button></td><td>${mil(x.t)}</td><td>${mil(x.a)}${x.to ? `<small>tới ${dm(x.to)}</small>` : ""}</td><td><span class="mt-p ${zone(x)}">${pc(x.pct)}</span></td><td>${yo(x.yoy)}</td></tr>`).join("")}</tbody></table></details>
+    <details class="hn-det" data-k="gr-${c}"><summary>Mức tăng từng tháng</summary><table class="mt-tb mt-g2"><thead><tr><th rowspan="2">Tháng</th><th colspan="2">Target tăng so</th><th colspan="2">Doanh thu tăng so</th></tr><tr><th>Tháng trước</th><th>Cùng kỳ</th><th>Tháng trước</th><th>Cùng kỳ</th></tr></thead><tbody>
+      ${l.filter((x) => x.t !== null || x.a !== null).map((x) => { const g = grow(rows, c, x.m); return `<tr><td>${x.i + 1}</td><td>${yo(g.tm)}</td><td>${yo(g.ty)}</td><td>${yo(g.am)}</td><td>${yo(g.ay)}</td></tr>`; }).join("")}</tbody></table></details></section>`;
 }
 
 // Hộp nhập / sửa 1 tháng, cả 2 siêu thị cùng lúc
@@ -112,7 +136,7 @@ export async function render(view) {
   const load = async () => { try { rows = (await rpc("month_rev_list", {})) || []; err = ""; ready = true; } catch (e) { if (!ready) err = errMsg(e); else toast(errMsg(e), 4000); } paint(); };
   // chọn tháng: chỉ đổi dòng chữ và cột đang chọn, không vẽ lại cả trang (giữ chỗ đang trỏ)
   const pick = (m) => { if (!m || m === SEL) return; SEL = m; box.querySelectorAll(".mt-c").forEach((b) => { const on = b.dataset.m === m; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
-    box.querySelectorAll(".mt[data-c]").forEach((k) => { k.querySelector(".mt-say").innerHTML = say(series(rows, k.dataset.c, Number(YEAR)).find((x) => x.m === m)); }); };
+    box.querySelectorAll(".mt[data-c]").forEach((k) => { k.querySelector(".mt-say").innerHTML = say(series(rows, k.dataset.c, Number(YEAR)).find((x) => x.m === m)); k.querySelector(".mt-gb").innerHTML = growBox(rows, k.dataset.c, m); }); };
   const click = async (e) => {
     const y = e.target.closest("[data-y]"), k = e.target.closest("[data-mode]"), c = e.target.closest(".mt-c"), d = e.target.closest("[data-edit]");
     if (y) { YEAR = y.dataset.y; paint(); box.querySelector(`[data-y="${YEAR}"]`)?.focus({ preventScroll: true }); }
