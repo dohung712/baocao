@@ -302,7 +302,7 @@
 | `migrate_legacy_all` | function | 000700_scoring.sql:420 |
 | `month_rev_del` | function | 002280_month_rev.sql:48 |
 | `month_rev_list` | function | 002280_month_rev.sql:18 |
-| `month_rev_save` | function | 002280_month_rev.sql:26 |
+| `month_rev_save` | function | 002290_month_rev_no_target.sql:8 |
 | `mtk_area_save` | function | 001650_mtk.sql:69 |
 | `mtk_board` | function | 001650_mtk.sql:45 |
 | `mtk_eval_save` | function | 001650_mtk.sql:144 |

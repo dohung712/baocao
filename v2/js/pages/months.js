@@ -1,6 +1,7 @@
 // D165 (26/12/2026, chủ quản yêu cầu) Doanh thu theo tháng: doanh thu quy đổi và target từng tháng của TGDĐ 933 và Topzone 10341, chỉ quản lý.
 //   Số chỉ nằm ở Supabase (bảng month_revenue khoá hẳn, đọc / ghi qua month_rev_list / month_rev_save / month_rev_del, máy chủ tự chặn nhân viên). KHÔNG ghi số vào file này.
 //   Màu cột theo D129: xanh từ đích, vàng từ 100%, đỏ dưới 100% target; tháng chưa hết thì nhạt màu, chưa xếp loại.
+//   Tháng cũ có thể không có target (t = null): cột xám, không tính % đạt, không vào tổng target, vẫn so được với năm sau.
 import { esc, fmt, vnToday, dm, addDays, monthLabel, shiftMonth, modal, confirmBox, toast } from "../ui.js";
 import { rpc, errMsg, onChange } from "../store.js";
 import { revGoal } from "../goal.js";
@@ -9,13 +10,13 @@ import { ALL, axis, at, nextMonth, parse, series, total, years } from "../lib-mo
 const NAME = { TGD: "TGDĐ 933", AAR: "Topzone 10341", [ALL]: "Cả hai siêu thị" };
 let YEAR = "", MODE = "each", SEL = "";   // năm đang xem · từng siêu thị / cộng cả hai · tháng đang chọn
 const pc = (v) => (v === null ? "—" : `${Math.round(v)}%`), yo = (v) => (v === null ? "—" : `${v >= 0 ? "+" : "−"}${Math.abs(Math.round(v))}%`), mil = (v) => (v === null ? "—" : fmt(v));
-const zone = (x) => (x.a === null ? "" : x.to ? "p" : x.pct >= revGoal() ? "g" : x.pct >= 100 ? "y" : "r");
+const zone = (x) => (x.a === null ? "" : x.to ? "p" : x.t === null ? "u" : x.pct >= revGoal() ? "g" : x.pct >= 100 ? "y" : "r");
 const word = (x) => ({ g: "vượt trội", y: "đạt target", r: "chưa đạt", p: `mới tới ${dm(x.to)}` })[zone(x)];
 
 function say(x) {
-  if (x.t === null) return `<b>Tháng ${x.i + 1}</b> chưa có số.${x.prev === null ? "" : ` Năm trước bán ${mil(x.prev)} tr.`}`;
+  if (x.t === null && x.a === null) return `<b>Tháng ${x.i + 1}</b> chưa có số.${x.prev === null ? "" : ` Năm trước bán ${mil(x.prev)} tr.`}`;
   if (x.a === null) return `<b>Tháng ${x.i + 1}</b> target ${mil(x.t)} tr, chưa có doanh thu.`;
-  return `<b>Tháng ${x.i + 1}: ${mil(x.a)} tr</b>, đạt ${pc(x.pct)} target ${mil(x.t)} tr (${word(x)}).${x.prev === null ? "" : ` Năm trước ${mil(x.prev)} tr${x.yoy === null ? "" : `, ${yo(x.yoy)}`}.`}`;
+  return `<b>Tháng ${x.i + 1}: ${mil(x.a)} tr</b>${x.t === null ? `${x.to ? ` (mới tới ${dm(x.to)})` : ""}, không có target` : `, đạt ${pc(x.pct)} target ${mil(x.t)} tr (${word(x)})`}.${x.prev === null ? "" : ` Năm trước ${mil(x.prev)} tr${x.yoy === null ? "" : `, ${yo(x.yoy)}`}.`}`;
 }
 const plain = (h) => esc(h.replace(/<[^>]+>/g, ""));
 const grid = (ax) => ax.map((v) => `<span class="mt-g" style="bottom:${(v * 100) / ax[ax.length - 1]}%"><em>${fmt(v)}</em></span>`).join("");
@@ -35,16 +36,16 @@ function chartYear(l) {
 const lg = (l) => `<p class="mt-lg">${l.map(([k, t]) => `<span><i class="${k}"></i>${t}</span>`).join("")}</p>`;
 
 function card(rows, c) {
-  const y = Number(YEAR), l = series(rows, c, y), s = total(l), sel = l.find((x) => x.m === SEL) || l[0], old = l.some((x) => x.prev !== null), run = l.some((x) => x.a !== null && x.to), goal = Math.round(revGoal());
+  const y = Number(YEAR), l = series(rows, c, y), s = total(l), sel = l.find((x) => x.m === SEL) || l[0], old = l.some((x) => x.prev !== null), run = l.some((x) => x.a !== null && x.to), goal = Math.round(revGoal()), tg = l.some((x) => x.t !== null), no = l.some((x) => zone(x) === "u");
   const st = (v, t) => `<div><b>${v}</b><small>${t}</small></div>`;
   return `<section class="hn-card mt" data-c="${c}"><div class="hn-h"><h3>${NAME[c]}</h3><span>${s.n ? `${s.n} tháng đủ số của ${y}` : `Năm ${y} chưa có tháng nào đủ số`}</span></div>
-    ${s.n ? `<div class="mt-k">${st(pc(s.pct), "đạt target")}${st(`${mil(s.a)} tr`, `target ${mil(s.t)} tr`)}${st(`${s.hit}/${s.n}`, "tháng từ 100%")}${s.yoy === null ? "" : st(yo(s.yoy), `so với ${y - 1}${s.yn < s.n ? `, ${s.yn} tháng` : ""}`)}</div>` : ""}
+    ${s.n ? `<div class="mt-k">${s.tn ? st(pc(s.pct), s.tn < s.n ? `đạt target, tính ${s.tn} tháng có target` : "đạt target") : ""}${st(`${mil(s.a)} tr`, s.tn === s.n ? `target ${mil(s.t)} tr` : `doanh thu ${s.n} tháng`)}${s.tn ? st(`${s.hit}/${s.tn}`, "tháng từ 100%") : ""}${s.yoy === null ? "" : st(yo(s.yoy), `so với ${y - 1}${s.yn < s.n ? `, ${s.yn} tháng` : ""}`)}</div>` : ""}
     <p class="mt-say" aria-live="polite">${say(sel)}</p>
-    <h4>Doanh thu so với target (triệu)</h4>${chartTarget(l)}
-    ${lg([["g", `Từ ${goal}%`], ["y", goal > 101 ? `100–${goal - 1}%` : "Từ 100%"], ["r", "Dưới 100%"], ...(run ? [["p", "Chưa hết tháng"]] : []), ["t", "Target"]])}
+    <h4>${tg ? "Doanh thu so với target (triệu)" : "Doanh thu từng tháng (triệu)"}</h4>${chartTarget(l)}
+    ${lg([...(tg ? [["g", `Từ ${goal}%`], ["y", goal > 101 ? `100–${goal - 1}%` : "Từ 100%"], ["r", "Dưới 100%"]] : []), ...(no ? [["u", "Không có target"]] : []), ...(run ? [["p", "Chưa hết tháng"]] : []), ...(tg ? [["t", "Target"]] : [])])}
     ${old ? `<h4>Doanh thu ${y} so với ${y - 1} (triệu)</h4>${chartYear(l)}${lg([["n", y], ["o", y - 1]])}` : `<p class="hn-note">Chưa có số năm ${y - 1} để so.</p>`}
     <details class="hn-det" data-k="tb-${c}"><summary>Bảng số từng tháng</summary><table class="mt-tb"><thead><tr><th>Tháng</th><th>Target</th><th>Doanh thu</th><th>Đạt</th><th>So ${y - 1}</th></tr></thead><tbody>
-      ${l.filter((x) => x.t !== null).map((x) => `<tr><td><button type="button" class="hn-link" data-edit="${x.m}" aria-label="Sửa số tháng ${x.i + 1}">Tháng ${x.i + 1}</button></td><td>${mil(x.t)}</td><td>${mil(x.a)}${x.to ? `<small>tới ${dm(x.to)}</small>` : ""}</td><td><span class="mt-p ${zone(x)}">${pc(x.pct)}</span></td><td>${yo(x.yoy)}</td></tr>`).join("")}</tbody></table></details></section>`;
+      ${l.filter((x) => x.t !== null || x.a !== null).map((x) => `<tr><td><button type="button" class="hn-link" data-edit="${x.m}" aria-label="Sửa số tháng ${x.i + 1}">Tháng ${x.i + 1}</button></td><td>${mil(x.t)}</td><td>${mil(x.a)}${x.to ? `<small>tới ${dm(x.to)}</small>` : ""}</td><td><span class="mt-p ${zone(x)}">${pc(x.pct)}</span></td><td>${yo(x.yoy)}</td></tr>`).join("")}</tbody></table></details></section>`;
 }
 
 // Hộp nhập / sửa 1 tháng, cả 2 siêu thị cùng lúc
@@ -64,7 +65,7 @@ async function edit(rows, month) {
         // tháng đã qua: mặc định đủ tháng. Tháng này: tới hết hôm qua (ngày 1 thì hôm nay). Đang lưu dở thì giữ ngày cũ, sửa doanh thu mới đổi ngày
         body.querySelector("[data-to]").hidden = !m || m > cur; g("to").min = m ? m + "-01" : ""; g("to").max = m === cur ? today : end;
         fresh = m === cur ? (today.slice(8) === "01" ? today : addDays(today, -1)) : m && m < cur ? end : ""; g("to").value = to || fresh;
-        body.querySelector("[data-hint]").textContent = m > cur ? "Tháng chưa tới: nhập target trước, doanh thu để sau." : to ? `Số đang lưu mới tính tới ${dm(to)}. Sửa doanh thu thì ngày tự đổi, xem lại trước khi lưu.` : "";
+        body.querySelector("[data-hint]").textContent = m > cur ? "Tháng chưa tới: nhập target trước, doanh thu để sau." : m && m < cur && !to ? "Tháng cũ không có target thì để trống ô Target." : to ? `Số đang lưu mới tính tới ${dm(to)}. Sửa doanh thu thì ngày tự đổi, xem lại trước khi lưu.` : "";
         body.querySelector("[data-del]").hidden = !l.TGD && !l.AAR;
       };
       g("m").addEventListener("change", fill); fill();
@@ -73,7 +74,7 @@ async function edit(rows, month) {
       f.addEventListener("submit", async (e) => {
         e.preventDefault(); const m = g("m").value, p = {}; let bad = m ? "" : "Chọn tháng cần nhập.";
         for (const s of ["TGD", "AAR"]) { const t = parse(g(s + "t").value), a = m > cur ? null : parse(g(s + "a").value);
-          if (!bad && !(t > 0)) { bad = `${NAME[s]}: nhập target là số triệu, ví dụ 1.000.`; g(s + "t").focus(); } if (!bad && Number.isNaN(a)) { bad = `${NAME[s]}: doanh thu phải là số triệu, ví dụ 1.000.`; g(s + "a").focus(); }
+          if (!bad && t === null && m < cur && a === null) { bad = `${NAME[s]}: tháng không có target thì phải nhập doanh thu.`; g(s + "a").focus(); } if (!bad && !(t > 0) && !(t === null && m < cur)) { bad = `${NAME[s]}: nhập target là số triệu, ví dụ 1.000.`; g(s + "t").focus(); } if (!bad && Number.isNaN(a)) { bad = `${NAME[s]}: doanh thu phải là số triệu, ví dụ 1.000.`; g(s + "a").focus(); }
           p[s] = { t, a }; }
         const to = g("to").value, has = p.TGD.a !== null || p.AAR.a !== null; if (!bad && has && m <= cur && !to) bad = "Chọn ngày số liệu tính tới.";
         err.textContent = bad; if (bad) return;

@@ -14,4 +14,9 @@ assert.deepEqual(axis(19000), [0, 10000, 20000]); assert.deepEqual(axis(4300), [
 assert.deepEqual(["12.345", "12345", "12345,5", "1234.5", "1.234.567,5", "", "12 000"].map(parse), [12345, 12345, 12345.5, 1234.5, 1234567.5, null, 12000]);
 assert.ok(["abc", "-5", "1,2,3", "12.34.5"].every((v) => Number.isNaN(parse(v))));
 assert.equal(nextMonth(rows, "2026-02"), "2026-02"); assert.equal(nextMonth(rows, "2026-04"), "2026-02");
+// năm cũ không có target: vẫn cộng doanh thu, vẫn so năm sau, không tính % và không vào tổng target
+const o = [R("2030-01", "TGD", null, 40), R("2030-02", "TGD", 50, 60), R("2030-01", "AAR", 10, 10), R("2031-01", "TGD", null, 60), R("2031-02", "TGD", 50, 30)], w = total(series(o, "TGD", 2030)), z = series(o, "TGD", 2031);
+assert.deepEqual([w.n, w.tn, w.a, w.t, w.pct, w.hit], [2, 1, 100, 50, 120, 1]); assert.equal(series(o, "TGD", 2030)[0].t, null); assert.equal(series(o, "TGD", 2030)[0].pct, null);
+assert.equal(z[0].yoy, 50); assert.equal(z[0].pct, null); assert.equal(total(z).yoy, -10); assert.deepEqual(at(o, ALL, "2030-01"), { t: null, a: 50, to: null });
+assert.equal(total([series(o, "TGD", 2030)[0]]).pct, null); assert.equal(nextMonth(o, "2031-03"), "2031-03", "tháng cũ không target không bị nhắc thiếu số");
 console.log("months_test OK");

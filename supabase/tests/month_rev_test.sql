@@ -25,6 +25,14 @@ begin
   perform pg_temp.no(format('select public.month_rev_save(%L, null, %L)', '2025-02', '{"TGD":{"t":0,"a":1},"AAR":{"t":1,"a":1}}'), 'target 0');
   perform pg_temp.no(format('select public.month_rev_save(%L, null, %L)', '2025-13', two), 'tháng sai');
   perform pg_temp.ok(not exists (select 1 from public.month_revenue where month = '2025-02'), 'lỗi thì không để lại nửa tháng');
+  -- tháng cũ được trống target, tháng này và tháng tới thì không
+  perform public.month_rev_save('2023-04', null, '{"TGD":{"t":null,"a":70},"AAR":{"a":80}}');
+  select x into r from jsonb_array_elements(public.month_rev_list()) x where x ->> 'm' = '2023-04' and x ->> 's' = 'AAR';
+  perform pg_temp.ok(r -> 't' = 'null'::jsonb and (r ->> 'a')::numeric = 80, 'tháng cũ trống target: ' || coalesce(r::text, 'null'));
+  perform pg_temp.no(format('select public.month_rev_save(%L, null, %L)', '2023-05', '{"TGD":{"t":null,"a":70},"AAR":{}}'), 'trống cả hai');
+  perform pg_temp.no(format('select public.month_rev_save(%L, %L, %L)', cur, public.vn_today(), '{"TGD":{"a":70},"AAR":{"a":80}}'), 'tháng này phải có target');
+  perform pg_temp.no(format('select public.month_rev_save(%L, null, %L)', nxt, '{"TGD":{},"AAR":{"t":5}}'), 'tháng tới phải có target');
+  perform pg_temp.ok(not exists (select 1 from public.month_revenue where month = '2023-05'), 'lỗi thì không để lại nửa tháng (2)');
   -- không phải quản lý: nhân viên, quản lý đã khoá, người lạ, chủ quản đang xem như nhân viên
   foreach u in array array['mr1@x.vn', 'mrx@x.vn', 'la@x.vn', ''] loop
     perform pg_temp.as_user(u);
