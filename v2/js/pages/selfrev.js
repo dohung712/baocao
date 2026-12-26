@@ -35,10 +35,10 @@ export async function render(view) {
       const has = list.filter((x) => x.o?.d != null), miss = list.filter((x) => x.o?.d == null);
       const sum = has.reduce((m, x) => m + x.o.d + x.o.a, 0), bd = num(biDay?.[c]?.dt_qd), gap = bd !== null ? sum - bd : null;
       return `<section class="card" style="margin-bottom:12px"><div class="card-h"><h2>${CH[c]}</h2><span class="small muted">${has.length}/${list.length} NV đã báo</span></div>
-        <div class="super-grid" style="margin-bottom:10px">
-          <div class="card super-kpi"><div class="small muted">NV tự báo (sau điều chỉnh)</div><div class="bi-big"><b>${tr(sum)}</b></div></div>
-          <div class="card super-kpi"><div class="small muted">BI ngày ${dmy(day)}</div><div class="bi-big"><b>${tr(bd)}</b></div><div class="small muted">${bd === null ? "chưa có ảnh BI ngày này" : "target ngày " + tr(biDay[c].target_day)}</div></div>
-          <div class="card super-kpi"><div class="small muted">Lệch so với BI</div><div class="bi-big ${gap === null ? "" : Math.abs(gap) > Math.max(5, (bd || 0) * 0.1) ? "neg" : "pos"}"><b>${gap === null ? "—" : (gap > 0 ? "+" : "") + tr(gap)}</b></div><div class="small muted">${gap === null ? "" : Math.abs(gap) > Math.max(5, (bd || 0) * 0.1) ? "lệch nhiều — kiểm tra lại số NV báo" : "khớp gần đúng"}</div></div></div>
+        <div class="stats" style="margin-bottom:10px">
+          <div class="stat"><small>NV tự báo (sau điều chỉnh)</small><b class="">${tr(sum)}</b></div>
+          <div class="stat"><small>BI ngày ${dmy(day)}</small><b class="">${tr(bd)}</b><span class="tiny muted">${bd === null ? "chưa có ảnh BI ngày này" : "target ngày " + tr(biDay[c].target_day)}</span></div>
+          <div class="stat"><small>Lệch so với BI</small><b class="${gap === null ? "" : Math.abs(gap) > Math.max(5, (bd || 0) * 0.1) ? "neg" : "pos"}">${gap === null ? "—" : (gap > 0 ? "+" : "") + tr(gap)}</b><span class="tiny muted">${gap === null ? "" : Math.abs(gap) > Math.max(5, (bd || 0) * 0.1) ? "lệch nhiều — kiểm tra lại số NV báo" : "khớp gần đúng"}</span></div></div>
         ${miss.length ? `<div class="banner warn" style="margin-bottom:8px"><div><b>Chưa báo (${miss.length}):</b> ${miss.map((x) => esc(x.s.name)).join(", ")}</div></div>` : ""}
         <div class="tbl-wrap"><table class="nosort"><thead><tr><th>Nhân viên</th><th style="text-align:right">Báo cuối ngày</th><th style="text-align:right">Điều chỉnh</th><th style="text-align:right">Tổng</th></tr></thead><tbody>
         ${has.map((x) => `<tr><td>${esc(x.s.name)}</td><td class="num">${tr(x.o.d)}</td><td class="num">${x.o.a ? (x.o.a > 0 ? "+" : "") + tr(x.o.a) : "—"}</td><td class="num"><b>${tr(x.o.d + x.o.a)}</b></td></tr>`).join("") || `<tr><td colspan="4" class="muted">Chưa ai báo.</td></tr>`}

@@ -13,7 +13,7 @@ export async function render(view) {
   st = { range: "7d", from: addDays(today, -6), to: today, staff: "", dept: "", status: "", rows: [], pg: [], pgBy: "day", sort: { key: "report_date", dir: -1 }, group: "day" };
   view.innerHTML = `
     <div class="page-h"><div><h1>Lịch sử báo cáo</h1><p>Tra cứu từng ca, thống kê nhanh, xuất CSV</p></div>
-      <div class="row"><button class="btn small" id="hCopy" type="button">📋 Copy tóm tắt</button><button class="btn small" id="hCsv" type="button">⬇️ CSV</button></div></div>
+      <div class="row"><button class="btn small" id="hCopy" type="button">Copy tóm tắt</button><button class="btn small" id="hCsv" type="button">CSV</button></div></div>
     <div class="card" style="margin-bottom:14px"><div class="fields">
       <label>Thời gian<select id="hRange"><option value="today">Hôm nay</option><option value="7d" selected>7 ngày gần nhất</option><option value="week">Tuần này</option><option value="month">Từ đầu tháng</option><option value="lastmonth">Tháng trước</option><option value="custom">Tuỳ chọn…</option></select></label>
       <label>Từ ngày<input type="date" id="hFrom" value="${st.from}"></label>
@@ -195,7 +195,7 @@ function drawPg() {
   const T = pgAgg(inRange), U = setting("PG_REV_UNIT", "nghìn đ");
   const perPg = want.map((id) => ({ id, a: pgAgg(inRange.filter((p) => p.staff_id === id)) }));
   el.innerHTML = `<div class="card pg-stat" style="margin-bottom:14px">
-    <div class="card-h"><h2>📦 Báo cáo PG</h2><span class="small muted">${dmy(st.from)} → ${dmy(st.to)} · PG không tính sao / target</span></div>
+    <div class="card-h"><h2>Báo cáo PG</h2><span class="small muted">${dmy(st.from)} → ${dmy(st.to)} · PG không tính sao / target</span></div>
     <div class="stats pg-kpi">
       <div class="stat"><small>Doanh thu</small><b>${tr(T.revenue)} <span class="small">triệu</span></b></div>
       <div class="stat"><small>Số lượng bán</small><b>${fmt(T.qty, 2)}</b></div>
@@ -213,7 +213,7 @@ async function pgDetail(key) {
   const [date, sid] = key.split("|"), p = pgRow(date, sid);
   const { modal } = await import("../ui.js");
   const mon = pgAgg(st.pg.filter((x) => x.staff_id === sid && x.report_date.slice(0, 7) === date.slice(0, 7) && x.report_date <= date));
-  return modal(`<h3>📦 ${esc(staffById(sid)?.name || sid)} · ${dow(date)} ${dmy(date)}</h3>
+  return modal(`<h3>${esc(staffById(sid)?.name || sid)} · ${dow(date)} ${dmy(date)}</h3>
     ${p ? `<div class="stats" style="margin:6px 0 10px"><div class="stat"><small>Số lượng</small><b>${fmt(p.qty, 2)}</b></div><div class="stat"><small>Doanh thu</small><b>${tr(p.revenue)} <span class="small">triệu</span></b></div></div>
       <div class="tbl-wrap"><table class="nosort"><thead><tr><th>Bán kèm</th><th class="num">SL</th><th class="num">DT (tr)</th></tr></thead><tbody>
       ${(p.addons || []).length ? p.addons.map((a) => `<tr><td>${esc(a.name)}</td><td class="num">${fmt(a.qty, 2)}</td><td class="num">${a.revenue ? tr(a.revenue) : "—"}</td></tr>`).join("") : `<tr><td colspan="3" class="muted">Không bán kèm</td></tr>`}

@@ -32,14 +32,14 @@ export function liveAgentCard(el, opt = {}) {
   let dead = false, cur = null, quota = null, lastStamp = null, busy = false, pollT = null, tickT = null, offLive = null;
   const alive = () => !dead && el.isConnected;
   el.innerHTML = `<div class="card lv-card" id="lvCard">
-    <div class="lv-h"><div class="lv-t"><b>📸 Agent Số liệu trực tiếp</b><div class="lv-st small muted" data-lv-st>Đang xem ảnh đã có…</div></div>
-      <button class="btn primary" type="button" data-lv="up">📤 Úp ảnh</button></div>
+    <div class="lv-h"><div class="lv-t"><b>Agent Số liệu trực tiếp</b><div class="lv-st small muted" data-lv-st>Đang xem ảnh đã có…</div></div>
+      <button class="btn primary" type="button" data-lv="up">Úp ảnh</button></div>
     <p class="tiny muted lv-how">Chụp màn hình BI (Doanh thu · Thi đua · Thẻ NV) bất cứ lúc nào trong ngày → bấm Úp ảnh → AI đọc ngay, bản tin bên dưới tự cập nhật.</p>
     <div class="lv-warn" data-lv-warn hidden></div>
     <pre class="lv-brief" data-lv-text>Đang đọc số BI…</pre>
-    <div class="lv-bar"><button class="btn small" type="button" data-lv="copy">📋 Chép bản tin</button><button class="btn small" type="button" data-lv="phone">📱 Gõ lưng iPhone</button><button class="btn small" type="button" data-lv="sync">📥 Đọc ảnh trong Drive</button><button class="btn small ghost" type="button" data-lv="refresh">🔄 Làm mới</button><span class="small muted" data-lv-msg></span></div>
+    <div class="lv-bar"><button class="btn small" type="button" data-lv="copy">Chép bản tin</button><button class="btn small" type="button" data-lv="phone">Gõ lưng iPhone</button><button class="btn small" type="button" data-lv="sync">Đọc ảnh trong Drive</button><button class="btn small ghost" type="button" data-lv="refresh">Làm mới</button><span class="small muted" data-lv-msg></span></div>
     <div class="tiny muted lv-ai" data-lv-ai></div>
-    <details class="lv-ck"><summary class="small">✅ Bảng kiểm: số tới hết hôm qua đã vào đủ chưa</summary><div data-lv-ck><span class="small muted">Đang kiểm…</span></div></details></div>`;
+    <details class="lv-ck"><summary class="small">Bảng kiểm: số tới hết hôm qua đã vào đủ chưa</summary><div data-lv-ck><span class="small muted">Đang kiểm…</span></div></details></div>`;
   const q = (s) => el.querySelector(s), msg = (t) => { const m = q("[data-lv-msg]"); if (m) m.textContent = t || ""; };
   const parts = () => briefParts(cur, Date.now(), { goal: Number(revGoal()) || 100 });
 

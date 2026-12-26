@@ -36,16 +36,16 @@ export function conStore(c, bi, title = CHN[c]) {
 // ---------- D129 màu + khối lớn ----------
 export const zone = (v, goal) => (v === null || v === undefined ? "" : v >= goal ? "g" : v >= 100 ? "y" : "r");
 const ZN = { g: "Vượt trội", y: "Trung bình", r: "Cảnh báo" };
-export function storeHero(c, bi, goal) {
-  const p = bi.rev?.[c], g = storePlan(p, goal);
-  if (!g) return `<article class="hs-st"><div class="hs-sh"><b>${CHN[c]}</b></div><p class="hn-none">Chưa có ảnh Doanh thu tháng này.</p></article>`;
-  const k = g.gap ? zone(p.fcPct, goal) : "g", top = goal * 1.22, w = (v) => Math.max(0, Math.min(100, (v * 100) / top)).toFixed(1), day = bi.day?.stores?.[c], sold = num(day?.dt_qd);
-  return `<article class="hs-st ${k}"><div class="hs-sh"><b>${CHN[c]}</b><span>${g.gap ? ZN[k] || "" : "Đã về đích"}</span></div>
+export function storeHero(c, bi, goal, { hist = false, extra = "" } = {}) {   // D163: c = "ALL" là cả siêu thị · hist = xem lại ngày cũ · extra = dòng thêm
+  const all = c === "ALL", name = all ? "Toàn siêu thị" : CHN[c], p = all ? bi.total : bi.rev?.[c], g = storePlan(p, goal);
+  if (!g) return `<article class="hs-st"><div class="hs-sh"><b>${name}</b></div><p class="hn-none">Chưa có ảnh Doanh thu tháng này.</p></article>`;
+  const k = g.gap ? zone(p.fcPct, goal) : "g", top = goal * 1.22, w = (v) => Math.max(0, Math.min(100, (v * 100) / top)).toFixed(1), day = hist ? null : bi.day?.stores?.[c], sold = num(day?.dt_qd);
+  return `<article class="hs-st ${k}"><div class="hs-sh"><b>${name}</b><span>${g.gap ? ZN[k] || "" : "Đã về đích"}</span></div>
     <p class="hs-cap">Dự kiến cuối tháng</p><p class="hs-big">${p.fcPct === null ? "—" : `${Math.round(p.fcPct)}<small>%</small>`}</p>
     <div class="hs-goal" aria-hidden="true"><i style="width:${w(p.fcPct || 0)}%"></i><u style="left:${w(goal)}%"></u><em style="left:${w(goal)}%">Đích ${pct(goal)}</em></div>
-    <div class="hs-need"><p>${g.gap ? `Hôm nay cần <b>${tr(g.need)}</b>` : `Vượt đích <b>${tr(p.actual - g.to)}</b>`}</p><p>${p.pace === null ? "" : `Đang bán ${tr(p.pace)}/ngày`}</p></div>
+    <div class="hs-need"><p>${g.gap ? `${hist ? "Cần mỗi ngày" : "Hôm nay cần"} <b>${tr(g.need)}</b>` : `Vượt đích <b>${tr(p.actual - g.to)}</b>`}</p><p>${p.pace === null ? "" : `Đang bán ${tr(p.pace)}/ngày`}</p></div>
     ${sold !== null ? `<p class="hs-day">Hôm nay đã bán <b>${tr(sold)}</b>${day.at ? ` lúc ${hm(day.at)}` : ""}${g.need > sold ? `, còn ${tr(g.need - sold)}` : ", đủ số"}</p>` : ""}
-    <p class="hs-day">Cả tháng đã bán ${tr(p.actual)} / đích ${tr(g.to)}</p></article>`;
+    <p class="hs-day">Cả tháng đã bán ${tr(p.actual)} / đích ${tr(g.to)}</p>${extra ? `<p class="hs-day">${extra}</p>` : ""}</article>`;
 }
 
 // ---------- D129 Xếp hạng: bục Top, khung Bottom, bảng đủ mọi bạn ----------

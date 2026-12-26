@@ -91,9 +91,9 @@ const kpis = (a) => `<div class="stats jt-kpi">
   <div class="stat"><small>Đúng hạn</small><b style="color:var(--ok)">${a.ok}</b><span class="tiny muted">${pctTxt(a.pctOk)}</span></div>
   <div class="stat"><small>Nộp trễ</small><b style="color:var(--warn)">${a.late}</b></div>
   <div class="stat"><small>Bỏ lỡ / quá hạn</small><b style="color:var(--bad)">${a.miss}</b>${a.miss ? '<button type="button" class="hn-link" data-golate>Xem việc trễ</button>' : ""}</div>
-  <div class="stat"><small>🚫 Báo cáo sai</small><b style="color:var(--bad)">${a.wrong}</b><span class="tiny muted">QL từ chối · trừ ${Math.round(-scoreCfg().wrong * 100)}% điểm</span></div>
+  <div class="stat"><small>Báo cáo sai</small><b style="color:var(--bad)">${a.wrong}</b><span class="tiny muted">QL từ chối · trừ ${Math.round(-scoreCfg().wrong * 100)}% điểm</span></div>
   <div class="stat"><small>Chưa tới hạn</small><b>${a.open}</b></div>
-  <div class="stat"><small>↔ Dời lịch</small><b style="color:var(--info)">${a.moved}</b><span class="tiny muted">${a.exc ? a.exc + " được miễn · " : ""}không tính %</span></div></div>`;
+  <div class="stat"><small>Dời lịch</small><b>${a.moved}</b><span class="tiny muted">${a.exc ? a.exc + " được miễn · " : ""}không tính %</span></div></div>`;
 const freqRow = (jobs, C) => `<div class="jt-freq">${Object.entries(FREQ).map(([k, [ic, l]]) => { const a = agg(jobs.filter((j) => freqOf(j) === k), C); return a.n ? `<span class="pill ${cls(a.score)}" title="${a.done}/${a.due} việc tới hạn · ${fmtPt(a.got)}/${fmtPt(a.max)} điểm">${ic} ${l} ${pctTxt(a.score)}</span>` : ""; }).join("")}</div>`;
 const empty = (t) => `<div class="empty">${t}</div>`;
 // Mỗi lần vẽ: khung mới (sự kiện gắn vào khung này, không bị cộng dồn qua các lần vẽ lại)
@@ -106,12 +106,12 @@ export async function overviewTab(body, alive, go) {
   const C = scoreCfg(), A = agg(jobs, C), types = typesOf(jobs);
   const per = staff.map((s) => ({ s, a: agg(jobs.filter((j) => j.staff_id === s.id), C) })).filter((x) => x.a.n).sort((a, b) => (b.a.score ?? -1) - (a.a.score ?? -1));
   body.innerHTML = `${filterBar()}${kpis(A)}${freqRow(jobs, C)}
-    <h3 class="td-sec">🗂️ Theo hạng mục <span class="tiny muted">· bấm thẻ để xem từng NV</span></h3>
+    <h3 class="td-sec">Theo hạng mục <span class="tiny muted">· bấm thẻ để xem từng NV</span></h3>
     ${!types.length ? empty("Không có việc trong khoảng này.") : `<div class="jt-cards">${types.map(({ id, t, l }) => { const a = agg(l, C);
       return `<button type="button" class="jt-card" data-cat="${id}"><div class="jt-card-h"><span class="jt-ic">${esc(t.icon)}</span><b>${esc(t.name)}</b><span class="pill ${cls(a.pct)}">${pctTxt(a.pct)}</span></div>
         ${bar(a.pct)}<div class="jt-card-k"><span>✅ ${a.done}/${a.due}</span><span>⭐ ${pctTxt(a.score)}</span>${a.late ? `<span class="c-warn">⏰ ${a.late}</span>` : ""}${a.miss ? `<span class="c-bad">❌ ${a.miss}</span>` : ""}${a.wrong ? `<span class="c-bad">🚫 ${a.wrong}</span>` : ""}${a.open ? `<span class="muted">⏳ ${a.open}</span>` : ""}${a.moved ? `<span style="color:var(--info)">↔ ${a.moved}</span>` : ""}</div></button>`; }).join("")}</div>`}
-    ${per.length ? `<h3 class="td-sec">👥 Theo nhân viên <span class="tiny muted">· xếp theo điểm việc · bấm tên xem chi tiết</span></h3>
-    <div class="tbl-wrap"><table class="nosort"><thead><tr><th>#</th><th>Nhân viên</th><th>% hoàn thành</th><th class="num">Điểm việc</th><th class="num">Đúng hạn</th><th class="num">Trễ</th><th class="num">Bỏ lỡ</th><th class="num">🚫 Sai</th><th class="num">↔ Dời</th><th class="num">Chưa tới hạn</th></tr></thead><tbody>
+    ${per.length ? `<h3 class="td-sec">Theo nhân viên <span class="tiny muted">· xếp theo điểm việc · bấm tên xem chi tiết</span></h3>
+    <div class="tbl-wrap"><table class="nosort"><thead><tr><th>#</th><th>Nhân viên</th><th>% hoàn thành</th><th class="num">Điểm việc</th><th class="num">Đúng hạn</th><th class="num">Trễ</th><th class="num">Bỏ lỡ</th><th class="num">Sai</th><th class="num">Dời</th><th class="num">Chưa tới hạn</th></tr></thead><tbody>
       ${per.map(({ s, a }, i) => `<tr class="click" data-st="${esc(s.id)}"><td class="muted">${i + 1}</td><td><b>${esc(s.name)}</b><div class="tiny muted">${esc(s.dept)}</div></td>
         <td><div class="row" style="gap:6px;flex-wrap:nowrap">${bar(a.pct, "80px")}<b class="small">${pctTxt(a.pct)}</b></div></td><td class="num"><b class="c-${cls(a.score)}">${pctTxt(a.score)}</b><div class="tiny muted">${fmtPt(a.got)}/${fmtPt(a.max)}</div></td>
         <td class="num">${a.ok}</td><td class="num ${a.late ? "c-warn" : ""}">${a.late || ""}</td><td class="num ${a.miss ? "c-bad" : ""}">${a.miss || ""}</td><td class="num ${a.wrong ? "c-bad" : ""}">${a.wrong || ""}</td><td class="num" style="color:var(--info)">${a.moved || ""}</td><td class="num muted">${a.open || ""}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
@@ -135,12 +135,12 @@ export async function catTab(body, alive, go) {
   body.innerHTML = `${filterBar(sel)}
     ${!cur ? empty("Không có việc trong khoảng này.") : `<h3 class="td-sec">${esc(cur.t.icon)} ${esc(cur.t.name)} <span class="tiny muted">· ${dm(T.from)}–${dm(T.to)}</span></h3>${kpis(A)}${freqRow(l, C)}
     <div class="grid2">
-      <div class="card"><div class="card-h"><h3>👥 Nhân viên</h3><span class="tiny muted">bấm tên xem chi tiết</span></div>
-        <div class="tbl-wrap"><table class="nosort"><thead><tr><th>Nhân viên</th><th>% hoàn thành</th><th class="num">Điểm</th><th class="num">Trễ</th><th class="num">Bỏ lỡ</th><th class="num">🚫 Sai</th><th class="num">↔ Dời</th></tr></thead><tbody>
+      <div class="card"><div class="card-h"><h3>Nhân viên</h3><span class="tiny muted">bấm tên xem chi tiết</span></div>
+        <div class="tbl-wrap"><table class="nosort"><thead><tr><th>Nhân viên</th><th>% hoàn thành</th><th class="num">Điểm</th><th class="num">Trễ</th><th class="num">Bỏ lỡ</th><th class="num">Sai</th><th class="num">Dời</th></tr></thead><tbody>
         ${per.map(({ s, a }) => `<tr class="click" data-st="${esc(s.id)}"><td><b>${esc(shortName(s.name))}</b></td><td><div class="row" style="gap:6px;flex-wrap:nowrap">${bar(a.pct, "70px")}<span class="small">${pctTxt(a.pct)} <span class="muted">(${a.done}/${a.due})</span></span></div></td>
           <td class="num c-${cls(a.score)}"><b>${pctTxt(a.score)}</b></td><td class="num ${a.late ? "c-warn" : ""}">${a.late || ""}</td><td class="num ${a.miss ? "c-bad" : ""}">${a.miss || ""}</td><td class="num ${a.wrong ? "c-bad" : ""}">${a.wrong || ""}</td><td class="num" style="color:var(--info)">${a.moved || ""}</td></tr>`).join("")}</tbody></table></div></div>
-      <div class="card"><div class="card-h"><h3>📋 Từng đầu việc</h3><span class="tiny muted">thấp nhất lên đầu · bấm xem ảnh nộp</span></div>
-        <div class="tbl-wrap"><table class="nosort"><thead><tr><th>Việc</th><th>Loại</th><th>% xong</th><th class="num">Bỏ lỡ</th><th class="num">🚫 Sai</th><th class="num">↔ Dời</th></tr></thead><tbody>
+      <div class="card"><div class="card-h"><h3>Từng đầu việc</h3><span class="tiny muted">thấp nhất lên đầu · bấm xem ảnh nộp</span></div>
+        <div class="tbl-wrap"><table class="nosort"><thead><tr><th>Việc</th><th>Loại</th><th>% xong</th><th class="num">Bỏ lỡ</th><th class="num">Sai</th><th class="num">Dời</th></tr></thead><tbody>
         ${titles.map(({ t, a, f }) => `<tr class="click" data-title="${esc(t)}"><td>${esc(t)}</td><td class="small">${FREQ[f][0]} ${FREQ[f][1]}</td><td><span class="pill ${cls(a.pct)}">${pctTxt(a.pct)}</span> <span class="tiny muted">${a.done}/${a.due}</span></td><td class="num ${a.miss ? "c-bad" : ""}">${a.miss || ""}</td><td class="num ${a.wrong ? "c-bad" : ""}">${a.wrong || ""}</td><td class="num" style="color:var(--info)">${a.moved || ""}</td></tr>`).join("")}</tbody></table></div></div>
     </div>`}`;
   bindFilter(body, () => go("cat"));
@@ -163,15 +163,15 @@ export async function staffTab(body, alive, go) {
   const sel = `<select id="tStaff" style="width:auto">${withJobs.map((x) => `<option value="${esc(x.id)}" ${x.id === T.staff ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`;
   const recent = l.filter((j) => j.status !== "todo").slice(0, 12);
   body.innerHTML = `${filterBar(sel)}
-    ${!s ? empty("Không có nhân viên nào có việc trong khoảng này.") : `<h3 class="td-sec">🧑 ${esc(s.name)} <span class="tiny muted">· ${esc(s.dept)} · cả đội: hoàn thành ${pctTxt(team.pct)}, điểm ${pctTxt(team.score)}</span></h3>${kpis(A)}${freqRow(l, C)}
+    ${!s ? empty("Không có nhân viên nào có việc trong khoảng này.") : `<h3 class="td-sec">${esc(s.name)} <span class="tiny muted">· ${esc(s.dept)} · cả đội: hoàn thành ${pctTxt(team.pct)}, điểm ${pctTxt(team.score)}</span></h3>${kpis(A)}${freqRow(l, C)}
     <div class="grid2">
-      <div class="card"><div class="card-h"><h3>🗂️ Theo hạng mục</h3></div>
-        <div class="tbl-wrap"><table class="nosort"><thead><tr><th>Hạng mục</th><th>% hoàn thành</th><th class="num">Điểm</th><th class="num">Trễ</th><th class="num">Bỏ lỡ</th><th class="num">🚫 Sai</th><th class="num">↔ Dời</th></tr></thead><tbody>
+      <div class="card"><div class="card-h"><h3>Theo hạng mục</h3></div>
+        <div class="tbl-wrap"><table class="nosort"><thead><tr><th>Hạng mục</th><th>% hoàn thành</th><th class="num">Điểm</th><th class="num">Trễ</th><th class="num">Bỏ lỡ</th><th class="num">Sai</th><th class="num">Dời</th></tr></thead><tbody>
         ${types.map(({ id, t, l: x }) => { const a = agg(x, C); return `<tr class="click" data-cat="${id}"><td>${esc(t.icon)} ${esc(t.name)}</td><td><div class="row" style="gap:6px;flex-wrap:nowrap">${bar(a.pct, "70px")}<span class="small">${pctTxt(a.pct)} <span class="muted">(${a.done}/${a.due})</span></span></div></td><td class="num c-${cls(a.score)}"><b>${pctTxt(a.score)}</b></td><td class="num ${a.late ? "c-warn" : ""}">${a.late || ""}</td><td class="num ${a.miss ? "c-bad" : ""}">${a.miss || ""}</td><td class="num ${a.wrong ? "c-bad" : ""}">${a.wrong || ""}</td><td class="num" style="color:var(--info)">${a.moved || ""}</td></tr>`; }).join("")}</tbody></table></div></div>
-      <div class="card"><div class="card-h"><h3>📅 Từng ngày</h3><span class="tiny muted">% hoàn thành việc tới hạn</span></div>
+      <div class="card"><div class="card-h"><h3>Từng ngày</h3><span class="tiny muted">% hoàn thành việc tới hạn</span></div>
         <div class="jt-days">${days.map((d) => { const a = agg(l.filter((j) => vnAt(j.due_at).date === d), C); return `<div class="jt-day ${a.n ? "c-" + cls(a.pct) : "muted"}" title="${a.done}/${a.due} việc tới hạn${a.miss ? ` · ${a.miss} bỏ lỡ` : ""}"><small>${dow(d)} ${dm(d)}</small><b>${a.n ? pctTxt(a.pct) : "·"}</b></div>`; }).join("")}</div></div>
     </div>
-    <div class="card" style="margin-top:14px"><div class="card-h"><h3>📸 Báo cáo gần đây</h3><button class="btn small ghost" type="button" data-allres>Xem tất cả ›</button></div>${resultList(recent)}</div>`}`;
+    <div class="card" style="margin-top:14px"><div class="card-h"><h3>Báo cáo gần đây</h3><button class="btn small ghost" type="button" data-allres>Xem tất cả ›</button></div>${resultList(recent)}</div>`}`;
   bindFilter(body, () => go("staff"));
   body.addEventListener("change", (e) => { if (e.target.id === "tStaff") { T.staff = e.target.value; go("staff"); } });
   body.addEventListener("click", async (e) => {
@@ -194,7 +194,7 @@ function resultList(list) {
       ${(j.links || []).length ? `<div class="tiny">🔗 ${(j.links || []).slice(0, 2).map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(String(u).replace(/^https?:\/\//, "").slice(0, 38))}</a>`).join(" · ")}</div>` : ""}
       ${checks}${j.note ? `<div class="small">📝 ${esc(j.note)}</div>` : ""}
       ${Number(j.rejects) > 0 ? `<div class="small c-bad">🚫 Báo cáo sai${j.rejects > 1 ? ` (${j.rejects} lần)` : ""}${j.reject_note ? " — " + esc(String(j.reject_note).replace(/^QL yêu cầu nộp lại:\s*/, "")) : ""}</div>` : ""}
-      ${j.status === "done" && !j.excused ? `<div><button class="btn small ghost danger" type="button" data-rej="${j.id}">🚫 Báo cáo sai — bắt nộp lại</button></div>` : ""}</div>`; }).join("")}</div>`;
+      ${j.status === "done" && !j.excused ? `<div><button class="btn small ghost danger" type="button" data-rej="${j.id}">Báo cáo sai — bắt nộp lại</button></div>` : ""}</div>`; }).join("")}</div>`;
 }
 export async function resultsTab(body, alive, go, opt = {}) {
   const { staff, jobs } = await loadJobs(); if (!alive()) return;
@@ -225,9 +225,9 @@ export async function resultsTab(body, alive, go, opt = {}) {
 
 // 🚫 QL đánh dấu báo cáo sai → NV nộp lại (hạn mới), việc tính báo cáo sai (−50% điểm)
 async function rejectJob(j) {
-  const v = await modal(`<h3>🚫 Báo cáo sai: “${esc(j.title)}”</h3><p class="small muted">NV phải nộp lại. Việc này <b>không được tính điểm và bị trừ ${Math.round(-scoreCfg().wrong * 100)}% điểm</b>, hiện ở thống kê "Báo cáo sai".</p>
+  const v = await modal(`<h3>Báo cáo sai: “${esc(j.title)}”</h3><p class="small muted">NV phải nộp lại. Việc này <b>không được tính điểm và bị trừ ${Math.round(-scoreCfg().wrong * 100)}% điểm</b>, hiện ở thống kê "Báo cáo sai".</p>
     <form onsubmit="return false"><label>Lý do (NV sẽ thấy)<input name="note" placeholder="VD: ảnh không đúng khu vực, thiếu ảnh kệ…"></label></form>
-    <div class="modal-actions"><button class="btn" type="button" data-v="cancel">Huỷ</button><button class="btn danger" type="button" data-v="submit">🚫 Báo cáo sai — bắt nộp lại</button></div>`, { onOpen(b) { b.querySelector("[name=note]")?.focus(); } });
+    <div class="modal-actions"><button class="btn" type="button" data-v="cancel">Huỷ</button><button class="btn danger" type="button" data-v="submit">Báo cáo sai — bắt nộp lại</button></div>`, { onOpen(b) { b.querySelector("[name=note]")?.focus(); } });
   if (!v) return false;
   const note = String(v.note || "").trim();
   try {
@@ -240,7 +240,7 @@ async function rejectJob(j) {
 // =================== ⚙️ Điểm việc (trong Thiết lập → Hạng mục & điểm) ===================
 export function scoreCardHtml(owner) {
   const C = scoreCfg(), dis = owner ? "" : "disabled";
-  return `<div class="card" style="margin-bottom:14px"><div class="card-h"><h3>⭐ Điểm cho từng công việc</h3>${owner ? `<button class="btn small primary" type="button" id="scSave">💾 Lưu</button>` : `<span class="tiny muted">Chủ quản chỉnh</span>`}</div>
+  return `<div class="card" style="margin-bottom:14px"><div class="card-h"><h3>Điểm cho từng công việc</h3>${owner ? `<button class="btn small primary" type="button" id="scSave">Lưu</button>` : `<span class="tiny muted">Chủ quản chỉnh</span>`}</div>
     <p class="small muted" style="margin-top:0">Mỗi việc tới hạn: <b>đúng hạn</b> được đủ điểm theo loại, <b>nộp trễ</b> × hệ số trễ, <b>bỏ lỡ / quá hạn</b> × hệ số bỏ lỡ, <b>báo cáo sai</b> (QL từ chối) × hệ số báo cáo sai (−0.5 = trừ 50%, kể cả khi nộp lại). Điểm % = điểm đạt / điểm tối đa. Hiện <b>chỉ hiển thị</b> ở 📊 Theo dõi (chưa cộng vào Bảng xếp hạng).</p>
     <div class="jt-score">${Object.entries(FREQ).map(([k, [ic, l]]) => `<label>${ic} ${l}<input type="number" step="0.5" min="0" max="100" data-sc="${k}" value="${esc(C[k])}" ${dis}></label>`).join("")}
       <label>⏰ Hệ số nộp trễ<input type="number" step="0.1" min="0" max="1" data-sc="late" value="${esc(C.late)}" ${dis}></label>
@@ -252,7 +252,7 @@ export function freqTableHtml(owner) {
   const tpl = Object.entries(S.jobTpl || {});
   if (!tpl.length) return "";
   const ov = setting("JOB_FREQ", {}) || {}, auto = (id) => freqOf({ template_id: Number(id) }, false);
-  return `<div class="card" style="margin-bottom:14px"><div class="card-h"><h3>🔁 Loại của từng việc lặp lại</h3>${owner ? `<button class="btn small primary" type="button" id="fqSave">💾 Lưu</button>` : ""}</div>
+  return `<div class="card" style="margin-bottom:14px"><div class="card-h"><h3>Loại của từng việc lặp lại</h3>${owner ? `<button class="btn small primary" type="button" id="fqSave">Lưu</button>` : ""}</div>
     <div class="tbl-wrap"><table class="nosort"><thead><tr><th>Việc lặp lại</th><th>Lịch</th><th>Loại tính điểm</th></tr></thead><tbody>
     ${(S.jobTplList || []).map((t) => { const r = S.jobTpl[t.id] || {}; const days = r.days === "daily" ? "Mỗi ngày" : Array.isArray(r.days) ? r.days.map((d) => ["CN", "T2", "T3", "T4", "T5", "T6", "T7"][d] || d).join(", ") : "—";
       return `<tr><td>${esc(t.title || "#" + t.id)}${t.active === false ? ' <span class="pill mute">đã tắt</span>' : ""}</td><td class="small">${esc(days)}</td><td><select data-fq="${t.id}" ${owner ? "" : "disabled"} style="width:auto"><option value="">Tự nhận (${FREQ[auto(t.id)]?.[1] || ""})</option>${Object.entries(FREQ).filter(([k]) => k !== "adhoc").map(([k, [ic, l]]) => `<option value="${k}" ${ov[t.id] === k ? "selected" : ""}>${ic} ${l}</option>`).join("")}</select></td></tr>`; }).join("")}

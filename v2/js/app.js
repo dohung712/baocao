@@ -127,6 +127,8 @@ const PAGES = [
   { id: "fanpage", icon: "📣", label: "Fanpage", mod: fanpage, manager: true, ok: () => true, alias: true },
   { id: "board0", icon: "🏠", label: "Bảng điều hành (cũ)", mod: home, manager: true, ok: () => true, alias: true },
 ];
+// D163: các trang số liệu dùng chung màu và khối của tab Sức khỏe (ql.css, .slieu)
+const DATA_LOOK = new Set(["store", "qlrev", "score", "dayrep", "minset", "ranking", "me", "commit", "race", "nvtrack", "selfrev", "work", "jobs", "plan", "qlcv", "performance", "ca", "busy", "lichca", "xepca", "history", "duyet", "mine", "super", "board0", "qlday"]);
 const allowed = () => PAGES.filter((p) => (!p.manager || isManager()) && (!p.emp || !isManager()) && (p.ok ? p.ok() : !isHidden(p.id)));
 let current = null, cleanup = null, navToken = 0;
 
@@ -200,6 +202,7 @@ async function go(id, params = {}) {
   if (pageOpened()) return;   // D149: có bản mới → mở lại tool ngay ở trang vừa chọn
   renderNav();
   const view = $("#view");
+  document.body.classList.toggle("slieu", DATA_LOOK.has(page.id));   // D163
   view.dataset.v3Page = page.id === "today" && isManager() ? "home" : page.id;   // CSS của trang QL (v3/super.css)
   view.innerHTML = `<div class="empty"><div class="spinner" style="margin:0 auto 8px"></div>Đang tải…</div>`;
   const token = ++navToken;

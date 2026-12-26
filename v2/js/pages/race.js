@@ -12,13 +12,13 @@ export async function render(view) {
   const t = vnToday();
   st = { from: null, to: t, data: null, open: new Set(), only: "" };
   const ql = isManager();
-  view.innerHTML = `<div class="page-h"><div><h1>🏁 Agent Nhắc Nhở Thi Đua</h1><p>${ql ? "So sánh kết quả đầu kỳ → cuối kỳ từng NV, từng môn · cam kết · hành động đã báo cáo LINE chưa · ai chưa có số" : "Kết quả thi đua của bạn trong kỳ · cam kết · hành động cần nộp ảnh báo cáo LINE"}</p></div>
-      ${ql ? `<button class="btn small" id="rcCopy" type="button">📋 Copy bản tin</button>` : ""}</div>
+  view.innerHTML = `<div class="page-h"><div><h1>Agent Nhắc Nhở Thi Đua</h1><p>${ql ? "So sánh kết quả đầu kỳ → cuối kỳ từng NV, từng môn · cam kết · hành động đã báo cáo LINE chưa · ai chưa có số" : "Kết quả thi đua của bạn trong kỳ · cam kết · hành động cần nộp ảnh báo cáo LINE"}</p></div>
+      ${ql ? `<button class="btn small" id="rcCopy" type="button">Copy bản tin</button>` : ""}</div>
     <div class="card" style="margin-bottom:12px"><div class="row" style="gap:8px;align-items:flex-end">
       <label class="small">Từ ngày<input type="date" id="rcFrom" style="width:auto"></label>
       <label class="small">Đến ngày<input type="date" id="rcTo" value="${t}" max="${t}" style="width:auto"></label>
       <div class="seg" id="rcQuick"><button type="button" data-q="round" class="on">Từ vòng cam kết</button><button type="button" data-q="7">7 ngày</button><button type="button" data-q="month">Từ đầu tháng</button></div>
-      <button class="btn primary" type="button" id="rcGo">🔎 Phân tích</button></div>
+      <button class="btn primary" type="button" id="rcGo">Phân tích</button></div>
       <p class="tiny muted" style="margin:6px 0 0">Số lấy từ ảnh BI thẻ NV đã lưu theo ngày: đầu kỳ = ảnh mới nhất tới ngày "Từ", cuối kỳ = ảnh mới nhất tới ngày "Đến". ${ql ? `Tự gửi Telegram cho QL ${esc(setting("RACE_TIME", "21:00"))} · nhắc từng NV ${esc(setting("RACE_NV_TIME", "20:00"))} · thiếu số → tạo việc QL úp ảnh BI.` : ""}</p></div>
     <div id="rcBody"><p class="small muted">Đang phân tích…</p></div>`;
   const q = (k) => { const to = $("#rcTo").value || t; st.to = to; st.from = k === "7" ? addDays(to, -7) : k === "month" ? monthStart(to) : null; $("#rcFrom").value = st.from || ""; };
@@ -53,10 +53,10 @@ function draw() {
     notCommit: staff.filter((s) => s.commit.none).length, noPhoto: staff.reduce((n, s) => n + s.actions.overdue + s.actions.noPhoto, 0) };
   const head = ql ? `<div class="stats" style="margin-bottom:12px">
       <div class="stat"><small>Kỳ so sánh</small><b>${dm(a.from)} → ${dm(a.to)}</b></div>
-      <div class="stat"><small>⚪ Chưa có số / ⏳ số cũ</small><b class="${sum.nodata + sum.stale ? "neg" : "pos"}">${sum.nodata} / ${sum.stale}</b></div>
+      <div class="stat"><small>Chưa có số / ⏳ số cũ</small><b class="${sum.nodata + sum.stale ? "neg" : "pos"}">${sum.nodata} / ${sum.stale}</b></div>
       <div class="stat"><small>Môn trọng tâm chậm</small><b class="${sum.slow ? "neg" : "pos"}">${sum.slow} NV</b></div>
-      <div class="stat"><small>❌ Chưa cam kết</small><b class="${sum.notCommit ? "neg" : "pos"}">${sum.notCommit} NV</b></div>
-      <div class="stat"><small>📷 Hành động chưa nộp ảnh LINE</small><b class="${sum.noPhoto ? "neg" : "pos"}">${sum.noPhoto}</b></div></div>
+      <div class="stat"><small>Chưa cam kết</small><b class="${sum.notCommit ? "neg" : "pos"}">${sum.notCommit} NV</b></div>
+      <div class="stat"><small>Hành động chưa nộp ảnh LINE</small><b class="${sum.noPhoto ? "neg" : "pos"}">${sum.noPhoto}</b></div></div>
     ${a.noData.length || a.stale.length ? `<div class="banner warn" style="margin-bottom:12px"><div><b>Agent cần thêm số liệu</b>${a.noData.length ? `Chưa có ảnh thẻ BI: ${a.noData.map((id) => esc(shortName(staffById(id)?.name || id))).join(", ")}. ` : ""}${a.stale.length ? `Số cũ quá ${a.staleDays} ngày: ${a.stale.map((id) => esc(shortName(staffById(id)?.name || id))).join(", ")}. ` : ""}QL chụp thẻ BI các NV này → bỏ vào Drive "00 - Nhập doanh thu và thi đua" hoặc 🏢 Siêu thị → 📷 Chọn ảnh từ máy (Agent đã tạo việc nhắc QL).</div></div>` : ""}` : "";
   const rows = staff.map((s) => {
     const open = st.open.has(s.id), e = s.end, c = s.commit, ac = s.actions;
@@ -71,10 +71,10 @@ function draw() {
         <div class="row" style="gap:4px;justify-content:flex-end">${chips}</div></div>
       ${open ? detail(s) : ""}</div>`;
   }).join("");
-  const store = ql && a.store.length ? `<h3 class="td-sec">🏢 Thi đua siêu thị đầu kỳ → cuối kỳ</h3>${a.store.map((x) => `<div class="card" style="margin-bottom:8px"><b>${x.channel === "TGD" ? "TGDĐ" : "Topzone"}</b> <span class="tiny muted">${x.start ? dm(x.start) + " → " : ""}${dm(x.end)}</span>
+  const store = ql && a.store.length ? `<h3 class="td-sec">Thi đua siêu thị đầu kỳ → cuối kỳ</h3>${a.store.map((x) => `<div class="card" style="margin-bottom:8px"><b>${x.channel === "TGD" ? "TGDĐ" : "Topzone"}</b> <span class="tiny muted">${x.start ? dm(x.start) + " → " : ""}${dm(x.end)}</span>
       <div class="tbl-wrap"><table><thead><tr><th>Môn</th><th class="num">Đầu kỳ</th><th class="num">Cuối kỳ</th><th class="num">Tăng</th><th class="num">Dự kiến</th></tr></thead><tbody>
       ${x.programs.sort((p, q) => (q.delta ?? -999) - (p.delta ?? -999)).map((p) => `<tr><td>${esc(p.name)}</td><td class="num">${pct(p.start)}</td><td class="num">${pct(p.end)}</td><td class="num">${dl(p.delta)}</td><td class="num">${pct(p.forecast)}</td></tr>`).join("")}</tbody></table></div></div>`).join("")}` : "";
-  box.innerHTML = head + (ql ? `<h3 class="td-sec">👥 Từng nhân sự · ${staff.length} NV All In One <span class="tiny muted">· bấm tên để xem từng môn</span></h3>` : "") + (rows || `<div class="empty">Chưa có dữ liệu.</div>`) + store
+  box.innerHTML = head + (ql ? `<h3 class="td-sec">Từng nhân sự · ${staff.length} NV All In One <span class="tiny muted">· bấm tên để xem từng môn</span></h3>` : "") + (rows || `<div class="empty">Chưa có dữ liệu.</div>`) + store
     + `<p class="tiny muted">✅ đạt ≥ 100% · 🟢 kịp tiến độ (≥ ngày đã qua / số ngày tháng) · 🟠 chậm · 🔴 đứng yên (tăng ≤ 0,5 điểm % sau ≥ 2 ngày) · ⚪ chưa có số. ⭐ = môn trọng tâm QL chọn.</p>`;
 }
 

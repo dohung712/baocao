@@ -35,7 +35,7 @@ export function gbar(pct, pace, goal = 100) {
 export function goalNote() {
   const c = goalCfg(), own = Object.values(c.items).filter((v) => clamp(v, 0)).length;
   if (c.pct <= 100 && c.rev <= 100 && !own) return "";
-  return `<p class="goal-note">🚩 Mục tiêu chung của siêu thị: <b>${fmt(c.pct)}%</b>${c.rev !== c.pct ? ` · doanh thu <b>${fmt(c.rev)}%</b>` : ""}${own ? ` · ${own} môn đặt riêng` : ""}<span>Đạt 100% vẫn tính “Đạt” — bán thêm tới đích để bù cho môn / bạn chưa đạt.</span></p>`;
+  return `<p class="goal-note">Mục tiêu chung của siêu thị: <b>${fmt(c.pct)}%</b>${c.rev !== c.pct ? ` · doanh thu <b>${fmt(c.rev)}%</b>` : ""}${own ? ` · ${own} môn đặt riêng` : ""}<span>Đạt 100% vẫn tính “Đạt” — bán thêm tới đích để bù cho môn / bạn chưa đạt.</span></p>`;
 }
 const money = (x) => fmt(x, x >= 100 ? 0 : 1);
 // Dòng mục tiêu dưới 1 khối doanh thu: p = { actual, target, left }

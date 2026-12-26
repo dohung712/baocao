@@ -6,7 +6,8 @@ import { esc, fmt, toast, dmy, dm, cardProgs } from "./ui.js";
 import { sb, rpc, callFn, errMsg } from "./store.js";
 import { compress } from "./photos.js";
 import { summaryCells } from "./staff-insight.js";
-import { goalRevLine, revGoal } from "./goal.js";   // D75
+import { goalRevLine, revGoal, minOf } from "./goal.js";   // D75
+import { bars } from "./so-lieu.js";   // D163
 import { ocrNums, verifyPending } from "./bi-ocr.js";
 
 const COLS = "id,file_id,name,url,kind,channel,staff_id,captured_at,data_through,month,data,status,error,processed_at";
@@ -101,8 +102,8 @@ export function dayHtml(bi) {
   const list = ["TGD", "AAR"].filter((c) => bi.day.stores[c]).map((c) => ({ name: CH[c], ...bi.day.stores[c] }));
   const sum = (k) => (list.every((x) => n(x[k]) !== null) ? list.reduce((a, x) => a + n(x[k]), 0) : null);
   if (list.length > 1) list.push({ name: "Tổng 2 siêu thị", dt_qd: sum("dt_qd"), target_day: sum("target_day"), at: list.map((x) => x.at).sort()[0] });
-  return `<div class="card" style="margin-bottom:10px"><div class="bi-rev-h"><b>⏱️ Trong ngày ${dm(bi.day.date)}</b><span class="tiny muted">DT quy đổi / target NGÀY (triệu)</span></div>
-    ${list.map((x) => { const a = n(x.dt_qd), t = n(x.target_day), p = a !== null && t ? (a * 100) / t : null; return `<div class="row small" style="gap:8px;justify-content:space-between;margin-top:6px"><span><b>${esc(x.name)}</b> <span class="tiny muted">${x.at ? "chụp " + upd(x.at) : ""}</span></span><span><b>${money(a)}</b> / ${money(t)} · <b class="${(p ?? 0) >= 100 ? "pos" : "star"}">${pctTxt(p)}</b></span></div>`; }).join("")}</div>`;
+  return `<section class="hn-card" style="margin-bottom:12px"><div class="hn-h"><h3>Trong ngày ${dm(bi.day.date)}</h3><span>DT quy đổi / target ngày, triệu</span></div>
+    ${list.map((x) => { const a = n(x.dt_qd), t = n(x.target_day), p = a !== null && t ? (a * 100) / t : null; return `<div class="hn-row"><span class="hn-t"><b>${esc(x.name)}</b><small>${x.at ? "chụp " + upd(x.at) : ""}</small></span><span class="hn-n"><b class="${(p ?? 0) >= 100 ? "pos" : ""}">${pctTxt(p)}</b><small>${money(a)} / ${money(t)}</small></span></div>`; }).join("")}</section>`;
 }
 
 // Bảng thi đua từng môn dựng từ ảnh BC Thi đua (giống máy chủ applyContest) — dùng khi xem lịch sử 1 ngày
@@ -132,7 +133,7 @@ function contestRowsFrom(contest, days) {
 const upd = (iso) => { if (!iso) return ""; const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", hourCycle: "h23" }).formatToParts(new Date(iso)).map((x) => [x.type, x.value])); return `${p.hour}:${p.minute} ${p.day}/${p.month}`; };
 const money = (x) => (x === null ? "—" : fmt(x, x >= 100 ? 0 : 1));
 const pctTxt = (x) => (x === null ? "—" : fmt(x, 1) + "%");
-const barCls = (p) => (p >= 100 ? "" : p >= 85 ? "mid" : "low");
+const barCls = (p) => (p >= revGoal() ? "" : p >= 100 ? "mid" : "low");   // D163: xanh từ đích, vàng từ 100%, đỏ dưới 100%
 // D162: đích trên 100% thì không hiện còn thiếu và cần bán / ngày theo mốc 100%, chỉ còn số theo đích ở goalRevLine
 const need100 = (p) => (revGoal() > 100 && p.target ? "" : `<span><small>Còn thiếu</small><b>${p.gap === null ? "—" : p.gap ? money(p.gap) + " tr" : "✅ Đạt"}</b></span>
       <span><small>Cần bán / ngày${p.left !== null ? ` (${p.left} ngày)` : ""}</small><b class="star">${p.gap ? money(p.perDay) + " tr" : "—"}</b></span>`);
@@ -152,7 +153,7 @@ function revCard(title, p, sub = "") {
 export function biRevenueHtml(bi) {
   if (!bi.total) return dayHtml(bi);
   const sub = (p) => { const v = p.v || {}; return [v.ssg_pct !== null && v.ssg_pct !== undefined ? `SSG ${fmt(v.ssg_pct, 1)}%` : "", v.bills ? `${fmt(v.bills)} bill` : "", v.installment_pct ? `trả chậm ${fmt(v.installment_pct, 1)}%` : ""].filter(Boolean).join(" · "); };
-  return `${dayHtml(bi)}<h3 class="td-sec">📊 Doanh thu quy đổi & mục tiêu tháng ${esc((bi.month || "").slice(5, 7))} <span class="tiny muted">· số BI tới hết ${bi.through ? dmy(bi.through) : "?"} · ngày ${bi.days.el ?? "?"}/${bi.days.tot ?? "?"}</span></h3>
+  return `${dayHtml(bi)}<h3 class="td-sec">Doanh thu quy đổi & mục tiêu tháng ${esc((bi.month || "").slice(5, 7))} <span class="tiny muted">· số BI tới hết ${bi.through ? dmy(bi.through) : "?"} · ngày ${bi.days.el ?? "?"}/${bi.days.tot ?? "?"}</span></h3>
     <p class="tiny muted bi-upd">🕒 Cập nhật lúc <b>${upd(bi.revAt) || "—"}</b>${bi.revCap ? ` · BI chụp ${upd(bi.revCap)}` : ""}</p>
     <div class="bi-grid">${revCard("Toàn siêu thị", bi.total)}${["TGD", "AAR"].map((ch) => bi.rev[ch] ? revCard(CH[ch], bi.rev[ch], esc(sub(bi.rev[ch]))) : "").join("")}</div>`;
 }
@@ -164,26 +165,33 @@ export function biStaffHtml(bi, nameOf) {
     const s = r.data?.staff || {}, el = n(r.data?.days_elapsed) ?? bi.days.el, tot = n(r.data?.days_total) ?? bi.days.tot;
     return { r, s, p: plan(n(s.revenue_qd) || 0, n(s.revenue_target), el, tot), name: (r.staff_id && nameOf(r.staff_id)) || s.name || "?", c: summaryCells(r) };
   }).sort((a, b) => (b.p.fcPct ?? -1) - (a.p.fcPct ?? -1));
-  return `<h3 class="td-sec">👥 Nhân viên theo BI · ${rows.length} <span class="tiny muted">· 🕒 cập nhật ${upd(bi.cardAt) || "—"}</span></h3>
-    <div class="tbl-wrap"><table><thead><tr><th>#</th><th>Nhân viên</th><th class="num">DT QĐ</th><th class="num">MT</th><th>% dự kiến</th><th class="num">Còn thiếu</th><th class="num">Cần/ngày</th><th>Đang tập trung</th><th class="num">Trả chậm</th><th class="num">Thi đua / TB</th><th class="num">So T. trước</th><th class="num">Bill</th><th class="num">Bán kèm</th><th class="num">Thi đua đạt</th><th class="num">Hạng nhóm</th></tr></thead><tbody>
-    ${rows.map(({ r, s, p, name, c }, i) => `<tr class="click" ${r.staff_id ? `data-insight="${esc(r.staff_id)}"` : ""}><td class="muted">${i + 1}</td><td><b>${esc(name)}</b><div class="tiny muted">${esc(r.staff_id || s.code || "")}${s.dept ? " · " + esc(s.dept) : ""}${r.staff_id ? "" : ' · <span class="pill warn">chưa khớp mã</span>'}${r.data?._check?.hold ? ' · <span class="pill warn">⚠️ số nghi sai, chờ QL xem</span>' : ""}</div></td>
+  // D163: thanh dự kiến theo mức min của từng bạn, giống phần Xếp hạng ở Sức khỏe; cột đầy đủ nằm trong mục mở thêm
+  const need = (x) => (x.p.target ? Math.max(0, (x.p.target * x.m) / 100 - x.p.actual) : null), day = (x) => { const g = need(x); return g === null || !g ? g : x.p.left ? g / x.p.left : g; };
+  rows.forEach((x) => { x.m = x.r.staff_id ? minOf(x.r.staff_id) : revGoal(); });
+  const zn = (x) => (x.p.fcPct === null ? "" : x.p.fcPct >= x.m ? "g" : x.p.fcPct >= 100 ? "y" : "r"), top = Math.max(140, Math.min(220, Math.max(...rows.map((x) => x.p.fcPct || 0))));
+  const tag = (r) => `${r.staff_id ? "" : ' · <span class="neg">chưa khớp mã</span>'}${r.data?._check?.hold ? ' · <span class="neg">số nghi sai, chờ QL xem</span>' : ""}`;
+  return `<div class="hl-col sl-top"><div class="hs-th"><h3>Nhân viên theo BI</h3><span>${rows.length} bạn, cập nhật ${upd(bi.cardAt) || "—"}. Bấm tên xem phân tích</span></div>
+    ${bars(rows.map((x, i) => ({ pos: i + 1, name: x.name, sub: esc(x.s.dept || "") + tag(x.r), k: zn(x), w: ((x.p.fcPct || 0) * 100) / top, mark: (x.m * 100) / top, pc: x.p.fcPct === null ? "—" : `${Math.round(x.p.fcPct)}%`, nd: day(x) === null ? "—" : day(x) ? `${money(day(x))} tr` : "Đã đạt", md: x.s.contest_total ? `${x.s.contest_passed ?? 0}/${x.s.contest_total} môn` : "—", attr: x.r.staff_id ? `data-insight="${esc(x.r.staff_id)}"` : "" })), ["Dự kiến cuối tháng", "Dự kiến", "Cần/ngày", "Môn đạt"])}
+    <p class="hn-note">Vạch đậm: mức min của từng bạn. Xanh từ mức min, vàng từ 100%, đỏ dưới 100%.</p>
+    <details class="hn-det" data-k="staff"><summary>Bảng đầy đủ từng cột</summary><div class="tbl-wrap"><table><thead><tr><th>#</th><th>Nhân viên</th><th class="num">DT QĐ</th><th class="num">MT</th><th>% dự kiến</th><th class="num">Thiếu tới min</th><th class="num">Cần/ngày</th><th>Đang tập trung</th><th class="num">Trả chậm</th><th class="num">Thi đua / TB</th><th class="num">So T. trước</th><th class="num">Bill</th><th class="num">Bán kèm</th><th class="num">Thi đua đạt</th><th class="num">Hạng nhóm</th></tr></thead><tbody>
+    ${rows.map((x, i) => { const { r, s, p, name, c } = x; return `<tr class="click" ${r.staff_id ? `data-insight="${esc(r.staff_id)}"` : ""}><td class="muted">${i + 1}</td><td><b>${esc(name)}</b><div class="tiny muted">${esc(r.staff_id || s.code || "")}${s.dept ? " · " + esc(s.dept) : ""}${tag(r)}</div></td>
       <td class="num">${money(p.actual)}</td><td class="num">${money(p.target)}</td>
-      <td><div class="row" style="gap:6px;flex-wrap:nowrap"><div class="bar ${barCls(p.fcPct ?? 0)}" style="width:70px"><i style="width:${Math.min(100, p.fcPct ?? 0)}%"></i></div><b class="small">${pctTxt(p.fcPct)}</b></div></td>
-      <td class="num">${p.gap === null ? "—" : p.gap ? money(p.gap) : "✅"}</td><td class="num">${p.gap ? money(p.perDay) : "—"}</td>
+      <td class="num"><b>${pctTxt(p.fcPct)}</b></td>
+      <td class="num">${need(x) === null ? "—" : need(x) ? money(need(x)) : "Đủ"}</td><td class="num">${day(x) ? money(day(x)) : "—"}</td>
       <td class="small">${esc(c.focus)}</td><td class="num">${esc(c.inst)}</td><td class="num ${c.contestCls}">${esc(c.contest)}</td><td class="num ${c.vsLast === null ? "" : c.vsLast >= 0 ? "pos" : "neg"}">${c.vsLast === null ? "—" : (c.vsLast >= 0 ? "+" : "−") + fmt(Math.abs(c.vsLast), 1) + "%"}</td>
       <td class="num">${s.bills ?? "—"}</td><td class="num">${s.attach_pct === null || s.attach_pct === undefined ? "—" : fmt(s.attach_pct, 1) + "%"}</td>
-      <td class="num">${s.contest_total ? `${s.contest_passed ?? 0}/${s.contest_total}` : "—"}</td><td class="num">${s.group_rank ? `${s.group_rank}/${s.group_size ?? "?"}` : "—"}</td></tr>`).join("")}
-    </tbody></table></div><p class="tiny muted">Tiền tính bằng triệu đồng. % dự kiến = tốc độ bán hiện tại kéo tới hết tháng so với MT. So T. trước = DT dự kiến tháng này so với DT tháng trước. <b>Bấm 1 nhân viên để xem phân tích chi tiết.</b></p>`;
+      <td class="num">${s.contest_total ? `${s.contest_passed ?? 0}/${s.contest_total}` : "—"}</td><td class="num">${s.group_rank ? `${s.group_rank}/${s.group_size ?? "?"}` : "—"}</td></tr>`; }).join("")}
+    </tbody></table></div><p class="tiny muted">Tiền tính bằng triệu đồng. % dự kiến = tốc độ bán hiện tại kéo tới hết tháng so với MT. So T. trước = DT dự kiến tháng này so với DT tháng trước. </p></details></div>`;
 }
 
 // Thanh công cụ QL + danh sách ảnh đọc lỗi
 export function biToolsHtml(bi) {
-  return `<details class="card" id="biTools" style="margin-bottom:14px"><summary><b>📥 Số liệu BI từ ảnh chụp</b> <span class="muted small">— ${bi.count} ảnh đã đọc${bi.held.length ? ` · <span class="neg">⚠️ ${bi.held.length} cần xem lại</span>` : ""}${bi.errors.length ? ` · <span class="neg">${bi.errors.length} lỗi</span>` : ""}${bi.last ? ` · lần cuối ${new Date(bi.last).toLocaleString("vi-VN")}` : ""}</span></summary>
+  return `<details class="card" id="biTools" style="margin-bottom:14px"><summary><b>Số liệu BI từ ảnh chụp</b> <span class="muted small">— ${bi.count} ảnh đã đọc${bi.held.length ? ` · <span class="neg">⚠️ ${bi.held.length} cần xem lại</span>` : ""}${bi.errors.length ? ` · <span class="neg">${bi.errors.length} lỗi</span>` : ""}${bi.last ? ` · lần cuối ${new Date(bi.last).toLocaleString("vi-VN")}` : ""}</span></summary>
     <p class="small muted" style="margin:8px 0">Chụp màn hình app BI (Doanh thu hợp nhất, BC Thi đua lũy kế, thẻ nhân viên) bỏ vào thư mục Drive <b>Tool Báo Cáo / 00 - Nhập doanh thu và thi đua</b>. Tool tự xem thư mục mỗi 5 phút (06:00–23:00) và <b>chỉ đọc ảnh úp trong ngày</b> (ảnh cũ bỏ qua cho nhanh); ảnh đọc lỗi tự đọc lại sau vài phút, tối đa 4 lần; <b>AI hết lượt miễn phí → tự đọc lại sau khoảng 20 phút</b>. Ảnh BC Thi đua mới nhất sẽ thay bảng thi đua bên dưới. <b>Ảnh đã đọc xong + úp số lên tool</b> tự chuyển vào thư mục con <b>Đã úp lên tool / &lt;ngày số liệu&gt;</b> và đổi tên (vd "2026-11-30 09h15 Doanh thu TGDĐ", "… Thẻ NV 29649 Tên NV") — ảnh còn lại trong thư mục chính là ảnh chưa xong (đang đọc / lỗi / số nghi sai).</p>
     <p class="tiny muted" style="margin:0 0 8px">🔎 Kiểm tra 2 lớp: tool tự so % = thực hiện / mục tiêu, và máy anh/chị đọc lại số trên ảnh bằng Tesseract (miễn phí) để so với số AI. Số không khớp → <b>giữ lại, chưa ghi vào lũy kế</b>, hiện ở mục ⚠️ bên dưới: xem ảnh rồi bấm ✅ Số đúng hoặc Đọc lại.</p>
-    <div class="row"><button class="btn primary" id="biSync" type="button">📥 Đọc ảnh mới trong Drive</button><label class="btn" for="biFile">📷 Chọn ảnh từ máy</label><input type="file" id="biFile" accept="image/*" multiple hidden><button class="btn ghost small" id="biAi" type="button">🤖 Kiểm tra AI</button><span class="small muted" id="biMsg">${esc(biBusy.last || "")}</span></div>
+    <div class="row"><button class="btn primary" id="biSync" type="button">Đọc ảnh mới trong Drive</button><label class="btn" for="biFile">📷 Chọn ảnh từ máy</label><input type="file" id="biFile" accept="image/*" multiple hidden><button class="btn ghost small" id="biAi" type="button">Kiểm tra AI</button><span class="small muted" id="biMsg">${esc(biBusy.last || "")}</span></div>
     ${bi.held.length ? `<div style="margin-top:10px">${bi.held.map((r) => { const c = r.data._check || {}; const why = [...(c.issues || []), ...((c.ocr && !c.ocr.skip && c.ocr.miss?.length) ? ["không thấy trên ảnh: " + c.ocr.miss.slice(0, 4).join(", ")] : [])].slice(0, 4).join(" · ");
-      return `<div class="row small" style="gap:6px;margin-top:4px"><span class="pill warn">⚠️ Cần xem</span><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name)}</a><span class="muted">${esc(why)}</span><button class="btn small primary" type="button" data-biaccept="${esc(r.file_id)}">✅ Số đúng</button><button class="btn ghost small" type="button" data-biforget="${esc(r.file_id)}">Đọc lại</button></div>`; }).join("")}</div>` : ""}
+      return `<div class="row small" style="gap:6px;margin-top:4px"><span class="pill warn">⚠️ Cần xem</span><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name)}</a><span class="muted">${esc(why)}</span><button class="btn small primary" type="button" data-biaccept="${esc(r.file_id)}">Số đúng</button><button class="btn ghost small" type="button" data-biforget="${esc(r.file_id)}">Đọc lại</button></div>`; }).join("")}</div>` : ""}
     ${bi.errors.length ? `<div style="margin-top:10px">${bi.errors.map((r) => `<div class="row small" style="gap:6px;margin-top:4px"><span class="pill bad">Lỗi</span><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name)}</a><span class="muted">${esc(r.error)}${r.data?.busy ? ` · chờ AI lần ${r.data.busy}` : r.data?.tries ? ` · đã thử ${r.data.tries}/4` : ""}</span><button class="btn ghost small" type="button" data-biforget="${esc(r.file_id)}">Đọc lại</button></div>`).join("")}</div>` : ""}
   </details>`;
 }
@@ -286,7 +294,7 @@ export async function myBiHtml(staffId) {
     <div class="bi-kv"><span><small>Dự kiến</small><b class="${(p.fcPct ?? 0) >= 100 ? "pos" : "neg"}">${pctTxt(p.fcPct)}</b></span>
       ${need100(p)}
       <span><small>Thi đua đạt</small><b>${s.contest_total ? `${s.contest_passed ?? 0}/${s.contest_total}` : "—"}</b></span></div>${goalRevLine(p)}
-    <button class="btn small" type="button" data-insight="${esc(staffId)}" style="align-self:flex-start">📊 Xem phân tích</button>
+    <button class="btn small" type="button" data-insight="${esc(staffId)}" style="align-self:flex-start">Xem phân tích</button>
     ${zero.length ? `<p class="small" style="margin:8px 0 0">⚠️ Chưa bán (0%): ${zero.map((x) => `<span class="pill bad">${esc(x.name)}</span>`).join(" ")}</p>` : ""}
     ${weak.length ? `<p class="small" style="margin:8px 0 0">Cần đẩy: ${weak.map((x) => `<span class="pill ${x.pct < 50 ? "bad" : "warn"}">${esc(x.name)} ${fmt(x.pct, 0)}%</span>`).join(" ")}</p>` : ""}
   </div>`;

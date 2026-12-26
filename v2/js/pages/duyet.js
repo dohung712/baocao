@@ -31,7 +31,7 @@ const nm = (id, fb) => esc(shortName(staffById(id)?.name || fb || id));
 
 export async function render(view, _p, { go } = {}) {
   goFn = go;
-  view.innerHTML = `<div class="page-h"><div><h1>📥 Duyệt</h1><p>Mọi thứ cần anh/chị quyết nằm ở đây: Trợ lý vận hành gom việc trễ, đề nghị của NV, cảnh báo hệ thống, cùng thưởng nóng / bán thêm / sửa báo cáo. Tóm tắt gửi lúc <b id="agTimes"></b> qua Telegram + thông báo.</p></div></div>
+  view.innerHTML = `<div class="page-h"><div><h1>Duyệt</h1><p>Mọi thứ cần anh/chị quyết nằm ở đây: Trợ lý vận hành gom việc trễ, đề nghị của NV, cảnh báo hệ thống, cùng thưởng nóng / bán thêm / sửa báo cáo. Tóm tắt gửi lúc <b id="agTimes"></b> qua Telegram + thông báo.</p></div></div>
     <div id="agHealth"></div><div class="chips" id="agF"></div><div id="agBody"><div class="empty">Đang tải…</div></div><div id="agCfg"></div>`;
   $("#agF").onclick = (e) => { const b = e.target.closest("[data-f]"); if (b) { F = b.dataset.f; draw(); } };
   await draw();
@@ -65,9 +65,9 @@ async function draw(quiet = false) {
   body.innerHTML = (!list.length && !qlHtml ? `<div class="empty">${empty}</div>` : "") + kinds.map((k) => {
     const l = list.filter((x) => x.kind === k), [ic, lb, hint] = LABEL[k] || ["📌", k, ""];
     return `<section class="ag-sec"><div class="ag-h"><b>${ic} ${esc(lb)}</b> <span class="muted small">(${l.length})</span>
-      ${F === "need" && k === "late" && l.length > 1 ? `<button class="btn small ghost" type="button" data-bulk="close" data-kind="late">📝 Ghi trễ tất cả</button>` : ""}
-      ${F === "need" && k === "shift_fix" && l.length > 1 ? `<button class="btn small primary" type="button" data-bulk="approve" data-kind="shift_fix">✅ Duyệt cả ${l.length}</button>` : ""}
-      ${F === "info" && l.length > 1 ? `<button class="btn small ghost" type="button" data-bulk="close" data-kind="${esc(k)}">✔️ Đã biết tất cả</button>` : ""}</div>
+      ${F === "need" && k === "late" && l.length > 1 ? `<button class="btn small ghost" type="button" data-bulk="close" data-kind="late">Ghi trễ tất cả</button>` : ""}
+      ${F === "need" && k === "shift_fix" && l.length > 1 ? `<button class="btn small primary" type="button" data-bulk="approve" data-kind="shift_fix">Duyệt cả ${l.length}</button>` : ""}
+      ${F === "info" && l.length > 1 ? `<button class="btn small ghost" type="button" data-bulk="close" data-kind="${esc(k)}">Đã biết tất cả</button>` : ""}</div>
       ${hint && F === "need" ? `<p class="tiny muted" style="margin:0 0 6px">${esc(hint)}</p>` : ""}
       ${l.map(card).join("")}</section>`;
   }).join("") + qlHtml;
@@ -92,17 +92,17 @@ function card(x) {
   const st = x.status === "open" ? "" : `<span class="pill ${x.status === "rejected" ? "bad" : "ok"}">${{ approved: "✅ Đã duyệt", rejected: "❌ Từ chối", done: "✔️ Xong" }[x.status]}</span> <span class="tiny muted">${esc(x.note || "")}${x.decided_by ? " · " + esc(x.decided_by === "tro-ly" ? "Trợ lý tự đóng" : x.decided_by) : ""}${x.decided_at ? " · " + esc(at(x.decided_at)) : ""}</span>`;
   let btn = "";
   if (x.status === "open") {
-    if (x.kind === "clean_late") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Bắt vệ sinh bù</button><button class="btn small" data-act="reject" data-id="${x.id}">🆓 Miễn bù</button>`;
-    else if (x.kind === "photo_flag") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Ảnh đạt</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="redo">↩️ Bắt nộp lại</button>`;
-    else if (x.kind === "shot_check") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Ảnh đúng</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="redo">↩️ Bắt nộp lại</button>`;
-    else if (x.kind === "late") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}" data-ask="due">↩️ Cho nộp bù</button><button class="btn small" data-act="close" data-id="${x.id}">📝 Ghi trễ</button><button class="btn small" data-act="excuse" data-id="${x.id}" data-ask="excuse">🆓 Miễn</button>`;
-    else if (x.kind === "req_delay") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Đồng ý dời</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">❌ Từ chối</button>`;
-    else if (x.kind === "rs_move") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Đồng ý dời</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">❌ Từ chối</button>`;
-    else if (x.kind === "busy_ok") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Duyệt</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">❌ Không duyệt</button>`;
-    else if (x.kind === "shift_fix") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Duyệt đổi ca</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">❌ Từ chối</button>`;
+    if (x.kind === "clean_late") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">Bắt vệ sinh bù</button><button class="btn small" data-act="reject" data-id="${x.id}">Miễn bù</button>`;
+    else if (x.kind === "photo_flag") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">Ảnh đạt</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="redo">Bắt nộp lại</button>`;
+    else if (x.kind === "shot_check") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">Ảnh đúng</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="redo">Bắt nộp lại</button>`;
+    else if (x.kind === "late") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}" data-ask="due">Cho nộp bù</button><button class="btn small" data-act="close" data-id="${x.id}">Ghi trễ</button><button class="btn small" data-act="excuse" data-id="${x.id}" data-ask="excuse">Miễn</button>`;
+    else if (x.kind === "req_delay") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">Đồng ý dời</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">Từ chối</button>`;
+    else if (x.kind === "rs_move") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">Đồng ý dời</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">Từ chối</button>`;
+    else if (x.kind === "busy_ok") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">Duyệt</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">Không duyệt</button>`;
+    else if (x.kind === "shift_fix") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">Duyệt đổi ca</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">Từ chối</button>`;
     else if (x.kind === "en_off") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}" data-ask="offday">Cho OFF ca</button><button class="btn small" data-act="reject" data-id="${x.id}">Bỏ qua</button>`;   // D139
-    else if (x.kind === "req_excuse") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">✅ Cho miễn</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">❌ Từ chối</button>`;
-    else btn = `${LINK[x.kind] ? `<button class="btn small ghost" data-go="${LINK[x.kind][0]}">${LINK[x.kind][1]}</button>` : ""}<button class="btn small" data-act="close" data-id="${x.id}">✔️ Đã biết</button>`;
+    else if (x.kind === "req_excuse") btn = `<button class="btn small primary" data-act="approve" data-id="${x.id}">Cho miễn</button><button class="btn small" data-act="reject" data-id="${x.id}" data-ask="note">Từ chối</button>`;
+    else btn = `${LINK[x.kind] ? `<button class="btn small ghost" data-go="${LINK[x.kind][0]}">${LINK[x.kind][1]}</button>` : ""}<button class="btn small" data-act="close" data-id="${x.id}">Đã biết</button>`;
   }
   return `<div class="ag-card ${x.urgent ? "urgent" : ""}">
     <div class="ag-t">${x.urgent ? "❗ " : ""}${who ? `<b>${who}</b>: ` : ""}${esc(x.title)}</div>
@@ -124,7 +124,7 @@ function qlSection(QL) {
       const stars = k !== "chg" ? `<label class="tiny muted">Sao <input type="number" min="0" step="${k === "hot" ? 100 : 50}" value="${Number(x.stars) || 0}" data-qs="${k}-${x.id}" style="width:84px;text-align:right"></label>` : "";
       return `<div class="ag-card"><div class="ag-t">${head}</div><div class="ag-d">${detail}</div>
         <div class="ag-f"><span class="tiny muted">${esc(at(x.created_at))}</span><span class="grow"></span>${stars}
-          <button class="btn small primary" data-ql="${k}" data-id="${esc(x.id)}" data-ok="1">✅ Duyệt</button><button class="btn small" data-ql="${k}" data-id="${esc(x.id)}" data-ok="0">❌ Từ chối</button></div></div>`;
+          <button class="btn small primary" data-ql="${k}" data-id="${esc(x.id)}" data-ok="1">Duyệt</button><button class="btn small" data-ql="${k}" data-id="${esc(x.id)}" data-ok="0">Từ chối</button></div></div>`;
     }).join("")}</section>`;
   }).join("");
 }
@@ -155,7 +155,7 @@ function onClick(list) {
     else {
       ids = [Number(b.dataset.id)]; action = b.dataset.act;
       if (b.dataset.ask === "due") {
-        const v = await modal(`<h3>↩️ Cho nộp bù</h3><p class="small muted">Trợ lý tạo việc "Nộp bù" cho NV với hạn mới; việc cũ vẫn ghi trễ. NV nhận thông báo.</p>
+        const v = await modal(`<h3>Cho nộp bù</h3><p class="small muted">Trợ lý tạo việc "Nộp bù" cho NV với hạn mới; việc cũ vẫn ghi trễ. NV nhận thông báo.</p>
           <label>Hạn nộp bù<input type="datetime-local" id="agDue" value="${localInput(Date.now() + 2 * 3600e3)}"></label>
           <div class="modal-actions"><button class="btn" data-v="cancel">Huỷ</button><button class="btn primary" data-v="ok" id="agOk">Cho nộp bù</button></div>`,
           { onOpen(bd) { $("#agOk", bd).addEventListener("click", () => { due = $("#agDue", bd).value; }, { capture: true }); } });
@@ -171,7 +171,7 @@ function onClick(list) {
         due = fromInput(due + "T12:00");
       }
       if (b.dataset.ask === "redo") {
-        const v = await modal(`<h3>↩️ Bắt nộp lại</h3><p class="small muted">Việc mở lại cho NV nộp lại ảnh chụp màn hình đúng; NV nhận thông báo.</p>
+        const v = await modal(`<h3>Bắt nộp lại</h3><p class="small muted">Việc mở lại cho NV nộp lại ảnh chụp màn hình đúng; NV nhận thông báo.</p>
           <label>Hạn nộp lại<input type="datetime-local" id="agDue" value="${localInput(Date.now() + 2 * 3600e3)}"></label>
           <label>Lý do (NV sẽ thấy)<input id="agNote" maxlength="200" placeholder="VD: ảnh chụp camera, không phải màn hình LINE"></label>
           <div class="modal-actions"><button class="btn" data-v="cancel">Huỷ</button><button class="btn danger" data-v="ok" id="agOk">Bắt nộp lại</button></div>`,
@@ -180,14 +180,14 @@ function onClick(list) {
         due = fromInput(due);
       }
       if (b.dataset.ask === "excuse") {   // D61: QL miễn thẳng việc trễ — không tính trễ / bỏ lỡ, hoàn sao đã trừ
-        const v = await modal(`<h3>🆓 Miễn việc</h3><p class="small muted">Việc không bị tính trễ / bỏ lỡ, hoàn sao đã trừ (nếu có). Việc của cả ca thì miễn cho cả ca. NV nhận thông báo.</p>
+        const v = await modal(`<h3>Miễn việc</h3><p class="small muted">Việc không bị tính trễ / bỏ lỡ, hoàn sao đã trừ (nếu có). Việc của cả ca thì miễn cho cả ca. NV nhận thông báo.</p>
           <label>Lý do (không bắt buộc)<input id="agNote" maxlength="200" placeholder="VD: NV chưa có thẻ BI"></label>
-          <div class="modal-actions"><button class="btn" data-v="cancel">Huỷ</button><button class="btn primary" data-v="ok" id="agOk">🆓 Miễn</button></div>`,
+          <div class="modal-actions"><button class="btn" data-v="cancel">Huỷ</button><button class="btn primary" data-v="ok" id="agOk">Miễn</button></div>`,
           { onOpen(bd) { $("#agOk", bd).addEventListener("click", () => { note = $("#agNote", bd).value.trim(); }, { capture: true }); } });
         if (v !== "ok") return;
       }
       if (b.dataset.ask === "note") {
-        const v = await modal(`<h3>❌ Từ chối</h3><label>Lý do (NV sẽ thấy, không bắt buộc)<input id="agNote" maxlength="200"></label>
+        const v = await modal(`<h3>Từ chối</h3><label>Lý do (NV sẽ thấy, không bắt buộc)<input id="agNote" maxlength="200"></label>
           <div class="modal-actions"><button class="btn" data-v="cancel">Huỷ</button><button class="btn danger" data-v="ok" id="agOk">Từ chối</button></div>`,
           { onOpen(bd) { $("#agOk", bd).addEventListener("click", () => { note = $("#agNote", bd).value.trim(); }, { capture: true }); } });
         if (v !== "ok") return;
@@ -212,7 +212,7 @@ function cfgPanel() {
   const el = $("#agCfg"); if (!el) return;
   if (!isOwner()) { el.innerHTML = ""; return; }
   const t = (setting("AGENT_TIMES", ["12:00", "17:00", "21:30"]) || []).join(", ");
-  el.innerHTML = `<details class="ag-cfg"><summary class="linkish">⚙️ Cài đặt Trợ lý vận hành</summary>
+  el.innerHTML = `<details class="ag-cfg"><summary class="linkish">Cài đặt Trợ lý vận hành</summary>
     <div class="fields" style="margin-top:8px">
       <label>Bật Trợ lý<select id="cOn"><option value="1" ${setting("AGENT_ON", true) !== false ? "selected" : ""}>Bật</option><option value="0" ${setting("AGENT_ON", true) === false ? "selected" : ""}>Tắt</option></select></label>
       <label>Khung giờ gửi hộp duyệt<input id="cTimes" value="${esc(t)}" placeholder="12:00, 17:00, 21:30"></label>
@@ -222,7 +222,7 @@ function cfgPanel() {
       <label>Giờ kiểm tra ảnh BI<input type="time" id="cBi" value="${esc(setting("AGENT_BI_CHECK", "09:30"))}"></label>
     </div>
     <p class="tiny muted">Tin Telegram gửi tới nơi nhận đang cài ở Quản lý → Telegram (mục "🤖 Trợ lý vận hành"). Tool ngừng chạy quá 30 phút → bộ canh riêng báo Telegram.</p>
-    <div class="row"><button class="btn small primary" type="button" id="cSave">💾 Lưu</button></div></details>`;
+    <div class="row"><button class="btn small primary" type="button" id="cSave">Lưu</button></div></details>`;
   $("#cSave").onclick = async () => {
     const times = $("#cTimes").value.split(/[,;\s]+/).map((x) => x.trim()).filter((x) => /^([01]\d|2[0-3]):[0-5]\d$/.test(x)).sort();
     if (!times.length) return toast("Khung giờ dạng 12:00, 17:00, 21:30");

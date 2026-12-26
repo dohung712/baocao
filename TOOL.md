@@ -146,6 +146,7 @@ D124 · Trang Hôm nay QL theo 20/80 + menu 5 tab · rankhub.js, qlday.js
 D154 · 🔒 Khoá / Mở lại nhân viên · js/staff-lock.js
 D16 · 📖 Hướng dẫn sống · v2/huongdan.html, huongdan.html
 D16b · 🔒 Hướng dẫn chỉ xem khi đăng nhập, theo vai trò · v2/huongdan.html, pages/guide.js
+D163 · Các tab số liệu theo giao diện Sức khỏe · app.js, feed.js
 
 ## docs/tool/lich-ca.md: Lịch ca, xếp ca, bận / OFF, đổi ca
 D3b · Khoá đăng ký bận/OFF · pages/cv.js

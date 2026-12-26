@@ -114,7 +114,7 @@ const H = [
   ["#fForm", "Thêm khoản thu / chi", "Chọn Thu hoặc Chi, nhập tên, số tiền, ngày, danh mục, người. Người nhập được sửa/xoá trong 24 giờ, sau đó chỉ quản lý."],
   // Xếp hạng
   ["#scFull", "So tiến độ / So target cả tháng", "Tiến độ: target chia theo số ngày đã qua (giữa tháng). Cả tháng: so với target của cả tháng (chốt cuối tháng)."],
-  [".sc-row, tr[data-sid]", "Chi tiết điểm", "Bấm để xem điểm doanh thu, thi đua, phục vụ, vi phạm đến từ đâu."],
+  [".hs-row[data-scd]", "Chi tiết điểm", "Bấm để xem điểm doanh thu, thi đua, phục vụ, vi phạm đến từ đâu."],
   // Quản lý: tab
   ['#aTabs [data-t="home"]', "🏠 Tổng quan", "Việc cần làm ngay, lịch quản lý ngày/tuần/tháng và ô tìm chức năng.", true],
   ['#aTabs [data-t="approve"]', "Duyệt", "Thưởng nóng, bán thêm ngoài thi đua, yêu cầu sửa báo cáo sau giờ chốt.", true],
