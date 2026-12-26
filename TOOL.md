@@ -190,6 +190,7 @@ D60 · NV chưa có số · _shared/bi.ts, _shared/race.ts
 D62 · ➗ Chia target thi đua
 D63 · 🔎 Sửa đọc số BI · _shared/bi.ts, bi.js
 D64 · 0️⃣ Môn chưa bán = 0% cũng bị cảnh báo · ui.js, pages/commit.js
+D162 · Chỉ 1 số cần bán / ngày, theo đích · js/bi.js, pages/today.js
 D75 · Mục tiêu chung siêu thị trên 100% · js/goal.js
 D90 · Thi đua siêu thị: bấm 1 môn → xem NV nào bán · pages/store.js, pages/staff-track.js
 D101 · 📊 Số liệu — bước 3: BI là nguồn số chính thức · v2/js/pages/hub.js, work.js

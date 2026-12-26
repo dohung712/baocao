@@ -155,14 +155,14 @@ function revHtml() {
   const mini = (label, p) => p ? `<div class="td-mini"><small>${label}</small><b>${money(p.actual)}<span class="muted"> / ${money(p.target)}</span></b>
     <div class="bar ${barCls(p.fcPct ?? 0)}"><i style="width:${Math.min(100, p.pct ?? 0)}%"></i></div>
     <span class="tiny">Dự kiến <b class="${(p.fcPct ?? 0) >= 100 ? "pos" : "neg"}">${pctTxt(p.fcPct)}</b></span>
-    <span class="tiny">${p.gap ? `Thiếu <b>${money(p.gap)}</b> · cần <b class="star">${money(p.perDay)}</b>/ngày` : "✅ Đã đạt target"}</span>${revGoal() > 100 && p.target ? `<span class="tiny">🚩 Đích ${revGoal()}%: cần <b class="star">${money(gapTo(p.actual, p.target, revGoal()) / Math.max(1, p.left || 1))}</b>/ngày</span>` : ""}</div>` : "";
+    <span class="tiny">${p.gap ? `Thiếu <b>${money(p.gap)}</b>${revGoal() > 100 ? "" : ` · cần <b class="star">${money(p.perDay)}</b>/ngày`}` : "✅ Đã đạt target"}</span>${revGoal() > 100 && p.target ? `<span class="tiny">🚩 Đích ${revGoal()}%: cần <b class="star">${money(gapTo(p.actual, p.target, revGoal()) / Math.max(1, p.left || 1))}</b>/ngày</span>` : ""}</div>` : "";
   return `${secH(2, "td-rev", "💰", "Doanh thu siêu thị", more)}${dayHtml(BI)}
     <div class="card td-revbig">
       <div class="row" style="justify-content:space-between;align-items:baseline"><small class="muted">Toàn siêu thị · DT quy đổi (triệu)</small><span class="tiny muted">số tới hết ${BI.through ? dm(BI.through) : "?"} · ngày ${BI.days.el ?? "?"}/${BI.days.tot ?? "?"}</span></div>
       <span class="td-upd">🕒 Cập nhật lúc <b>${upd(BI.revAt) || "—"}</b>${BI.revCap ? ` · BI chụp ${upd(BI.revCap)}` : ""}</span>
       <div class="bi-big"><b>${money(t.actual)}</b><span class="muted"> / ${money(t.target)} tr</span> <b class="small">${pctTxt(t.pct)}</b></div>
       <div class="bar ${barCls(t.fcPct ?? 0)}"><i style="width:${Math.min(100, t.pct ?? 0)}%"></i></div>
-      <div class="td-kv"><span><small>Dự kiến</small><b class="${(t.fcPct ?? 0) >= 100 ? "pos" : "neg"}">${pctTxt(t.fcPct)}</b></span><span><small>Còn thiếu</small><b>${t.gap ? money(t.gap) : "✅"}</b></span><span><small>Cần/ngày · ${t.left ?? "?"}n</small><b class="star">${t.gap ? money(t.perDay) : "—"}</b></span></div>${goalRevLine(t)}
+      <div class="td-kv"><span><small>Dự kiến</small><b class="${(t.fcPct ?? 0) >= 100 ? "pos" : "neg"}">${pctTxt(t.fcPct)}</b></span><span><small>Còn thiếu</small><b>${t.gap ? money(t.gap) : "✅"}</b></span>${revGoal() > 100 && t.target ? "" : `<span><small>Cần/ngày · ${t.left ?? "?"}n</small><b class="star">${t.gap ? money(t.perDay) : "—"}</b></span>`}</div>${goalRevLine(t)}
     </div>
     <div class="td-mini2">${mini("TGDĐ", BI.rev.TGD)}${mini("Topzone", BI.rev.AAR)}</div>
     ${biHtml}`;
