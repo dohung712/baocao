@@ -76,9 +76,8 @@ export function briefParts(bi, now = Date.now(), opt = {}) {
     if (T.target && T.gap) {
       const aim = (T.target * goal) / 100, need = Math.max(0, aim - T.actual), per = T.left ? need / T.left : need;
       const pace = T.pace !== null && T.pace !== undefined ? ` · đang bán ${tr(T.pace)}/ngày` : "";
-      const days = T.left ? ` (còn ${T.left} ngày)` : "", up = goal !== 100 && need > 0;   // D162: có đích riêng thì chỉ nói 1 số cần / ngày, theo đích
-      lines.push(`   Còn thiếu ${tr(T.gap)}${up ? "" : ` → cần ${tr(T.perDay)}/ngày${days}`}${pace}`);
-      if (up) lines.push(`   Để về ${goal}%: cần ${tr(per)}/ngày${days}`);
+      const days = T.left ? ` (còn ${T.left} ngày)` : "", up = goal !== 100 && need > 0;   // D162: có đích riêng thì chỉ nói còn thiếu và cần / ngày theo đích
+      lines.push(up ? `   Để về ${goal}%: còn thiếu ${tr(need)} → cần ${tr(per)}/ngày${days}${pace}` : `   Còn thiếu ${tr(T.gap)} → cần ${tr(T.perDay)}/ngày${days}${pace}`);
     } else if (T.target) lines.push(`   ✅ Đã đạt chỉ tiêu tháng`);
     // thứ tự cố định TGDĐ → Topzone (không phụ thuộc ảnh nào vừa đọc xong)
     const order = ["TGD", "AAR", ...Object.keys(bi.rev || {}).filter((c) => c !== "TGD" && c !== "AAR")];

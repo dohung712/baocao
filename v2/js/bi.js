@@ -133,8 +133,9 @@ const upd = (iso) => { if (!iso) return ""; const p = Object.fromEntries(new Int
 const money = (x) => (x === null ? "—" : fmt(x, x >= 100 ? 0 : 1));
 const pctTxt = (x) => (x === null ? "—" : fmt(x, 1) + "%");
 const barCls = (p) => (p >= 100 ? "" : p >= 85 ? "mid" : "low");
-// D162: đích trên 100% thì không hiện số cần bán / ngày theo mốc 100%, chỉ còn 1 số theo đích ở goalRevLine
-const need100 = (p) => (revGoal() > 100 && p.target ? "" : `<span><small>Cần bán / ngày${p.left !== null ? ` (${p.left} ngày)` : ""}</small><b class="star">${p.gap ? money(p.perDay) + " tr" : "—"}</b></span>`);
+// D162: đích trên 100% thì không hiện còn thiếu và cần bán / ngày theo mốc 100%, chỉ còn số theo đích ở goalRevLine
+const need100 = (p) => (revGoal() > 100 && p.target ? "" : `<span><small>Còn thiếu</small><b>${p.gap === null ? "—" : p.gap ? money(p.gap) + " tr" : "✅ Đạt"}</b></span>
+      <span><small>Cần bán / ngày${p.left !== null ? ` (${p.left} ngày)` : ""}</small><b class="star">${p.gap ? money(p.perDay) + " tr" : "—"}</b></span>`);
 function revCard(title, p, sub = "") {
   if (!p) return "";
   return `<div class="card bi-rev"><div class="bi-rev-h"><b>${esc(title)}</b>${sub ? `<span class="tiny muted">${sub}</span>` : ""}</div>
@@ -142,7 +143,6 @@ function revCard(title, p, sub = "") {
     <div class="row" style="gap:6px;flex-wrap:nowrap"><div class="bar ${barCls(p.fcPct ?? 0)}" style="flex:1"><i style="width:${Math.min(100, p.pct ?? 0)}%"></i></div><b class="small">${pctTxt(p.pct)}</b></div>
     <div class="bi-kv">
       <span><small>Dự kiến cả tháng</small><b class="${(p.fcPct ?? 0) >= 100 ? "pos" : "neg"}">${money(p.fc)} tr · ${pctTxt(p.fcPct)}</b></span>
-      <span><small>Còn thiếu</small><b>${p.gap === null ? "—" : p.gap ? money(p.gap) + " tr" : "✅ Đạt"}</b></span>
       ${need100(p)}
       <span><small>Đang bán / ngày</small><b>${p.pace === null ? "—" : money(p.pace) + " tr"}</b></span>
     </div>${goalRevLine(p)}</div>`;
@@ -284,7 +284,6 @@ export async function myBiHtml(staffId) {
     <div class="bi-big"><b>${money(p.actual)}</b><span class="muted"> / ${money(p.target)} tr DT QĐ</span></div>
     <div class="row" style="gap:6px;flex-wrap:nowrap"><div class="bar ${barCls(p.fcPct ?? 0)}" style="flex:1"><i style="width:${Math.min(100, p.pct ?? 0)}%"></i></div><b class="small">${pctTxt(p.pct)}</b></div>
     <div class="bi-kv"><span><small>Dự kiến</small><b class="${(p.fcPct ?? 0) >= 100 ? "pos" : "neg"}">${pctTxt(p.fcPct)}</b></span>
-      <span><small>Còn thiếu</small><b>${p.gap === null ? "—" : p.gap ? money(p.gap) + " tr" : "✅ Đạt"}</b></span>
       ${need100(p)}
       <span><small>Thi đua đạt</small><b>${s.contest_total ? `${s.contest_passed ?? 0}/${s.contest_total}` : "—"}</b></span></div>${goalRevLine(p)}
     <button class="btn small" type="button" data-insight="${esc(staffId)}" style="align-self:flex-start">📊 Xem phân tích</button>

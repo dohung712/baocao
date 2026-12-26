@@ -34,9 +34,8 @@ assert.equal(b.empty, false); assert.deepEqual(b.has, { day: false, month: true,
 assert.match(b.lines[0], /^📊 SỐ LIỆU BI 10\/12 10:42 · tool đọc ảnh lúc 10:41$/);   // mốc = ảnh đọc gần nhất (thi đua 10:41)
 assert.ok(b.lines.some((l) => l.startsWith('⏱️ Trong ngày: chưa có ảnh "Doanh thu theo ngày"')));
 assert.ok(b.lines.includes("💰 Lũy kế tháng (tới hết 09/12, ngày 9/31): 3,82 tỷ / 10,87 tỷ = 35% · dự kiến 115%"));
-assert.ok(b.lines.includes("   Còn thiếu 7,04 tỷ · đang bán 425 tr/ngày"));
-assert.ok(b.lines.includes("   Để về 120%: cần 419 tr/ngày (còn 22 ngày)"));
-assert.ok(!b.text.includes("320 tr/ngày"), "D162: có đích riêng thì không nói số cần / ngày theo 100%");
+assert.ok(b.lines.some((x) => /^   Để về 120%: còn thiếu 9,2\d? tỷ → cần 419 tr\/ngày \(còn 22 ngày\) · đang bán 425 tr\/ngày$/.test(x)), b.lines.join("\n"));
+assert.ok(!b.text.includes("320 tr/ngày") && !b.text.includes("7,04 tỷ"), "D162: có đích riêng thì không nói số theo 100%");
 assert.ok(briefParts(base, NOW, { goal: 100 }).lines.includes("   Còn thiếu 7,04 tỷ → cần 320 tr/ngày (còn 22 ngày) · đang bán 425 tr/ngày"));
 assert.ok(b.lines.includes("   TGDĐ 895 tr / 2,97 tỷ (30% · dự kiến 99%) · Topzone 2,93 tỷ / 7,90 tỷ (37% · dự kiến 122%)"));
 assert.ok(b.lines.includes("🏁 Thi đua toàn siêu thị (tới hết 09/12): 1/6 môn dự kiến ≥ 100%"));   // chưa môn nào đạt thật → không in "đã đạt 0"
