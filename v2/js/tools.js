@@ -36,6 +36,7 @@ const LIST = [
   ["health", "💚", "Sức khỏe: doanh thu, thi đua, xếp hạng", 1, "suc khoe doanh thu nhan vien sieu thi thi dua xep hang top bottom", P("health")],
   ["mon", "🏁", "Môn thi đua cần chạy", 1, "mon thi dua can chay keo len giu tren 100 hom nay", P("mon")],
   ["store", "📊", "Số liệu BI: doanh thu & thi đua", 1, "doanh thu bi anh up sieu thi so lieu", P("store")],
+  ["months", "📅", "Doanh thu theo tháng", 1, "doanh thu target theo thang tung nam so sanh bieu do 933 10341 cung ky", P("months")],   // D165
   ["commit", "🎯", "Cam kết", 1, "cam ket vong mon yeu mo vong yeu cau sua", P("commit")],
   ["race", "🏁", "Agent thi đua", 1, "agent thi dua nhac so sanh ky", P("race")],
   ["nvtrack", "👥", "Chi tiết NV", 1, "chi tiet nhan vien bang theo doi phieu ma tran mon thi dua", P("nvtrack")],

@@ -472,3 +472,23 @@ button.sk-r{cursor:pointer}.sk-h0{border-top:0;min-height:0;padding:8px 0 4px}.s
 .slieu .jt-card-h b{flex:1 1 auto;white-space:normal;overflow:visible}.slieu .jt-card-h{flex-wrap:nowrap}.slieu .jt-card-h .pill{flex:none}.slieu .jt-card .bar{height:10px}@media (max-width:600px){.slieu .jt-ic{display:none}}
 .slieu .sl-sort select,.slieu #sHist select,.slieu .dy-d input,.slieu .page-h select,.slieu #stBody>.row :is(select,input){background:var(--card)}
 .sl-pl{display:flex;flex-wrap:wrap;gap:4px;min-width:0}td>.sl-pl{justify-content:inherit}.sl-pl .pill{white-space:normal}
+/* D165 Doanh thu theo tháng (pages/months.js) */
+.mt{display:flex;flex-direction:column}.mt-k{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin-top:12px}@container hl (min-width:900px){.mt-k{grid-template-columns:repeat(4,auto);justify-content:space-between}}
+.mt-k b{display:block;font-size:22px;font-weight:800;letter-spacing:-.3px;line-height:1.25}.mt-k small{font-size:12.5px;color:var(--muted)}
+.mt-say{margin-top:14px!important;padding:10px 12px;border-radius:12px;background:var(--bg);font-size:14px;line-height:1.5;min-height:62px}
+.mt-ch{position:relative;height:190px;margin-top:14px;padding-left:46px}.mt-pl{position:absolute;inset:0 0 24px 46px}
+.mt-g{position:absolute;left:0;right:0;border-top:1px solid var(--line)}.mt-g em{position:absolute;right:100%;top:-8px;margin-right:6px;font-style:normal;font-size:11.5px;line-height:16px;color:var(--muted)}
+.mt-pl svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.mt-pl path{fill:none;stroke-width:2px;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
+.mt path.n{stroke:var(--hb)}.mt path.o{stroke:var(--muted)}
+.mt-cs{position:absolute;inset:0 0 0 46px;display:grid;grid-template-columns:repeat(12,minmax(0,1fr))}
+.hn .mt-c{display:flex;flex-direction:column;font:inherit;color:var(--muted);background:none;border:0;border-radius:8px;padding:0;margin:0;min-width:0;min-height:0;cursor:pointer}
+.mt-c small{height:24px;line-height:24px;font-size:12.5px;text-align:center}.hn .mt-c.on{background:color-mix(in srgb,var(--ink) 8%,transparent)}.mt-c.on small{color:var(--ink);font-weight:800}
+.mt-b{position:relative;flex:1;display:block}.mt-b i{position:absolute;left:50%;transform:translateX(-50%)}
+.mt-ch:not(.ln) .mt-b i{bottom:0;width:62%;max-width:24px;border-radius:4px 4px 0 0}.mt-b u{position:absolute;left:8%;right:8%;height:3px;margin-bottom:-1px;border-radius:2px;background:var(--ink);box-shadow:0 0 0 1px var(--card)}
+.ln .mt-b i{width:8px;height:8px;margin-bottom:-4px;border-radius:50%;box-shadow:0 0 0 2px var(--card)}
+.mt i.g,.mt i.n{background:var(--hb)}.mt i.y{background:var(--hy)}.mt i.r{background:var(--hr)}.mt i.o{background:var(--muted)}.mt i.p{background:color-mix(in srgb,var(--hb) 38%,var(--card))}
+.mt-lg{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px!important;font-size:12.5px;color:var(--muted)}.mt-lg span{display:inline-flex;align-items:center;gap:6px}.mt-lg i{width:10px;height:10px;border-radius:3px}.mt-lg i.t{height:3px;width:14px;background:var(--ink)}.mt-lg i.n,.mt-lg i.o{height:3px;width:14px}
+.mt-tb{width:100%;border-collapse:collapse;font-size:13.5px}.mt-tb th,.mt-tb td{padding:6px 4px;text-align:right;border-top:1px solid var(--line);background:none;white-space:nowrap}.mt-tb th{font-size:12.5px;font-weight:600;color:var(--muted);border-top:0;position:static}.mt-tb :is(th,td):first-child{text-align:left}.mt-tb td small{display:block;font-size:11.5px;color:var(--muted)}
+.mt-p{font-weight:800}.mt-p.g{color:var(--tb)}.mt-p.y{color:var(--ty)}.mt-p.r{color:var(--trd)}
+.mt-f{display:grid;gap:12px}.mt-f fieldset{border:1px solid var(--line2);border-radius:12px;padding:8px 12px 12px;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0}.mt-f legend{font-weight:800;padding:0 4px}.mt-f label{font-size:13.5px;min-width:0}.mt-f [hidden]{display:none}.mt-f input{width:100%;min-height:44px;font-size:16px}.mt-f p{margin:0}
+.mt-err{color:#d3261c;font-weight:600;font-size:14px}.mt-err:empty{display:none}

@@ -143,7 +143,7 @@ export const make = (sec) => ({
       const cols = (f) => `<div class="hn-2">${CHS.map((c) => `<div class="hl-col">${f(c)}</div>`).join("")}</div>`;
       repaintKeep(box, (err ? `<div class="banner bad"><div>${esc(err)}</div></div>` : "") + shell({
         mgr: true, wk: weekHtml(bi, { mgr: true, people }),
-        rev: `<div class="hs-two">${CHS.map((c) => storeHero(c, bi || {}, goal)).join("")}</div>` + links([["minset", "Đặt mức min"], ["store", "Số BI đầy đủ, xem lại từng ngày"]]),
+        rev: `<div class="hs-two">${CHS.map((c) => storeHero(c, bi || {}, goal)).join("")}</div>` + links([["minset", "Đặt mức min"], ["store", "Số BI đầy đủ, xem lại từng ngày"], ["months", "Doanh thu theo tháng"]]),
         rk: rankHtml(people),
         con: cols((c) => conStore(c, bi || {}) + conPeople(c, people)) + links([["nvtrack", "Bảng nhân viên × môn"]]),
       }));

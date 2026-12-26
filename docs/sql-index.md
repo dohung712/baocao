@@ -300,6 +300,9 @@
 | `migrate_check` | function | 000610_update_logic.sql:441 |
 | `migrate_legacy` | function | 000610_update_logic.sql:221 |
 | `migrate_legacy_all` | function | 000700_scoring.sql:420 |
+| `month_rev_del` | function | 002280_month_rev.sql:48 |
+| `month_rev_list` | function | 002280_month_rev.sql:18 |
+| `month_rev_save` | function | 002280_month_rev.sql:26 |
 | `mtk_area_save` | function | 001650_mtk.sql:69 |
 | `mtk_board` | function | 001650_mtk.sql:45 |
 | `mtk_eval_save` | function | 001650_mtk.sql:144 |
@@ -466,6 +469,7 @@
 | `jobs` | table | 000940_jobs.sql:35 |
 | `locked_dates` | table | 000100_core.sql:86 |
 | `media_reports` | table | 000840_report_todo_media.sql:7 |
+| `month_revenue` | table | 002280_month_rev.sql:4 |
 | `monthly_targets` | table | 000700_scoring.sql:32 |
 | `mplan_cfg` | table | 001720_mplan_cal.sql:2 |
 | `mplan_done` | table | 001710_mplan.sql:31 |

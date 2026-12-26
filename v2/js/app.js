@@ -37,6 +37,7 @@ const admin = lazy(() => import("./pages/admin.js"));
 const cv = lazy(() => import("./pages/cv.js"));
 const rules = lazy(() => import("./pages/rules.js"));
 const stars = lazy(() => import("./pages/stars.js"));   // D159
+const months = lazy(() => import("./pages/months.js"));   // D165
 const assistant = lazy(() => import("./pages/assistant.js"));
 const todayMgr = lazy(() => import("./pages/today.js"));
 // D69: nhân viên dùng bộ trang riêng "Ca của tôi" (pages/emp.js); quản lý giữ trang Hôm nay cũ
@@ -78,7 +79,7 @@ const caHub = (seg) => ({ render: (v, p, c) => fresh(import("./pages/hub.js"), (
 const hubOk = rankhub.anyOpen;
 const PAGES = [
   { id: "today", icon: "🏠", label: "Hôm nay", mod: today, tab: true },
-  { id: "health", icon: "💚", label: "Sức khỏe", mod: health(), tab: true, ok: () => true, group: ["dt", "td", "rk", "num", "mon", "store", "qlrev"] },   // D128
+  { id: "health", icon: "💚", label: "Sức khỏe", mod: health(), tab: true, ok: () => true, group: ["dt", "td", "rk", "num", "mon", "store", "qlrev", "months"] },   // D128
   { id: "english", icon: "🗣️", label: "Tiếng Anh", mod: english, tab: true, ok: enPage },   // D139 NV Topzone học, QL theo dõi · D141 tab riêng cho cả hai
   { id: "dt", icon: "💰", label: "Doanh thu", mod: health("rev"), ok: () => true, alias: true },
   { id: "td", icon: "🏁", label: "Thi đua", mod: health("con"), ok: () => true, alias: true },
@@ -99,6 +100,7 @@ const PAGES = [
   { id: "num", icon: "🏁", label: "Thi đua", mod: health("con"), ok: () => true, alias: true },
   { id: "mon", icon: "🏁", label: "Môn cần chạy", mod: health("con"), ok: () => true, alias: true },
   { id: "store", icon: "🏢", label: "Số BI đầy đủ", mod: store },
+  { id: "months", icon: "📅", label: "Doanh thu theo tháng", mod: months, manager: true, ok: () => true, alias: true },   // D165 chỉ QL, máy chủ cũng chặn
   { id: "selfrev", icon: "👥", label: "NV tự báo doanh thu", mod: { render: rankhub.make("selfrev") }, manager: true, ok: () => true, alias: true },
   { id: "admin", icon: "⚙️", label: "Quản lý", mod: admin, manager: true },
   { id: "cv", icon: "🗂️", label: "CV", mod: cv, more: true, nav: () => false },   // D46: bỏ khỏi menu (trùng) — QL dùng 📋 Giao việc → 🗂️ CV, NV dùng ô ở 🏠 Hôm nay
