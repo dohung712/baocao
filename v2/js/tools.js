@@ -4,7 +4,7 @@ import { S, isHidden, setting } from "./store.js";
 
 // D124 (chủ quản chốt 19/12/2026): tạm cất các công cụ trùng / ít dùng cho menu gọn. Dữ liệu và trang vẫn còn;
 // bật lại từng cái ở ▦ Tất cả công cụ → "Đang cất" (cài đặt TOOLS_ON = [id]).
-const OFF = new Set(["tiktok", "rs", "flyer", "ks", "fanpage", "board0", "super", "month", "cum", "advisor", "ai", "top1", "race"]);
+const OFF = new Set(["tiktok", "rs", "ks", "fanpage", "board0", "super", "month", "cum", "advisor", "ai", "top1", "race"]);
 export const toolOn = (id) => { if (!OFF.has(id)) return true; const on = setting("TOOLS_ON", []); return Array.isArray(on) && on.includes(id); };
 
 export const pendingCount = () => (S.pending.proposals || 0) + (S.pending.changes || 0) + (S.pending.hot || 0) + (S.pending.agent || 0);
@@ -63,7 +63,7 @@ const LIST = [
   ["history", "🕒", "Báo cáo đã nộp", 2, "lich su bao cao da nop", P("history")],
   ["tiktok", "🎬", "TikTok (kiểu cũ)", 2, "tiktok link video nop", J("cv:tiktok")],
   ["rs", "🏃", "Roadshow", 2, "roadshow chay xe", J("cv:rs")],
-  ["flyer", "📰", "Phát tờ rơi", 2, "to roi phat tuyen duong cho", J("cv:flyer")],
+  ["flyer", "📰", "Phát tờ rơi", 2, "to roi phat tuyen duong cho khu khach hang hieu qua tem ma", J("cv:flyer")],
   ["mtk", "📣", "Truyền thông", 2, "truyen thong mtk marketing loa phuon mang xa hoi bao cao cum dan cu khu vuc", J("cv:mtk")],
   ["ks", "🗺️", "Khảo sát thực tế", 2, "khao sat tuyen duong cot den phuon khu vuc map", { act: "url", url: "khaosat.html" }],
   ["fanpage", "📣", "Fanpage", 2, "fanpage dang bai chia se nhom", P("fanpage")],

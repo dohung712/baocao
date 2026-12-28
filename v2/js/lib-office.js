@@ -39,3 +39,20 @@ export async function officeText(file, max = 15000) {
   }
   return text.replace(/\n{3,}/g, "\n\n").trim().slice(0, max);
 }
+
+// D166: đọc file .xlsx thành lưới ô, giữ đúng vị trí cột (ô trống vẫn chiếm chỗ) → [{ name, grid: [[chữ]] }]
+export async function xlsxGrids(file) {
+  const f = await unzip(await file.arrayBuffer(), (n) => /^xl\/(sharedStrings|workbook)\.xml$|^xl\/_rels\/workbook\.xml\.rels$|^xl\/worksheets\/[^/]+\.xml$/.test(n));
+  const tx = (x) => unxml(x.replace(/<rPh[\s\S]*?<\/rPh>/g, "")), ss = [...(f["xl/sharedStrings.xml"] || "").matchAll(/<si(?:\s[^>]*)?>([\s\S]*?)<\/si>/g)].map((m) => tx(m[1]));
+  const rel = Object.fromEntries([...(f["xl/_rels/workbook.xml.rels"] || "").matchAll(/<Relationship\s[^>]*>/g)].map(([t]) => [(t.match(/\sId="([^"]+)"/) || [])[1], (t.match(/\sTarget="([^"]+)"/) || [])[1]]));
+  const col = (r) => [...r.replace(/\d+/, "")].reduce((a, c) => a * 26 + c.charCodeAt(0) - 64, 0) - 1;
+  return [...(f["xl/workbook.xml"] || "").matchAll(/<sheet\s[^>]*>/g)].map(([t]) => {
+    const target = rel[(t.match(/r:id="([^"]+)"/) || [])[1]] || "", x = f[target.startsWith("/") ? target.slice(1) : "xl/" + target] || "", grid = [];
+    for (const [, at, body] of x.matchAll(/<row([^>]*)>([\s\S]*?)<\/row>/g)) {
+      const row = []; for (const [, a, b = ""] of body.matchAll(/<c\s([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+        const ref = (a.match(/\br="([A-Z]+\d+)"/) || [])[1], v = (b.match(/<v>([\s\S]*?)<\/v>/) || [])[1]; row[ref ? col(ref) : row.length] = /t="s"/.test(a) ? ss[Number(v)] ?? "" : /t="inlineStr"/.test(a) ? tx(b) : unxml(String(v ?? "")); }
+      const n = Number((at.match(/\br="(\d+)"/) || [])[1]) || grid.length + 1; if (n <= 400) grid[n - 1] = Array.from(row, (c) => c ?? "");
+    }
+    return { name: unxml((t.match(/\sname="([^"]*)"/) || [])[1] || ""), grid: Array.from(grid, (r) => r || []) };
+  }).filter((s) => s.grid.length);
+}

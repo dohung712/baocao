@@ -233,6 +233,7 @@ D85 · Khảo sát: đủ tuyến + chợ / KCN · js/pages/ks.js, js/lib-ks.js
 D86 · Địa điểm của khu theo từng nơi · js/pages/ks.js
 D87 · Nạp 285 tuyến từ file nội bộ
 D88 · Bản đồ + thứ tự đi khảo sát · v2/js/pages/ks.js
+D166 · 📄 Tờ rơi theo khu + khách hàng + hiệu quả · pages/cv-flyer.js, pages/fl-common.js
 
 ## docs/tool/viec-anh.md: Ảnh nộp việc, Drive, kho ảnh
 D13d · Ảnh nghi không phải chụp màn hình → NV cam kết, QL kiểm tra · js/jobs-common.js, pages/duyet.js

@@ -1,0 +1,38 @@
+/* D166 Tờ rơi theo khu, khách hàng, hiệu quả */
+.fl-tabs{margin-bottom:14px}
+.fl-row{border:1px solid var(--line2);border-radius:14px;padding:12px;background:var(--card);display:grid;gap:8px;min-width:0}
+.fl-row.off{opacity:.62}.fl-row.on{border-color:var(--brand)}
+.fl-row>*{min-width:0}
+.fl-list{display:grid;gap:10px}
+.fl-h{display:flex;gap:10px;align-items:flex-start}.fl-h>.grow{min-width:0}.fl-h b{overflow-wrap:anywhere}
+.fl-h input[type=checkbox]{width:22px;height:22px;flex:none;margin:1px 0 0}
+.fl-code{flex:none;min-width:40px;text-align:center;font-weight:800;font-size:14px;line-height:1;padding:7px 8px;border-radius:9px;background:var(--brand-soft);color:var(--brand)}
+.fl-code.x{background:var(--line);color:var(--muted)}
+.fl-chips{display:flex;flex-wrap:wrap;gap:6px}
+.fl-chips .chip{box-shadow:none;border:1px solid var(--line2);min-height:38px}.fl-chips .chip.on{border-color:transparent}
+.fl-sub{font-size:13.5px;color:var(--muted);line-height:1.45}
+.fl-act{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.fl-sum{position:sticky;bottom:calc(var(--tabbar,0px) + 14px);z-index:5;border-radius:16px;padding:12px;background:var(--card);box-shadow:var(--shadow-lg);border:1px solid var(--line2);display:grid;gap:8px}
+.fl-err{color:var(--bad);font-size:14px;font-weight:600}.fl-warn{color:var(--warn);font-size:13.5px}
+.fl-batch{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:18px 0 8px}.fl-batch h3{margin:0;flex:1;min-width:180px}
+.fl-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.fl-opt{border:0;padding:0;margin:0;min-width:0}.fl-opt legend{font-size:13px;font-weight:600;color:var(--muted);padding:0 0 6px}
+.fl-pick{display:flex;gap:6px}
+.fl-pick button{flex:1 1 0;font:inherit;font-size:14.5px;font-weight:700;line-height:1.2;min-height:48px;padding:6px 4px;border-radius:12px;border:1.5px solid var(--line2);background:var(--card);color:var(--ink);cursor:pointer;min-width:0}
+.fl-pick button.on{border-color:var(--brand);background:var(--brand-soft);color:var(--brand)}
+.fl-f{display:grid;gap:14px}.fl-f label:not(.inline){min-width:0}
+.fl-f .inline{display:flex;flex-direction:row;gap:10px;align-items:center;color:var(--ink);font-size:14.5px;font-weight:500}.fl-f .inline input{width:22px;height:22px;flex:none}
+.fl-f .modal-actions{position:sticky;bottom:0;background:var(--card);padding:10px 0 2px;margin:0}
+.fl-cust{display:grid;gap:6px}.fl-cust .fl-act a.btn{text-decoration:none}
+.fl-due{color:var(--warn);font-weight:700}.fl-due.late{color:var(--bad)}
+.fl-res{display:grid;gap:10px}
+.fl-num{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 6px}.fl-num div{min-width:0}.fl-num small{display:block;font-size:12.5px;color:var(--muted);line-height:1.25}.fl-num b{font-size:18px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.fl-bar{height:9px;border-radius:5px;background:var(--line);overflow:hidden}.fl-bar i{display:block;height:100%;border-radius:5px;background:var(--brand2)}
+.fl-tip{font-size:13.5px;line-height:1.4}.fl-tip.again{color:var(--ok)}.fl-tip.drop{color:var(--bad)}.fl-tip.wait{color:var(--muted)}.fl-tip.keep{color:var(--info)}
+.fl-codes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.fl-qr{background:#fff;color:#111;border-radius:14px;border:1px solid var(--line2);padding:10px;text-align:center;display:grid;gap:6px;justify-items:center;align-content:start}.fl-qr svg{width:104px;height:104px;display:block}.fl-qr b{font-size:26px;line-height:1}.fl-qr span{font-size:12.5px;line-height:1.3}
+.fl-map{height:56vh;min-height:300px;border-radius:12px;margin:8px 0;background:var(--line)}
+.fl-roads{columns:2 240px;column-gap:14px;font-size:14px;margin:0;padding-left:22px}.fl-roads li{break-inside:avoid;padding:3px 0}
+.fl-new{position:sticky;top:0;z-index:4}
+.fl-key{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13.5px}.fl-key i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px}
+@media (max-width:420px){.fl-num{grid-template-columns:repeat(2,minmax(0,1fr))}.fl-pick button{font-size:13.5px}}

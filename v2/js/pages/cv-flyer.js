@@ -1,8 +1,14 @@
+// D166 (28/12/2026): thêm chia theo khu, kế hoạch từ file Cơ hội, khách hàng, hiệu quả, mã khu → fl-make / fl-plan / fl-cust / fl-result.js; file này giữ khung tab + các đợt phát.
 // D11 Phát tờ rơi: QL / chủ sở hữu nhập số tờ → tool chia ĐỀU số tờ cho từng người, hạn chung ngày cuối đợt;
 // D11c: mỗi tuyến đường 1 người (phần nhiều thì nhận 2–3 tuyến), chỉ tuyến Chợ mới chia nhiều người + đề xuất đi chung. Xem trước rồi mới tạo. Sửa nhân sự sau khi tạo.
 // NV / PG xem lịch, phát xong nộp ảnh chụp màn hình album đã tạo trên nhóm (Room). Tới giờ hạn tool báo Telegram cho QL.
-import { esc, fmt, toast, modal, confirmBox, vnToday, vnHM, addDays, dmy, dm, dow, shortName, copyText } from "../ui.js";
-import { S, rpc, isManager, visibleStaff, staffById, errMsg, setting } from "../store.js";
+import { esc, fmt, toast, modal, confirmBox, vnToday, vnHM, addDays, dmy, dm, dow, shortName, copyText, centerTab } from "../ui.js";
+import { S, rpc, isManager, visibleStaff, staffById, errMsg } from "../store.js";
+import { F, mapModal } from "./fl-common.js";
+import { makeCard, bindMake } from "./fl-make.js";
+import { planTab } from "./fl-plan.js";
+import { custTab, custForm } from "./fl-cust.js";
+import { resultTab, codeTab } from "./fl-result.js";
 import { uploadAll, removeAll, fillPhotos, compress } from "../photos.js";
 
 let B = null, host = null;
@@ -14,45 +20,43 @@ const late = (t) => t.due_date < vnToday() || (t.due_date === vnToday() && t.due
 const mapBtn = (u) => (u ? `<a class="btn small ghost" href="${esc(u)}" target="_blank" rel="noopener">🗺️ Bản đồ</a>` : "");
 const who = (a) => `<span class="pill ${a.done_at ? "ok" : "mute"}" title="${esc(a.name)}">${a.done_at ? "✅" : "⏳"} ${esc(shortName(a.name))} · ${a.qty}</span>`;
 
+// D166: 5 tab (NV thấy 2). hub hỏng / máy chủ chưa có bản mới → chỉ còn tab đợt phát, chạy như cũ
+const TABK = "thidua-v2-flyer-tab"; let tab = "", makeOpen = false;
+const tabs = () => (!F.H ? [["jobs", "📄 Đợt phát"]] : isManager() ? [["plan", "🗓️ Kế hoạch"], ["jobs", "📄 Đợt phát"], ["cust", "👥 Khách hàng"], ["result", "📊 Kết quả"], ["code", "🏷️ Mã khu"]] : [["jobs", "📄 Việc của tôi"], ["cust", "👥 Khách hàng"]]);
 export async function flyer(body) {
   host = body;
-  try { B = await rpc("flyer_board"); } catch (e) { body.innerHTML = `<div class="banner bad"><div>${esc(errMsg(e))}</div></div>`; return; }
+  try { [B, F.H] = await Promise.all([rpc("flyer_board"), rpc("flyer_hub").catch(() => null)]); F.B = B; F.today = vnToday(); F.C = null; } catch (e) { body.innerHTML = `<div class="banner bad"><div>${esc(errMsg(e))}</div></div>`; return; }
   if (!host.isConnected) return;
+  if (!tab) { try { tab = localStorage.getItem(TABK) || "jobs"; } catch { tab = "jobs"; } }
+  shell();
+}
+function go(t, opt = {}) { tab = t; makeOpen = !!opt.make; try { localStorage.setItem(TABK, t); } catch { /* bỏ qua */ } shell(); host.scrollIntoView({ block: "start" }); if (opt.make) host.querySelector("#flMake")?.scrollIntoView({ block: "start" }); }
+function shell() {
+  const T = tabs(); if (!T.some(([k]) => k === tab)) tab = "jobs";
+  host.innerHTML = `${T.length > 1 ? `<div class="subtabs fl-tabs" id="flTabs">${T.map(([k, l]) => `<button type="button" data-k="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("")}</div>` : ""}<div id="flBody"></div>`;
+  const bar = host.querySelector("#flTabs"); if (bar) { bar.onclick = (e) => { const k = e.target.closest("[data-k]")?.dataset.k; if (k) go(k); }; centerTab(bar); }
+  const box = host.querySelector("#flBody"); ({ plan: (b) => planTab(b, go), jobs: jobsTab, cust: custTab, result: resultTab, code: codeTab })[tab](box);
+}
+function jobsTab(body) {
   const mgr = isManager(), today = vnToday();
   const mine = allTasks().filter((t) => t.assigns.some((a) => a.staff_id === me())).sort((a, b) => (a.due_date + a.due_hm).localeCompare(b.due_date + b.due_hm));
   const minePending = mine.filter((t) => !t.assigns.find((a) => a.staff_id === me()).done_at);
   body.innerHTML = `
-    ${mgr ? createCard() : ""}
-    ${me() ? `<div class="card" style="margin-bottom:14px"><div class="card-h"><h2>📄 Việc phát tờ rơi của tôi</h2><span class="small muted">Phát xong → tạo album trên nhóm → chụp màn hình album → nộp ở đây</span></div>
+    ${mgr ? makeCard(makeOpen || !(B.campaigns || []).length) : ""}
+    ${me() ? `<div class="card" style="margin-bottom:14px"><div class="card-h"><h2>📄 Việc phát tờ rơi của tôi</h2><span class="small muted">Phát xong, tạo album trên nhóm, chụp màn hình album rồi nộp ở đây</span></div>
       ${mine.length ? `<div class="stack" style="gap:8px">${mine.map((t) => myRow(t)).join("")}</div>` : `<p class="muted small">Chưa có tuyến nào được giao cho bạn.</p>`}
-      ${minePending.length ? `<p class="small muted" style="margin-top:8px">Còn <b>${minePending.length}</b> tuyến chưa báo cáo.</p>` : ""}</div>` : ""}
-    ${(B.campaigns || []).map((c) => campCard(c, mgr, today)).join("") || `<div class="empty">Chưa có đợt phát tờ rơi nào${mgr ? " — nhập số lượng ở trên để tạo." : "."}</div>`}
+      ${minePending.length ? `<p class="small muted" style="margin-top:8px">Còn <b>${minePending.length}</b> phần chưa báo cáo.</p>` : ""}</div>` : ""}
+    ${(B.campaigns || []).map((c) => campCard(c, mgr, today)).join("") || `<div class="empty">Chưa có đợt phát tờ rơi nào${mgr ? ", nhập số tờ ở trên để tạo." : "."}</div>`}
     ${mgr ? routesCard() : ""}`;
   body.querySelectorAll("[data-photos]").forEach((el) => { const [tid, sid] = el.dataset.photos.split("|"); const a = allTasks().find((t) => t.id == tid)?.assigns.find((x) => x.staff_id === sid); if (a) fillPhotos(el, a.photos); });
   body.onclick = (e) => click(e);
-  body.querySelector("#flGen")?.addEventListener("submit", (e) => { e.preventDefault(); generate(e.target); });
+  if (mgr) bindMake(body, (id) => { makeOpen = false; try { localStorage.setItem(KEY, String(id)); } catch { /* bỏ qua */ } flyer(host); });
   body.querySelectorAll("details[data-camp]").forEach((d) => d.addEventListener("toggle", () => { try { localStorage.setItem(KEY, d.open ? d.dataset.camp : ""); } catch { /* bỏ qua */ } }));
 }
-
-function createCard() {
-  const tm = addDays(vnToday(), 1), active = (B.routes || []).filter((r) => r.active), cap = active.reduce((a, r) => a + r.qty, 0);
-  return `<details class="card" style="margin-bottom:14px" ${(B.campaigns || []).length ? "" : "open"}><summary><b>⚡ Tạo đợt phát tờ rơi</b> <span class="small muted">— nhập số tờ, tool chia đều cho từng người, hạn chung ngày cuối đợt</span></summary>
-    <form id="flGen" class="stack" style="margin-top:10px">
-      <div class="fields">
-        <label>Số tờ rơi cần phát *<input name="qty" type="number" min="1" step="1" required placeholder="vd 1000"></label>
-        <label>Ngày bắt đầu<input name="start" type="date" value="${tm}" min="${vnToday()}"></label>
-        <label>Số ngày của đợt<select name="days">${[1, 2, 3, 4, 5, 6, 7].map((k) => `<option ${k === 3 ? "selected" : ""}>${k}</option>`).join("")}</select></label>
-        <label>Giờ hạn (ngày cuối đợt)<input name="hm" type="time" value="${esc(B.deadline_hm || "20:00")}"></label>
-        <label class="grow">Tên đợt<input name="name" placeholder="Đợt phát tờ rơi ${dm(tm)}"></label>
-      </div>
-      <label class="chip inline" style="align-self:flex-start"><input type="checkbox" name="together" checked> 👥 Đề xuất đi chung khi chợ chia cho nhiều người</label>
-      <details><summary class="small">👥 Nhân sự tham gia (${visibleStaff().length} người NV + PG — bỏ tick người không phát đợt này)</summary>
-        <div class="chips" style="margin-top:6px">${visibleStaff().map((s) => `<label class="chip inline"><input type="checkbox" name="fl_st" value="${esc(s.id)}" checked> ${esc(s.name)} <span class="tiny muted">${esc(s.dept || "")}</span></label>`).join("")}</div></details>
-      <p class="tiny muted">🔔 Tạo xong: Telegram báo lịch đợt mới vào nhóm (trong ~5 phút), NV / PG thấy dải nhắc khi mở app; trước giờ hạn ${esc(String(setting("FLYER_REMIND_BEFORE_MIN", 120)))} phút nhắc người chưa nộp ảnh; đúng giờ hạn báo QL ✅/❌.</p>
-      <p class="tiny muted">Chia đều tuyệt đối: tổng số tờ ÷ số người tham gia (lệch tối đa 1 tờ). Tool chọn tuyến lâu chưa phát trước (đang bật ${active.length} tuyến · ${fmt(cap)} tờ). <b>Mỗi tuyến đường chỉ 1 người</b>: phần của 1 người nhiều hơn số tờ 1 tuyến thì nhận thêm tuyến liền kề; tuyến lớn hơn phần thì người đó chỉ phát đủ phần mình. <b>Chỉ tuyến Chợ</b> (tên bắt đầu bằng "Chợ") mới chia 2–4 người theo cột Số người ở <b>🗺️ Danh mục tuyến</b>. Mọi tuyến cùng hạn: ngày cuối đợt + giờ hạn.</p>
-      <div><button class="btn primary" type="submit">👀 Xem trước cách chia</button></div>
-    </form></details>`;
-}
+const placeOf = (t) => (t.area ? "a:" + t.area : t.route_id ? "r:" + t.route_id : "");
+// Đường của 1 phần theo khu, kèm toạ độ để vẽ bản đồ
+const roadsOf = (t) => (t.roads || []).map((r) => F.H?.roads.find((x) => x.i === r.i) || r);
+const mapOf = (t) => (t.area && t.roads?.length ? `<button class="btn small ghost" data-tmap="${t.id}" type="button">🗺️ Bản đồ ${t.roads.length} đường</button>` : mapBtn(t.map_url));
 
 function myRow(t) {
   const a = t.assigns.find((x) => x.staff_id === me()), others = t.assigns.filter((x) => x.staff_id !== me());
@@ -63,7 +67,7 @@ function myRow(t) {
       <b class="grow">${esc(t.route_name)}</b>${state}</div>
     <div class="small muted">${from < t.due_date ? `phát từ ${dm(from)} · ` : ""}hạn <b>${dow(t.due_date)} ${dmy(t.due_date)} ${esc(t.due_hm)}</b> · phần của bạn <b>${a.qty} tờ</b> · ${esc(t.camp.name)}</div>
     ${others.length ? `<div class="small" style="margin-top:2px">${t.camp.go_together ? "👥 <b>Đi chung với</b>" : "Cùng tuyến"}: ${others.map((o) => `${esc(shortName(o.name))} (${o.qty})`).join(", ")}</div>` : ""}
-    <div class="row" style="margin-top:6px;gap:6px;flex-wrap:wrap">${mapBtn(t.map_url)}${a.done_at ? "" : `<button class="btn small primary" data-rep="${t.id}|${esc(me())}" type="button">📸 Báo cáo hoàn tất</button>`}</div>
+    <div class="row" style="margin-top:6px;gap:6px;flex-wrap:wrap">${mapOf(t)}${F.H && from <= today ? `<button class="btn small" data-cust="${t.id}" type="button">➕ Ghi khách</button>` : ""}${a.done_at ? "" : `<button class="btn small primary" data-rep="${t.id}|${esc(me())}" type="button">📸 Báo cáo hoàn tất</button>`}</div>
     ${a.photos?.length ? `<div class="photos" data-photos="${t.id}|${esc(me())}" style="margin-top:6px"></div>` : ""}</div>`;
 }
 
@@ -73,14 +77,14 @@ function campCard(c, mgr, today) {
   let open = ""; try { open = localStorage.getItem(KEY) || ""; } catch { /* bỏ qua */ }
   const isOpen = open ? open == c.id : c.end_date >= today;
   return `<details class="card" data-camp="${c.id}" style="margin-bottom:14px" ${isOpen ? "open" : ""}><summary><b>📄 ${esc(c.name)}</b>
-      <span class="small muted">· ${fmt(c.total_qty)} tờ · ${c.tasks.length} tuyến · phát ${dm(c.start_date)}${c.end_date !== c.start_date ? " → hạn " + dm(c.end_date) : ""} ${esc(c.deadline_hm)}${c.go_together ? " · 👥 đi chung" : ""}</span>
+      <span class="small muted">· ${fmt(c.total_qty)} tờ · ${c.tasks.length} ${c.mode === "area" ? "phần" : "tuyến"} · phát ${dm(c.start_date)}${c.end_date !== c.start_date ? " → hạn " + dm(c.end_date) : ""} ${esc(c.deadline_hm)}${c.go_together ? " · 👥 đi chung" : ""}</span>
       <span class="pill ${d === n && n ? "ok" : "info"}">${d}/${n} đã báo cáo</span></summary>
     <div class="row" style="gap:6px;margin:10px 0;flex-wrap:wrap"><button class="btn small" data-copy="${c.id}" type="button">📋 Copy danh sách gửi nhóm</button>
       ${mgr ? `<button class="btn small danger" data-delc="${c.id}" type="button">🗑 Xoá đợt</button>` : ""}</div>
     <div class="chips" style="margin-bottom:6px">${perPerson(c).map((p) => `<span class="pill ${p.done === p.n ? "ok" : "mute"}" title="${esc(p.name)}">${esc(shortName(p.name))} · ${p.qty} tờ</span>`).join(" ")}</div>
     ${days.map((day) => `<h3 style="margin:12px 0 6px">${days.length === 1 ? "Hạn chung " : "Hạn "}${dow(day)} ${dmy(day)}</h3><div class="tbl-wrap"><table><thead><tr><th>Tuyến / chợ</th><th class="num">Số tờ</th><th>Nhân sự</th><th>Hạn</th><th></th></tr></thead><tbody>
       ${c.tasks.filter((t) => t.due_date === day).map((t) => { const all = t.assigns.length && t.assigns.every((a) => a.done_at);
-        return `<tr><td style="min-width:150px"><b>${esc(t.route_name)}</b>${t.map_url ? `<div><a class="small" href="${esc(t.map_url)}" target="_blank" rel="noopener">🗺️ Mở bản đồ</a></div>` : ""}</td>
+        return `<tr><td style="min-width:150px"><b>${esc(t.route_name)}</b>${t.area && t.roads?.length ? `<div><button class="btn small ghost" data-tmap="${t.id}" type="button">🗺️ Bản đồ</button></div>` : t.map_url ? `<div><a class="small" href="${esc(t.map_url)}" target="_blank" rel="noopener">🗺️ Mở bản đồ</a></div>` : ""}</td>
           <td class="num"><b>${fmt(t.qty)}</b></td>
           <td>${t.assigns.map(who).join(" ") || '<span class="neg small">Chưa có người</span>'}${c.go_together && t.assigns.length > 1 ? ' <span class="pill info">👥 đi chung</span>' : ""}</td>
           <td class="small">${esc(t.due_hm)} ${all ? "✅" : late(t) ? '<span class="neg">⚠️ quá hạn</span>' : ""}</td>
@@ -116,41 +120,12 @@ function routesCard() {
     <p class="tiny muted">Số người chỉ áp dụng cho tuyến Chợ (tên bắt đầu bằng "Chợ"): 2–4 người cùng phát, tool chia đều số tờ. Tuyến đường luôn 1 người. Số tờ là mức tối đa của tuyến. Bỏ tick "Bật" để tạm không chia tuyến đó.</p></details>`;
 }
 
-// Xem trước cách chia (không ghi gì) → QL bấm Tạo đợt mới ghi
-async function generate(f) {
-  const v = Object.fromEntries(new FormData(f)), all = [...f.querySelectorAll("[name=fl_st]")], on = all.filter((x) => x.checked).map((x) => x.value);
-  if (!on.length) return toast("Chọn ít nhất 1 nhân sự");
-  const args = { p_qty: Number(v.qty), p_start: v.start || null, p_days: Number(v.days || 3), p_deadline_hm: v.hm || null,
-    p_exclude: all.filter((x) => !x.checked).map((x) => x.value), p_name: v.name || null, p_together: !!f.together?.checked };
-  const btn = f.querySelector("[type=submit]"); btn.disabled = true;
-  let P;
-  try { P = await rpc("flyer_generate", { ...args, p_preview: true }); } catch (e) { btn.disabled = false; return err(e); }
-  btn.disabled = false;
-  const each = P.min === P.max ? `${P.min}` : `${P.min}–${P.max}`;
-  const ok = await modal(`<h3>👀 Xem trước · ${esc(P.name)}</h3>
-    <p class="small">${fmt(P.total_qty)} tờ · <b>${P.people.length} người, mỗi người ${each} tờ</b> · ${P.tasks.length} tuyến<br>
-      Phát từ <b>${dow(P.start_date)} ${dm(P.start_date)}</b> → hạn chung <b>${dow(P.end_date)} ${dmy(P.end_date)} ${esc(P.deadline_hm)}</b>${P.go_together ? " · 👥 đề xuất đi chung" : ""}</p>
-    ${P.over_pct ? `<div class="banner warn small" style="margin:6px 0"><div>⚠️ Không đủ tuyến để mỗi người có tuyến riêng mà giữ đúng số tờ danh mục, nên một số tuyến phát vượt tối đa <b>${P.over_pct}%</b>. Muốn tránh thì bật thêm tuyến, bớt người hoặc giảm số tờ.</div></div>` : ""}
-    <div class="tbl-wrap"><table class="nosort"><thead><tr><th>Nhân sự</th><th class="num">Số tờ</th><th>Tuyến</th></tr></thead><tbody>
-      ${P.people.map((p) => `<tr><td>${esc(p.name)}</td><td class="num"><b>${p.qty}</b></td><td class="small">${P.tasks.filter((t) => t.assigns.some((a) => a.staff_id === p.staff_id))
-        .map((t) => { const a = t.assigns.find((x) => x.staff_id === p.staff_id), o = t.assigns.filter((x) => x.staff_id !== p.staff_id);
-          return `${esc(t.route_name)} (${a.qty})${o.length ? ` <span class="muted">${P.go_together ? "👥 đi chung" : "cùng tuyến"}: ${o.map((x) => esc(shortName(x.name))).join(", ")}</span>` : ""}`; }).join("<br>")}</td></tr>`).join("")}
-    </tbody></table></div>
-    <p class="tiny muted">Chưa lưu gì. Muốn đổi thì Huỷ, sửa số tờ / người / số ngày rồi xem lại. Sau khi tạo vẫn sửa được từng tuyến.</p>
-    <div class="modal-actions"><button class="btn" data-v="cancel">Huỷ</button><button class="btn primary" data-v="go">✅ Tạo đợt</button></div>`);
-  if (ok !== "go") return;
-  btn.disabled = true;
-  try {
-    const r = await rpc("flyer_generate", { ...args, p_preview: false });
-    try { localStorage.setItem(KEY, String(r.campaign_id)); } catch { /* bỏ qua */ }
-    toast("✅ " + r.message + " · Telegram báo nhóm trong vài phút, NV thấy nhắc khi mở app", 6500); flyer(host);
-  } catch (e) { err(e); btn.disabled = false; }
-}
-
 async function click(e) {
   const t = e.target.closest("button"); if (!t) return;
   const ds = t.dataset;
   try {
+    if (ds.tmap) { const t = allTasks().find((x) => x.id == ds.tmap); return mapModal(t.route_name, [{ label: t.assigns.map((a) => shortName(a.name)).join(", "), roads: roadsOf(t) }], "Số trên bản đồ là thứ tự đi. Chạm tên đường để mở chỉ đường."); }
+    if (ds.cust) return custForm(null, { place: placeOf(allTasks().find((x) => x.id == ds.cust)), via: "street" });
     if (ds.rep) return report(...ds.rep.split("|"));
     if (ds.view) return editTask(Number(ds.view));
     if (ds.copy) { const c = B.campaigns.find((x) => x.id == ds.copy); await copyText(campText(c)); return toast("Đã copy danh sách"); }
@@ -243,7 +218,7 @@ async function editTask(id) {
       <div class="chips">${visibleStaff().map((s) => `<label class="chip inline"><input type="checkbox" name="who" value="${esc(s.id)}" ${picked.has(s.id) ? "checked" : ""}> ${esc(s.name)}</label>`).join("")}</div>
       <div class="fields"><label>Hạn (ngày)<input name="d" type="date" value="${t.due_date}" required></label><label>Giờ hạn<input name="hm" type="time" value="${esc(t.due_hm)}" required></label>
         <label>Số tờ<input name="q" type="number" min="1" step="1" value="${t.qty}" required></label></div>
-      <p class="tiny muted">Chọn 1–4 người. Đổi người hoặc số tờ thì số tờ của tuyến chia đều lại cho những người được chọn; chỉ đổi hạn thì giữ nguyên phần từng người. Người đã nộp ảnh mà vẫn được chọn thì giữ nguyên báo cáo.</p></form>` : ""}
+      <p class="tiny muted">${t.area ? "Phần của khu chỉ 1 người." : "Chọn 1–4 người."} Đổi người hoặc số tờ thì số tờ của tuyến chia đều lại cho những người được chọn; chỉ đổi hạn thì giữ nguyên phần từng người. Người đã nộp ảnh mà vẫn được chọn thì giữ nguyên báo cáo.</p></form>` : ""}
     <div class="modal-actions"><button class="btn" data-v="cancel">Đóng</button>${mgr ? `<button class="btn primary" data-v="save">💾 Lưu thay đổi</button>` : ""}</div>`,
   { onOpen: (b) => {
     b.querySelectorAll("[data-ph]").forEach((el) => fillPhotos(el, t.assigns.find((a) => a.staff_id === el.dataset.ph).photos));
@@ -258,6 +233,7 @@ async function editTask(id) {
     }
     if (v === "save") {
       if (!st.who?.length) return toast("Chọn ít nhất 1 người");
+      if (t.area && st.who.length > 1) return toast("Phần của khu chỉ 1 người");
       if (st.who.length > 4) return toast("Tối đa 4 người cho một tuyến");
       const same = st.who.length === picked.size && st.who.every((x) => picked.has(x));
       if (!same) await rpc("flyer_task_assign", { p_task: t.id, p_staff: st.who });
