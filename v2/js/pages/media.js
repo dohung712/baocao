@@ -40,7 +40,7 @@ const thumbs = (id, l) => (l.length ? `<div class="photos md-ph" data-ph="${id}"
 function dayCard(x) {
   const s = state(x, now()), [t, u] = KIND[x.kind], mgr = D.mgr, mine = x.staff && x.staff === D.me, can = mgr || mine, key = `${x.kind}|${x.channel}|${x.d}`, ing = busy === key;
   const more = s.ok ? `Thêm ảnh ${u}` : x.n ? `Thêm ${x.min - x.n} ảnh ${u} nữa` : `Chọn ảnh ${u}`;
-  return `<section class="hn-card md-c" data-k="${key}"><div class="md-t"><div><h3>${t} ${CH[x.channel]}</h3><p class="muted">${x.d === D.today || mgr ? "" : `${dow(x.d)} ${dm(x.d)}, `}${mgr ? `${who(x)}${x.swap ? " (đổi riêng hôm nay)" : ""}, h` : "H"}ạn ${hm(x.due)}</p></div><div class="md-n ${s.ok ? "ok" : ""}"><b>${x.n}</b>/${x.min}</div></div>
+  return `<section class="hn-card md-c" data-k="${key}"><div class="md-t"><div><h3>${t} ${CH[x.channel]}</h3><p class="muted">${x.d === D.today || mgr ? "" : `${dow(x.d)} ${dm(x.d)} · `}${mgr ? `${who(x)}${x.swap ? " (đổi riêng hôm nay)" : ""}, h` : "H"}ạn ${hm(x.due)}</p></div><div class="md-n ${s.ok ? "ok" : ""}"><b>${x.n}</b>/${x.min}</div></div>
     <div class="md-s">${statePill(x, s)}${x.done_at ? `<span class="muted small">Đủ lúc ${hm(x.done_at)}</span>` : ""}</div>
     ${thumbs(key, x.shots)}
     ${can ? `<label class="btn block md-pick ${s.ok || (mgr && !mine) ? "" : "primary"} ${ing ? "off" : ""}">${ing ? "Đang tải ảnh lên…" : mgr && !mine ? "Nộp hộ" : more}<input type="file" accept="image/*" multiple data-add="${key}" ${ing ? "disabled" : ""}></label>` : ""}
