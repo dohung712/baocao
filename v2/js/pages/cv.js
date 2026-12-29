@@ -306,6 +306,7 @@ function busyHrm(bz) {
   }
 }
 
+const rsOk = (r) => !!r.report_date || r.photos.length >= 3;   // D167: lượt ở tab Truyền thông có 2 ảnh
 // =================== Roadshow ===================
 async function rs(body) {
   const from = ym + "-01", to = addDays(shiftMonth(ym, 1) + "-01", -1), today = vnToday();
@@ -322,7 +323,7 @@ async function rs(body) {
   const minKm = setting("RS_MIN_KM", 5), minMin = setting("RS_MIN_MIN", 30);
   body.innerHTML = `<div class="card"><div class="card-h"><h2>🏃 Lịch Roadshow</h2><span class="small muted">Sáng 6h–10h30, chiều 15h–18h (30 phút/khung) · mỗi lượt ≥ ${minKm} km & ≥ ${minMin} phút · tối thiểu 3 ảnh</span></div>
     ${calNav()}
-    ${monthGrid(ym, (d) => { const l = on(d); return l.map((r) => { const done = r.photos.length >= 3, late = !done && (d < today || (d === today && r.rs_time <= vnHM()));
+    ${monthGrid(ym, (d) => { const l = on(d); return l.map((r) => { const done = rsOk(r), late = !done && (d < today || (d === today && r.rs_time <= vnHM()));
       return `<span class="tag ${done ? "ok" : late ? "bad" : "info"}">${r.rs_time} ${esc(shortName(name(r.staff_id)))}${r.source === "QL" ? " 📌" : ""}${r.moved_from ? " ↔" : ""}${pendOf(r) ? " ⏳" : ""}</span>`; }).join("") + (!l.length && d >= today ? `<span class="free">+ Còn trống</span>` : ""); })}
     <div class="legend"><span>🟦 Đã đăng ký</span><span>✅ Đã nộp báo cáo</span><span>⚠️ Quá giờ chưa nộp</span><span>📌 Quản lý xếp</span><span>↔ Đã dời lịch</span><span>⏳ Chờ QL duyệt dời</span></div></div>`;
   bindNav(body);
@@ -333,7 +334,7 @@ async function rs(body) {
   async function openRsDay(d) {
     const l = on(d), canReg = d >= today;
     const v = await modal(`<h3>🏃 ${dow(d)} ${dmy(d)}</h3>
-      ${l.length ? `<div class="stack" style="gap:8px;margin-bottom:12px">${l.map((r) => { const done = r.photos.length >= 3, can = (isManager() || r.staff_id === me()) && !done;   // D23: báo cáo trước giờ chạy được, dời được khi chưa báo cáo
+      ${l.length ? `<div class="stack" style="gap:8px;margin-bottom:12px">${l.map((r) => { const done = rsOk(r), can = (isManager() || r.staff_id === me()) && !done;   // D23: báo cáo trước giờ chạy được, dời được khi chưa báo cáo
         return `<div class="card" style="padding:10px;box-shadow:none"><div class="row"><b>${r.rs_time}</b><span class="grow">${esc(name(r.staff_id))}${r.source === "QL" ? ' <span class="pill info">QL xếp</span>' : ""}${r.moved_from ? ` <span class="pill mute">↔ dời từ ${esc(r.moved_from)}</span>` : ""}${pendOf(r) ? ` <span class="pill warn">⏳ chờ QL duyệt dời sang ${esc(pendOf(r).data.to_time)} ${esc(String(pendOf(r).data.to_date).slice(8, 10))}/${esc(String(pendOf(r).data.to_date).slice(5, 7))}</span>` : ""}</span>${done ? `<span class="pill ok">✅ ${fmt(r.km, 1)} km · ${fmt(r.minutes)} phút</span>` : ""}
           ${can ? `<button class="btn small primary" data-v="rep:${esc(r.staff_id)}|${r.rs_time}" type="button">Nộp báo cáo</button><button class="btn small" data-v="mv:${esc(r.staff_id)}|${r.rs_time}" type="button">${isManager() ? "↔ Dời lịch" : "↔ Xin dời lịch"}</button>` : ""}${isManager() ? `${done ? `<button class="btn small ghost" data-v="delph:${esc(r.staff_id)}|${r.rs_time}" type="button">Xoá ảnh</button>` : ""}<button class="btn small ghost danger" data-v="del:${esc(r.staff_id)}|${r.rs_time}" type="button">Xoá</button>` : ""}</div>
           ${done ? `<div class="photos" data-ph="${esc(r.staff_id)}|${r.rs_time}" style="margin-top:6px"></div>` : ""}</div>`; }).join("")}</div>` : `<p class="muted">Chưa có lượt nào.</p>`}
@@ -402,7 +403,7 @@ async function stats(body) {
     return { s, days: days.size, ban: b.filter((x) => x.type === "BAN").length, off: b.filter((x) => x.type === "OFF").length,
       ttOk: t.filter((x) => x.status === "ĐÚNG HẠN" || x.status === "SỚM").length, ttLate: t.filter((x) => x.status === "TRỄ").length, ttMiss: dues.filter((d) => !t.some((x) => x.due === d)).length,
       links: t.reduce((a, x) => a + x.tiktok_links.length + x.fb_links.length, 0), clReg: c.length, clDone: c.filter((x) => x.photos.length >= 3).length,
-      rsReg: r.length, rsDone: r.filter((x) => x.photos.length >= 3).length, km: r.reduce((a, x) => a + (Number(x.km) || 0), 0), late: res.filter((x) => x.staff_id === s.id && x.compensation === "PHAT_TRE").length, t, c, b, r };
+      rsReg: r.length, rsDone: r.filter(rsOk).length, km: r.reduce((a, x) => a + (Number(x.km) || 0), 0), late: res.filter((x) => x.staff_id === s.id && x.compensation === "PHAT_TRE").length, t, c, b, r };
   });
   body.innerHTML = `<div class="card"><div class="card-h"><h2>📊 Thống kê công việc theo nhân viên</h2><button class="btn small" id="stCopy" type="button">📋 Copy</button><button class="btn small" id="stCsv" type="button">⬇️ CSV</button></div>
     ${calNav().replace("Hôm nay", "Tháng này")}
@@ -420,7 +421,7 @@ async function stats(body) {
       <p><b>TikTok:</b> ${x.t.length ? x.t.map((t) => `${ttLabel(t.due)} ${t.status}`).join(" · ") : "—"}</p>
       ${x.t.some((t) => t.tiktok_links.length) ? `<p class="small">${x.t.flatMap((t) => [...t.tiktok_links, ...t.fb_links]).map((l) => `<a href="${esc(l)}" target="_blank" rel="noopener">${esc(l.replace(/^https?:\/\//, "").slice(0, 50))}</a>`).join("<br>")}</p>` : ""}
       <p><b>Vệ sinh:</b> ${x.c.length ? x.c.map((c) => `${dm(c.clean_date)}${c.photos.length >= 3 ? " ✅" : " ⚠️"}`).join(" · ") : "—"}</p>
-      <p><b>Roadshow:</b> ${x.r.length ? x.r.map((r) => `${dm(r.rs_date)} ${r.rs_time}${r.photos.length >= 3 ? ` ✅ ${fmt(r.km, 1)}km` : " ⚠️"}`).join(" · ") : "—"}</p>
+      <p><b>Roadshow:</b> ${x.r.length ? x.r.map((r) => `${dm(r.rs_date)} ${r.rs_time}${rsOk(r) ? ` ✅ ${fmt(r.km, 1)}km` : " ⚠️"}`).join(" · ") : "—"}</p>
       <div class="modal-actions"><button class="btn primary" data-v="ok">Đóng</button></div>`);
   };
   const rows = () => [["Nhân viên", "Ngày BC", "Trễ BC", "Bận", "OFF", "TikTok đúng hạn", "TikTok trễ", "TikTok chưa nộp", "Vệ sinh nộp/ĐK", "Roadshow nộp/ĐK", "Km"],

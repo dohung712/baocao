@@ -208,7 +208,7 @@ async function compose(kind: string, date: string, cfg: Record<string, any>, opt
   if (kind === "flyerpre") return { text: await flyerText(date, store, null, undefined, Number(cfg.FLYER_REMIND_BEFORE_MIN ?? 120) || 120), period: date };
   if (kind === "flyernew") return { text: await flyerNewText(store, false), period: date };
   if (kind === "busy") return { text: busyMsg(store, date, await rest(`busy?select=busy_date,staff_id,type,shifts&or=(need_ok.is.false,off_ok.is.true)&busy_date=eq.${addDays(date, 1)}`), names), period: date };
-  if (kind === "rs") return { text: rsMsg(store, date, vnParts().hm, await rest(`roadshow?select=rs_date,rs_time,staff_id,photos,km,minutes&rs_date=gte.${addDays(date, -7)}&rs_date=lte.${addDays(date, 1)}`), names), period: date };
+  if (kind === "rs") return { text: rsMsg(store, date, vnParts().hm, await rest(`roadshow?select=rs_date,rs_time,staff_id,photos,km,minutes,report_date&rs_date=gte.${addDays(date, -7)}&rs_date=lte.${addDays(date, 1)}`), names), period: date };
   if (kind === "service") {
     const to = addDays(wstart, -1), from = addDays(wstart, -7);
     const [board, viol] = await Promise.all([rpc("score_board", { p_from: from, p_to: to, p_full: true }), rest(`violations?select=staff_id,v_date,type,note,points&v_date=gte.${from}&v_date=lte.${to}&order=v_date`)]);

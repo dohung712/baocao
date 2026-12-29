@@ -64,7 +64,8 @@ const LIST = [
   ["tiktok", "🎬", "TikTok (kiểu cũ)", 2, "tiktok link video nop", J("cv:tiktok")],
   ["rs", "🏃", "Roadshow", 2, "roadshow chay xe", J("cv:rs")],
   ["flyer", "📰", "Phát tờ rơi", 2, "to roi phat tuyen duong cho khu khach hang hieu qua tem ma", J("cv:flyer")],
-  ["mtk", "📣", "Truyền thông", 2, "truyen thong mtk marketing loa phuon mang xa hoi bao cao cum dan cu khu vuc", J("cv:mtk")],
+  ["media", "📣", "Truyền thông hằng ngày", 2, "truyen thong mxh bai dang roadshow livestream bao cao anh vung 933", P("media")],   // D167
+  ["mtk", "🏘️", "Truyền thông theo khu", 2, "truyen thong mtk marketing loa phuon mang xa hoi bao cao cum dan cu khu vuc", J("cv:mtk")],
   ["ks", "🗺️", "Khảo sát thực tế", 2, "khao sat tuyen duong cot den phuon khu vuc map", { act: "url", url: "khaosat.html" }],
   ["fanpage", "📣", "Fanpage", 2, "fanpage dang bai chia se nhom", P("fanpage")],
   ["clean", "🧹", "Vệ sinh", 2, "ve sinh khu vuc truc", J("cv:clean")],

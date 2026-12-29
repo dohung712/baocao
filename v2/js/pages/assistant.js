@@ -87,8 +87,8 @@ async function answer(raw) {
   }
   if (/roadshow|\brs\b/.test(t)) {
     const week = /7 ngay|tuan/.test(t), d = findDate(t);
-    const rows = await q(sb.from("roadshow").select("rs_date,rs_time,staff_id,photos,km").gte("rs_date", week ? today : d).lte("rs_date", week ? addDays(today, 6) : d).order("rs_date"));
-    return rows.length ? `Lịch roadshow:${ul(rows.sort((a, b) => (a.rs_date + a.rs_time).localeCompare(b.rs_date + b.rs_time)).map((r) => `${dow(r.rs_date)} ${dm(r.rs_date)} ${r.rs_time}: <b>${esc(staffById(r.staff_id)?.name || r.staff_id)}</b> ${r.photos.length >= 3 ? `✅ ${fmt(r.km, 1)} km` : ""}`))}` : `Chưa có lịch roadshow ${week ? "7 ngày tới" : dmy(d)}.`;
+    const rows = await q(sb.from("roadshow").select("rs_date,rs_time,staff_id,photos,km,report_date").gte("rs_date", week ? today : d).lte("rs_date", week ? addDays(today, 6) : d).order("rs_date"));
+    return rows.length ? `Lịch roadshow:${ul(rows.sort((a, b) => (a.rs_date + a.rs_time).localeCompare(b.rs_date + b.rs_time)).map((r) => `${dow(r.rs_date)} ${dm(r.rs_date)} ${r.rs_time}: <b>${esc(staffById(r.staff_id)?.name || r.staff_id)}</b> ${(r.report_date || r.photos.length >= 3) ? `✅ ${fmt(r.km, 1)} km` : ""}`))}` : `Chưa có lịch roadshow ${week ? "7 ngày tới" : dmy(d)}.`;
   }
   if (/tiktok/.test(t)) {
     const start = String(setting("TIKTOK_START_DATE", today)).slice(0, 10);

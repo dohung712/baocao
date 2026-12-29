@@ -37,6 +37,7 @@ const admin = lazy(() => import("./pages/admin.js"));
 const cv = lazy(() => import("./pages/cv.js"));
 const rules = lazy(() => import("./pages/rules.js"));
 const stars = lazy(() => import("./pages/stars.js"));   // D159
+const media = lazy(() => import("./pages/media.js"));   // D167
 const months = lazy(() => import("./pages/months.js"));   // D165
 const assistant = lazy(() => import("./pages/assistant.js"));
 const todayMgr = lazy(() => import("./pages/today.js"));
@@ -80,6 +81,7 @@ const hubOk = rankhub.anyOpen;
 const PAGES = [
   { id: "today", icon: "🏠", label: "Hôm nay", mod: today, tab: true },
   { id: "health", icon: "💚", label: "Sức khỏe", mod: health(), tab: true, ok: () => true, group: ["dt", "td", "rk", "num", "mon", "store", "qlrev", "months"] },   // D128
+  { id: "media", icon: "📣", label: "Truyền thông", mod: media, tab: true, ok: () => true },   // D167 báo cáo MXH, roadshow, livestream bằng ảnh
   { id: "english", icon: "🗣️", label: "Tiếng Anh", mod: english, tab: true, ok: enPage },   // D139 NV Topzone học, QL theo dõi · D141 tab riêng cho cả hai
   { id: "dt", icon: "💰", label: "Doanh thu", mod: health("rev"), ok: () => true, alias: true },
   { id: "td", icon: "🏁", label: "Thi đua", mod: health("con"), ok: () => true, alias: true },
@@ -161,7 +163,7 @@ function renderNav() {
 }
 
 // D124 (19/12/2026): QL còn 5 tab, máy tính và điện thoại giống nhau; Duyệt nằm trong Hôm nay, công cụ khác ở nút ▦ đầu trang
-const MGR = { today: "Hôm nay", health: "Sức khỏe", score: "Nhân viên", work: "Việc", ca: "Ca", english: "Tiếng Anh" };   // D141 thêm Tiếng Anh
+const MGR = { today: "Hôm nay", health: "Sức khỏe", score: "Nhân viên", work: "Việc", ca: "Ca", media: "Tr.thông", english: "Tiếng Anh" };   // D141 thêm Tiếng Anh
 const IN_TODAY = ["duyet", "mine", "qlday"];
 function mgrNav() {
   const ok = new Set(allowed().map((p) => p.id)), main = Object.keys(MGR).filter((id) => ok.has(id));
@@ -188,7 +190,7 @@ async function moreSheet() {
 
 // D128: thanh dưới của NV còn Hôm nay · ➕ Làm nhanh · Sức khỏe (doanh thu, thi đua, xếp hạng chung 1 trang)
 // D139: Topzone thêm tab Tiếng Anh (siêu thị khác không có trang này nên thanh dưới giữ 3 nút)
-const EMP_TABS = [["today", "🏠", "Việc hôm nay"], ["english", "🗣️", "Tiếng Anh"], null, ["health", "💚", "Sức khỏe"]];
+const EMP_TABS = [["today", "🏠", "Việc hôm nay"], ["media", "📣", "Truyền thông"], ["english", "🗣️", "Tiếng Anh"], null, ["health", "💚", "Sức khỏe"]];
 function empTabbar(pages, on) {
   $("#tabbar").innerHTML = EMP_TABS.map((t) => { if (!t) return `<button type="button" class="e-fab" id="btnQuick" aria-label="Làm nhanh">＋</button>`;
     const p = pages.find((x) => x.id === t[0]); return p ? `<button type="button" data-page="${p.id}" class="${on(p) ? "on" : ""}"><span>${tabIcon(p.id) || t[1]}</span>${t[2]}${p.id === "english" ? enBadge() : p.id === "today" ? workBadge() : ""}</button>` : ""; }).join("");

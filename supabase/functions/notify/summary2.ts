@@ -90,14 +90,15 @@ export function busyMsg(store: string, date: string, rows: any[], names: Map<str
   return L.join("\n");
 }
 
+const rsDone = (r: any) => !!r.report_date || r.photos.length >= 3;   // D167: lượt ở tab Truyền thông chỉ có 2 ảnh
 export function rsMsg(store: string, date: string, now: string, rows: any[], names: Map<string, string>) {
   const tomorrow = new Date(date + "T00:00:00Z"); tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
   const tm = tomorrow.toISOString().slice(0, 10);
   const today = rows.filter((r) => r.rs_date === date), next = rows.filter((r) => r.rs_date === tm);
-  const late = rows.filter((r) => (r.rs_date < date || (r.rs_date === date && r.rs_time <= now)) && r.photos.length < 3);
+  const late = rows.filter((r) => (r.rs_date < date || (r.rs_date === date && r.rs_time <= now)) && !rsDone(r));
   if (!today.length && !next.length && !late.length) return null;
   const L = [`🏃 <b>ROADSHOW · ${dow(date)} ${dm(date)}</b>`, esc(store), ""];
-  if (today.length) { L.push("<b>Hôm nay</b>"); today.sort((a, b) => a.rs_time.localeCompare(b.rs_time)).forEach((r) => L.push(`• ${r.rs_time} ${esc(names.get(r.staff_id))} — ${r.photos.length >= 3 ? `✅ ${num(r.km)} km · ${num(r.minutes, 0)} phút` : "⏳ chưa báo cáo"}`)); }
+  if (today.length) { L.push("<b>Hôm nay</b>"); today.sort((a, b) => a.rs_time.localeCompare(b.rs_time)).forEach((r) => L.push(`• ${r.rs_time} ${esc(names.get(r.staff_id))} — ${rsDone(r) ? `✅ ${num(r.km)} km · ${num(r.minutes, 0)} phút` : "⏳ chưa báo cáo"}`)); }
   if (next.length) { L.push("", "<b>Ngày mai</b>"); next.sort((a, b) => a.rs_time.localeCompare(b.rs_time)).forEach((r) => L.push(`• ${r.rs_time} ${esc(names.get(r.staff_id))}`)); }
   const old = late.filter((r) => r.rs_date < date);
   if (old.length) L.push("", `⚠️ Quá giờ chưa báo cáo: ${old.map((r) => `${esc(short(names.get(r.staff_id) || ""))} (${dm(r.rs_date)} ${r.rs_time})`).join(", ")}`);

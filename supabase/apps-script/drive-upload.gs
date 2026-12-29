@@ -5,6 +5,7 @@
 // BẢN 5 (D24): ghi cột 'Tool hiểu' của tab việc lặp lại mẫu mới (sheet_col).
 // BẢN 6 (D27): bot Telegram ghi / sửa 1 dòng việc lặp lại (sheet_row).
 // BẢN 7 (30/11/2026): ảnh BI đọc xong → chuyển sang thư mục con "Đã úp lên tool/<ngày>" + đổi tên (move); get đọc được cả ảnh đã chuyển (path2).
+// BẢN 9 (D167, 29/12/2026): chép ảnh truyền thông vào thư mục của Vùng (upload_to); sheet_read đọc tiếp được từ dòng skip.
 // BẢN 8 (D127, 19/12/2026): gửi bản tin sáng tới Gmail của CHÍNH người cài (mail), không nhận địa chỉ người khác.
 //
 // Cài đặt / cập nhật:
@@ -15,7 +16,7 @@
 //   Web app: Execute as: Me · Who has access: Anyone.
 const SECRET = 'ĐẶT_MÃ_BÍ_MẬT';
 const FOLDER_ID = '176C0AxvgopmScYWcD1s_byyCzEgu2ArV';
-const VERSION = 8;
+const VERSION = 9;
 
 function doPost(e) {
   try {
@@ -79,7 +80,7 @@ function doPost(e) {
     if (d.action === 'sheet_read') {
       const rs = SpreadsheetApp.openById(d.sheet), rt = d.tab ? rs.getSheetByName(d.tab) : rs.getSheets()[0];
       if (!rt) return out({ ok: false, error: 'không thấy tab ' + d.tab });
-      return out({ ok: true, version: VERSION, title: rs.getName(), tab: rt.getName(), values: rt.getDataRange().getDisplayValues().slice(0, 500) });
+      return out({ ok: true, version: VERSION, title: rs.getName(), tab: rt.getName(), skip: Number(d.skip) || 0, values: rt.getDataRange().getDisplayValues().slice(Number(d.skip) || 0, (Number(d.skip) || 0) + 500) });
     }
 
     // Bản 5 (D24): ghi 1 cột (vd "Tool hiểu") từ dòng row xuống — chỉ ghi chữ, không đụng cột khác
@@ -120,6 +121,14 @@ function doPost(e) {
         }
       });
       return out({ ok: true, version: VERSION });
+    }
+
+    // Bản 9: lưu 1 ảnh vào thư mục theo mã (thư mục Vùng chia sẻ). Trùng tên thì trả về file đã có, không tạo thêm
+    if (d.action === 'upload_to') {
+      const tf = DriveApp.getFolderById(d.folder), nm = String(d.name || 'anh.jpg').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 150), had = tf.getFilesByName(nm);
+      if (had.hasNext()) { const h = had.next(); return out({ ok: true, version: VERSION, id: h.getId(), url: h.getUrl(), had: true }); }
+      const nf = tf.createFile(Utilities.newBlob(Utilities.base64Decode(d.data), d.mime || 'image/jpeg', nm));
+      return out({ ok: true, version: VERSION, id: nf.getId(), url: nf.getUrl() });
     }
 
     // Bản 8: gửi mail cho chính chủ tài khoản này

@@ -1,0 +1,120 @@
+// Edge Function "media" (D167): tab Truyền thông. Gọi mỗi 5 phút (pg_cron, x-cron-secret).
+//  1. Nhắc người phụ trách trước hạn (thông báo đẩy), báo chủ quản khi quá hạn còn thiếu (tin Telegram riêng, không gửi nhóm).
+//  2. Từ REGION_FROM: chép số Roadshow / MXH / Livestream của kênh TGDĐ lên bảng của Vùng và ảnh vào thư mục của Vùng, qua Apps Script Drive chính.
+//     Ảnh cần Apps Script bản 9. Không ghi đè ô người khác đã điền số khác. Từ REGION_TELL báo kết quả 1 lần.
+//  mode "tick": lịch · "check" | "sync": quản lý bấm trong tool (check chỉ đọc, không ghi).
+import { addDays, CORS, json, KEY, member, rest, rpc, tgFetch, URL_BASE, vnParts } from "../_shared/common.ts";
+import { drive, driveVersion } from "../_shared/drive.ts";
+import { privateChats } from "../_shared/greview-tg.ts";
+import { pushMany } from "../_shared/webpush.ts";
+import { counts, diff, FIELDS, files, locate, notes, regionText, type Facts } from "../_shared/mediaday.ts";
+
+const REGION_FROM = "18:05", REGION_TELL = "18:20", REGION_TO = "22:00", MAX_FILES = 12, LINK = "https://dohung712.github.io/baocao/v2/#media";
+const log = (kind: string, period: string, ok: boolean, detail: string) => rest("notify_log", { method: "POST", body: JSON.stringify({ kind, period, ok, detail: detail.slice(0, 500) }) }).catch(() => {});
+const sent = async (kind: string, period: string) => (await rest(`notify_log?select=id&kind=eq.${kind}&ok=eq.true&period=eq.${period}&limit=1`)).length > 0;
+
+async function tell(text: string) {   // chỉ tin nhắn riêng của chủ quản
+  const [cfg, tok, own] = await Promise.all([rest("settings?select=value&key=eq.NOTIFY_CHAT_IDS"), rest("private_settings?select=value&key=eq.TELEGRAM_BOT_TOKEN"), rest("memberships?select=staff_id&active=eq.true&role=eq.owner&staff_id=not.is.null")]);
+  const chats = privateChats({ NOTIFY_CHAT_IDS: cfg[0]?.value }), token = tok[0]?.value; let ok = 0;
+  for (const chat of token ? chats : []) {
+    const r = await (await tgFetch(`https://api.telegram.org/bot${token}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: chat, text: text + `\n${LINK}`, parse_mode: "HTML", disable_web_page_preview: true }) })).json();
+    if (r.ok) ok++;
+  }
+  const line = text.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").split("\n").filter(Boolean);
+  const p = await pushMany([...new Set((own as any[]).map((x) => String(x.staff_id)))].map((id) => ({ staff_id: id, data: { title: line[0], body: line.slice(1).join("\n"), tag: "media", url: LINK, kind: "media", now: true } }) as any)).catch(() => ({ sent: 0 }));
+  if (!ok && !p.sent) throw new Error("Chưa gửi được cảnh báo tới chủ quản.");
+}
+
+async function readRow(rg: any, d: string) {
+  for (const skip of [0, 480]) {
+    const r = await drive({ action: "sheet_read", sheet: rg.sheet, tab: rg.tab, skip });
+    if (skip && !r.skip) break;   // Apps Script bản cũ chỉ đọc được 500 dòng đầu
+    const head = skip ? await headOf(rg) : [], hit = locate([...head, ...r.values], d, String(rg.store), skip ? skip - head.length : 0);
+    if (hit?.row) return hit; if (hit && hit.n > 1) throw new Error("Bảng Vùng có nhiều hơn 1 dòng cho ngày này."); if (!hit) throw new Error("Bảng Vùng đã đổi cột, tool chưa dám ghi.");
+  }
+  throw new Error("Không thấy dòng của siêu thị trong ngày này ở bảng Vùng.");
+}
+let headMem: string[][] = [];
+async function headOf(rg: any) { if (!headMem.length) { const v: string[][] = (await drive({ action: "sheet_read", sheet: rg.sheet, tab: rg.tab })).values, i = v.findIndex((r) => r.some((c) => /siêu thị/i.test(c)) && r.some((c) => c.trim() === "Ngày")); headMem = i < 0 ? [] : [v[i]]; } return headMem; }
+
+async function photo(key: string) {
+  const r = await fetch(`${URL_BASE}/storage/v1/object/thidua-v2/${key.slice(3).split("/").map(encodeURIComponent).join("/")}`, { headers: { apikey: KEY, Authorization: "Bearer " + KEY } });
+  if (!r.ok) throw new Error("Không đọc được ảnh trong tool (" + r.status + ")");
+  const b = new Uint8Array(await r.arrayBuffer()); let s = ""; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s);
+}
+
+const inRange = (rg: any, d: string) => rg?.on === true && (!rg.from || d >= rg.from) && (!rg.to || d <= rg.to);
+async function sync(f: Facts) {
+  const rg = f.cfg.region, d = f.d, want = counts(f), all = files(f, String(rg.store)), g = f.region || {}, done: Record<string, string> = { ...(g.files || {}) }, was: Record<string, number> = { ...(g.sent || {}) };
+  const todo = all.filter((x) => !done[x.key]), stale = FIELDS.some(([k]) => want[k] !== null && was[k] !== want[k]);
+  if (!stale && !todo.length && g.state) return null;   // không có gì mới
+  if (!(await rpc("media_region_lock", { p_date: d }))) return null;   // lượt trước còn đang chép
+  let clash: any[] = [], err = "";
+  try {
+    if (FIELDS.some(([k]) => want[k] !== null)) {
+      const hit = await readRow(rg, d), x = diff(hit.cells as any, want, was); clash = x.clash;
+      const cells = Object.entries(x.write).map(([k, v]) => [(hit.head.at as any)[k] + 1, v]);
+      if (cells.length) await drive({ action: "sheet_row", sheet: rg.sheet, tab: rg.tab, row: hit.row, cells });
+      Object.assign(was, x.ok, x.write);
+      await rest(`media_region?d=eq.${d}`, { method: "PATCH", body: JSON.stringify({ sent: was }) });   // nhớ ngay, lỗi ở phần ảnh cũng không ghi nhầm lần sau
+    }
+    if (todo.length) {
+      if ((await driveVersion()) < 9) err = "Ảnh chưa chép được: Apps Script cần cập nhật bản 9.";
+      else for (const x of todo.slice(0, MAX_FILES)) {
+        const folder = rg.folders?.[x.field]; if (!folder) { err = "Chưa cài thư mục ảnh của Vùng."; break; }
+        const r = await drive({ action: "upload_to", folder, name: x.name, mime: "image/jpeg", data: await photo(x.key) });
+        done[x.key] = r.id; await rest(`media_region?d=eq.${d}`, { method: "PATCH", body: JSON.stringify({ files: done }) });
+      }
+    }
+  } catch (e) { err = String((e as Error).message); }
+  const n = all.filter((x) => done[x.key]).length, t = regionText(f, String(rg.store), want, { clash, filesDone: n, filesAll: all.length, err });
+  await rest(`media_region?d=eq.${d}`, { method: "PATCH", body: JSON.stringify({ sent: was, files: done, state: err ? "err" : t.good ? "ok" : "part", msg: t.text.replace(/<[^>]+>/g, "").slice(0, 900), busy_until: null, at: new Date().toISOString() }) });
+  return t;
+}
+
+async function tick() {
+  const now = vnParts(), f: Facts = await rpc("media_facts", { p_date: now.date }), out: string[] = [];
+  if (f.cfg.from && now.date < f.cfg.from) return ["chưa tới ngày bắt đầu"];
+  for (const n of notes(f, now.hm)) {
+    const kind = "media-" + n.key; if (await sent(kind, now.date)) continue;
+    try {
+      if (n.to === "ql") await tell(n.text!); else await pushMany(n.push!.map((p) => ({ staff_id: p.staff, data: { title: p.title, body: p.body, tag: "media", url: LINK, kind: "media", now: true } }) as any));
+      await log(kind, now.date, true, "auto"); out.push(n.key);
+    } catch (e) { await log(kind + "-error", now.date, false, String((e as Error).message)); }
+  }
+  if (inRange(f.cfg.region, now.date) && now.hm >= REGION_FROM && now.hm < REGION_TO) {
+    await sync(f); out.push("vung");
+    if (now.hm >= REGION_TELL && !(await sent("media-region", now.date))) {
+      const g = (await rest(`media_region?select=msg,state&d=eq.${now.date}`))[0];
+      const [a, ...b] = String(g?.msg || "⚠️ Chưa có gì để báo cáo lên bảng Vùng").replace(/&/g, "&amp;").replace(/</g, "&lt;").split("\n");
+      try { await tell([`<b>${a}</b>`, ...b].join("\n")); await log("media-region", now.date, true, g?.state || ""); } catch (e) { await log("media-region-error", now.date, false, String((e as Error).message)); }
+    }
+  }
+  return out;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  try {
+    const body = await req.json().catch(() => ({})), mode = String(body.mode || "");
+    if (mode === "tick") {
+      const s = (await rest("private_settings?select=value&key=eq.CRON_SECRET"))[0]?.value;
+      if (!s || req.headers.get("x-cron-secret") !== s) return json({ status: "error", message: "forbidden" }, 403);
+      const job = tick().catch((e) => log("media-error", vnParts().date, false, String(e?.message || e))), rt = (globalThis as any).EdgeRuntime;
+      if (rt?.waitUntil) { rt.waitUntil(job); return json({ status: "success", queued: true }); }
+      return json({ status: "success", done: await job });
+    }
+    const m = await member(req); if (!["owner", "manager"].includes(m.role)) throw new Error("Chỉ quản lý được dùng chức năng này.");
+    const today = vnParts().date, d = /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || "")) ? String(body.date) : today, f: Facts = await rpc("media_facts", { p_date: d }), rg = f.cfg.region;
+    if (mode === "check") {
+      const v = await driveVersion(), hit = await readRow(rg, d);
+      return json({ status: "success", message: `Đọc được bảng Vùng, dòng ${hit.row}. ` + (v >= 9 ? "Chép ảnh: sẵn sàng." : "Chép ảnh: Apps Script cần cập nhật bản 9."), cells: hit.cells, version: v });
+    }
+    if (mode === "sync") {
+      if (d > today || d < addDays(today, -7)) throw new Error("Chỉ chép được trong 7 ngày gần đây.");
+      if (!inRange(rg, d)) throw new Error("Ngày này nằm ngoài kỳ báo cáo của Vùng, hoặc chưa bật.");
+      const t = await sync(f); return json({ status: "success", good: t?.good ?? true, message: t ? t.text.replace(/<[^>]+>/g, "") : "Bảng Vùng đã đủ, không có gì mới." });
+    }
+    throw new Error("Chế độ không hợp lệ.");
+  } catch (e) { return json({ status: "error", message: (e as Error).message || "Lỗi" }); }
+});

@@ -5,6 +5,7 @@ import { setting, isManager } from "./store.js";
 
 // [selector, tiêu đề, nội dung, chỉ quản lý?] — selector khớp phần tử gần nhất (closest)
 const H = [
+  ["#md .md-all", "Truyền thông hôm nay", "5 mục cần đủ mỗi ngày. Bài MXH quá giờ hạn là khoá, quản lý bấm Mở nộp bù thì nộp được và ghi trễ. Roadshow: chụp ảnh lúc đi, chạy xong nộp ảnh quãng đường, km, phút."],
   [".hn-goals", "Hôm nay cần bán", "Số cần bán mỗi ngày = (đích tháng − đã bán) ÷ số ngày còn lại. Đích = target BI × mức % của tháng (12/2026 là 115%, các tháng sau 130%). Vạch đậm trên thanh = mức cần có tới hết ngày có số BI. Đổi đích: nút + đầu trang → Tất cả công cụ → Mục tiêu siêu thị.", true],
   [".hn-set", "Mức min của nhân viên", "Mức tối thiểu mỗi bạn phải đạt trong tháng, tính theo % target BI. Mức chung dùng cho người để trống; chưa đặt gì thì 115%. Số bên cạnh ô = cần bán mỗi ngày để đạt mức đó. Chuyển sang tháng sau để đặt trước.", true],
   ['[data-k="mon"]', "Môn thi đua cần chạy", "Giữ: đang dự kiến từ 100% nhưng hôm nay không bán đủ số này thì sáng mai rớt dưới 100%. Kéo lên: dự kiến 70–99%, số bên phải là cần bán mỗi ngày để cuối tháng đủ 100%. Môn khác để sau.", true],
