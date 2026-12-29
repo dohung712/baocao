@@ -22,8 +22,8 @@ export function sum(D) {
   const ran = new Set(D.rs.filter((r) => r.start_at || r.done).map((r) => r.staff)).size, done = new Set(D.rs.filter((r) => r.done).map((r) => r.staff)).size;
   return { ran, done, need: Number(D.rule.rs_people) };
 }
-// Số kênh TGDĐ sẽ báo lên bảng Vùng
-export const region = (D) => ({ rs: D.rs.filter((r) => r.done && r.channel === "tgdd").length, mxh: D.days.find((x) => x.kind === "mxh" && x.channel === "tgdd")?.n || 0, live: D.days.find((x) => x.kind === "live" && x.channel === "tgdd")?.n || 0 });
+// Số sẽ báo lên bảng Vùng: gộp TGDĐ và Topzone
+export const region = (D) => { const n = (k) => D.days.filter((x) => x.kind === k).reduce((a, x) => a + (x.n || 0), 0); return { rs: D.rs.filter((r) => r.done).length, mxh: n("mxh"), live: n("live") }; };
 // Quản lý cần xem lại: ảnh cũ, vị trí sai số lớn, chạy sau giờ, phút khai lệch nhiều so với giờ thật
 export function flags(r, rule) {
   const o = [], a = (r.shots || []).find((s) => s.k === "before"), b = (r.shots || []).find((s) => s.k === "route");

@@ -48,16 +48,21 @@ export const moveText = (l: any[]) => ["🔁 Dời lịch roadshow", ...l.map((x
 // ---------- Bảng của Vùng ----------
 export const FIELDS = [["rs", "Roadshow"], ["mxh", "MXH"], ["live", "Livestream"]] as const;
 export type Counts = { rs: number | null; mxh: number | null; live: number | null };
-// Chỉ kênh TGDĐ. Chưa ai báo gì thì null: để trống ô (trống = chưa báo cáo), không tự ghi 0
+// Báo cáo chung cho 1 siêu thị: gộp cả TGDĐ và Topzone (chủ quản 29/12). Mỗi lượt roadshow chỉ thuộc 1 kênh nên không đếm 2 lần. Chưa ai báo gì thì null: để trống ô (trống = chưa báo cáo), không tự ghi 0
 export function counts(f: Facts): Counts {
-  const n = (k: string) => f.days.find((x) => x.kind === k && x.channel === "tgdd")?.n || null, r = f.rs.filter((x) => x.done && x.channel === "tgdd").length;
+  const n = (k: string) => f.days.filter((x) => x.kind === k).reduce((a, x) => a + Number(x.n || 0), 0) || null, r = f.rs.filter((x) => x.done).length;
   return { rs: r || null, mxh: n("mxh"), live: n("live") };
+}
+// "3 TGDĐ, 3 Topzone" khi có cả 2 kênh, để đọc tin là biết ngay
+function split(f: Facts, k: string) {
+  const n = (c: string) => k === "rs" ? f.rs.filter((x) => x.done && x.channel === c).length : Number(f.days.find((x) => x.kind === k && x.channel === c)?.n || 0), a = n("tgdd"), b = n("tz");
+  return b ? ` (TGDĐ ${a}, Topzone ${b})` : "";
 }
 // Ảnh + tên file (tên bắt đầu bằng ngày như Vùng yêu cầu). key = đường dẫn ảnh, để chép 1 lần
 export function files(f: Facts, store: string) {
   const o: { key: string; field: "rs" | "mxh" | "live"; name: string }[] = [];
-  f.rs.filter((x) => x.done && x.channel === "tgdd").forEach((r, i) => (r.photos as string[]).forEach((p, j) => o.push({ key: p, field: "rs", name: `${f.d} ${store} Roadshow ${i + 1} ${j === 0 ? "trước khi chạy" : j === 1 ? "quãng đường" : "ảnh " + (j + 1)}.jpg` })));
-  for (const [k, l] of [["mxh", "MXH"], ["live", "Livestream"]] as const) (f.days.find((x) => x.kind === k && x.channel === "tgdd")?.shots || []).forEach((s: any, i: number) => o.push({ key: s.p, field: k, name: `${f.d} ${store} ${l} ${i + 1}.jpg` }));
+  for (const ch of ["tgdd", "tz"]) f.rs.filter((x) => x.done && (x.channel || "tgdd") === ch).forEach((r, i) => (r.photos as string[]).forEach((p, j) => o.push({ key: p, field: "rs", name: `${f.d} ${store} ${CH[ch]} Roadshow ${i + 1} ${j === 0 ? "trước khi chạy" : j === 1 ? "quãng đường" : "ảnh " + (j + 1)}.jpg` })));
+  for (const ch of ["tgdd", "tz"]) for (const [k, l] of [["mxh", "MXH"], ["live", "Livestream"]] as const) (f.days.find((x) => x.kind === k && x.channel === ch)?.shots || []).forEach((s: any, i: number) => o.push({ key: s.p, field: k, name: `${f.d} ${store} ${CH[ch]} ${l} ${i + 1}.jpg` }));
   // thêm mã ngắn của ảnh vào tên: ảnh bị thay thì tên cũng khác, không nhầm với ảnh cũ đã chép
   return o.filter((x) => x.key?.startsWith("v2:")).map((x) => ({ ...x, name: x.name.replace(/\.jpg$/, ` ${(/([a-z0-9]{4})\.jpg$/.exec(x.key) || ["", "0"])[1]}.jpg`) }));
 }
@@ -87,7 +92,7 @@ export function diff(cells: Record<string, string>, want: Counts, sent: Record<s
   return { write, clash, ok };
 }
 export function regionText(f: Facts, store: string, w: Counts, r: { clash: { k: string; has: string; want: number }[]; filesDone: number; filesAll: number; err: string }) {
-  const L = Object.fromEntries(FIELDS), bad = FIELDS.filter(([k]) => w[k] === null).map(([, l]) => l), held = new Set(r.clash.map((c) => c.k)), got = FIELDS.filter(([k]) => w[k] !== null && !held.has(k)).map(([k, l]) => `${l} ${w[k]}`);
+  const L = Object.fromEntries(FIELDS), bad = FIELDS.filter(([k]) => w[k] === null).map(([, l]) => l), held = new Set(r.clash.map((c) => c.k)), got = FIELDS.filter(([k]) => w[k] !== null && !held.has(k)).map(([k, l]) => `${l} ${w[k]}${split(f, k)}`);
   const good = !r.err && !bad.length && !r.clash.length && r.filesDone === r.filesAll;
   return { good, text: [`${good ? "✅" : "⚠️"} <b>${r.err ? "Chưa báo cáo xong lên bảng Vùng" : `Đã báo cáo bảng Vùng ${esc(store)}`}</b> · ${dm(f.d)}`, got.length && !r.err ? got.join(" · ") : "", r.filesAll ? `Ảnh đã chép: ${r.filesDone}/${r.filesAll}` : "",
     bad.length ? `Chưa có số: ${bad.join(", ")}. Ô đang để trống.` : "", ...r.clash.map((c) => `${L[c.k]}: bảng đang ghi ${esc(c.has)}, tool đếm ${c.want}. Tool giữ nguyên ô đó, bạn xem lại.`), r.err ? `Lỗi: ${esc(r.err)}` : ""].filter(Boolean).join("\n") };

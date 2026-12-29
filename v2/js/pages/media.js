@@ -95,7 +95,7 @@ function rsList() {   // quản lý
 function regionCard() {
   const rg = D.cfg.region || {}, n = region(D), g = D.region, inside = (!rg.from || D.d >= rg.from) && (!rg.to || D.d <= rg.to);
   if (!rg.on) return `<section class="hn-card md-c"><h3>Bảng của Vùng</h3><p class="muted">Chưa bật tự báo cáo. Mở Cài đặt để dán link bảng và thư mục ảnh.</p></section>`;
-  return `<section class="hn-card md-c"><div class="md-t"><div><h3>Bảng của Vùng, siêu thị ${esc(rg.store)}</h3><p class="muted">Tool tự ghi từ 18:05, xong trước 18:30</p></div></div>
+  return `<section class="hn-card md-c"><div class="md-t"><div><h3>Bảng của Vùng, siêu thị ${esc(rg.store)}</h3><p class="muted">Gộp TGDĐ và Topzone. Tool tự ghi từ 18:05, xong trước 18:30</p></div></div>
     <div class="md-k"><span><b>${n.rs}</b>roadshow</span><span><b>${n.mxh}</b>bài MXH</span><span><b>${n.live}</b>livestream</span></div>
     ${!inside ? `<p class="muted">Ngày này nằm ngoài kỳ báo cáo của Vùng.</p>` : g?.msg ? `<div class="md-msg ${g.state === "ok" ? "ok" : "warn"}">${esc(g.msg.replace(/^[✅⚠️\s]+/u, "")).replace(/\n/g, "<br>")}${g.at ? `<br><span class="muted">Lúc ${hm(g.at)}</span>` : ""}</div>` : `<p class="muted">Chưa ghi lên bảng.</p>`}
     <div class="md-act">${inside ? `<button type="button" class="btn small" data-sync="1" ${busy === "sync" ? "disabled" : ""}>${busy === "sync" ? "Đang chép…" : "Báo cáo Vùng ngay"}</button>` : ""}<button type="button" class="btn small ghost" data-check="1">Thử kết nối</button></div></section>`;

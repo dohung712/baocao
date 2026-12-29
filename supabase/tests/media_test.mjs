@@ -22,10 +22,10 @@ const nghi = F({ days: [{ ...day("mxh", "tz", 0, 3), off: true }, day("mxh", "tg
 assert.deepEqual(keys(nghi, "09:00"), ["off"]); assert.match(notes(nghi, "09:00")[0].text, /MXH Topzone: Văn Bé nghỉ hôm nay/); assert.deepEqual(keys(nghi, "15:00"), []); assert.deepEqual(keys(F(), "09:00"), []);
 const owe = F({ rs: [run("1", true)], owe: [{ staff: "z", name: "Lê Văn Tí" }] }), e18 = notes(owe, "18:00"); assert.deepEqual(e18.map((x) => x.key), ["rsdoi", "end"]); assert.equal(e18[0].push[0].staff, "z"); assert.match(e18[1].text, /phải chọn lịch chạy bù: Văn Tí/);
 assert.equal(moveText([{ name: "Lê Văn Tí", dept: "TGDĐ", for: "2026-12-30", d: "2026-12-31", time: "15:30", n: 1 }, { name: "Trần Na", dept: "Topzone", for: "2026-12-29", d: "2026-12-31", time: "06:30", n: 2 }]), "🔁 Dời lịch roadshow\n• Lê Văn Tí (TGDĐ): ngày 30/12 chưa chạy, hẹn chạy bù 15:30 ngày 31/12\n• Trần Na (Topzone): ngày 29/12 chưa chạy, hẹn chạy bù 06:30 ngày 31/12, dời lần 2");
-// Vùng: chỉ kênh TGDĐ, chưa có số thì để trống
-assert.deepEqual(counts(F({ rs: [run("1", true), run("2", true, "tz"), run("3", false)] })), { rs: 1, mxh: 3, live: 2 });
+// Vùng: gộp TGDĐ và Topzone, chưa có số thì để trống
+assert.deepEqual(counts(F({ rs: [run("1", true), run("2", true, "tz"), run("3", false)] })), { rs: 2, mxh: 6, live: 4 });
 assert.deepEqual(counts(F({ days: [], rs: [] })), { rs: null, mxh: null, live: null });
-const fl = files(F({ rs: [run("1", true), run("2", true, "tz")] }), "999"); assert.equal(fl.length, 2 + 3 + 2); assert.equal(fl[0].name, "2026-12-30 999 Roadshow 1 trước khi chạy aaaa.jpg"); assert.equal(new Set(fl.map((x) => x.name)).size, fl.length);
+const fl = files(F({ rs: [run("1", true), run("2", true, "tz")] }), "999"); assert.equal(fl.length, 4 + 6 + 4); assert.equal(fl[0].name, "2026-12-30 999 TGDĐ Roadshow 1 trước khi chạy aaaa.jpg"); assert.equal(fl[2].name, "2026-12-30 999 Topzone Roadshow 1 trước khi chạy aaaa.jpg"); assert.equal(new Set(fl.map((x) => x.key)).size, fl.length); assert.equal(new Set(fl.map((x) => x.name)).size, fl.length);
 const HEAD = ["", "Ngày", "Kênh", "Mã siêu thị", "Tên siêu thị", "Standee", "Phướn", "Roadshow độc lập\n(lần/ngày)", "MXH\n(bài/ngày)", "Livestream\n(lần/ngày)", "Folder", "Ghi chú", "Tình trạng báo cáo", "Chỉ tiêu Roadshow", "Chỉ tiêu MXH", "Chỉ tiêu Live", "Roadshow đạt", "MXH đạt", "MXH có phí (đồng)"];
 const sheet = [[], ["", "Báo cáo ngày"], ["", "", "", "", "Lọc cột Ngày để nhập đúng ngày và siêu thị."], HEAD, ["", "30/12/2026", "TGDĐ", "99", "A", "", "", "7", "7", "7"], ["", "30/12/2026", "TGDĐ", "999", "B", "Hoàn Tất", "Hoàn Tất", "", "", ""], ["", "31/12/2026", "TGDĐ", "999", "B", "", "", "1", "", ""]];
 const hit = locate(sheet, "2026-12-30", "999"); assert.equal(hit.row, 6); assert.deepEqual(hit.head.at, { rs: 7, mxh: 8, live: 9 }); assert.deepEqual(hit.cells, { rs: "", mxh: "", live: "" });
@@ -34,7 +34,7 @@ assert.equal(locate([HEAD, sheet[5]], "2026-12-30", "999", 480 - 1).row, 481);  
 assert.deepEqual(diff({ rs: "", mxh: "3", live: "5" }, { rs: 3, mxh: 3, live: 2 }, {}), { write: { rs: 3 }, clash: [{ k: "live", has: "5", want: 2 }], ok: { mxh: 3 } });
 assert.deepEqual(diff({ rs: "3", mxh: "", live: "" }, { rs: 4, mxh: null, live: null }, { rs: 3 }), { write: { rs: 4 }, clash: [], ok: {} });
 assert.deepEqual(diff({ rs: "0", mxh: "", live: "" }, { rs: 4, mxh: null, live: null }, {}).clash.length, 1);
-let r = regionText(F(), "999", counts(F()), { clash: [], filesDone: 13, filesAll: 13, err: "" }); assert.ok(r.good); assert.match(r.text, /Roadshow 4 · MXH 3 · Livestream 2\nẢnh đã chép: 13\/13/);
+let r = regionText(F(), "999", counts(F()), { clash: [], filesDone: 13, filesAll: 13, err: "" }); assert.ok(r.good); assert.match(r.text, /Roadshow 4 · MXH 6 \(TGDĐ 3, Topzone 3\) · Livestream 4 \(TGDĐ 2, Topzone 2\)\nẢnh đã chép: 13\/13/);
 r = regionText(F(), "999", { rs: 2, mxh: null, live: 2 }, { clash: [{ k: "live", has: "5", want: 2 }], filesDone: 0, filesAll: 4, err: "" }); assert.ok(!r.good); assert.match(r.text, /Chưa có số: MXH/); assert.match(r.text, /Livestream: bảng đang ghi 5, tool đếm 2/); assert.doesNotMatch(r.text, /Livestream 2/);
 // màn hình
 const T = Date.parse("2026-12-30T16:00:00+07:00"), x = { kind: "mxh", n: 1, min: 3, due: new Date(T).toISOString() };

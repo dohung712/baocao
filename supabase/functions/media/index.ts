@@ -1,6 +1,6 @@
 // Edge Function "media" (D167): tab Truyền thông. Gọi mỗi 5 phút (pg_cron, x-cron-secret).
 //  1. Nhắc người phụ trách trước hạn (thông báo đẩy), báo chủ quản khi quá hạn còn thiếu (tin Telegram riêng, không gửi nhóm).
-//  2. Từ REGION_FROM: chép số Roadshow / MXH / Livestream của kênh TGDĐ lên bảng của Vùng và ảnh vào thư mục của Vùng, qua Apps Script Drive chính.
+//  2. Từ REGION_FROM: chép số Roadshow / MXH / Livestream của cả TGDĐ và Topzone lên bảng của Vùng và ảnh vào thư mục của Vùng, qua Apps Script Drive chính.
 //     Ảnh cần Apps Script bản 9. Không ghi đè ô người khác đã điền số khác. Từ REGION_TELL báo kết quả 1 lần.
 //  mode "tick": lịch · "check" | "sync": quản lý bấm trong tool (check chỉ đọc, không ghi).
 import { addDays, CORS, json, KEY, member, rest, rpc, tgFetch, URL_BASE, vnParts } from "../_shared/common.ts";
