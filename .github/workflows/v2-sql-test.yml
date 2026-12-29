@@ -59,9 +59,6 @@ jobs:
           (cd supabase/tests/ui && node server.mjs > /tmp/ui.log 2>&1 &)
           sleep 1
           OUT=$PWD/shots timeout 240 node supabase/tests/ui/run29.mjs
-      - name: SHOTTMP
-        if: always()
-        run: for f in shots/*.jpg; do echo "SHOT $(basename $f) $(base64 -w0 $f)"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
