@@ -19,7 +19,7 @@
 .md-w{position:relative;display:block}
 .md-x{position:absolute;top:-6px;right:-6px;width:32px;height:32px;border-radius:50%;border:2px solid var(--card);background:var(--ink);color:var(--card);font-size:18px;line-height:1;cursor:pointer;padding:0}
 .md-lock,.md-msg{border-radius:12px;padding:12px;font-size:14.5px;line-height:1.5}
-.md-lock{background:var(--bad-soft);color:var(--bad)}.md-msg.ok{background:var(--ok-soft)}.md-msg.warn{background:var(--warn-soft)}
+.md-lock{background:var(--bad-soft);color:var(--bad);display:grid;gap:4px}.md-lock b{font-size:18px}.md-msg.ok{background:var(--ok-soft)}.md-msg.warn{background:var(--warn-soft)}
 .md-step{display:flex;gap:10px;font-size:14.5px;line-height:1.45}
 .md-step i{flex:0 0 26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--brand);color:var(--card);font-style:normal;font-weight:800;font-size:14px}
 .md-step b{display:block;font-size:16px}
@@ -42,3 +42,5 @@
 html:not(.mgr-ui) .tabbar button:not(.e-fab){flex:1 1 0;min-width:0}
 html:not(.mgr-ui) .tabbar:has(>button:nth-child(5)) button:not(.e-fab){font-size:10px;letter-spacing:-.35px;padding-left:0;padding-right:0}
 html:not(.mgr-ui) .tabbar:has(>button:nth-child(5)) .e-fab{flex-basis:50px;width:50px;height:50px;margin:-14px 2px 0}
+/* còn nợ báo cáo: ẩn đường sang chức năng khác, giữ tài khoản để đăng xuất */
+.mdg:not(.mgr-ui) .tabbar,.mdg:not(.mgr-ui) .nav,.mdg:not(.mgr-ui) .top-search,.mdg:not(.mgr-ui) #remind{display:none!important}

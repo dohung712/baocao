@@ -11,11 +11,15 @@ const keys = (f, hm) => notes(f, hm).map((x) => x.key);
 for (const hm of ["15:00", "15:45", "16:00", "17:00", "17:15", "18:00"]) assert.deepEqual(keys(F(), hm), [], hm);
 const thieu = F({ days: [day("mxh", "tz", 1, 3), day("mxh", "tgdd", 3, 3), day("live", "tz", 0, 2), day("live", "tgdd", 2, 2)], rs: [run("1", true), run("1", true), run("2", false)] });
 assert.deepEqual(keys(thieu, "14:55"), []); assert.deepEqual(keys(thieu, "15:00"), ["mxh60"]); assert.deepEqual(keys(thieu, "15:45"), ["mxh15"]);
-assert.deepEqual(keys(thieu, "15:55"), ["mxh15"]); assert.deepEqual(keys(thieu, "16:00"), ["mxh"]); assert.deepEqual(keys(thieu, "16:25"), ["mxh"]); assert.deepEqual(keys(thieu, "16:30"), []);
-assert.deepEqual(keys(thieu, "17:00"), ["rsrun"]); assert.deepEqual(keys(thieu, "17:15"), ["live45", "rsrun"]); assert.deepEqual(keys(thieu, "18:00"), ["end"]);
-const t16 = notes(thieu, "16:00")[0]; assert.equal(t16.to, "ql"); assert.match(t16.text, /Topzone: 1\/3 \(Văn Bé\)/); assert.match(t16.text, /Roadshow: 2\/4/); assert.doesNotMatch(t16.text, /TGDĐ/);
-assert.match(notes(thieu, "18:00")[0].text, /1\/4 bạn đã báo cáo\n• Chạy rồi chưa báo cáo: Trần 2\n• Livestream Topzone: 0\/2/);
+assert.deepEqual(keys(thieu, "15:55"), ["mxh15"]); assert.deepEqual(keys(thieu, "16:00"), ["mxhqua", "mxh"]); assert.deepEqual(keys(thieu, "16:25"), ["mxhqua", "mxh"]); assert.deepEqual(keys(thieu, "16:30"), []);
+assert.deepEqual(keys(thieu, "17:00"), ["rsrun"]); assert.deepEqual(keys(thieu, "17:15"), ["live45", "rsrun"]); assert.deepEqual(keys(thieu, "18:00"), ["livequa", "end"]);
+const t16 = notes(thieu, "16:00")[1]; assert.equal(t16.to, "ql"); assert.match(t16.text, /Topzone: 1\/3 \(Văn Bé\)/); assert.match(t16.text, /Roadshow: 2\/4/); assert.doesNotMatch(t16.text, /TGDĐ/);
+assert.match(notes(thieu, "18:00")[1].text, /1\/4 bạn đã báo cáo\n• Chạy rồi chưa báo cáo: Trần 2\n• Livestream Topzone: 0\/2/);
 assert.equal(notes(thieu, "15:00")[0].push[0].title, "Bài MXH Topzone: còn thiếu 2 ảnh");
+assert.match(notes(thieu, "16:00")[0].push[0].body, /Đã quá hạn 16:00/);
+// người phụ trách nghỉ: nhắc quản lý từ 9h, không nhắc người nghỉ
+const nghi = F({ days: [{ ...day("mxh", "tz", 0, 3), off: true }, day("mxh", "tgdd", 3, 3), day("live", "tz", 2, 2), day("live", "tgdd", 2, 2)] });
+assert.deepEqual(keys(nghi, "09:00"), ["off"]); assert.match(notes(nghi, "09:00")[0].text, /MXH Topzone: Văn Bé nghỉ hôm nay/); assert.deepEqual(keys(nghi, "15:00"), []); assert.deepEqual(keys(F(), "09:00"), []);
 // Vùng: chỉ kênh TGDĐ, chưa có số thì để trống
 assert.deepEqual(counts(F({ rs: [run("1", true), run("2", true, "tz"), run("3", false)] })), { rs: 1, mxh: 3, live: 2 });
 assert.deepEqual(counts(F({ days: [], rs: [] })), { rs: null, mxh: null, live: null });
@@ -32,8 +36,7 @@ let r = regionText(F(), "999", counts(F()), { clash: [], filesDone: 13, filesAll
 r = regionText(F(), "999", { rs: 2, mxh: null, live: 2 }, { clash: [{ k: "live", has: "5", want: 2 }], filesDone: 0, filesAll: 4, err: "" }); assert.ok(!r.good); assert.match(r.text, /Chưa có số: MXH/); assert.match(r.text, /Livestream: bảng đang ghi 5, tool đếm 2/); assert.doesNotMatch(r.text, /Livestream 2/);
 // màn hình
 const T = Date.parse("2026-12-30T16:00:00+07:00"), x = { kind: "mxh", n: 1, min: 3, due: new Date(T).toISOString() };
-assert.deepEqual([state(x, T - 1).k, state(x, T).k, state({ ...x, n: 3 }, T).k, state({ ...x, kind: "live" }, T).k], ["open", "lock", "ok", "late"]);
-assert.ok(state({ ...x, open_until: new Date(T + 6e4).toISOString() }, T).can); assert.ok(!state(x, T).can);
+assert.deepEqual([state(x, T - 1).k, state(x, T).k, state({ ...x, n: 3 }, T).k, state({ ...x, kind: "live" }, T).k], ["open", "late", "ok", "late"]);
 const ru = { rs_km: 5, rs_min: 30, rs_max: 20, rs_run_hm: "17:00", rs_hm: "18:00" };
 assert.equal(rsCheck({ km: 8, min: 35, real: 40 }, ru), ""); assert.match(rsCheck({ km: 4, min: 35, real: 40 }, ru), /5 km/); assert.match(rsCheck({ km: 10, min: 30, real: 40 }, ru), /20 km\/h/); assert.match(rsCheck({ km: 6, min: 45, real: 40 }, ru), /40 phút trước/);
 assert.equal(speed(8, 30), 16); assert.equal(span(65 * 6e4), "1 giờ 5 phút");

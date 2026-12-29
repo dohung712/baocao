@@ -1,9 +1,10 @@
 // D167 (29/12/2026, chủ quản) 📣 Truyền thông hằng ngày: MXH, Roadshow, Livestream báo cáo bằng ảnh.
-//   NV: chỉ hôm nay, mục mình phụ trách + roadshow của mình. Quản lý: xem mọi ngày, mở nộp bù, đổi người, nộp hộ, báo cáo Vùng, cài đặt.
-//   Mọi luật (khoá 16h, 5 km, 30 phút, dưới 20 km/h, vị trí, ảnh trùng) do máy chủ chặn: migration 2310. Tính toán: lib-media.js
+//   NV: hôm nay + ngày cũ còn nợ, mục mình phụ trách + roadshow của mình. Quản lý: xem mọi ngày, đổi người, nộp hộ, báo cáo Vùng, cài đặt.
+//   Quá giờ vẫn nộp được, còn nợ thì chưa dùng được chức năng khác (media-gate.js). Mọi luật (5 km, 30 phút, dưới 20 km/h, vị trí, ảnh trùng) do máy chủ chặn: migration 2310. Tính toán: lib-media.js
 import { $, esc, fmt, toast, modal, confirmBox, vnToday, addDays, dow, dm, dmy, shortName } from "../ui.js";
 import { sb, rpc, callFn, errMsg, onChange, isManager, visibleStaff, staffById } from "../store.js";
 import { compress, fillPhotos } from "../photos.js";
+import { owes } from "../media-gate.js";
 import { CH, KIND, flags, folderId, hm, region, rsCheck, sheetId, span, speed, state, sum } from "../lib-media.js";
 
 let D = null, day = null, off = 0, box = null, busy = "", draft = null, seq = 0;   // off: lệch giờ máy chủ và máy này · draft: ảnh roadshow đã chụp, chưa gửi
@@ -31,33 +32,33 @@ const pill = (k, t) => `<span class="pill ${k}">${esc(t)}</span>`;
 const who = (x) => esc(shortName(x.name) || "Chưa chọn người");
 function statePill(x, s) {
   if (s.ok) return pill("ok", x.late ? "Đủ, nộp trễ" : "Đã đủ");
-  if (s.k === "lock") return pill("bad", "Đã khoá");
-  if (s.k === "late") return pill("bad", "Trễ hạn");
-  return pill(s.left < 36e5 ? "warn" : "info", s.reopen ? `Mở bù, còn ${span(s.left)}` : `Còn ${span(s.left)}`);
+  if (x.off && D.mgr) return pill("warn", "Nghỉ hôm nay, nên đổi người");
+  if (s.k === "late") return pill("bad", "Quá hạn");
+  return pill(s.left < 36e5 ? "warn" : "info", `Còn ${span(s.left)}`);
 }
 const thumbs = (id, l) => (l.length ? `<div class="photos md-ph" data-ph="${id}"></div>` : "");
 function dayCard(x) {
-  const s = state(x, now()), [t, u] = KIND[x.kind], mgr = D.mgr, mine = x.staff && x.staff === D.me, can = mgr || (mine && s.can), key = `${x.kind}|${x.channel}`, ing = busy === key;
+  const s = state(x, now()), [t, u] = KIND[x.kind], mgr = D.mgr, mine = x.staff && x.staff === D.me, can = mgr || mine, key = `${x.kind}|${x.channel}|${x.d}`, ing = busy === key;
   const more = s.ok ? `Thêm ảnh ${u}` : x.n ? `Thêm ${x.min - x.n} ảnh ${u} nữa` : `Chọn ảnh ${u}`;
-  return `<section class="hn-card md-c" data-k="${key}"><div class="md-t"><div><h3>${t} ${CH[x.channel]}</h3><p class="muted">${mgr ? `${who(x)}${x.swap ? " (đổi riêng hôm nay)" : ""}, h` : "H"}ạn ${hm(x.due)}</p></div><div class="md-n ${s.ok ? "ok" : ""}"><b>${x.n}</b>/${x.min}</div></div>
-    <div class="md-s">${statePill(x, s)}${x.done_at ? `<span class="muted small">Đủ lúc ${hm(x.done_at)}</span>` : ""}${mgr && x.open_note ? `<span class="muted small">Lý do: ${esc(x.open_note)}</span>` : ""}</div>
+  return `<section class="hn-card md-c" data-k="${key}"><div class="md-t"><div><h3>${t} ${CH[x.channel]}</h3><p class="muted">${x.d === D.today || mgr ? "" : `${dow(x.d)} ${dm(x.d)}, `}${mgr ? `${who(x)}${x.swap ? " (đổi riêng hôm nay)" : ""}, h` : "H"}ạn ${hm(x.due)}</p></div><div class="md-n ${s.ok ? "ok" : ""}"><b>${x.n}</b>/${x.min}</div></div>
+    <div class="md-s">${statePill(x, s)}${x.done_at ? `<span class="muted small">Đủ lúc ${hm(x.done_at)}</span>` : ""}</div>
     ${thumbs(key, x.shots)}
     ${can ? `<label class="btn block md-pick ${s.ok || (mgr && !mine) ? "" : "primary"} ${ing ? "off" : ""}">${ing ? "Đang tải ảnh lên…" : mgr && !mine ? "Nộp hộ" : more}<input type="file" accept="image/*" multiple data-add="${key}" ${ing ? "disabled" : ""}></label>` : ""}
-    ${!mgr && mine && s.k === "lock" ? `<p class="md-lock">Quá ${hm(x.due)} nên tool đã khoá. Nhờ quản lý mở nộp bù.</p>` : ""}
-    ${mgr ? `<div class="md-act">${!s.ok && s.k === "lock" && D.d === D.today ? `<button type="button" class="btn small" data-open="${key}">Mở nộp bù</button>` : ""}<button type="button" class="btn small ghost" data-swap="${key}">Đổi người</button></div>` : ""}</section>`;
+    ${mgr ? `<div class="md-act"><button type="button" class="btn small ${x.off && !s.ok ? "" : "ghost"}" data-swap="${key}">Đổi người</button></div>` : ""}</section>`;
 }
+const running = () => D.debt.find((x) => x.t === "rs") || D.rs.find((r) => r.staff === D.me && r.start_at && !r.done);
 function runCard() {   // roadshow của mình
-  const mine = D.rs.filter((r) => r.staff === D.me && (r.start_at || r.done)), cur = mine.find((r) => !r.done), ru = D.rule, s = sum(D), ing = busy === "rs";
+  const mine = D.rs.filter((r) => r.staff === D.me && (r.start_at || r.done)), cur = running(), ru = D.rule, s = sum(D), ing = busy === "rs";
   const dept = staffById(D.me)?.dept === "Topzone" ? "tz" : "tgdd";
   const head = `<div class="md-t"><div><h3>Roadshow</h3><p class="muted">Chạy trước ${ru.rs_run_hm}, báo cáo trước ${ru.rs_hm}</p></div><div class="md-n ${s.done >= s.need ? "ok" : ""}"><b>${s.done}</b>/${s.need}<small>bạn</small></div></div>`;
   const done = mine.filter((r) => r.done).map((r) => `<div class="md-run"><div><b>${pill("ok", "Đã báo cáo")} ${km1(r.km)} km, ${fmt(r.minutes)} phút</b><p class="muted small">Bắt đầu ${hm(r.start_at) || esc(r.time)}, tốc độ ${km1(speed(r.km, r.minutes))} km/h, ${CH[r.channel] || ""}</p></div></div>${thumbs("rs" + r.id, r.photos)}`).join("");
   if (cur) {
-    return `<section class="hn-card md-c" id="mdRun">${head}<div class="md-go"><span>Đang chạy từ <b>${hm(cur.start_at)}</b></span><b class="md-clock">${span(now() - Date.parse(cur.start_at))}</b></div>
+    return `<section class="hn-card md-c" id="mdRun">${head}<div class="md-go"><span>${cur.d && cur.d !== D.today ? `Lượt ${dm(cur.d)}, bắt đầu` : "Đang chạy từ"} <b>${hm(cur.start_at)}</b></span><b class="md-clock">${span(now() - Date.parse(cur.start_at))}</b></div>
       <p class="md-step"><i>2</i><span><b>Chạy xong, nộp ảnh quãng đường</b>Ảnh chụp màn hình Strava hoặc app đo quãng đường, thấy rõ đường chạy, số km và thời gian.</span></p>
       ${pic("route", "Chọn ảnh quãng đường", false)}
       <div class="md-in"><label>Quãng đường (km)<input id="mdKm" inputmode="decimal" autocomplete="off" placeholder="${ru.rs_km}" value="${esc(draft?.km || "")}"></label><label>Thời gian (phút)<input id="mdMin" inputmode="numeric" autocomplete="off" placeholder="${ru.rs_min}" value="${esc(draft?.min || "")}"></label></div>
       <p class="md-hint" id="mdHint" role="status"></p>
-      <button type="button" class="btn primary block" data-done="${cur.id}" ${ing ? "disabled" : ""}>${ing ? "Đang gửi…" : "Gửi báo cáo"}</button><button type="button" class="btn ghost block" data-drop="${cur.id}">Bỏ lượt này</button></section>`;
+      <button type="button" class="btn primary block" data-done="${cur.id}" ${ing ? "disabled" : ""}>${ing ? "Đang gửi…" : "Gửi báo cáo"}</button>${cur.t ? "" : `<button type="button" class="btn ghost block" data-drop="${cur.id}">Bỏ lượt này</button>`}</section>`;
   }
   return `<section class="hn-card md-c" id="mdRun">${head}${done}
     <p class="md-step"><i>1</i><span><b>${done ? "Chạy thêm lượt nữa" : "Chụp trước khi chạy"}</b>Ảnh thấy đủ xe, loa, fomex và người chạy. Tool ghi giờ, vị trí lên ảnh.</span></p>
@@ -93,26 +94,27 @@ function draw() {
   if (!box || !D) return;
   const mgr = D.mgr, s = sum(D), t = now();
   $("#mdDay").textContent = `${dow(D.d)} ${dmy(D.d)}`;
-  const mine = D.days.filter((x) => x.staff === D.me);
+  const mine = [...D.debt.filter((x) => x.t === "day" && x.d !== D.today), ...D.days.filter((x) => x.staff === D.me)];
+  const debt = !mgr && D.debt.length ? `<section class="md-lock" role="alert"><b>Quá giờ, còn thiếu báo cáo</b>${D.debt.map((x) => `<span>${x.t === "rs" ? "Roadshow đã chạy chưa nộp ảnh quãng đường" : `${KIND[x.kind][0]} ${CH[x.channel]}: còn ${x.min - x.n} ảnh`}${x.d === D.today ? "" : `, ngày ${dm(x.d)}`}</span>`).join("")}<span>Nộp đủ là dùng lại được các chức năng khác.</span></section>` : "";
   const lines = [...D.days.map((x) => [`${KIND[x.kind][0]} ${CH[x.channel]}`, who(x), `${x.n}/${x.min}`, x.n >= x.min, state(x, t).k]), ["Roadshow", `${s.ran} bạn đã chạy`, `${s.done}/${s.need}`, s.done >= s.need, ""]];
   const left = lines.filter((l) => !l[3]).length;
-  const over = `<section class="hn-card md-c md-all"><h3>${left ? `Còn ${left} mục chưa đủ` : "Hôm nay đã đủ cả 5 mục"}</h3>${lines.map(([a, b, c, ok, k]) => `<div class="md-l"><span><b>${a}</b><small>${b}</small></span><span class="${ok ? "pos" : k === "lock" || k === "late" ? "neg" : ""}">${c}${ok ? " ✓" : ""}</span></div>`).join("")}</section>`;
+  const over = `<section class="hn-card md-c md-all"><h3>${left ? `Còn ${left} mục chưa đủ` : "Hôm nay đã đủ cả 5 mục"}</h3>${lines.map(([a, b, c, ok, k]) => `<div class="md-l"><span><b>${a}</b><small>${b}</small></span><span class="${ok ? "pos" : k === "late" ? "neg" : ""}">${c}${ok ? " ✓" : ""}</span></div>`).join("")}</section>`;
   const html = mgr ? `<div class="md-nav"><button type="button" class="btn small" data-day="-1" aria-label="Ngày trước">‹</button><button type="button" class="btn small ghost" data-day="0">${D.d === D.today ? "Hôm nay" : dm(D.d)}</button><button type="button" class="btn small" data-day="1" aria-label="Ngày sau" ${D.d >= D.today ? "disabled" : ""}>›</button><button type="button" class="btn small" data-cfg="1">Cài đặt</button></div>
       <div class="md-g">${over}${rsList()}${D.days.map(dayCard).join("")}${regionCard()}</div>`
-    : `<div class="md-g">${mine.map(dayCard).join("")}${D.me ? runCard() : ""}${over}</div>`;
+    : `<div class="md-g">${debt}${D.debt.some((x) => x.t === "rs") ? runCard() + mine.map(dayCard).join("") : mine.map(dayCard).join("") + (D.me ? runCard() : "")}${over}</div>`;
   if (box._h === html) { hint(); return; }   // không vẽ lại ảnh khi không có gì đổi
   box._h = html; box.innerHTML = html;
-  const ph = {}; D.days.forEach((x) => { ph[`${x.kind}|${x.channel}`] = x.shots.map((y) => y.p); }); D.rs.forEach((r) => { ph["rs" + r.id] = r.photos; });
+  const ph = {}; const all = mgr ? D.days : [...mine, ...D.days]; all.forEach((x) => { ph[`${x.kind}|${x.channel}|${x.d}`] = x.shots.map((y) => y.p); }); D.rs.forEach((r) => { ph["rs" + r.id] = r.photos; });
   box.querySelectorAll("[data-ph]").forEach((el) => {
     const id = el.dataset.ph, l = ph[id] || []; fillPhotos(el, l);
-    const x = D.days.find((y) => `${y.kind}|${y.channel}` === id);
-    if (x && (mgr || state(x, now()).left)) l.forEach((p, i) => { const b = document.createElement("button"); b.type = "button"; b.className = "md-x"; b.dataset.rm = `${id}|${p}`; b.setAttribute("aria-label", `Bỏ ảnh ${i + 1}`); b.textContent = "×"; const a = el.children[i], w = document.createElement("span"); w.className = "md-w"; a.replaceWith(w); w.append(a, b); });
+    const x = all.find((y) => `${y.kind}|${y.channel}|${y.d}` === id), st = x && state(x, now());
+    if (x && (mgr || st.left || !st.ok)) l.forEach((p, i) => { const b = document.createElement("button"); b.type = "button"; b.className = "md-x"; b.dataset.rm = `${id}|${p}`; b.setAttribute("aria-label", `Bỏ ảnh ${i + 1}`); b.textContent = "×"; const a = el.children[i], w = document.createElement("span"); w.className = "md-w"; a.replaceWith(w); w.append(a, b); });
   });
   hint();
 }
 function hint() {
   const el = $("#mdHint"); if (!el) return;
-  const km = Number(String($("#mdKm").value).replace(",", ".")), min = Number(String($("#mdMin").value).replace(",", ".")), cur = D.rs.find((r) => r.staff === D.me && r.start_at && !r.done);
+  const km = Number(String($("#mdKm").value).replace(",", ".")), min = Number(String($("#mdMin").value).replace(",", ".")), cur = running(); if (!cur) return;
   draft = { ...(draft || {}), km: $("#mdKm").value, min: $("#mdMin").value };
   const bad = rsCheck({ km, min, real: (now() - Date.parse(cur.start_at)) / 6e4 }, D.rule);
   el.className = "md-hint " + (bad ? "neg" : "pos"); el.textContent = bad || (km > 0 && min > 0 ? `Tốc độ ${km1(speed(km, min))} km/h, đạt` : "");
@@ -146,12 +148,12 @@ async function locate() {
 async function change(e) {
   const a = e.target.closest("[data-add]"), p = e.target.closest("[data-pic]");
   if (a) {
-    const [kind, channel] = a.dataset.add.split("|"), fs = [...a.files].slice(0, 10); if (!fs.length) return;
+    const [kind, channel, dd] = a.dataset.add.split("|"), fs = [...a.files].slice(0, 10); if (!fs.length) return;
     // đọc ảnh ngay, trước khi vẽ lại trang: Android hay làm mất file tạm nếu để lâu
     const l = []; for (const f of fs) l.push({ h: await hash(f), b: await compress(f) });
     busy = a.dataset.add; draw();
     const shots = []; for (const x of l) shots.push({ p: await up(`${kind}-${channel}`, x.b), h: x.h });
-    const r = await rpc("media_add", { p_date: D.d, p_kind: kind, p_channel: channel, p_shots: shots }); busy = ""; toast(r.message, 4000); return load();
+    const r = await rpc("media_add", { p_date: dd, p_kind: kind, p_channel: channel, p_shots: shots }); busy = ""; toast(r.message, 4000); await load(); return sent();
   }
   if (p) {
     const f = p.files[0]; if (!f) return; const h = await hash(f), raw = await compress(f), old = f.lastModified && Date.now() - f.lastModified > 10 * 6e4;
@@ -160,6 +162,8 @@ async function change(e) {
   }
 }
 const send = async (dir) => ({ p: await up(dir, draft.blob), h: draft.h, old: draft.old, ...(draft.geo || {}) });
+
+const sent = () => { if (owes()) document.dispatchEvent(new Event("media:sent")); };
 
 // ---------- bấm ----------
 async function click(e) {
@@ -175,14 +179,10 @@ async function click(e) {
     if (draft?.k !== "route") return toast("Chọn ảnh quãng đường trước"); if (!draft.geo) return toast(draft.geoErr || "Chưa có vị trí", 5000);
     const km = Number(String(draft.km || "").replace(",", ".")), min = Number(String(draft.min || "").replace(",", ".")); if (!(km > 0) || !(min > 0)) return toast("Điền số km và số phút");
     const bad = rsCheck({ km, min, real: null }, D.rule); if (bad) return toast(bad, 4000);
-    busy = "rs"; draw(); const r = await rpc("rs_done", { p_id: Number(v), p_km: km, p_minutes: min, p_shot: await send("rs") }); draft = null; busy = ""; toast(r.message, 5000); return load();
+    busy = "rs"; draw(); const r = await rpc("rs_done", { p_id: Number(v), p_km: km, p_minutes: min, p_shot: await send("rs") }); draft = null; busy = ""; toast(r.message, 5000); await load(); return sent();
   }
   if ((v = q("drop"))) { const r = D.rs.find((x) => String(x.id) === v); if (!(await confirmBox("Bỏ lượt chạy này?", `${esc(shortName(r?.name))}, ảnh và số km của lượt sẽ mất.`, "Bỏ lượt", true))) return; await rpc("rs_drop", { p_id: Number(v) }); draft = null; toast("Đã bỏ lượt"); return load(); }
-  if ((v = q("rm"))) { e.preventDefault(); const [kind, channel, p] = v.split("|"); if (!(await confirmBox("Bỏ ảnh này?", "Ảnh sẽ không tính vào số bài nữa.", "Bỏ ảnh", true))) return; await rpc("media_drop", { p_date: D.d, p_kind: kind, p_channel: channel, p_path: p }); return load(); }
-  if ((v = q("open"))) {
-    const [kind, channel] = v.split("|"), f = await modal(`<h3>Mở nộp bù ${KIND[kind][0]} ${CH[channel]}</h3><form class="stack"><label>Mở trong<select name="m"><option value="30">30 phút</option><option value="60">1 giờ</option><option value="120">2 giờ</option></select></label><label>Lý do<input name="n" required minlength="3" maxlength="200" placeholder="Ví dụ: mất mạng, đi giao hàng"></label></form><p class="small muted">Bài nộp trong lúc mở bù vẫn ghi là nộp trễ.</p><div class="modal-actions"><button class="btn" data-v="cancel">Huỷ</button><button class="btn primary" data-v="submit">Mở nộp bù</button></div>`);
-    if (!f) return; const r = await rpc("media_open", { p_date: D.d, p_kind: kind, p_channel: channel, p_minutes: Number(f.m), p_note: f.n }); toast(r.message, 4000); return load();
-  }
+  if ((v = q("rm"))) { e.preventDefault(); const [kind, channel, dd, p] = v.split("|"); if (!(await confirmBox("Bỏ ảnh này?", "Ảnh sẽ không tính vào số bài nữa.", "Bỏ ảnh", true))) return; await rpc("media_drop", { p_date: dd, p_kind: kind, p_channel: channel, p_path: p }); return load(); }
   if ((v = q("swap"))) {
     const [kind, channel] = v.split("|"), x = D.days.find((y) => y.kind === kind && y.channel === channel), def = D.cfg.who?.[kind]?.[channel] || "";
     const f = await modal(`<h3>Đổi người ${KIND[kind][0]} ${CH[channel]}</h3><form class="stack"><label>Chỉ đổi cho ngày ${dm(D.d)}<select name="s">${staffOpts(x.staff, def ? `Người thường ngày: ${shortName(staffById(def)?.name)}` : "Chưa chọn")}</select></label></form><div class="modal-actions"><button class="btn" data-v="cancel">Huỷ</button><button class="btn primary" data-v="submit">Lưu</button></div>`);
@@ -197,7 +197,7 @@ async function cfg() {
   const f = await modal(`<h3>Cài đặt truyền thông</h3><form class="stack md-f">
     <h4>Người phụ trách</h4>${["mxh", "live"].map((k) => ["tz", "tgdd"].map((ch) => `<label>${KIND[k][0]} ${CH[ch]}<select name="${k}_${ch}">${staffOpts(w[k]?.[ch], "Chưa chọn")}</select></label>`).join("")).join("")}
     <h4>Số lượng và giờ hạn</h4><div class="fields">
-    <label>Bài MXH mỗi kênh<input name="mxh_min" type="number" min="1" max="10" value="${c.mxh_min}" required></label><label>Khoá MXH lúc<input name="mxh_hm" type="time" value="${c.mxh_hm}" required></label>
+    <label>Bài MXH mỗi kênh<input name="mxh_min" type="number" min="1" max="10" value="${c.mxh_min}" required></label><label>Hạn nộp MXH<input name="mxh_hm" type="time" value="${c.mxh_hm}" required></label>
     <label>Livestream mỗi kênh<input name="live_min" type="number" min="1" max="10" value="${c.live_min}" required></label><label>Hạn livestream<input name="live_hm" type="time" value="${c.live_hm}" required></label>
     <label>Số bạn chạy roadshow<input name="rs_people" type="number" min="1" max="30" value="${c.rs_people}" required></label><label>Tốc độ dưới (km/h)<input name="rs_max" type="number" min="1" max="60" value="${c.rs_max}" required></label>
     <label>Chạy trước<input name="rs_run_hm" type="time" value="${c.rs_run_hm}" required></label><label>Báo cáo trước<input name="rs_hm" type="time" value="${c.rs_hm}" required></label></div>

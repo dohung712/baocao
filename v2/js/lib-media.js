@@ -4,13 +4,10 @@ export const KIND = { mxh: ["Bài MXH", "bài đăng"], live: ["Livestream", "ph
 export const hm = (iso) => (iso ? new Date(Date.parse(iso) + 7 * 36e5).toISOString().slice(11, 16) : "");
 export const speed = (km, min) => (Number(km) > 0 && Number(min) > 0 ? Math.round((km / min) * 600) / 10 : 0);
 export const span = (ms) => { const m = Math.max(0, Math.floor(ms / 6e4)), h = Math.floor(m / 60); return h ? `${h} giờ${m % 60 ? ` ${m % 60} phút` : ""}` : `${m} phút`; };
-// Tình trạng 1 mục MXH / live tại lúc now (ms): ok đủ · open còn nộp được · lock đã khoá · late trễ vẫn nhận
+// Tình trạng 1 mục MXH / live tại lúc now (ms): ok đủ · open chưa tới hạn · late quá hạn, vẫn nộp được
 export function state(x, now) {
-  const due = Date.parse(x.due), ok = x.n >= x.min;
-  if (now < due) return { k: ok ? "ok" : "open", can: true, left: due - now, ok };
-  const reopen = x.open_until && Date.parse(x.open_until) > now;
-  if (x.kind === "mxh") return { k: ok ? "ok" : reopen ? "open" : "lock", can: !!reopen, left: reopen ? Date.parse(x.open_until) - now : 0, ok, reopen: !!reopen };
-  return { k: ok ? "ok" : "late", can: true, left: 0, ok };
+  const due = Date.parse(x.due), ok = x.n >= x.min || !!x.done_at;
+  return { k: ok ? "ok" : now < due ? "open" : "late", left: Math.max(0, due - now), ok };
 }
 // Gợi ý lỗi trước khi gửi (máy chủ vẫn kiểm lại)
 export function rsCheck({ km, min, real }, rule) {

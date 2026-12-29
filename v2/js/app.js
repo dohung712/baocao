@@ -12,6 +12,7 @@ import { initGuard } from "./guard.js";
 import { initSnap } from "./snap.js";
 import { applyLayout, initLayoutBtn } from "./layout.js";
 import { initLock, lockPage, lockText, myLock } from "./staff-lock.js";   // D154
+import { initGate, owes, release } from "./media-gate.js";   // D167
 import { initHide } from "./hidemode.js";
 import { initAvatars } from "./avatar.js";
 import { initTicker } from "./ticker.js";
@@ -198,6 +199,7 @@ function empTabbar(pages, on) {
 }
 
 async function go(id, params = {}) {
+  if (owes()) id = "media";   // D167 còn nợ báo cáo truyền thông
   const page = allowed().find((p) => p.id === id) || allowed()[0] || PAGES[0];
   if (page.id === "inpopup") { history_replace(current || "today"); location.href = "inpopup.html"; return; }   // D118: trả địa chỉ cũ trước khi đi, để nút Back về đúng trang
   if (cleanup) { try { cleanup(); } catch { /* bỏ qua */ } cleanup = null; }
@@ -218,6 +220,7 @@ async function go(id, params = {}) {
     guideTrack.visit(page.id);   // D16: bước nhập môn "mở trang …"
   } catch (e) {
     if (token !== navToken) return;
+    if (owes()) release();   // D167: không mở được chỗ nộp thì không giữ lại
     console.error(e);
     // vừa có bản mới (file cũ / mới lệch nhau) → tự tải lại trang 1 lần
     if (/dynamically imported module|Importing a module script|does not provide an export/i.test(String(e?.message))) {
@@ -306,7 +309,7 @@ async function enterApp() {
   if (S.user?.user_metadata?.must_change) setTimeout(() => setPassword(false, true), 300);
   const id = location.hash.slice(1).split("?")[0] || "today";
   go(id);
-  remind(); cleanGate(); initLock(() => go(current || "today"));
+  remind(); cleanGate(); initGate((p) => (p ? go(p) : renderNav())); initLock(() => go(current || "today"));
   setTimeout(() => guideTrack.start(go), 1500);   // D16: 🆕 Có gì mới (hiện lại tới khi bấm Đã hiểu)
 }
 

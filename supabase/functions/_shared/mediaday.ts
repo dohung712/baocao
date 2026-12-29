@@ -8,7 +8,7 @@ const m = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
 export const dm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 const people = (l: any[]) => new Set(l.map((r) => r.staff)).size;
 const lack = (f: Facts, kind: string) => f.days.filter((x) => x.kind === kind && x.n < x.min);
-const lackTxt = (l: any[]) => l.map((x) => `• ${KIND[x.kind]} ${CH[x.channel]}: ${x.n}/${x.min} (${esc(short(x.name)) || "chưa chọn người"})`);
+const lackTxt = (l: any[]) => l.map((x) => `• ${KIND[x.kind]} ${CH[x.channel]}: ${x.n}/${x.min} (${esc(short(x.name)) || "chưa chọn người"}${x.off ? ", hôm nay nghỉ" : ""})`);
 
 // Tới mốc nào trong ngày (cửa sổ 30 phút, mỗi mốc gửi 1 lần nhờ notify_log). to: "ql" = nhắn chủ quản, "nv" = đẩy cho người phụ trách
 export type Note = { key: string; to: "ql" | "nv"; text?: string; push?: { staff: string; title: string; body: string }[] };
@@ -16,16 +16,22 @@ export function notes(f: Facts, hm: string): Note[] {
   const c = f.cfg, now = m(hm), out: Note[] = [], at = (t: number) => now >= t && now < t + 30;
   const ran = people(f.rs), done = people(f.rs.filter((r) => r.done)), need = Number(c.rs_people), names = (l: any[]) => [...new Set(l.map((r) => esc(short(r.name))))].join(", ");
   const nv = (key: string, kind: string, hmDue: string) => {
-    const l = lack(f, kind).filter((x) => x.staff);
-    if (l.length) out.push({ key, to: "nv", push: l.map((x) => ({ staff: x.staff, title: `${KIND[kind]} ${CH[x.channel]}: còn thiếu ${x.min - x.n} ảnh`, body: `Hạn ${hmDue} hôm nay${kind === "mxh" ? ", quá giờ là khoá" : ""}. Bấm để nộp.` })) });
+    const l = lack(f, kind).filter((x) => x.staff && !x.off);
+    if (l.length) out.push({ key, to: "nv", push: l.map((x) => ({ staff: x.staff, title: `${KIND[kind]} ${CH[x.channel]}: còn thiếu ${x.min - x.n} ảnh`, body: now < m(hmDue) ? `Hạn ${hmDue} hôm nay. Quá giờ thì phải nộp xong mới dùng được chức năng khác.` : `Đã quá hạn ${hmDue}. Nộp đủ là dùng lại được các chức năng khác.` })) });
   };
+  if (at(9 * 60)) {   // sáng: người phụ trách hôm nay nghỉ thì nhắc đổi người
+    const l = f.days.filter((x) => x.off || !x.staff);
+    if (l.length) out.push({ key: "off", to: "ql", text: [`⚠️ <b>Truyền thông hôm nay cần đổi người</b> · ${dm(f.d)}`, ...l.map((x) => `• ${KIND[x.kind]} ${CH[x.channel]}: ${x.staff ? esc(short(x.name)) + " nghỉ hôm nay" : "chưa chọn người"}`)].join("\n") });
+  }
   if (at(m(c.mxh_hm) - 60) && now < m(c.mxh_hm)) nv("mxh60", "mxh", c.mxh_hm);
   if (at(m(c.mxh_hm) - 15) && now < m(c.mxh_hm)) nv("mxh15", "mxh", c.mxh_hm);
   if (at(m(c.live_hm) - 45) && now < m(c.live_hm)) nv("live45", "live", c.live_hm);
   if (at(m(c.mxh_hm))) {
+    nv("mxhqua", "mxh", c.mxh_hm);
     const l = lack(f, "mxh");
-    if (l.length) out.push({ key: "mxh", to: "ql", text: [`⚠️ <b>Chưa đủ bài MXH lúc ${c.mxh_hm}</b> · ${dm(f.d)}`, ...lackTxt(l), "", "Tool đã khoá nộp. Vào Truyền thông để mở nộp bù nếu bạn đồng ý.", ran < need ? `Roadshow: ${ran}/${need} bạn đã chạy.` : ""].filter((x, i, a) => x || i < a.length - 1).join("\n") });
+    if (l.length) out.push({ key: "mxh", to: "ql", text: [`⚠️ <b>Chưa đủ bài MXH lúc ${c.mxh_hm}</b> · ${dm(f.d)}`, ...lackTxt(l), "", "Người phụ trách phải nộp đủ mới dùng được chức năng khác. Bạn đổi người hoặc nộp hộ ở tab Truyền thông.", ran < need ? `Roadshow: ${ran}/${need} bạn đã chạy.` : ""].filter((x, i, a) => x || i < a.length - 1).join("\n") });
   }
+  if (at(m(c.live_hm))) nv("livequa", "live", c.live_hm);
   if (at(m(c.rs_run_hm)) && ran < need) out.push({ key: "rsrun", to: "ql", text: `⚠️ <b>Roadshow mới có ${ran}/${need} bạn chạy</b> trước ${c.rs_run_hm} · ${dm(f.d)}${ran ? `\nĐã chạy: ${names(f.rs)}` : ""}` });
   if (at(m(c.rs_hm))) {
     const wait = f.rs.filter((r) => !r.done), lv = m(c.live_hm) <= m(c.rs_hm) ? lack(f, "live") : [];

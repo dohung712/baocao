@@ -1,6 +1,7 @@
 -- D167 (29/12/2026, chủ quản) Tab Truyền thông: báo cáo hằng ngày bằng ảnh.
 --  • MXH + livestream: mỗi kênh (tz = Topzone, tgdd = TGDĐ) 1 dòng / ngày ở media_days, mỗi ảnh = 1 bài / 1 phiên. Người phụ trách do quản lý chọn.
---    MXH quá giờ hạn thì máy chủ khoá, chỉ quản lý mở bù (open_until) hoặc nộp hộ. Livestream trễ vẫn nhận, ghi trễ.
+--    Quá giờ hạn vẫn nộp được (ghi trễ), nhưng còn nợ thì người phụ trách chưa dùng được chức năng khác, qua ngày vẫn còn nợ (_media_debt). Không có nút bỏ qua;
+--    quản lý đổi người hoặc nộp hộ được. Hôm người phụ trách nghỉ ca thì không tính nợ, tool nhắc quản lý từ sáng để đổi người.
 --  • Roadshow: dùng lại bảng roadshow (source = 'TT'), 2 ảnh kèm vị trí: trước khi chạy (rs_go) và quãng đường (rs_done).
 --    Giờ bắt đầu / kết thúc là giờ máy chủ nên không khai được "đã chạy 30 phút" khi mới bấm vài phút.
 --  • media_region: ngày nào đã chép số + ảnh gì lên bảng của Vùng (Edge Function "media"). Mã bảng, thư mục nằm ở media_cfg, KHÔNG ghi trong mã nguồn.
@@ -17,7 +18,6 @@ create table if not exists public.media_days (
   staff_id text references public.staff(id) on update cascade on delete set null,   -- đổi người riêng ngày này; null = theo media_cfg
   shots jsonb not null default '[]'::jsonb,                                          -- [{p, h, at, by}]
   done_at timestamptz, late boolean not null default false,
-  open_until timestamptz, open_by text, open_note text not null default '',
   updated_by text, updated_at timestamptz not null default now(), primary key (d, kind, channel));
 create table if not exists public.media_region (
   d date primary key, sent jsonb not null default '{}'::jsonb, files jsonb not null default '{}'::jsonb,
@@ -65,14 +65,45 @@ begin
   return jsonb_build_object('lat', round(la, 6), 'lng', round(ln, 6), 'acc', round(least(coalesce((p ->> 'acc')::numeric, 0), 99999)), 'old', coalesce((p ->> 'old')::boolean, false));
 end $$;
 
+-- Hôm đó người này nghỉ (lịch ca ghi không có ca; chưa có lịch ca thì xem đăng ký OFF)
+create or replace function public._media_off(p_staff text, p_d date) returns boolean language sql stable security definer set search_path = '' as $$
+  select coalesce((select cardinality(slots) = 0 from public.shifts where staff_id = p_staff and d = p_d), exists (select 1 from public.busy where staff_id = p_staff and busy_date = p_d and type = 'OFF'))
+$$;
+-- Báo cáo quá giờ còn nợ của 1 nhân viên, từ ngày bắt đầu (cfg.from) tới giờ. Chưa đặt ngày bắt đầu thì không ai nợ.
+--   Bị quản lý khoá phần Công việc (D154) thì không tính, vì lúc đó cũng không nộp được.
+create or replace function public._media_debt(p_staff text) returns jsonb language sql stable security definer set search_path = '' as $$
+  with c as (select public._media_cfg() cfg)
+  select case when p_staff is null or nullif(c.cfg ->> 'from', '') is null or public._locked(p_staff, 'jobs') then '[]'::jsonb else coalesce((
+    select jsonb_agg(z.o order by z.d, z.k) from (
+      select g.d::date d, k.kind || k.ch k, jsonb_build_object('t', 'day', 'd', g.d::date, 'kind', k.kind, 'channel', k.ch, 'staff', p_staff, 'n', coalesce(jsonb_array_length(x.shots), 0), 'min', (c.cfg ->> (k.kind || '_min'))::int,
+          'shots', coalesce(x.shots, '[]'::jsonb), 'due', public._media_due(g.d::date, k.kind || '_hm'), 'late', false) o
+        from generate_series((c.cfg ->> 'from')::date::timestamp, public.vn_today()::timestamp, interval '1 day') g(d)
+        cross join (values ('mxh', 'tz'), ('mxh', 'tgdd'), ('live', 'tz'), ('live', 'tgdd')) k(kind, ch)
+        left join public.media_days x on x.d = g.d::date and x.kind = k.kind and x.channel = k.ch
+        where coalesce(x.staff_id, nullif(c.cfg #>> array['who', k.kind, k.ch], '')) = p_staff and x.done_at is null and coalesce(jsonb_array_length(x.shots), 0) < (c.cfg ->> (k.kind || '_min'))::int
+          and now() >= public._media_due(g.d::date, k.kind || '_hm') and not public._media_off(p_staff, g.d::date)
+      union all
+      select r.rs_date, 'rs', jsonb_build_object('t', 'rs', 'd', r.rs_date, 'id', r.id, 'staff', r.staff_id, 'channel', r.channel, 'start_at', r.start_at, 'time', r.rs_time, 'shots', r.shots, 'photos', to_jsonb(r.photos), 'done', false, 'due', public._media_due(r.rs_date, 'rs_hm'))
+        from public.roadshow r where r.staff_id = p_staff and r.start_at is not null and r.report_date is null and r.rs_date >= (c.cfg ->> 'from')::date and now() >= public._media_due(r.rs_date, 'rs_hm')) z), '[]'::jsonb) end from c
+$$;
+-- Màn chặn hỏi: còn nợ gì, và giờ hạn kế tiếp hôm nay để tự kiểm lại đúng lúc
+create or replace function public.media_debt() returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare m public.memberships; c jsonb := public._media_cfg();
+begin
+  m := public._require_member();
+  if m.role <> 'employee' then return '{"n":0}'::jsonb; end if;
+  return jsonb_build_object('n', jsonb_array_length(public._media_debt(m.staff_id)), 'now', now(),
+    'next', (select min(t) from unnest(array[public._media_due(public.vn_today(), 'mxh_hm'), public._media_due(public.vn_today(), 'live_hm'), public._media_due(public.vn_today(), 'rs_hm')]) t where t > now()));
+end $$;
+
 -- Cả ngày cho trang Truyền thông. NV: trạng thái chung + ảnh của mình; quản lý: đủ ảnh, vị trí, phần Vùng
 create or replace function public.media_day(p_date date default null) returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare m public.memberships; d0 date := coalesce(p_date, public.vn_today()); c jsonb := public._media_cfg(); mgr boolean; v_days jsonb; v_rs jsonb; v_rg jsonb;
 begin
   m := public._require_member(); mgr := m.role in ('owner', 'manager');
-  select jsonb_agg(jsonb_build_object('kind', k.kind, 'channel', k.ch, 'staff', w.s, 'name', (select name from public.staff where id = w.s), 'swap', x.staff_id is not null,
-      'n', coalesce(jsonb_array_length(x.shots), 0), 'shots', case when mgr or w.s = m.staff_id then coalesce(x.shots, '[]'::jsonb) else '[]'::jsonb end,
-      'done_at', x.done_at, 'late', coalesce(x.late, false), 'open_until', x.open_until, 'open_note', case when mgr then x.open_note end,
+  select jsonb_agg(jsonb_build_object('kind', k.kind, 'channel', k.ch, 'staff', w.s, 'name', (select name from public.staff where id = w.s), 'swap', x.staff_id is not null and d0 = public.vn_today(),
+      'd', d0, 'off', public._media_off(w.s, d0), 'n', coalesce(jsonb_array_length(x.shots), 0), 'shots', case when mgr or w.s = m.staff_id then coalesce(x.shots, '[]'::jsonb) else '[]'::jsonb end,
+      'done_at', x.done_at, 'late', coalesce(x.late, false),
       'due', public._media_due(d0, k.kind || '_hm'), 'min', (c ->> (k.kind || '_min'))::int) order by k.o)
     into v_days
     from (values ('mxh', 'tz', 1), ('mxh', 'tgdd', 2), ('live', 'tz', 3), ('live', 'tgdd', 4)) k(kind, ch, o)
@@ -86,7 +117,7 @@ begin
   if mgr then select to_jsonb(g) - 'busy_until' - 'files' || jsonb_build_object('files', (select count(*) from jsonb_object_keys(g.files))) into v_rg from public.media_region g where g.d = d0; end if;
   return jsonb_build_object('d', d0, 'today', public.vn_today(), 'now', now(), 'mgr', mgr, 'me', m.staff_id,
     'rule', (c - 'who' - 'region') || jsonb_build_object('rs_km', public.setting_num('RS_MIN_KM', 5), 'rs_min', public.setting_num('RS_MIN_MIN', 30)),
-    'cfg', case when mgr then c end, 'days', v_days, 'rs', v_rs, 'region', v_rg);
+    'cfg', case when mgr then c end, 'days', v_days, 'rs', v_rs, 'region', v_rg, 'debt', case when mgr then '[]'::jsonb else public._media_debt(m.staff_id) end);
 end $$;
 
 -- Thêm ảnh bài đăng / phiên live
@@ -96,16 +127,13 @@ begin
   m := public._require_member(); mgr := m.role in ('owner', 'manager');
   if p_kind not in ('mxh', 'live') or p_channel not in ('tz', 'tgdd') then raise exception 'Mục báo cáo không hợp lệ.'; end if;
   if jsonb_typeof(p_shots) is distinct from 'array' or jsonb_array_length(p_shots) not between 1 and 10 then raise exception 'Chọn từ 1 đến 10 ảnh.'; end if;
-  if p_date > public.vn_today() or (not mgr and p_date <> public.vn_today()) then raise exception 'Chỉ báo cáo được cho hôm nay.'; end if;
-  if mgr then m := public._manager_scope(null, p_date); end if;
+  if p_date > public.vn_today() then raise exception 'Chưa tới ngày này.'; end if;
+  if not mgr and p_date < public.vn_today() and not public._media_debt(m.staff_id) @> jsonb_build_array(jsonb_build_object('t', 'day', 'd', p_date, 'kind', p_kind, 'channel', p_channel)) then raise exception 'Chỉ báo cáo được cho hôm nay hoặc ngày còn nợ.'; end if;
   insert into public.media_days(d, kind, channel) values (p_date, p_kind, p_channel) on conflict do nothing;
   select * into x from public.media_days where d = p_date and kind = p_kind and channel = p_channel for update;
   who := public._media_who(p_date, p_kind, p_channel);
   if not mgr and who is distinct from m.staff_id then raise exception 'Mục này do % phụ trách. Cần làm thay thì nhờ quản lý đổi người.', coalesce((select name from public.staff where id = who), 'người khác'); end if;
   v_due := public._media_due(p_date, p_kind || '_hm'); v_min := (public._media_cfg() ->> (p_kind || '_min'))::int; v_late := now() >= v_due;
-  if p_kind = 'mxh' and v_late and not mgr and coalesce(x.open_until, '-infinity') <= now() then
-    raise exception 'Đã khoá lúc %. Nhờ quản lý mở nộp bù.', to_char(v_due at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI');
-  end if;
   if jsonb_array_length(x.shots) + jsonb_array_length(p_shots) > 20 then raise exception 'Mỗi mục tối đa 20 ảnh một ngày.'; end if;
   for s in select value from jsonb_array_elements(p_shots) loop
     if v_new @> jsonb_build_array(jsonb_build_object('h', s ->> 'h')) then raise exception 'Có 2 ảnh giống nhau, bỏ bớt 1 ảnh.'; end if;
@@ -120,16 +148,15 @@ begin
     case when jsonb_array_length(x.shots) >= v_min then format('Đủ %s/%s, đã báo cáo xong', jsonb_array_length(x.shots), v_min) else format('Đã nhận %s/%s, còn thiếu %s', jsonb_array_length(x.shots), v_min, v_min - jsonb_array_length(x.shots)) end);
 end $$;
 
--- Bỏ 1 ảnh gửi nhầm (NV: trước giờ hạn; quản lý: lúc nào cũng được)
+-- Bỏ 1 ảnh gửi nhầm (NV: trước giờ hạn, hoặc khi mục đó chưa đủ; quản lý: lúc nào cũng được)
 create or replace function public.media_drop(p_date date, p_kind text, p_channel text, p_path text) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare m public.memberships; x public.media_days; mgr boolean; v jsonb;
 begin
   m := public._require_member(); mgr := m.role in ('owner', 'manager');
-  if mgr then m := public._manager_scope(null, p_date); end if;
   select * into x from public.media_days where d = p_date and kind = p_kind and channel = p_channel for update;
   if x.d is null then raise exception 'Không tìm thấy ảnh.'; end if;
-  if not mgr and (public._media_who(p_date, p_kind, p_channel) is distinct from m.staff_id or p_date <> public.vn_today()) then raise exception 'Bạn không bỏ được ảnh này.'; end if;
-  if not mgr and now() >= public._media_due(p_date, p_kind || '_hm') then raise exception 'Đã qua giờ hạn, nhờ quản lý bỏ ảnh.'; end if;
+  if not mgr and (public._media_who(p_date, p_kind, p_channel) is distinct from m.staff_id or p_date > public.vn_today()) then raise exception 'Bạn không bỏ được ảnh này.'; end if;
+  if not mgr and x.done_at is not null and now() >= public._media_due(p_date, p_kind || '_hm') then raise exception 'Đã qua giờ hạn, nhờ quản lý bỏ ảnh.'; end if;
   select coalesce(jsonb_agg(s order by o), '[]'::jsonb) into v from jsonb_array_elements(x.shots) with ordinality t(s, o) where s ->> 'p' <> p_path;
   update public.media_days set shots = v, updated_by = m.email, updated_at = now(),
     done_at = case when jsonb_array_length(v) >= (public._media_cfg() ->> (p_kind || '_min'))::int then done_at end,
@@ -138,24 +165,11 @@ begin
   return jsonb_build_object('status', 'success', 'n', jsonb_array_length(v));
 end $$;
 
--- Quản lý: mở nộp bù tới giờ p_until, hoặc đổi người riêng 1 ngày (p_staff = '' → trả về người mặc định)
-create or replace function public.media_open(p_date date, p_kind text, p_channel text, p_minutes int, p_note text) returns jsonb language plpgsql security definer set search_path = '' as $$
-declare m public.memberships; v timestamptz;
-begin
-  m := public._manager_scope(null, p_date);
-  if p_date <> public.vn_today() then raise exception 'Chỉ mở bù được cho hôm nay. Ngày khác thì quản lý nộp hộ.'; end if;
-  if coalesce(p_minutes, 0) not between 5 and 300 then raise exception 'Mở từ 5 đến 300 phút.'; end if;
-  if length(btrim(coalesce(p_note, ''))) < 3 then raise exception 'Ghi lý do mở bù.'; end if;
-  v := now() + p_minutes * interval '1 minute';
-  insert into public.media_days(d, kind, channel, open_until, open_by, open_note, updated_by) values (p_date, p_kind, p_channel, v, m.email, left(btrim(p_note), 200), m.email)
-    on conflict (d, kind, channel) do update set open_until = excluded.open_until, open_by = excluded.open_by, open_note = excluded.open_note, updated_by = excluded.updated_by, updated_at = now();
-  insert into public.audit_log(actor, action, target, details) values (m.email, 'MEDIA_OPEN', p_kind || ':' || p_channel, jsonb_build_object('date', p_date, 'until', v, 'note', left(btrim(p_note), 200)));
-  return jsonb_build_object('status', 'success', 'message', 'Đã mở nộp bù tới ' || to_char(v at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI'));
-end $$;
+-- Quản lý: đổi người riêng 1 ngày, cả ngày cũ còn nợ (p_staff = '' → trả về người mặc định). Ngày đã khoá sổ vẫn đổi được, không thì nợ cũ không gỡ được
 create or replace function public.media_swap(p_date date, p_kind text, p_channel text, p_staff text) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare m public.memberships; v text := nullif(p_staff, '');
 begin
-  m := public._manager_scope(v, p_date);
+  m := public._manager_scope(v, null);
   insert into public.media_days(d, kind, channel, staff_id, updated_by) values (p_date, p_kind, p_channel, v, m.email)
     on conflict (d, kind, channel) do update set staff_id = excluded.staff_id, updated_by = excluded.updated_by, updated_at = now();
   insert into public.audit_log(actor, action, target, details) values (m.email, 'MEDIA_SWAP', p_kind || ':' || p_channel, jsonb_build_object('date', p_date, 'staff', v));
@@ -176,6 +190,14 @@ begin
     if coalesce(r ->> 'sheet', '') !~ '^[A-Za-z0-9_-]{20,}$' or coalesce(r ->> 'tab', '') = '' or coalesce(r ->> 'store', '') = '' then raise exception 'Thiếu link bảng, tên tab hoặc mã siêu thị của Vùng.'; end if;
     if nullif(r ->> 'from', '')::date > nullif(r ->> 'to', '')::date then raise exception 'Ngày kết thúc trước ngày bắt đầu.'; end if;
   end if;
+  -- đổi người phụ trách chỉ tính từ hôm nay: chốt tên người cũ vào các ngày đã qua, để nợ cũ không chuyển sang người mới
+  if nullif(o ->> 'from', '') is not null then
+    insert into public.media_days(d, kind, channel, staff_id, updated_by)
+      select g.d::date, k.kind, k.ch, w.s, 'chot-nguoi' from generate_series((o ->> 'from')::date::timestamp, (public.vn_today() - 1)::timestamp, interval '1 day') g(d)
+        cross join (values ('mxh', 'tz'), ('mxh', 'tgdd'), ('live', 'tz'), ('live', 'tgdd')) k(kind, ch) cross join lateral (select nullif(o #>> array['who', k.kind, k.ch], '') s) w
+        where w.s is not null and w.s is distinct from nullif(p #>> array['who', k.kind, k.ch], '')
+      on conflict (d, kind, channel) do update set staff_id = coalesce(public.media_days.staff_id, excluded.staff_id);
+  end if;
   update public.media_cfg set cfg = o || (p - 'rs_km' - 'rs_min'), updated_by = m.email, updated_at = now() where id = 1;
   insert into public.audit_log(actor, action, target, details) values (m.email, 'MEDIA_CFG', '1', p - 'region');
   return jsonb_build_object('status', 'success', 'message', 'Đã lưu cài đặt');
@@ -188,7 +210,7 @@ begin
   m := public._member_for_staff(p_staff); mgr := m.role in ('owner', 'manager');
   if p_channel not in ('tz', 'tgdd') then raise exception 'Chọn chạy cho TGDĐ hay Topzone.'; end if;
   perform 1 from public.staff where id = p_staff for update;
-  if exists (select 1 from public.roadshow where rs_date = d0 and staff_id = p_staff and start_at is not null and report_date is null) then raise exception 'Bạn đang có 1 lượt chưa báo cáo xong.'; end if;
+  if exists (select 1 from public.roadshow where rs_date >= d0 - 30 and staff_id = p_staff and start_at is not null and report_date is null) then raise exception 'Bạn đang có 1 lượt chưa báo cáo xong.'; end if;
   s := public._media_shot(p_shot, 'before') || public._media_geo(p_shot, not mgr);
   select * into r from public.roadshow where rs_date = d0 and staff_id = p_staff and report_date is null and start_at is null order by rs_time limit 1 for update;
   if r.id is null then
@@ -209,7 +231,6 @@ begin
   if r.id is null or r.start_at is null then raise exception 'Không tìm thấy lượt chạy.'; end if;
   m := public._member_for_staff(r.staff_id); mgr := m.role in ('owner', 'manager');
   if r.report_date is not null then raise exception 'Lượt này đã báo cáo xong.'; end if;
-  if not mgr and r.rs_date <> public.vn_today() then raise exception 'Lượt của ngày trước, nhờ quản lý xử lý.'; end if;
   if coalesce(p_km, 0) < v_km or p_km > 60 then raise exception 'Quãng đường tối thiểu % km.', v_km; end if;
   if coalesce(p_minutes, 0) < v_min or p_minutes > 600 then raise exception 'Thời gian chạy tối thiểu % phút.', v_min; end if;
   v_v := round(p_km / p_minutes * 60, 1);
@@ -228,6 +249,7 @@ begin
   if r.id is null then raise exception 'Không tìm thấy lượt chạy.'; end if;
   m := public._member_for_staff(r.staff_id); mgr := m.role in ('owner', 'manager');
   if not mgr and r.report_date is not null then raise exception 'Đã báo cáo xong, nhờ quản lý bỏ lượt.'; end if;
+  if not mgr and now() >= public._media_due(r.rs_date, 'rs_hm') then raise exception 'Đã qua giờ báo cáo, nhờ quản lý bỏ lượt.'; end if;
   if r.source = 'TT' then delete from public.roadshow where id = r.id;
   else update public.roadshow set start_at = null, done_at = null, shots = '[]', photos = '{}', km = null, minutes = null, report_date = null, report_time = null where id = r.id; end if;
   insert into public.audit_log(actor, action, target, details) values (m.email, 'RS_DROP', r.staff_id, jsonb_build_object('date', r.rs_date, 'time', r.rs_time));
@@ -286,10 +308,30 @@ language sql immutable set search_path = '' as $$
   end;
 $$;
 
+-- Còn nợ báo cáo truyền thông thì máy chủ cũng không nhận các phần nộp khác (màn chặn nằm ở media-gate.js; đây là lớp sau, cho máy còn chạy code cũ).
+--   Chỉ chặn hàm GHI trong danh sách; phần xem, đăng ký vệ sinh, nộp truyền thông không bao giờ bị chặn. Lỗi khi kiểm thì cho qua.
+create or replace function public._lock_req() returns void
+language plpgsql stable security definer set search_path = '' as $$
+declare f text; a text; hit boolean := false; owe boolean := false; m public.memberships;
+begin
+  begin   -- lỗi khi kiểm tra không được làm sập cả tool
+    f := substring(coalesce(current_setting('request.path', true), '') from '/rpc/([A-Za-z0-9_]+)$');
+    a := public._lock_area(f);
+    if a is null then return; end if;
+    hit := public._lock_has(a);
+    if not hit and f in ('job_submit', 'combo_submit', 'submit_daily_report', 'day_commit_save', 'day_commit_report', 'commit_save', 'commit_report', 'pg_report_save', 'save_media', 'flyer_report', 'busy_set', 'busy_register', 'pg_week_save') then
+      select * into m from public.app_member();
+      owe := m.role = 'employee' and jsonb_array_length(public._media_debt(m.staff_id)) > 0;
+    end if;
+  exception when others then return; end;
+  if hit then raise exception 'Quản lý đang tạm khoá phần "%" của bạn. Cần dùng thì liên hệ quản lý.', public._lock_name(a); end if;
+  if owe then raise exception 'Bạn còn báo cáo truyền thông quá giờ. Mở tab Truyền thông nộp đủ rồi làm tiếp.'; end if;
+end $$;
+
 -- Edge Function "media": số + ảnh của kênh TGDĐ để chép sang bảng Vùng, và khoá chống 2 lượt chép cùng lúc
 create or replace function public.media_facts(p_date date) returns jsonb language sql stable security definer set search_path = '' as $$
   select jsonb_build_object('d', p_date, 'cfg', public._media_cfg(),
-    'days', (select jsonb_agg(jsonb_build_object('kind', k.kind, 'channel', k.ch, 'staff', w.s, 'name', (select name from public.staff where id = w.s),
+    'days', (select jsonb_agg(jsonb_build_object('kind', k.kind, 'channel', k.ch, 'staff', w.s, 'name', (select name from public.staff where id = w.s), 'off', public._media_off(w.s, p_date),
         'n', coalesce(jsonb_array_length(x.shots), 0), 'shots', coalesce(x.shots, '[]'::jsonb), 'min', (public._media_cfg() ->> (k.kind || '_min'))::int) order by k.o)
       from (values ('mxh', 'tz', 1), ('mxh', 'tgdd', 2), ('live', 'tz', 3), ('live', 'tgdd', 4)) k(kind, ch, o)
       left join public.media_days x on x.d = p_date and x.kind = k.kind and x.channel = k.ch cross join lateral (select public._media_who(p_date, k.kind, k.ch) s) w),
@@ -305,9 +347,9 @@ begin
 end $$;
 
 do $$ declare f regprocedure; begin
-  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('_media_cfg', '_media_who', '_media_due', '_media_dup', '_media_shot', '_media_geo', 'media_facts', 'media_region_lock') loop
+  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('_media_cfg', '_media_who', '_media_due', '_media_dup', '_media_shot', '_media_geo', 'media_facts', 'media_region_lock', '_media_off', '_media_debt') loop
     execute format('revoke execute on function %s from public, anon, authenticated', f); execute format('grant execute on function %s to service_role', f); end loop;
-  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('media_day', 'media_add', 'media_drop', 'media_open', 'media_swap', 'media_cfg_save', 'rs_go', 'rs_done', 'rs_drop') loop
+  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('media_day', 'media_add', 'media_drop', 'media_debt', 'media_swap', 'media_cfg_save', 'rs_go', 'rs_done', 'rs_drop') loop
     execute format('revoke execute on function %s from public, anon', f); execute format('grant execute on function %s to authenticated', f); end loop;
 end $$;
 do $$ begin
@@ -321,11 +363,11 @@ do $outer$
 begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') and exists (select 1 from pg_extension where extname = 'pg_net') then
     if exists (select 1 from cron.job where jobname = 'thidua-media') then perform cron.unschedule('thidua-media'); end if;
-    perform cron.schedule('thidua-media', '*/5 7-15 * * *', $cron$
+    perform cron.schedule('thidua-media', '*/5 2-15 * * *', $cron$
       select net.http_post(
         url := 'https://iauxgnnybhzqeirnqaen.supabase.co/functions/v1/media',
         headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', (select value from public.private_settings where key = 'CRON_SECRET')),
         body := '{"mode":"tick"}'::jsonb, timeout_milliseconds := 20000)
-    $cron$);   -- 14:00 đến 22:55 giờ Việt Nam
+    $cron$);   -- 9:00 đến 22:55 giờ Việt Nam
   end if;
 end $outer$;
