@@ -20,9 +20,9 @@ export async function check(soft = false) {
   try {
     const r = await rpc("media_debt"), was = on;
     clearTimeout(timer);
-    if (r?.n > 0) { if (!was) { if (soft) toast("Đã quá giờ báo cáo truyền thông. Làm xong việc đang mở rồi nộp nhé.", 8000); enter(soft); } }
+    if (r?.n > 0) { if (!was) { if (soft) toast("Đã quá giờ báo cáo truyền thông. Làm xong việc đang mở rồi mở tab Truyền thông nhé.", 8000); enter(soft); } }
     else {
-      if (was) { release(); open?.(null); toast("Đã nộp đủ, các chức năng khác dùng lại được rồi", 5000); }
+      if (was) { release(); open?.(null); toast("Đã xong, các chức năng khác dùng lại được rồi", 5000); }
       if (r?.next) timer = setTimeout(() => check(true), Math.min(Date.parse(r.next) - Date.parse(r.now) + 3000, 2e9));
     }
   } catch { /* mất mạng: thử lại lần sau */ } finally { busy = false; }

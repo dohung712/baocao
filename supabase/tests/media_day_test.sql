@@ -10,7 +10,7 @@ select set_config('app.claim_admin', '1', true) \g /dev/null
 insert into public.memberships(email, role, staff_id, stores, active) values ('md1@x.vn', 'employee', 'md1', '{Topzone}', true), ('md2@x.vn', 'employee', 'md2', '{TGDĐ}', true), ('md3@x.vn', 'employee', 'md3', '{TGDĐ}', true), ('md9@x.vn', 'owner', null, '{}', true);
 do $$ declare t date := public.vn_today(); c jsonb; r jsonb; i bigint; begin
   perform pg_temp.as_user('md9@x.vn');
-  c := public._media_cfg() || '{"mxh_hm":"23:59","who":{"mxh":{"tz":"md1","tgdd":"md2"},"live":{"tz":"md1","tgdd":"md2"}}}';
+  c := public._media_cfg() || '{"mxh_hm":"23:59","rs_hm":"23:59","who":{"mxh":{"tz":"md1","tgdd":"md2"},"live":{"tz":"md1","tgdd":"md2"}}}';
   perform public.media_cfg_save(c);
   perform pg_temp.as_user('md1@x.vn');
   perform pg_temp.err(format('select public.media_cfg_save(%L)', c), 'Chỉ quản lý%');
@@ -99,6 +99,45 @@ do $$ declare t date := public.vn_today(); c jsonb; r jsonb; i bigint; begin
   perform pg_temp.ok((public.rs_go('md1', 'tz', pg_temp.sh(40, true)) ->> 'id')::bigint = i, 'dùng lại lượt đăng ký');
   update public.roadshow set start_at = now() - interval '40 minutes' where id = i; perform public.rs_done(i, 7, 38, pg_temp.sh(41, true));
   perform pg_temp.ok((select status = 'done' from public.jobs where src = 'rs:' || i), 'thẻ việc xong');
+  -- Dời lịch roadshow: đi ca, chưa chạy, hôm đó dưới 4 bạn → phải chọn giờ chạy bù
+  delete from public.roadshow; delete from public.shifts where staff_id like 'md%'; delete from public.shifts where d >= t - 1;
+  insert into public.media_days(d, kind, channel, staff_id, done_at) select t - g, k1, c1, 'md1', now() from generate_series(0, 1) g, unnest('{mxh,live}'::text[]) k1, unnest('{tz,tgdd}'::text[]) c1 on conflict (d, kind, channel) do update set done_at = now();
+  update public.media_cfg set cfg = cfg || jsonb_build_object('rs_hm', '23:59', 'from', t - 1);
+  insert into public.shifts(staff_id, d, slots) values ('md1', t - 1, '{1,2,3}'), ('md3', t - 1, '{}');
+  perform pg_temp.ok(public._media_debt('md1') @> jsonb_build_array(jsonb_build_object('t', 'move', 'd', t - 1)) and public._media_debt('md3') = '[]' and public._media_debt('md2') = '[]', 'đi ca thì nợ, nghỉ ca hoặc không có lịch thì không');
+  update public.media_cfg set cfg = cfg || '{"rs_people":1}'; insert into public.roadshow(rs_date, staff_id, rs_time, source, start_at, report_date) values (t - 1, 'md2', '15:15', 'TT', now(), t - 1);
+  perform pg_temp.ok(public._media_debt('md1') = '[]', 'đủ người thì không ai phải dời');
+  update public.media_cfg set cfg = cfg || '{"rs_people":2}'; perform pg_temp.ok(jsonb_array_length(public._media_debt('md1')) = 1 and public._media_debt('md2') = '[]', 'bạn đã chạy không bị');
+  -- làm 7,5 tiếng: chỉ ngoài ca; 9 tiếng: cả trong ca; ngày chưa có lịch không hiện
+  insert into public.shifts(staff_id, d, slots) values ('md1', t + 1, '{1,2,3}'), ('md1', t + 2, '{2,3,4}'), ('md1', t + 4, '{}');
+  insert into public.pg_schedule(staff_id, d, ranges) values ('md1', t + 3, '[["13:30","21:00"]]'); insert into public.shifts(staff_id, d, slots) values ('md1', t + 3, '{3,4,5}') on conflict (staff_id, d) do update set slots = excluded.slots;
+  perform pg_temp.ok((public._rs_day('md1', t + 1) ->> 'hours')::numeric = 7.5 and public._rs_day('md1', t + 1) ->> 'inside' = 'false', '7,5 tiếng');
+  perform pg_temp.ok(public._rs_day('md1', t + 1) -> 'times' = '["06:00","06:30","15:00","15:30","16:00","16:30","17:00","17:30","18:00"]', '7,5 tiếng chỉ ngoài ca, trừ cả lúc chạy');
+  perform pg_temp.ok(public._rs_day('md1', t + 2) ->> 'inside' = 'true' and jsonb_array_length(public._rs_day('md1', t + 2) -> 'times') = 17, '9 tiếng chọn được trong ca');
+  perform pg_temp.ok(jsonb_array_length(public._rs_day('md1', t + 3) -> 'times') = 10, 'theo giờ riêng: chỉ buổi sáng');
+  perform pg_temp.ok((select count(*) = 4 and bool_and((x ->> 'known')::boolean) from jsonb_array_elements(public._rs_days('md1')) x), 'chỉ ngày đã có lịch ca');
+  perform pg_temp.ok(jsonb_array_length(public._rs_days('md2')) >= 6, 'chưa có lịch ca nào thì vẫn chọn được, không kẹt');
+  perform pg_temp.as_user('md1@x.vn');
+  perform pg_temp.err(format('select public.rs_shift(''md1'', %L, %L, ''09:00'')', t - 1, t + 1), 'Giờ này không chọn được%7,6%');
+  perform pg_temp.err(format('select public.rs_shift(''md1'', %L, %L, ''15:00'')', t - 1, t + 5), 'Giờ này không chọn được%');
+  perform pg_temp.err(format('select public.rs_shift(''md2'', %L, %L, ''15:00'')', t - 1, t + 1), 'Bạn không thao tác%');
+  perform pg_temp.err(format('select public.rs_shift(''md1'', %L, %L, ''15:00'')', t - 9, t + 1), 'Ngày này bạn không%');
+  perform public.rs_shift('md1', t - 1, t + 1, '15:30');
+  perform pg_temp.ok(public.media_debt() ->> 'n' = '0' and jsonb_array_length(public.media_day(null) -> 'plan') = 1, 'dời xong thì dùng lại được');
+  perform pg_temp.err(format('select public.rs_shift(''md1'', %L, %L, ''16:00'')', t - 1, t + 1), 'Bạn đã hẹn%');
+  select id into i from public.roadshow where makeup_for = t - 1; perform pg_temp.err(format('select public.rs_drop(%s)', i), 'Lượt này chưa chạy%');
+  r := public.media_moves(); perform pg_temp.ok(jsonb_array_length(r) = 1 and r #>> '{0,name}' = 'Md Một' and r #>> '{0,time}' = '15:30' and public.media_moves() = '[]', 'báo LINE 1 lần');
+  -- tới giờ mà không chạy: phải chọn lại, báo LINE lại
+  update public.roadshow set rs_date = t - 1, rs_time = '16:00' where id = i;
+  perform pg_temp.ok(public._media_debt('md1') @> jsonb_build_array(jsonb_build_object('t', 'move', 'id', i, 'n', 1)), 'dời rồi không chạy');
+  perform public.rs_shift('md1', t - 1, t + 2, '09:00'); perform pg_temp.ok((select moved_n = 2 and rs_date = t + 2 from public.roadshow where id = i) and public.media_moves() #>> '{0,n}' = '2', 'dời lần 2');
+  -- tới hôm chạy bù: dùng đúng lượt đã hẹn, bỏ giữa chừng thì lịch hẹn vẫn còn
+  update public.roadshow set rs_date = t, rs_time = '06:00' where id = i;
+  perform pg_temp.ok((public.rs_go('md1', 'tz', pg_temp.sh(60, true)) ->> 'id')::bigint = i, 'chạy bù dùng lượt đã hẹn');
+  perform public.rs_drop(i); perform pg_temp.ok((select start_at is null and makeup_for = t - 1 from public.roadshow where id = i), 'giữ lịch hẹn');
+  perform public.rs_go('md1', 'tz', pg_temp.sh(61, true)); update public.roadshow set start_at = now() - interval '40 minutes' where id = i; perform public.rs_done(i, 6, 35, pg_temp.sh(62, true));
+  perform pg_temp.ok(public._media_debt('md1') = '[]', 'chạy bù xong');
+  perform pg_temp.ok(not has_function_privilege('authenticated', 'public.media_moves()', 'execute') and not has_function_privilege('authenticated', 'public._rs_days(text)', 'execute'), 'quyền dời lịch');
   perform pg_temp.ok(not has_function_privilege('authenticated', 'public.media_facts(date)', 'execute') and not has_table_privilege('authenticated', 'public.media_cfg', 'select') and not has_table_privilege('authenticated', 'public.media_region', 'select'), 'quyền');
 end $$;
 rollback;

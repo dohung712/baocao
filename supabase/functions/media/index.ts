@@ -7,7 +7,7 @@ import { addDays, CORS, json, KEY, member, rest, rpc, tgFetch, URL_BASE, vnParts
 import { drive, driveVersion } from "../_shared/drive.ts";
 import { privateChats } from "../_shared/greview-tg.ts";
 import { pushMany } from "../_shared/webpush.ts";
-import { counts, diff, FIELDS, files, locate, notes, regionText, type Facts } from "../_shared/mediaday.ts";
+import { counts, diff, FIELDS, files, locate, moveText, notes, regionText, type Facts } from "../_shared/mediaday.ts";
 
 const REGION_FROM = "18:05", REGION_TELL = "18:20", REGION_TO = "22:00", MAX_FILES = 12, LINK = "https://dohung712.github.io/baocao/v2/#media";
 const log = (kind: string, period: string, ok: boolean, detail: string) => rest("notify_log", { method: "POST", body: JSON.stringify({ kind, period, ok, detail: detail.slice(0, 500) }) }).catch(() => {});
@@ -23,6 +23,22 @@ async function tell(text: string) {   // chỉ tin nhắn riêng của chủ qu�
   const line = text.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").split("\n").filter(Boolean);
   const p = await pushMany([...new Set((own as any[]).map((x) => String(x.staff_id)))].map((id) => ({ staff_id: id, data: { title: line[0], body: line.slice(1).join("\n"), tag: "media", url: LINK, kind: "media", now: true } }) as any)).catch(() => ({ sent: 0 }));
   if (!ok && !p.sent) throw new Error("Chưa gửi được cảnh báo tới chủ quản.");
+}
+
+// Báo dời lịch roadshow vào nhóm LINE mà bot của tool đang nối (cài ở Siêu thị 351). LINE tắt hoặc gửi lỗi thì nhắn riêng chủ quản, không để mất tin
+async function moves() {
+  const l = await rpc("media_moves", {}); if (!l?.length) return false;
+  const text = moveText(l); let err = "LINE chưa bật";
+  try {
+    const c = JSON.parse((await rest("private_settings?select=value&key=eq.SUPER351_LINE"))[0]?.value || "null");
+    if (c?.enabled && c.token && c.group) {
+      const r = await fetch("https://api.line.me/v2/bot/message/push", { method: "POST", headers: { Authorization: "Bearer " + c.token, "Content-Type": "application/json" }, body: JSON.stringify({ to: c.group, messages: [{ type: "text", text: text.slice(0, 4900) }] }), signal: AbortSignal.timeout(10000) });
+      err = r.ok ? "" : "LINE " + r.status;
+    }
+  } catch (e) { err = String((e as Error).message); }
+  await log(err ? "media-line-error" : "media-line", vnParts().date, !err, err || `${l.length} lượt`);
+  if (err) await tell(text.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "\nChưa gửi được lên LINE.");
+  return true;
 }
 
 async function readRow(rg: any, d: string) {
@@ -82,6 +98,7 @@ async function tick() {
       await log(kind, now.date, true, "auto"); out.push(n.key);
     } catch (e) { await log(kind + "-error", now.date, false, String((e as Error).message)); }
   }
+  try { if (await moves()) out.push("line"); } catch (e) { await log("media-line-error", now.date, false, String((e as Error).message)); }
   if (inRange(f.cfg.region, now.date) && now.hm >= REGION_FROM && now.hm < REGION_TO) {
     await sync(f); out.push("vung");
     if (now.hm >= REGION_TELL && !(await sent("media-region", now.date))) {

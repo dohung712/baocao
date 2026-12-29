@@ -1,6 +1,6 @@
 // D167: chạy bằng node --experimental-strip-types. Dữ liệu giả
 import assert from "node:assert/strict";
-import { counts, diff, files, locate, notes, regionText } from "../functions/_shared/mediaday.ts";
+import { counts, diff, files, locate, moveText, notes, regionText } from "../functions/_shared/mediaday.ts";
 import { flags, folderId, rsCheck, sheetId, span, speed, state } from "../../v2/js/lib-media.js";
 const cfg = { mxh_hm: "16:00", live_hm: "18:00", rs_hm: "18:00", rs_run_hm: "17:00", rs_people: 4 };
 const day = (kind, channel, n, min, staff = "a") => ({ kind, channel, n, min, staff, name: "Nguyễn Văn Bé", shots: Array.from({ length: n }, (_, i) => ({ p: `v2:tt/d/${kind}-${channel}/1_abcd${i}${i}${i}${i}.jpg` })) });
@@ -20,6 +20,8 @@ assert.match(notes(thieu, "16:00")[0].push[0].body, /Đã quá hạn 16:00/);
 // người phụ trách nghỉ: nhắc quản lý từ 9h, không nhắc người nghỉ
 const nghi = F({ days: [{ ...day("mxh", "tz", 0, 3), off: true }, day("mxh", "tgdd", 3, 3), day("live", "tz", 2, 2), day("live", "tgdd", 2, 2)] });
 assert.deepEqual(keys(nghi, "09:00"), ["off"]); assert.match(notes(nghi, "09:00")[0].text, /MXH Topzone: Văn Bé nghỉ hôm nay/); assert.deepEqual(keys(nghi, "15:00"), []); assert.deepEqual(keys(F(), "09:00"), []);
+const owe = F({ rs: [run("1", true)], owe: [{ staff: "z", name: "Lê Văn Tí" }] }), e18 = notes(owe, "18:00"); assert.deepEqual(e18.map((x) => x.key), ["rsdoi", "end"]); assert.equal(e18[0].push[0].staff, "z"); assert.match(e18[1].text, /phải chọn lịch chạy bù: Văn Tí/);
+assert.equal(moveText([{ name: "Lê Văn Tí", dept: "TGDĐ", for: "2026-12-30", d: "2026-12-31", time: "15:30", n: 1 }, { name: "Trần Na", dept: "Topzone", for: "2026-12-29", d: "2026-12-31", time: "06:30", n: 2 }]), "🔁 Dời lịch roadshow\n• Lê Văn Tí (TGDĐ): ngày 30/12 chưa chạy, hẹn chạy bù 15:30 ngày 31/12\n• Trần Na (Topzone): ngày 29/12 chưa chạy, hẹn chạy bù 06:30 ngày 31/12, dời lần 2");
 // Vùng: chỉ kênh TGDĐ, chưa có số thì để trống
 assert.deepEqual(counts(F({ rs: [run("1", true), run("2", true, "tz"), run("3", false)] })), { rs: 1, mxh: 3, live: 2 });
 assert.deepEqual(counts(F({ days: [], rs: [] })), { rs: null, mxh: null, live: null });

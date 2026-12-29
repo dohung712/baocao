@@ -44,3 +44,8 @@ html:not(.mgr-ui) .tabbar:has(>button:nth-child(5)) button:not(.e-fab){font-size
 html:not(.mgr-ui) .tabbar:has(>button:nth-child(5)) .e-fab{flex-basis:50px;width:50px;height:50px;margin:-14px 2px 0}
 /* còn nợ báo cáo: ẩn đường sang chức năng khác, giữ tài khoản để đăng xuất */
 .mdg:not(.mgr-ui) .tabbar,.mdg:not(.mgr-ui) .nav,.mdg:not(.mgr-ui) .top-search,.mdg:not(.mgr-ui) #remind{display:none!important}
+/* dời lịch roadshow */
+.md-days,.md-times{display:grid;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr));margin:8px 0}.md-times{grid-template-columns:repeat(4,minmax(0,1fr))}
+.md-days button,.md-times button{min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;padding:6px 4px;cursor:pointer}
+.md-days small{display:block;color:var(--muted);font-size:12px}.md-days .on,.md-times .on{border-color:var(--ok);background:var(--ok-soft);color:var(--ok);font-weight:700}
+.md-plan{background:var(--ok-soft);color:var(--ok);border-radius:12px;padding:10px 12px;margin:8px 0;font-weight:600}

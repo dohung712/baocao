@@ -7,6 +7,7 @@ import { compress, fillPhotos } from "../photos.js";
 import { owes } from "../media-gate.js";
 import { CH, KIND, flags, folderId, hm, region, rsCheck, sheetId, span, speed, state, sum } from "../lib-media.js";
 
+let days = null, pick = {};   // days: ngày giờ được chọn để chạy bù · pick: đang chọn {ngày nợ: [ngày, giờ]}
 let D = null, day = null, off = 0, box = null, busy = "", draft = null, seq = 0;   // off: lệch giờ máy chủ và máy này · draft: ảnh roadshow đã chụp, chưa gửi
 const now = () => Date.now() + off, km1 = (n) => fmt(n, 1);
 
@@ -24,7 +25,7 @@ const typing = () => box?.contains(document.activeElement) && /INPUT|SELECT|TEXT
 const fail = (e) => { busy = ""; draw(); toast(errMsg(e), 5500); };
 async function load() {
   const me = ++seq, r = await rpc("media_day", { p_date: day }); if (me !== seq || !box) return;
-  D = r; off = Date.parse(r.now) - Date.now(); draw();
+  D = r; off = Date.parse(r.now) - Date.now(); if (D.debt.some((x) => x.t === "move")) days = await rpc("rs_days", { p_staff: D.me }); draw();
 }
 
 // ---------- vẽ ----------
@@ -60,13 +61,21 @@ function runCard() {   // roadshow của mình
       <p class="md-hint" id="mdHint" role="status"></p>
       <button type="button" class="btn primary block" data-done="${cur.id}" ${ing ? "disabled" : ""}>${ing ? "Đang gửi…" : "Gửi báo cáo"}</button>${cur.t ? "" : `<button type="button" class="btn ghost block" data-drop="${cur.id}">Bỏ lượt này</button>`}</section>`;
   }
-  return `<section class="hn-card md-c" id="mdRun">${head}${done}
+  return `<section class="hn-card md-c" id="mdRun">${head}${done}${D.plan.map((p) => `<p class="md-plan">Đã hẹn chạy bù ${planTxt(p)}</p>`).join("")}
     <p class="md-step"><i>1</i><span><b>${done ? "Chạy thêm lượt nữa" : "Chụp trước khi chạy"}</b>Ảnh thấy đủ xe, loa, fomex và người chạy. Tool ghi giờ, vị trí lên ảnh.</span></p>
     <div class="seg md-seg" role="group" aria-label="Chạy cho">${["tgdd", "tz"].map((c) => `<button type="button" data-ch="${c}" class="${(draft?.ch || dept) === c ? "on" : ""}">Chạy cho ${CH[c]}</button>`).join("")}</div>
     ${pic("before", "Chụp ảnh trước khi chạy", true)}
     ${draft?.k === "before" ? `<button type="button" class="btn primary block" data-start="${draft.ch || dept}" ${ing ? "disabled" : ""}>${ing ? "Đang gửi…" : "Bắt đầu chạy"}</button>` : ""}
     <p class="muted small">Tối thiểu ${ru.rs_km} km, ${ru.rs_min} phút, tốc độ dưới ${ru.rs_max} km/h. Điện thoại hỏi quyền vị trí thì chọn Cho phép.</p></section>`;
 }
+function moveCard(x) {   // chưa chạy roadshow: chọn lịch chạy bù
+  const [pd, pt] = pick[x.d] || [], day = (days || []).find((y) => y.d === pd), h = (n) => fmt(n, 1), ing = busy === "move" + x.d;
+  return `<section class="hn-card md-c" data-mv="${x.d}"><h3>Dời lịch roadshow ngày ${dm(x.d)}</h3><p class="muted">${x.id ? `Bạn hẹn ${x.time} ngày ${dm(x.was)} nhưng chưa chạy. Chọn lại giờ khác.` : "Hôm đó bạn đi ca mà chưa chạy. Chọn ngày giờ chạy bù."}</p>
+    <div class="md-days" role="group" aria-label="Ngày chạy bù">${(days || []).map((y) => `<button type="button" class="${y.d === pd ? "on" : ""}" data-md="${x.d}|${y.d}"><b>${dow(y.d)} ${dm(y.d)}</b><small>${y.known ? (Number(y.hours) ? `làm ${h(y.hours)} tiếng` : "nghỉ") : "chưa có lịch"}</small></button>`).join("") || `<span class="muted">Chưa có giờ nào chọn được, nhờ quản lý xem lại lịch ca.</span>`}</div>
+    ${day ? `<p class="small muted">${!day.known ? "Ngày này chưa có lịch ca. Tránh giờ bạn sẽ làm." : !Number(day.hours) ? "Hôm này bạn nghỉ, chọn giờ nào cũng được." : day.inside ? "Chọn được cả trong ca và ngoài ca." : `Làm dưới ${h(D.rule.rs_in_h)} tiếng nên chỉ chọn được giờ ngoài ca.`}</p><div class="md-times" role="group" aria-label="Giờ chạy bù">${day.times.map((t) => `<button type="button" class="${t === pt ? "on" : ""}" data-mt="${x.d}|${t}">${t}</button>`).join("")}</div>` : ""}
+    <button type="button" class="btn primary block" data-mgo="${x.d}" ${!pt || ing ? "disabled" : ""}>${ing ? "Đang gửi…" : pt ? `Hẹn chạy ${pt} ngày ${dm(pd)}` : "Chọn ngày và giờ"}</button><p class="muted small">Tool báo quản lý trên LINE.</p></section>`;
+}
+const planTxt = (p) => `${p.time} ${dow(p.d)} ${dm(p.d)}, bù cho ngày ${dm(p.for)}${p.n > 1 ? `, dời lần ${p.n}` : ""}`;
 function pic(k, label, cam) {
   const has = draft?.k === k && draft.url, wait = busy === "pic";
   return `${has ? `<div class="md-prev"><img src="${draft.url}" alt="Ảnh vừa chọn"><p class="small ${draft.geo ? "muted" : "neg"}">${draft.geo ? `Đã lấy vị trí, chính xác khoảng ${fmt(draft.geo.acc)} m` : esc(draft.geoErr || "Chưa có vị trí")}</p>${draft.geo ? "" : `<button type="button" class="btn small" data-geo="1">Lấy lại vị trí</button>`}</div>` : ""}
@@ -77,9 +86,10 @@ function rsList() {   // quản lý
   const s = sum(D), l = D.rs, ran = new Set(l.filter((r) => r.start_at || r.done).map((r) => r.staff)), no = visibleStaff().filter((x) => x.dept !== "Quản Lý" && !ran.has(x.id));
   return `<section class="hn-card md-c"><div class="md-t"><div><h3>Roadshow</h3><p class="muted">Chạy trước ${D.rule.rs_run_hm}, báo cáo trước ${D.rule.rs_hm}</p></div><div class="md-n ${s.done >= s.need ? "ok" : ""}"><b>${s.done}</b>/${s.need}<small>bạn</small></div></div>
     ${l.map((r) => { const f = flags(r, D.rule), a = (r.shots || [])[0], b = (r.shots || [])[1];
-      return `<div class="md-run"><div><b>${esc(shortName(r.name))}</b> ${r.done ? pill("ok", "Đã báo cáo") : r.start_at ? pill("warn", `Đang chạy ${span(now() - Date.parse(r.start_at))}`) : pill("info", "Đã xếp lịch " + r.time)}
+      return `<div class="md-run"><div><b>${esc(shortName(r.name))}</b> ${r.done ? pill("ok", "Đã báo cáo") : r.start_at ? pill("warn", `Đang chạy ${span(now() - Date.parse(r.start_at))}`) : pill("info", "Đã xếp lịch " + r.time)}${r.makeup ? ` ${pill("info", "Chạy bù " + dm(r.makeup))}` : ""}
         <p class="small muted">${[CH[r.channel], r.start_at && `bắt đầu ${hm(r.start_at)}`, r.done && r.km && `${km1(r.km)} km, ${fmt(r.minutes)} phút, ${km1(speed(r.km, r.minutes))} km/h`].filter(Boolean).join(" · ")}${map(a) ? ` · ${map(a)} lúc đi` : ""}${map(b) ? ` · ${map(b)} lúc nộp` : ""}</p>
         ${f.length ? `<p class="small md-flag">${f.map(esc).join(". ")}.</p>` : ""}</div><button type="button" class="btn small ghost" data-drop="${r.id}" aria-label="Bỏ lượt của ${esc(shortName(r.name))}">Bỏ lượt</button></div>${thumbs("rs" + r.id, r.photos)}`; }).join("") || `<p class="muted">Chưa ai chạy.</p>`}
+    ${D.owe?.length ? `<p class="small md-flag">Phải chọn lịch chạy bù: ${D.owe.map((x) => esc(shortName(x))).join(", ")}.</p>` : ""}${D.plan.length ? `<p class="small"><b>Đã hẹn chạy bù</b></p>${D.plan.map((p) => `<p class="small">${esc(shortName(p.name))}: ${planTxt(p)}</p>`).join("")}` : ""}
     ${no.length ? `<p class="small muted">Chưa chạy: ${no.map((x) => esc(shortName(x.name))).join(", ")}</p>` : ""}</section>`;
 }
 function regionCard() {
@@ -94,14 +104,15 @@ function draw() {
   if (!box || !D) return;
   const mgr = D.mgr, s = sum(D), t = now();
   $("#mdDay").textContent = `${dow(D.d)} ${dmy(D.d)}`;
+  const mv = D.debt.filter((x) => x.t === "move").map(moveCard).join("");
   const mine = [...D.debt.filter((x) => x.t === "day" && x.d !== D.today), ...D.days.filter((x) => x.staff === D.me)];
-  const debt = !mgr && D.debt.length ? `<section class="md-lock" role="alert"><b>Quá giờ, còn thiếu báo cáo</b>${D.debt.map((x) => `<span>${x.t === "rs" ? "Roadshow đã chạy chưa nộp ảnh quãng đường" : `${KIND[x.kind][0]} ${CH[x.channel]}: còn ${x.min - x.n} ảnh`}${x.d === D.today ? "" : `, ngày ${dm(x.d)}`}</span>`).join("")}<span>Nộp đủ là dùng lại được các chức năng khác.</span></section>` : "";
+  const debt = !mgr && D.debt.length ? `<section class="md-lock" role="alert"><b>Quá giờ, còn thiếu báo cáo</b>${D.debt.map((x) => `<span>${x.t === "rs" ? "Roadshow đã chạy chưa nộp ảnh quãng đường" : x.t === "move" ? "Chưa chạy roadshow, cần chọn lịch chạy bù" : `${KIND[x.kind][0]} ${CH[x.channel]}: còn ${x.min - x.n} ảnh`}${x.d === D.today ? "" : `, ngày ${dm(x.d)}`}</span>`).join("")}<span>Làm đủ là dùng lại được các chức năng khác.</span></section>` : "";
   const lines = [...D.days.map((x) => [`${KIND[x.kind][0]} ${CH[x.channel]}`, who(x), `${x.n}/${x.min}`, x.n >= x.min, state(x, t).k]), ["Roadshow", `${s.ran} bạn đã chạy`, `${s.done}/${s.need}`, s.done >= s.need, ""]];
   const left = lines.filter((l) => !l[3]).length;
   const over = `<section class="hn-card md-c md-all"><h3>${left ? `Còn ${left} mục chưa đủ` : "Hôm nay đã đủ cả 5 mục"}</h3>${lines.map(([a, b, c, ok, k]) => `<div class="md-l"><span><b>${a}</b><small>${b}</small></span><span class="${ok ? "pos" : k === "late" ? "neg" : ""}">${c}${ok ? " ✓" : ""}</span></div>`).join("")}</section>`;
   const html = mgr ? `<div class="md-nav"><button type="button" class="btn small" data-day="-1" aria-label="Ngày trước">‹</button><button type="button" class="btn small ghost" data-day="0">${D.d === D.today ? "Hôm nay" : dm(D.d)}</button><button type="button" class="btn small" data-day="1" aria-label="Ngày sau" ${D.d >= D.today ? "disabled" : ""}>›</button><button type="button" class="btn small" data-cfg="1">Cài đặt</button></div>
       <div class="md-g">${over}${rsList()}${D.days.map(dayCard).join("")}${regionCard()}</div>`
-    : `<div class="md-g">${debt}${D.debt.some((x) => x.t === "rs") ? runCard() + mine.map(dayCard).join("") : mine.map(dayCard).join("") + (D.me ? runCard() : "")}${over}</div>`;
+    : `<div class="md-g">${debt}${mv}${D.debt.some((x) => x.t === "rs") ? runCard() + mine.map(dayCard).join("") : mine.map(dayCard).join("") + (D.me ? runCard() : "")}${over}</div>`;
   if (box._h === html) { hint(); return; }   // không vẽ lại ảnh khi không có gì đổi
   box._h = html; box.innerHTML = html;
   const ph = {}; const all = mgr ? D.days : [...mine, ...D.days]; all.forEach((x) => { ph[`${x.kind}|${x.channel}|${x.d}`] = x.shots.map((y) => y.p); }); D.rs.forEach((r) => { ph["rs" + r.id] = r.photos; });
@@ -170,6 +181,9 @@ async function click(e) {
   const q = (k) => e.target.closest(`[data-${k}]`)?.dataset[k]; let v;
   if ((v = q("day"))) { day = v === "0" ? null : addDays(D.d, Number(v)); if (day && day >= vnToday()) day = null; return load(); }
   if ((v = q("ch"))) { draft = { ...(draft || {}), ch: v }; return draw(); }
+  if ((v = q("md"))) { const [k, d] = v.split("|"); pick[k] = [d]; return draw(); }
+  if ((v = q("mt"))) { const [k, t] = v.split("|"); pick[k] = [pick[k]?.[0], t]; return draw(); }
+  if ((v = q("mgo"))) { const [d, t] = pick[v] || []; if (!d || !t) return toast("Chọn ngày và giờ"); busy = "move" + v; draw(); const r = await rpc("rs_shift", { p_staff: D.me, p_for: v, p_date: d, p_time: t }); busy = ""; delete pick[v]; toast(r.message, 5000); await load(); return sent(); }
   if (q("geo")) { busy = "pic"; draw(); try { await locate(); } finally { busy = ""; draw(); } return; }
   if ((v = q("start"))) {
     if (!draft?.geo) return toast(draft?.geoErr || "Chưa có vị trí", 5000);

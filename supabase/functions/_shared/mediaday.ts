@@ -1,5 +1,5 @@
 // D167 Truyền thông hằng ngày: phần tính toán thuần (không gọi mạng) để chạy thử được bằng node. Dùng ở functions/media.
-export type Facts = { d: string; cfg: any; days: any[]; rs: any[]; region: any };
+export type Facts = { d: string; cfg: any; days: any[]; rs: any[]; region: any; owe?: any[] };
 export const CH: Record<string, string> = { tz: "Topzone", tgdd: "TGDĐ" };
 const KIND: Record<string, string> = { mxh: "Bài MXH", live: "Livestream" };
 const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -34,12 +34,16 @@ export function notes(f: Facts, hm: string): Note[] {
   if (at(m(c.live_hm))) nv("livequa", "live", c.live_hm);
   if (at(m(c.rs_run_hm)) && ran < need) out.push({ key: "rsrun", to: "ql", text: `⚠️ <b>Roadshow mới có ${ran}/${need} bạn chạy</b> trước ${c.rs_run_hm} · ${dm(f.d)}${ran ? `\nĐã chạy: ${names(f.rs)}` : ""}` });
   if (at(m(c.rs_hm))) {
+    if (f.owe?.length) out.push({ key: "rsdoi", to: "nv", push: f.owe.map((x) => ({ staff: x.staff, title: "Hôm nay bạn chưa chạy roadshow", body: "Chọn lịch chạy bù ở tab Truyền thông để dùng tiếp các chức năng khác." })) });
     const wait = f.rs.filter((r) => !r.done), lv = m(c.live_hm) <= m(c.rs_hm) ? lack(f, "live") : [];
-    if (done < need || wait.length || lv.length) out.push({ key: "end", to: "ql", text: [`⚠️ <b>Còn thiếu báo cáo lúc ${c.rs_hm}</b> · ${dm(f.d)}`, done < need ? `• Roadshow: ${done}/${need} bạn đã báo cáo` : "", wait.length ? `• Chạy rồi chưa báo cáo: ${names(wait)}` : "", ...lackTxt(lv)].filter(Boolean).join("\n") });
+    if (done < need || wait.length || lv.length) out.push({ key: "end", to: "ql", text: [`⚠️ <b>Còn thiếu báo cáo lúc ${c.rs_hm}</b> · ${dm(f.d)}`, done < need ? `• Roadshow: ${done}/${need} bạn đã báo cáo` : "", f.owe?.length ? `• Đi ca chưa chạy, phải chọn lịch chạy bù: ${names(f.owe)}` : "", wait.length ? `• Chạy rồi chưa báo cáo: ${names(wait)}` : "", ...lackTxt(lv)].filter(Boolean).join("\n") });
   }
   if (m(c.live_hm) > m(c.rs_hm) && at(m(c.live_hm)) && lack(f, "live").length) out.push({ key: "live", to: "ql", text: [`⚠️ <b>Chưa đủ livestream lúc ${c.live_hm}</b> · ${dm(f.d)}`, ...lackTxt(lack(f, "live"))].join("\n") });
   return out;
 }
+
+// Tin LINE cho quản lý khi có bạn dời lịch roadshow. Chữ thường, gom nhiều bạn vào 1 tin
+export const moveText = (l: any[]) => ["🔁 Dời lịch roadshow", ...l.map((x) => `• ${String(x.name || "").trim()}${x.dept ? ` (${x.dept})` : ""}: ngày ${dm(x.for)} chưa chạy, hẹn chạy bù ${x.time} ngày ${dm(x.d)}${x.n > 1 ? `, dời lần ${x.n}` : ""}`)].join("\n");
 
 // ---------- Bảng của Vùng ----------
 export const FIELDS = [["rs", "Roadshow"], ["mxh", "MXH"], ["live", "Livestream"]] as const;
