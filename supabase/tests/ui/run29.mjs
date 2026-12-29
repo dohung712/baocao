@@ -12,7 +12,7 @@ psql(`insert into public.staff(id, name, dept) values ('r29a', 'Nguyễn Thị M
   update public.media_cfg set cfg = cfg || '{"mxh_hm":"23:59","live_hm":"23:59","rs_run_hm":"23:58","rs_hm":"23:59","who":{"mxh":{"tz":"r29a","tgdd":"r29b"},"live":{"tz":"r29a","tgdd":"r29b"}},"region":{"on":true,"sheet":"${"x".repeat(30)}","tab":"Mẫu","store":"999","from":"","to":"","folders":{"rs":"${"y".repeat(30)}","mxh":"${"y".repeat(30)}","live":"${"y".repeat(30)}"}}}'`);
 let b;
 async function open(email, w, geo = true) {
-  const ctx = await b.newContext({ viewport: { width: w, height: 844 }, deviceScaleFactor: 2, serviceWorkers: "block", timezoneId: "Asia/Ho_Chi_Minh", ...(geo ? { geolocation: { latitude: 16.0301, longitude: 108.2102, accuracy: 14 }, permissions: ["geolocation"] } : {}) }), p = await ctx.newPage();
+  const ctx = await b.newContext({ viewport: { width: w, height: 844 }, deviceScaleFactor: 1.5, serviceWorkers: "block", timezoneId: "Asia/Ho_Chi_Minh", ...(geo ? { geolocation: { latitude: 16.0301, longitude: 108.2102, accuracy: 14 }, permissions: ["geolocation"] } : {}) }), p = await ctx.newPage();
   p.on("pageerror", (e) => { if (!/\.is is not a function/.test(e.message)) errors.push(e.message); });
   await p.route(/fonts\.(googleapis|gstatic)|tesseract/, (r) => r.abort()); await p.route(/cdn\.jsdelivr\.net\/npm\/@supabase/, (r) => r.fulfill({ contentType: "text/javascript", body: fake }));
   await p.route(/functions\/v1\//, (r) => { calls.push(r.request().url().split("/").pop() + ":" + (r.request().postData() || "")); return r.fulfill({ contentType: "application/json", body: '{"status":"success","items":[],"message":"Đã ghi bảng Vùng (thử)"}' }); });
@@ -21,7 +21,7 @@ async function open(email, w, geo = true) {
 // ảnh mẫu khác nhau, vẽ bằng trình duyệt
 const imgs = async (p, n, label) => Promise.all(Array.from({ length: n }, async (_, i) => ({ name: `${label}${i}.png`, mimeType: "image/png", buffer: Buffer.from(await p.evaluate(([i, l]) => { const c = document.createElement("canvas"); c.width = 600; c.height = 800; const x = c.getContext("2d"); x.fillStyle = ["#2a6fb0", "#3a8f5c", "#b0602a", "#7a4fb0"][i % 4]; x.fillRect(0, 0, 600, 800); x.fillStyle = "#fff"; x.font = "600 54px sans-serif"; x.fillText("ẢNH MẪU", 150, 380); x.fillText(l + " " + (i + 1), 150, 460); return c.toDataURL("image/png").split(",")[1]; }, [i, label]), "base64") })));
 const wide = (p) => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
-const shot = (p, n) => p.screenshot({ path: `${OUT}/r29-${n}.png`, fullPage: true });
+const shot = (p, n) => p.screenshot({ path: `${OUT}/r29-${n}.jpg`, fullPage: true, type: "jpeg", quality: 62 });
 try {
   b = await chromium.launch(); let p = await open("r29a@x.vn", 390);
   assert.equal(await p.locator("#tabbar [data-page=media].on").count(), 1, "tab riêng ở thanh dưới"); assert.ok(await wide(p));
@@ -32,7 +32,7 @@ try {
   await p.waitForSelector('[data-add="mxh|tz"]:not([disabled])', { state: "attached" }); await p.setInputFiles('[data-add="mxh|tz"]', M[2]); await p.waitForFunction(() => /Đã đủ/.test(document.querySelector('[data-k="mxh|tz"]').textContent));
   // roadshow
   const R = await imgs(p, 2, "Roadshow"); await p.setInputFiles('[data-pic="before"]', R[0]); await p.waitForSelector("[data-start]"); assert.match(await p.textContent(".md-prev"), /Đã lấy vị trí/); await shot(p, "nv-chup");
-  await p.click("[data-start]"); await p.waitForSelector("#mdKm"); assert.equal(psql("select count(*) from public.roadshow where staff_id = 'r29a' and shots -> 0 ->> 'lat' = '16.0301'"), "1");
+  await p.click("[data-start]"); await p.waitForSelector("#mdKm"); assert.equal(psql("select count(*) from public.roadshow where staff_id = 'r29a' and (shots -> 0 ->> 'lat')::numeric = 16.0301"), "1");
   await p.setInputFiles('[data-pic="route"]', R[1]); await p.waitForSelector(".md-prev"); await p.fill("#mdKm", "7,2"); await p.fill("#mdMin", "36"); assert.match(await p.textContent("#mdHint"), /Mới bắt đầu 0 phút/);
   await p.click("[data-done]"); await p.waitForFunction(() => /chưa thể chạy đủ/.test(document.querySelector("#toast").textContent));   // máy chủ chặn khai khống
   psql("update public.roadshow set start_at = now() - interval '41 minutes' where staff_id = 'r29a'"); await p.reload(); await p.waitForSelector("#mdKm"); await p.setInputFiles('[data-pic="route"]', R[1]); await p.waitForSelector(".md-prev"); await p.fill("#mdKm", "7,2"); await p.fill("#mdMin", "36"); assert.match(await p.textContent("#mdHint"), /12 km\/h, đạt/); await shot(p, "nv-chay");
@@ -47,7 +47,7 @@ try {
   await p.click('[data-open="mxh|tgdd"]'); await p.fill('#modal [name=n]', "mất mạng"); await p.click("#modal [data-v=submit]"); await p.waitForFunction(() => /Mở bù: mất mạng/.test(document.querySelector('[data-k="mxh|tgdd"]').textContent));
   await p.click('[data-swap="live|tgdd"]'); await p.selectOption("#modal [name=s]", "r29a"); await p.click("#modal [data-v=submit]"); await p.waitForFunction(() => /Mẫu An/.test(document.querySelector('[data-k="live|tgdd"]').textContent));
   await p.click("[data-sync]"); await p.waitForFunction(() => /thử/.test(document.querySelector("#toast").textContent)); assert.ok(calls.some((c) => c.startsWith("media:") && c.includes('"sync"')));
-  await p.click("[data-cfg]"); await p.waitForSelector("#modal [name=mxh_hm]"); await p.screenshot({ path: OUT + "/r29-ql-caidat.png" }); await p.fill("#modal [name=mxh_hm]", "16:00"); await p.click("#modal [data-v=submit]"); await p.waitForFunction(() => /Đã lưu/.test(document.querySelector("#toast").textContent)); assert.equal(psql("select cfg ->> 'mxh_hm' || (cfg #>> '{region,store}') from public.media_cfg"), "16:00999");
+  await p.click("[data-cfg]"); await p.waitForSelector("#modal [name=mxh_hm]"); await shot(p, "ql-caidat"); await p.fill("#modal [name=mxh_hm]", "16:00"); await p.click("#modal [data-v=submit]"); await p.waitForFunction(() => /Đã lưu/.test(document.querySelector("#toast").textContent)); assert.equal(psql("select cfg ->> 'mxh_hm' || (cfg #>> '{region,store}') from public.media_cfg"), "16:00999");
   await p.click('[data-day="-1"]'); await p.waitForFunction(() => /Chưa ai chạy/.test(document.querySelector("#md").textContent)); await p.context().close();
   p = await open("dohung712@gmail.com", 1280); assert.ok(await wide(p)); await shot(p, "ql-may-tinh"); await p.context().close();
   assert.deepEqual(errors, []); console.log("run29: đạt");

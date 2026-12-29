@@ -171,7 +171,7 @@ function mgrNav() {
   const btn = (id) => { const n = id === "today" ? pendingCount() : 0; return `<button type="button" data-page="${id}" class="${at === id ? "on" : ""}"><span>${tabIcon("ql-" + id) || tabIcon(id)}</span>${MGR[id]}${n ? `<b class="badge" title="Chờ duyệt">${n}</b>` : ""}</button>`; };
   $("#nav").innerHTML = $("#tabbar").innerHTML = main.map(btn).join("");
   const more = $("#btnMgr"); if (more) { more.hidden = false; more.onclick = moreSheet; }
-  document.body.dataset.title = (current === at && MGR[at]) || cur?.label || MGR[at] || "";
+  document.body.dataset.title = (current === at && at !== "media" && MGR[at]) || cur?.label || MGR[at] || "";
 }
 // ▦ Thêm: tạo nhanh + công cụ ghim + chụp ảnh trang + tất cả công cụ
 async function moreSheet() {
