@@ -38,3 +38,7 @@
 .md-f h4{margin:8px 0 0;font-size:15px}
 /* 7 tab của quản lý trên điện thoại */
 .mgr-ui .tabbar.moi-mgr:has(>button:nth-child(7)) button{font-size:9.8px;letter-spacing:-.25px}
+/* thanh dưới của nhân viên có 5 mục */
+html:not(.mgr-ui) .tabbar button:not(.e-fab){flex:1 1 0;min-width:0}
+html:not(.mgr-ui) .tabbar:has(>button:nth-child(5)) button:not(.e-fab){font-size:10px;letter-spacing:-.35px;padding-left:0;padding-right:0}
+html:not(.mgr-ui) .tabbar:has(>button:nth-child(5)) .e-fab{flex-basis:50px;width:50px;height:50px;margin:-14px 2px 0}

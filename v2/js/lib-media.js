@@ -1,6 +1,6 @@
 // D167 Truyền thông hằng ngày: phần tính toán thuần, thử bằng supabase/tests/media_test.mjs
 export const CH = { tgdd: "TGDĐ", tz: "Topzone" };
-export const KIND = { mxh: ["Bài MXH", "bài"], live: ["Livestream", "phiên"] };
+export const KIND = { mxh: ["Bài MXH", "bài đăng"], live: ["Livestream", "phiên live"] };
 export const hm = (iso) => (iso ? new Date(Date.parse(iso) + 7 * 36e5).toISOString().slice(11, 16) : "");
 export const speed = (km, min) => (Number(km) > 0 && Number(min) > 0 ? Math.round((km / min) * 600) / 10 : 0);
 export const span = (ms) => { const m = Math.max(0, Math.floor(ms / 6e4)), h = Math.floor(m / 60); return h ? `${h} giờ${m % 60 ? ` ${m % 60} phút` : ""}` : `${m} phút`; };

@@ -40,9 +40,9 @@ function dayCard(x) {
   const s = state(x, now()), [t, u] = KIND[x.kind], mgr = D.mgr, mine = x.staff && x.staff === D.me, can = mgr || (mine && s.can), key = `${x.kind}|${x.channel}`, ing = busy === key;
   const more = s.ok ? `Thêm ảnh ${u}` : x.n ? `Thêm ${x.min - x.n} ảnh ${u} nữa` : `Chọn ảnh ${u}`;
   return `<section class="hn-card md-c" data-k="${key}"><div class="md-t"><div><h3>${t} ${CH[x.channel]}</h3><p class="muted">${mgr ? `${who(x)}${x.swap ? " (đổi riêng hôm nay)" : ""}, h` : "H"}ạn ${hm(x.due)}</p></div><div class="md-n ${s.ok ? "ok" : ""}"><b>${x.n}</b>/${x.min}</div></div>
-    <div class="md-s">${statePill(x, s)}${x.done_at ? `<span class="muted small">Đủ lúc ${hm(x.done_at)}</span>` : ""}${mgr && x.open_note ? `<span class="muted small">Mở bù: ${esc(x.open_note)}</span>` : ""}</div>
+    <div class="md-s">${statePill(x, s)}${x.done_at ? `<span class="muted small">Đủ lúc ${hm(x.done_at)}</span>` : ""}${mgr && x.open_note ? `<span class="muted small">Lý do: ${esc(x.open_note)}</span>` : ""}</div>
     ${thumbs(key, x.shots)}
-    ${can ? `<label class="btn block md-pick ${mgr && !mine ? "" : "primary"} ${ing ? "off" : ""}">${ing ? "Đang tải ảnh lên…" : mgr && !mine ? "Nộp hộ" : more}<input type="file" accept="image/*" multiple data-add="${key}" ${ing ? "disabled" : ""}></label>` : ""}
+    ${can ? `<label class="btn block md-pick ${s.ok || (mgr && !mine) ? "" : "primary"} ${ing ? "off" : ""}">${ing ? "Đang tải ảnh lên…" : mgr && !mine ? "Nộp hộ" : more}<input type="file" accept="image/*" multiple data-add="${key}" ${ing ? "disabled" : ""}></label>` : ""}
     ${!mgr && mine && s.k === "lock" ? `<p class="md-lock">Quá ${hm(x.due)} nên tool đã khoá. Nhờ quản lý mở nộp bù.</p>` : ""}
     ${mgr ? `<div class="md-act">${!s.ok && s.k === "lock" && D.d === D.today ? `<button type="button" class="btn small" data-open="${key}">Mở nộp bù</button>` : ""}<button type="button" class="btn small ghost" data-swap="${key}">Đổi người</button></div>` : ""}</section>`;
 }

@@ -169,7 +169,7 @@ function mgrNav() {
   const ok = new Set(allowed().map((p) => p.id)), main = Object.keys(MGR).filter((id) => ok.has(id));
   const cur = PAGES.find((p) => p.id === current), at = main.includes(current) ? current : main.find((id) => PAGES.find((p) => p.id === id)?.group?.includes(current)) || (IN_TODAY.includes(current) ? "today" : "");
   const btn = (id) => { const n = id === "today" ? pendingCount() : 0; return `<button type="button" data-page="${id}" class="${at === id ? "on" : ""}"><span>${tabIcon("ql-" + id) || tabIcon(id)}</span>${MGR[id]}${n ? `<b class="badge" title="Chờ duyệt">${n}</b>` : ""}</button>`; };
-  $("#nav").innerHTML = $("#tabbar").innerHTML = main.map(btn).join("");
+  $("#tabbar").innerHTML = main.map(btn).join(""); $("#nav").innerHTML = $("#tabbar").innerHTML.replace("Tr.thông", "Truyền thông");
   const more = $("#btnMgr"); if (more) { more.hidden = false; more.onclick = moreSheet; }
   document.body.dataset.title = (current === at && at !== "media" && MGR[at]) || cur?.label || MGR[at] || "";
 }
@@ -190,7 +190,7 @@ async function moreSheet() {
 
 // D128: thanh dưới của NV còn Hôm nay · ➕ Làm nhanh · Sức khỏe (doanh thu, thi đua, xếp hạng chung 1 trang)
 // D139: Topzone thêm tab Tiếng Anh (siêu thị khác không có trang này nên thanh dưới giữ 3 nút)
-const EMP_TABS = [["today", "🏠", "Việc hôm nay"], ["media", "📣", "Truyền thông"], ["english", "🗣️", "Tiếng Anh"], null, ["health", "💚", "Sức khỏe"]];
+const EMP_TABS = [["today", "🏠", "Việc hôm nay"], ["media", "📣", "Truyền thông"], null, ["english", "🗣️", "Tiếng Anh"], ["health", "💚", "Sức khỏe"]];
 function empTabbar(pages, on) {
   $("#tabbar").innerHTML = EMP_TABS.map((t) => { if (!t) return `<button type="button" class="e-fab" id="btnQuick" aria-label="Làm nhanh">＋</button>`;
     const p = pages.find((x) => x.id === t[0]); return p ? `<button type="button" data-page="${p.id}" class="${on(p) ? "on" : ""}"><span>${tabIcon(p.id) || t[1]}</span>${t[2]}${p.id === "english" ? enBadge() : p.id === "today" ? workBadge() : ""}</button>` : ""; }).join("");
