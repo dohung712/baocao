@@ -114,11 +114,11 @@ function week(k) {
   const l = Wt?.days || []; if (!l.length) return "";
   const cell = (x) => { const done = x.n >= x.min || x.ok; return `<span class="${done ? "pos" : now() >= Date.parse(x.due) && !x.off ? "neg" : "muted"}">${x.n}/${x.min}${done ? (x.late ? " trễ" : " ✓") : ""}</span><small>${esc(shortName(x.name) || "Chưa chọn")}${x.off && !x.n ? ", nghỉ" : ""}</small>`; };
   const rows = l.map((d) => {
-    if (k !== "rs") return `<div class="md-w"><b>${dow(d.d)} ${dm(d.d)}</b>${["tz", "tgdd"].map((c) => `<span>${cell(d.items.find((x) => x.kind === k && x.channel === c))}</span>`).join("")}</div>`;
+    if (k !== "rs") return `<div class="md-7"><b>${dow(d.d)} ${dm(d.d)}</b>${["tz", "tgdd"].map((c) => `<span>${cell(d.items.find((x) => x.kind === k && x.channel === c))}</span>`).join("")}</div>`;
     const r = d.rs, n = r.done.length, ok = n >= r.need, nm = (a) => a.map((x) => esc(shortName(x))).join(", ");
-    return `<div class="md-w r"><b>${dow(d.d)} ${dm(d.d)}</b><span><span class="${ok ? "pos" : now() >= Date.parse(r.due) ? "neg" : "muted"}">${n}/${r.need} bạn${ok ? " ✓" : ""}</span><small>${n ? nm(r.done) : "Chưa ai báo cáo"}${r.moved.length ? `. Dời lịch: ${nm(r.moved)}` : ""}</small></span></div>`;
+    return `<div class="md-7 r"><b>${dow(d.d)} ${dm(d.d)}</b><span><span class="${ok ? "pos" : now() >= Date.parse(r.due) ? "neg" : "muted"}">${n}/${r.need} bạn${ok ? " ✓" : ""}</span><small>${n ? nm(r.done) : "Chưa ai báo cáo"}${r.moved.length ? `. Dời lịch: ${nm(r.moved)}` : ""}</small></span></div>`;
   }).join("");
-  return `<section class="hn-card md-c md-wk"><h3>7 ngày gần nhất</h3>${k === "rs" ? "" : `<div class="md-w h"><b></b><span>Topzone</span><span>TGDĐ</span></div>`}${rows}</section>`;
+  return `<section class="hn-card md-c md-wk"><h3>7 ngày gần nhất</h3>${k === "rs" ? "" : `<div class="md-7 h"><b></b><span>Topzone</span><span>TGDĐ</span></div>`}${rows}</section>`;
 }
 // Việc lặp lại nhóm Truyền thông gộp về đây (TikTok…), và lịch sử các việc cũ đã ngừng khi xem lại ngày trước
 function jobsCard(k) {
@@ -142,9 +142,9 @@ function draw() {
   const left = lines.filter((l) => !l[4]).length, F = Wt?.flyer, fl = subs().some(([k]) => k === "fl");
   if (fl) lines.push(F ? ["fl", "Tờ rơi", `${esc(F.name)}, đến ${dm(F.to)}`, `${F.done}/${F.total}`, F.done >= F.total, D.today > F.to ? "late" : ""] : ["fl", "Tờ rơi", "Chưa có đợt phát", "", null, ""]);
   const over = `<section class="hn-card md-c md-all"><h3>${left ? `Còn ${left} mục chưa đủ` : "Đã đủ MXH, roadshow, livestream"}</h3>${lines.map(([go, a, b, c, ok, k]) => `<button type="button" class="md-l" data-sub="${go}" ${lock ? "disabled" : ""}><span><b>${a}</b><small>${b}</small></span><span class="${ok ? "pos" : k === "late" ? "neg" : ""}">${c}${ok ? " ✓" : ""}</span></button>`).join("")}</section>`;
-  const bad = (k) => lines.some((l) => l[0] === k && l[4] === false && l[5] === "late"), all = (k) => lines.filter((l) => l[0] === k).every((l) => l[4]);
+  const bad = (k) => lines.some((l) => l[0] === k && l[4] === false && l[5] === "late"), full = (k) => lines.filter((l) => l[0] === k).every((l) => l[4]);
   const bar = $("#mdTabs"); bar.hidden = lock;
-  bar.innerHTML = subs().map(([k, l]) => `<button type="button" data-sub="${k}" class="${k === sub ? "on" : ""}">${l}${k === "all" ? "" : bad(k) ? '<i class="bad" title="Quá hạn, còn thiếu"></i>' : all(k) ? '<i class="ok" title="Đã đủ"></i>' : ""}</button>`).join("");
+  bar.innerHTML = subs().map(([k, l]) => `<button type="button" data-sub="${k}" class="${k === sub ? "on" : ""}">${l}${k === "all" ? "" : bad(k) ? '<i class="bad" title="Quá hạn, còn thiếu"></i>' : full(k) ? '<i class="ok" title="Đã đủ"></i>' : ""}</button>`).join("");
   const flBox = $("#mdFl"); flBox.hidden = sub !== "fl"; box.hidden = sub === "fl";
   if (sub === "fl") { if (!flOn) { flOn = true; import("./cv-flyer.js").then((x) => x.flyer(flBox)).catch((e) => { flOn = false; flBox.innerHTML = `<div class="banner bad"><div>${esc(errMsg(e))}</div></div>`; }); } return; }
   const nav = mgr ? `<div class="md-nav"><button type="button" class="btn small" data-day="-1" aria-label="Ngày trước">‹</button><button type="button" class="btn small ghost" data-day="0">${D.d === D.today ? "Hôm nay" : dm(D.d)}</button><button type="button" class="btn small" data-day="1" aria-label="Ngày sau" ${D.d >= D.today ? "disabled" : ""}>›</button><button type="button" class="btn small" data-cfg="1">Cài đặt</button></div>` : "";
