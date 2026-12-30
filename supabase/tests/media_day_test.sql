@@ -139,6 +139,10 @@ do $$ declare t date := public.vn_today(); c jsonb; r jsonb; i bigint; begin
   perform pg_temp.ok(public._media_debt('md1') = '[]', 'chạy bù xong');
   perform pg_temp.ok(not has_function_privilege('authenticated', 'public.media_moves()', 'execute') and not has_function_privilege('authenticated', 'public._rs_days(text)', 'execute'), 'quyền dời lịch');
   perform pg_temp.ok(not has_function_privilege('authenticated', 'public.media_facts(date)', 'execute') and not has_table_privilege('authenticated', 'public.media_cfg', 'select') and not has_table_privilege('authenticated', 'public.media_region', 'select'), 'quyền');
+  -- D168: 7 ngày gần nhất, việc lặp lại nhóm Truyền thông, NV chỉ thấy của mình
+  r := public.media_watch(null);
+  perform pg_temp.ok(r ->> 'd' = t::text and jsonb_array_length(r -> 'days') between 1 and 7 and jsonb_array_length(r #> '{days,0,items}') = 4 and r #>> '{days,0,d}' = t::text and r #> '{days,0,rs,done}' ? 'Md Một', 'media_watch');
+  perform pg_temp.ok(has_function_privilege('authenticated', 'public.media_watch(date)', 'execute') and not has_function_privilege('anon', 'public.media_watch(date)', 'execute'), 'quyền media_watch');
 end $$;
 rollback;
 select 'media_day_test OK';

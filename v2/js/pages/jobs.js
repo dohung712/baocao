@@ -14,7 +14,7 @@ import { parseShiftAoa, matchStaff, readSheet, slotText, withR, rangeShort } fro
 const GROUPS = [
   ["track", "Theo dõi", [["overview", "Tổng quan"], ["late", "Việc trễ"], ["cat", "Theo hạng mục"], ["staff", "Theo nhân viên"], ["results", "Kết quả báo cáo"], ["board", "Bảng hôm nay"], ["export", "Tải về & dọn ảnh"], ["stats", "Thống kê chi tiết"]]],
   ["give", "Giao việc", [["assign", "Giao 1 lần (phát sinh)"], ["rt", "Việc lặp lại"], ["ticker", "Chữ chạy"]]],
-  ["cvg", "CV", [["cv:clean", "Vệ sinh"], ["cv:rs", "Roadshow"], ["cv:flyer", "Tờ rơi"], ["cv:mtk", "Truyền thông"], ["cv:vio", "Biên bản"], ["cv:fund", "Quỹ"]]],   // D46: trang CV gộp vào đây (hết trùng)
+  ["cvg", "CV", [["cv:clean", "Vệ sinh"], ["cv:mtk", "Truyền thông theo khu"], ["cv:vio", "Biên bản"], ["cv:fund", "Quỹ"]]],   // D46: trang CV gộp vào đây (hết trùng)
   ["setup", "Thiết lập", [["types", "Hạng mục & điểm"], ["cfg", "Cài đặt"]]],
 ];
 const TABS = GROUPS.flatMap(([, , l]) => l);

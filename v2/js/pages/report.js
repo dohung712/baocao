@@ -123,6 +123,10 @@ async function load() {
     const own = st.ttCard.items.filter((j) => j.status === "done" && j.combo?.m === "att" && (!j.done_staff || j.done_staff === j.staff_id));
     if (own.length) { st.media = { posts: String(own.reduce((a, j) => a + Math.max(1, (j.photos || []).length + (j.links || []).length), 0)), line: String(own.length) }; st.mediaAuto = true; }
   }
+  if (!st.mediaOld && !st.ttCard) {   // D168: việc truyền thông cũ đã gộp → lấy số ảnh đã nộp ở tab 📣 Truyền thông, người không phụ trách thì 0
+    const x = await rpc("media_day", { p_date: st.date }).catch(() => null), own = (x?.days || []).filter((y) => y.staff === st.staffId && y.n);
+    if (x) { st.media = { posts: String(own.reduce((a, y) => a + y.n, 0)), line: String(own.length) }; st.mediaAuto = true; }
+  }
   st.todo = Array.isArray(td) ? td : [];
   if (!$("#rBody")) return; // đã rời trang
   drawBody();

@@ -1,21 +1,29 @@
+// D168 (30/12/2026): 5 tab nhỏ Tổng quan, MXH, Roadshow, Livestream, Tờ rơi; gộp việc truyền thông cũ (media_watch).
 // D167 (29/12/2026, chủ quản) 📣 Truyền thông hằng ngày: MXH, Roadshow, Livestream báo cáo bằng ảnh.
 //   NV: hôm nay + ngày cũ còn nợ, mục mình phụ trách + roadshow của mình. Quản lý: xem mọi ngày, đổi người, nộp hộ, báo cáo Vùng, cài đặt.
 //   Quá giờ vẫn nộp được, còn nợ thì chưa dùng được chức năng khác (media-gate.js). Mọi luật (5 km, 30 phút, dưới 20 km/h, vị trí, ảnh trùng) do máy chủ chặn: migration 2310. Tính toán: lib-media.js
 import { $, esc, fmt, toast, modal, confirmBox, vnToday, addDays, dow, dm, dmy, shortName } from "../ui.js";
-import { sb, rpc, callFn, errMsg, onChange, isManager, visibleStaff, staffById } from "../store.js";
+import { sb, rpc, callFn, errMsg, onChange, isManager, visibleStaff, staffById, isHidden } from "../store.js";
+import { toolOn } from "../tools.js";
 import { compress, fillPhotos } from "../photos.js";
 import { owes } from "../media-gate.js";
 import { CH, KIND, flags, folderId, hm, region, rsCheck, sheetId, span, speed, state, sum } from "../lib-media.js";
 
+// D168: 5 tab nhỏ. Tờ rơi dùng nguyên màn cũ (cv-flyer.js), nằm ở khung riêng #mdFl để không lẫn nút bấm
+const SUBS = [["all", "Tổng quan"], ["mxh", "MXH"], ["rs", "Roadshow"], ["live", "Livestream"], ["fl", "Tờ rơi"]], SUBK = "thidua-v2-media-tab";
+let sub = "all", Wt = null, flOn = false;   // Wt: media_watch (7 ngày, việc lặp lại, tờ rơi)
+const subs = () => SUBS.filter(([k]) => k !== "fl" || (!isHidden("cv") && !isHidden("cv.flyer") && toolOn("flyer")));
 let days = null, pick = {};   // days: ngày giờ được chọn để chạy bù · pick: đang chọn {ngày nợ: [ngày, giờ]}
 let D = null, day = null, off = 0, box = null, busy = "", draft = null, seq = 0;   // off: lệch giờ máy chủ và máy này · draft: ảnh roadshow đã chụp, chưa gửi
 const now = () => Date.now() + off, km1 = (n) => fmt(n, 1);
 
-export async function render(view) {
+export async function render(view, params = {}) {
   if (!isManager()) day = null;
-  view.innerHTML = `<div class="page-h md-h"><div><h1>Truyền thông</h1><p id="mdDay"></p></div></div><div class="hn md" id="md"><div class="empty">Đang tải…</div></div>`;
+  try { sub = params.tab || sessionStorage.getItem(SUBK) || "all"; } catch { sub = params.tab || "all"; }
+  if (owes() || !subs().some(([k]) => k === sub)) sub = "all"; flOn = false; Wt = null;
+  view.innerHTML = `<div class="page-h md-h"><div><h1>Truyền thông</h1><p id="mdDay"></p></div></div><div class="subtabs md-tabs" id="mdTabs"></div><div class="hn md" id="md"><div class="empty">Đang tải…</div></div><div id="mdFl" hidden></div>`;
   box = $("#md"); const my = box; draft = null;
-  view.onclick = (e) => click(e).catch(fail); view.onchange = (e) => change(e).catch(fail); view.oninput = (e) => { if (e.target.closest("#mdRun")) hint(); };
+  const own = (f) => (e) => { if (!e.target.closest("#mdFl")) f(e).catch(fail); }; view.onclick = own(click); view.onchange = own(change); view.oninput = (e) => { if (e.target.closest("#mdRun")) hint(); };
   await load();
   const un = onChange((w) => { if ((w === "media" || w === "wake") && box === my && !busy && !typing()) load().catch(() => {}); });
   const t = setInterval(() => { if (box === my && !document.hidden && !busy && !typing()) draw(); }, 30000);
@@ -24,7 +32,8 @@ export async function render(view) {
 const typing = () => box?.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
 const fail = (e) => { busy = ""; draw(); toast(errMsg(e), 5500); };
 async function load() {
-  const me = ++seq, r = await rpc("media_day", { p_date: day }); if (me !== seq || !box) return;
+  const me = ++seq, [r, w] = await Promise.all([rpc("media_day", { p_date: day }), rpc("media_watch", { p_date: day }).catch(() => null)]); if (me !== seq || !box) return;
+  Wt = w || Wt;
   D = r; off = Date.parse(r.now) - Date.now(); if (D.debt.some((x) => x.t === "move")) days = await rpc("rs_days", { p_staff: D.me }); draw();
 }
 
@@ -100,19 +109,50 @@ function regionCard() {
     ${!inside ? `<p class="muted">Ngày này nằm ngoài kỳ báo cáo của Vùng.</p>` : g?.msg ? `<div class="md-msg ${g.state === "ok" ? "ok" : "warn"}">${esc(g.msg.replace(/^[✅⚠️\s]+/u, "")).replace(/\n/g, "<br>")}${g.at ? `<br><span class="muted">Lúc ${hm(g.at)}</span>` : ""}</div>` : `<p class="muted">Chưa ghi lên bảng.</p>`}
     <div class="md-act">${inside ? `<button type="button" class="btn small" data-sync="1" ${busy === "sync" ? "disabled" : ""}>${busy === "sync" ? "Đang chép…" : "Báo cáo Vùng ngay"}</button>` : ""}<button type="button" class="btn small ghost" data-check="1">Thử kết nối</button></div></section>`;
 }
+// 7 ngày gần nhất của 1 mục
+function week(k) {
+  const l = Wt?.days || []; if (!l.length) return "";
+  const cell = (x) => { const done = x.n >= x.min || x.ok; return `<span class="${done ? "pos" : now() >= Date.parse(x.due) && !x.off ? "neg" : "muted"}">${x.n}/${x.min}${done ? (x.late ? " trễ" : " ✓") : ""}</span><small>${esc(shortName(x.name) || "Chưa chọn")}${x.off && !x.n ? ", nghỉ" : ""}</small>`; };
+  const rows = l.map((d) => {
+    if (k !== "rs") return `<div class="md-w"><b>${dow(d.d)} ${dm(d.d)}</b>${["tz", "tgdd"].map((c) => `<span>${cell(d.items.find((x) => x.kind === k && x.channel === c))}</span>`).join("")}</div>`;
+    const r = d.rs, n = r.done.length, ok = n >= r.need, nm = (a) => a.map((x) => esc(shortName(x))).join(", ");
+    return `<div class="md-w r"><b>${dow(d.d)} ${dm(d.d)}</b><span><span class="${ok ? "pos" : now() >= Date.parse(r.due) ? "neg" : "muted"}">${n}/${r.need} bạn${ok ? " ✓" : ""}</span><small>${n ? nm(r.done) : "Chưa ai báo cáo"}${r.moved.length ? `. Dời lịch: ${nm(r.moved)}` : ""}</small></span></div>`;
+  }).join("");
+  return `<section class="hn-card md-c md-wk"><h3>7 ngày gần nhất</h3>${k === "rs" ? "" : `<div class="md-w h"><b></b><span>Topzone</span><span>TGDĐ</span></div>`}${rows}</section>`;
+}
+// Việc lặp lại nhóm Truyền thông gộp về đây (TikTok…), và lịch sử các việc cũ đã ngừng khi xem lại ngày trước
+function jobsCard(k) {
+  const l = (Wt?.jobs || []).filter((x) => x.live === (k === "live")); if (!l.length) return "";
+  return `<section class="hn-card md-c"><h3>${l.every((x) => x.off) ? "Việc cũ, đã gộp vào tab này" : "Việc theo lịch"}</h3>${l.map((x) => { const ok = x.done >= x.total, late = now() >= Date.parse(x.due), at = new Date(Date.parse(x.due) + 7 * 36e5).toISOString();
+    return `<div class="md-l"><span><b>${esc(x.title)}</b><small>Hạn ${at.slice(11, 16)} ${dm(at.slice(0, 10))}${x.miss.length ? `. Chưa nộp: ${x.miss.map((n) => esc(shortName(n))).join(", ")}` : ""}</small></span><span class="${ok ? "pos" : late ? "neg" : ""}">${D.mgr ? `${x.done}/${x.total}${ok ? " ✓" : ""}` : ok ? "Đã nộp ✓" : late ? "Trễ" : "Chưa nộp"}</span></div>`; }).join("")}
+    ${!D.mgr && l.some((x) => x.done < x.total && !x.off) ? `<button type="button" class="btn block" data-page="today">Mở Việc hôm nay để nộp</button>` : ""}</section>`;
+}
 function draw() {
   if (!box || !D) return;
   const mgr = D.mgr, s = sum(D), t = now();
+  if (!$("#mdTabs")) return;
   $("#mdDay").textContent = `${dow(D.d)} ${dmy(D.d)}`;
   const mv = D.debt.filter((x) => x.t === "move").map(moveCard).join("");
   const mine = [...D.debt.filter((x) => x.t === "day" && x.d !== D.today), ...D.days.filter((x) => x.staff === D.me)];
   const debt = !mgr && D.debt.length ? `<section class="md-lock" role="alert"><b>Quá giờ, còn thiếu báo cáo</b>${D.debt.map((x) => `<span>${x.t === "rs" ? "Roadshow đã chạy chưa nộp ảnh quãng đường" : x.t === "move" ? "Chưa chạy roadshow, cần chọn lịch chạy bù" : `${KIND[x.kind][0]} ${CH[x.channel]}: còn ${x.min - x.n} ảnh`}${x.d === D.today ? "" : `, ngày ${dm(x.d)}`}</span>`).join("")}<span>Làm đủ là dùng lại được các chức năng khác.</span></section>` : "";
-  const lines = [...D.days.map((x) => [`${KIND[x.kind][0]} ${CH[x.channel]}`, who(x), `${x.n}/${x.min}`, x.n >= x.min, state(x, t).k]), ["Roadshow", `${s.ran} bạn đã chạy`, `${s.done}/${s.need}`, s.done >= s.need, ""]];
-  const left = lines.filter((l) => !l[3]).length;
-  const over = `<section class="hn-card md-c md-all"><h3>${left ? `Còn ${left} mục chưa đủ` : "Hôm nay đã đủ cả 5 mục"}</h3>${lines.map(([a, b, c, ok, k]) => `<div class="md-l"><span><b>${a}</b><small>${b}</small></span><span class="${ok ? "pos" : k === "late" ? "neg" : ""}">${c}${ok ? " ✓" : ""}</span></div>`).join("")}</section>`;
-  const html = mgr ? `<div class="md-nav"><button type="button" class="btn small" data-day="-1" aria-label="Ngày trước">‹</button><button type="button" class="btn small ghost" data-day="0">${D.d === D.today ? "Hôm nay" : dm(D.d)}</button><button type="button" class="btn small" data-day="1" aria-label="Ngày sau" ${D.d >= D.today ? "disabled" : ""}>›</button><button type="button" class="btn small" data-cfg="1">Cài đặt</button></div>
-      <div class="md-g">${over}${rsList()}${D.days.map(dayCard).join("")}${regionCard()}</div>`
-    : `<div class="md-g">${debt}${mv}${D.debt.some((x) => x.t === "rs") ? runCard() + mine.map(dayCard).join("") : mine.map(dayCard).join("") + (D.me ? runCard() : "")}${over}</div>`;
+  const lock = !mgr && D.debt.length > 0, rs2 = s.done >= s.need;
+  if (lock) sub = "all";
+  // Tổng quan: mỗi mục 1 dòng, bấm là sang tab của mục đó
+  const lines = [...D.days.map((x) => [x.kind, `${KIND[x.kind][0]} ${CH[x.channel]}`, who(x), `${x.n}/${x.min}`, x.n >= x.min, state(x, t).k]), ["rs", "Roadshow", `${s.ran} bạn đã chạy`, `${s.done}/${s.need}`, rs2, !rs2 && D.d < D.today ? "late" : ""]];
+  const left = lines.filter((l) => !l[4]).length, F = Wt?.flyer, fl = subs().some(([k]) => k === "fl");
+  if (fl) lines.push(F ? ["fl", "Tờ rơi", `${esc(F.name)}, đến ${dm(F.to)}`, `${F.done}/${F.total}`, F.done >= F.total, D.today > F.to ? "late" : ""] : ["fl", "Tờ rơi", "Chưa có đợt phát", "", null, ""]);
+  const over = `<section class="hn-card md-c md-all"><h3>${left ? `Còn ${left} mục chưa đủ` : "Đã đủ MXH, roadshow, livestream"}</h3>${lines.map(([go, a, b, c, ok, k]) => `<button type="button" class="md-l" data-sub="${go}" ${lock ? "disabled" : ""}><span><b>${a}</b><small>${b}</small></span><span class="${ok ? "pos" : k === "late" ? "neg" : ""}">${c}${ok ? " ✓" : ""}</span></button>`).join("")}</section>`;
+  const bad = (k) => lines.some((l) => l[0] === k && l[4] === false && l[5] === "late"), all = (k) => lines.filter((l) => l[0] === k).every((l) => l[4]);
+  const bar = $("#mdTabs"); bar.hidden = lock;
+  bar.innerHTML = subs().map(([k, l]) => `<button type="button" data-sub="${k}" class="${k === sub ? "on" : ""}">${l}${k === "all" ? "" : bad(k) ? '<i class="bad" title="Quá hạn, còn thiếu"></i>' : all(k) ? '<i class="ok" title="Đã đủ"></i>' : ""}</button>`).join("");
+  const flBox = $("#mdFl"); flBox.hidden = sub !== "fl"; box.hidden = sub === "fl";
+  if (sub === "fl") { if (!flOn) { flOn = true; import("./cv-flyer.js").then((x) => x.flyer(flBox)).catch((e) => { flOn = false; flBox.innerHTML = `<div class="banner bad"><div>${esc(errMsg(e))}</div></div>`; }); } return; }
+  const nav = mgr ? `<div class="md-nav"><button type="button" class="btn small" data-day="-1" aria-label="Ngày trước">‹</button><button type="button" class="btn small ghost" data-day="0">${D.d === D.today ? "Hôm nay" : dm(D.d)}</button><button type="button" class="btn small" data-day="1" aria-label="Ngày sau" ${D.d >= D.today ? "disabled" : ""}>›</button><button type="button" class="btn small" data-cfg="1">Cài đặt</button></div>` : "";
+  const mineK = (k) => mine.filter((x) => x.kind === k).map(dayCard).join(""), run = D.me ? runCard() : "";
+  const main = sub === "all" ? (mgr ? over + regionCard() : `${debt}${mv}${D.debt.some((x) => x.t === "rs") ? run + mine.map(dayCard).join("") : mine.map(dayCard).join("") + run}${over}`)
+    : sub === "rs" ? (mgr ? rsList() : run) + week("rs")
+    : (mgr ? D.days.filter((x) => x.kind === sub).map(dayCard).join("") : mineK(sub) || `<section class="hn-card md-c"><h3>${KIND[sub][0]}</h3><p class="muted">Hôm nay ${D.days.filter((x) => x.kind === sub).map((x) => `${who(x)} phụ trách ${CH[x.channel]}`).join(", ")}.</p></section>`) + week(sub) + jobsCard(sub);
+  const html = `${nav}<div class="md-g">${main}</div>`;
   if (box._h === html) { hint(); return; }   // không vẽ lại ảnh khi không có gì đổi
   box._h = html; box.innerHTML = html;
   const ph = {}; const all = mgr ? D.days : [...mine, ...D.days]; all.forEach((x) => { ph[`${x.kind}|${x.channel}|${x.d}`] = x.shots.map((y) => y.p); }); D.rs.forEach((r) => { ph["rs" + r.id] = r.photos; });
@@ -179,6 +219,7 @@ const sent = () => { if (owes()) document.dispatchEvent(new Event("media:sent"))
 // ---------- bấm ----------
 async function click(e) {
   const q = (k) => e.target.closest(`[data-${k}]`)?.dataset[k]; let v;
+  if ((v = q("sub"))) { sub = v; try { sessionStorage.setItem(SUBK, v); } catch { /* bỏ qua */ } if (v !== "fl") flOn = false; draw(); window.scrollTo(0, 0); return; }
   if ((v = q("day"))) { day = v === "0" ? null : addDays(D.d, Number(v)); if (day && day >= vnToday()) day = null; return load(); }
   if ((v = q("ch"))) { draft = { ...(draft || {}), ch: v }; return draw(); }
   if ((v = q("md"))) { const [k, d] = v.split("|"); pick[k] = [d]; return draw(); }

@@ -330,6 +330,7 @@
 | `media_moves` | function | 002310_media_day.sql:336 |
 | `media_region_lock` | function | 002310_media_day.sql:425 |
 | `media_swap` | function | 002310_media_day.sql:219 |
+| `media_watch` | function | 002320_media_tabs.sql:4 |
 | `migrate_check` | function | 000610_update_logic.sql:441 |
 | `migrate_legacy` | function | 000610_update_logic.sql:221 |
 | `migrate_legacy_all` | function | 000700_scoring.sql:420 |

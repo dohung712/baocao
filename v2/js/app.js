@@ -198,7 +198,12 @@ function empTabbar(pages, on) {
   $("#btnQuick").onclick = () => import("./pages/emp.js").then((m) => m.quick(go)).catch((e) => toast(errMsg(e), 4000));
 }
 
+function oldMedia(id) {
+  try { const k = id === "cv" ? "thidua-v2-cv" : "thidua-v2-jobs", t = { rs: "rs", flyer: "fl", "cv:rs": "rs", "cv:flyer": "fl" }[localStorage.getItem(k)] || ""; if (t) localStorage.removeItem(k); return t; } catch { return ""; }
+}
 async function go(id, params = {}) {
+  const moved = id === "cv" || id === "jobs" ? oldMedia(id) : "";   // D168: Roadshow, Tờ rơi cũ của CV nay nằm trong 📣 Truyền thông
+  if (moved) { id = "media"; params = { tab: moved }; }
   if (owes()) id = "media";   // D167 còn nợ báo cáo truyền thông
   const page = allowed().find((p) => p.id === id) || allowed()[0] || PAGES[0];
   if (page.id === "inpopup") { history_replace(current || "today"); location.href = "inpopup.html"; return; }   // D118: trả địa chỉ cũ trước khi đi, để nút Back về đúng trang

@@ -98,6 +98,7 @@ D2 · Vệ sinh · pages/cv.js, js/photos.js
 D9 · Nhắc việc NV theo lịch đăng ký · js/reminders.js, app.js
 D8 · Khu vực vệ sinh theo bộ phận · pages/cv-zones.js
 D4 · Roadshow · pages/cv.js
+D168 · Truyền thông chia 5 tab nhỏ · cv-flyer.js, app.js
 D167 · 📣 Truyền thông hằng ngày bằng ảnh · js/media-gate.js, pages/media.js
 D10 · 📄 Biên bản vi phạm · pages/cv-vio.js, js/photos.js
 D6 · Quỹ thu chi · pages/cv-fund.js
