@@ -46,6 +46,11 @@ export function notes(f: Facts, hm: string): Note[] {
 export const moveText = (l: any[]) => ["🔁 Dời lịch roadshow", ...l.map((x) => `• ${String(x.name || "").trim()}${x.dept ? ` (${x.dept})` : ""}: ngày ${dm(x.for)} chưa chạy, hẹn chạy bù ${x.time} ngày ${dm(x.d)}${x.n > 1 ? `, dời lần ${x.n}` : ""}`)].join("\n");
 
 // ---------- Bảng của Vùng ----------
+// Giờ chép (chủ quản 30/12): đúng 18:00, còn thiếu thì 22:00 chép lần nữa. Mỗi lượt mở 20 phút để chép nốt / thử lại khi mạng lỗi. Trả về lượt 1, 2 hoặc 0
+export const REGION_AT = ["18:00", "22:00"];
+export const pass = (hm: string) => REGION_AT.findIndex((t) => m(hm) >= m(t) && m(hm) < m(t) + 20) + 1;
+// Apps Script chưa có bản 9: ảnh để tạm trong Drive của chủ quản, ghi "tam:<mã file>", chưa tính là đã chép sang Vùng
+export const copied = (id?: string) => !!id && !id.startsWith("tam:");
 export const FIELDS = [["rs", "Roadshow"], ["mxh", "MXH"], ["live", "Livestream"]] as const;
 export type Counts = { rs: number | null; mxh: number | null; live: number | null };
 // Báo cáo chung cho 1 siêu thị: gộp cả TGDĐ và Topzone (chủ quản 29/12). Mỗi lượt roadshow chỉ thuộc 1 kênh nên không đếm 2 lần. Chưa ai báo gì thì null: để trống ô (trống = chưa báo cáo), không tự ghi 0

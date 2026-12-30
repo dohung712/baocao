@@ -1,6 +1,6 @@
 // D167: chạy bằng node --experimental-strip-types. Dữ liệu giả
 import assert from "node:assert/strict";
-import { counts, diff, files, locate, moveText, notes, regionText } from "../functions/_shared/mediaday.ts";
+import { copied, counts, diff, files, locate, moveText, notes, pass, regionText } from "../functions/_shared/mediaday.ts";
 import { flags, folderId, rsCheck, sheetId, span, speed, state } from "../../v2/js/lib-media.js";
 const cfg = { mxh_hm: "16:00", live_hm: "18:00", rs_hm: "18:00", rs_run_hm: "17:00", rs_people: 4 };
 const day = (kind, channel, n, min, staff = "a") => ({ kind, channel, n, min, staff, name: "Nguyễn Văn Bé", shots: Array.from({ length: n }, (_, i) => ({ p: `v2:tt/d/${kind}-${channel}/1_abcd${i}${i}${i}${i}.jpg` })) });
@@ -34,6 +34,8 @@ assert.equal(locate([HEAD, sheet[5]], "2026-12-30", "999", 480 - 1).row, 481);  
 assert.deepEqual(diff({ rs: "", mxh: "3", live: "5" }, { rs: 3, mxh: 3, live: 2 }, {}), { write: { rs: 3 }, clash: [{ k: "live", has: "5", want: 2 }], ok: { mxh: 3 } });
 assert.deepEqual(diff({ rs: "3", mxh: "", live: "" }, { rs: 4, mxh: null, live: null }, { rs: 3 }), { write: { rs: 4 }, clash: [], ok: {} });
 assert.deepEqual(diff({ rs: "0", mxh: "", live: "" }, { rs: 4, mxh: null, live: null }, {}).clash.length, 1);
+assert.deepEqual(["17:59", "18:00", "18:19", "18:20", "21:59", "22:00", "22:15", "22:20"].map(pass), [0, 1, 1, 0, 0, 2, 2, 0]);
+assert.deepEqual([copied("abc"), copied("tam:abc"), copied(undefined)], [true, false, false]);
 let r = regionText(F(), "999", counts(F()), { clash: [], filesDone: 13, filesAll: 13, err: "" }); assert.ok(r.good); assert.match(r.text, /Roadshow 4 · MXH 6 \(TGDĐ 3, Topzone 3\) · Livestream 4 \(TGDĐ 2, Topzone 2\)\nẢnh đã chép: 13\/13/);
 r = regionText(F(), "999", { rs: 2, mxh: null, live: 2 }, { clash: [{ k: "live", has: "5", want: 2 }], filesDone: 0, filesAll: 4, err: "" }); assert.ok(!r.good); assert.match(r.text, /Chưa có số: MXH/); assert.match(r.text, /Livestream: bảng đang ghi 5, tool đếm 2/); assert.doesNotMatch(r.text, /Livestream 2/);
 // màn hình
