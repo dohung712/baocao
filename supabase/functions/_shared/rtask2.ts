@@ -78,6 +78,7 @@ export function parseRow2(c: string[], rowNo: number, col: Record<string, number
     who = "staff"; kind = "each"; scope = "own"; // Mã NV ở cột riêng; lỡ ghi trong ngoặc ở "Ai nhận" (vd "Người cụ thể (204201, 3)") cũng nhận
     const inWho = (g("ai nhan").match(/\(([^)]*\d[^)]*)\)/) || [])[1] || "";
     staff_ids = [...new Set((g("ma nv") || inWho).split(/[,;\s]+/).map((x) => x.trim()).filter((x) => /^[0-9A-Za-z_.-]{1,20}$/.test(x)))];
+    need_shift = /co ca/.test(whoT);   // D170 "Người cụ thể, có ca mới làm"
     if (!staff_ids.length) errs.push("Người cụ thể nhưng chưa ghi Mã NV");
   } else errs.push("chưa chọn Ai nhận");
   // "Hết ca" + Ca áp dụng: ai cũng làm → theo hết ca của từng NV · 1 người là xong → hạn cuối từng ca đã chọn
@@ -187,7 +188,7 @@ export function describe2(r: Record<string, any>) {
     : `hạn ${(r.times || []).map((t: any) => `${t.slot ? `Ca ${t.slot} ` : ""}${t.hm || "hết ca"}`).join(", ")}`;
   const who = { slots: "cả ca, 1 người nộp là xong", at: r.kind === "group" ? "cả ca đang làm lúc đó, 1 người nộp là xong" : "từng NV đang trong ca lúc đó",
     all: r.need_shift ? "từng NV có ca hôm đó" : "từng NV, có ca hay không", rotate: "chia lượt: mỗi mốc giờ 1 người trong ca", cleaning: "người đăng ký lịch vệ sinh",
-    staff: `NV ${(r.staff_ids || []).join(", ")}` }[r.who as string] || r.who;
+    staff: `NV ${(r.staff_ids || []).join(", ")}${r.need_shift ? " (hôm có ca)" : ""}` }[r.who as string] || r.who;
   const whoTxt = r.who === "slots" && r.kind === "each" ? "từng NV trong ca đó" : who;
   const pf = r.info ? "bấm Đã nhận" : r.proof === "none" ? (r.links_min ? `≥ ${r.links_min} link` : "bấm hoàn tất")
     : r.proof === "check" ? `tick ${r.checklist.length} mục${r.photo_min ? ` + ${r.photo_min} ảnh${r.screenshot ? " chụp màn hình" : ""}` : ""}`

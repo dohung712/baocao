@@ -5,6 +5,8 @@
 import * as XLSX from "npm:xlsx@0.18.5";
 import { rest, rpc, vnParts, addDays } from "../_shared/common.ts";
 import { pushMany, type PushData } from "../_shared/webpush.ts";
+import { isPrice, priceDue, priceWeekText } from "../_shared/pricejob.ts";
+import { lineGroup } from "../_shared/line.ts";
 import { drive, driveReady, driveVersion } from "../_shared/drive.ts";
 import { parseShiftAoa, matchStaff } from "../_shared/shift.ts";
 import { biSync } from "../_shared/bi.ts";
@@ -250,6 +252,16 @@ export async function habitOk(list: any[], date: string, minOk = 3) {
   return out;
 }
 
+// D170: 8h thứ 2 báo nhóm LINE bạn nào lấy giá trễ tuần trước. Lỗi thì lượt sau (5 phút) thử lại tới 9h
+async function priceWeek(vn: { date: string; hm: string }) {
+  if (dow(vn.date) !== "T2" || vn.hm < "08:00" || vn.hm >= "09:00") return "";
+  if (((await rest(`notify_log?select=id&kind=eq.price-week&ok=eq.true&period=eq.${vn.date}&limit=1`)) as any[]).length) return "";
+  const from = addDays(vn.date, -7), text = priceWeekText((await rpc("price_week", { p_from: from })) || [], from, addDays(vn.date, -1));
+  const err = text ? await lineGroup(text) : "";
+  await rest("notify_log", { method: "POST", body: JSON.stringify({ kind: err ? "price-week-error" : "price-week", period: err ? `${vn.date} ${vn.hm}` : vn.date, ok: !err, detail: (err || text || "không có việc lấy giá").slice(0, 500) }) }).catch(() => {});
+  return err || "sent";
+}
+
 export async function jobMaintenance(cfg: Record<string, any>) {
   const out: Record<string, unknown> = {};
   try { out.missed = (await rpc("job_tick"))?.missed ?? 0; } catch (e) { out.tickError = String((e as Error).message); }
@@ -283,27 +295,31 @@ export async function jobMaintenance(cfg: Record<string, any>) {
     const soonAll = lean ? [...soon, ...fresh.filter((j) => j.template_id && j.due_at <= soonAt && Date.parse(j.due_at) > now)] : soon;
     const habit = lean ? await habitOk(soonAll, vn.date).catch(() => new Set<number>()) : new Set<number>();
     // D122: thẻ gộp → mỗi mốc hạn 1 tin / NV ("🌙 Cuối ca (5 mục)"), không báo từng dòng
-    const freshPush = cardify(lean ? fresh.filter((j) => !j.template_id) : fresh), soonPush = cardify(soonAll.filter((j) => !habit.has(Number(j.id)) || j.combo));
+    const freshPush = cardify(lean ? fresh.filter((j) => !j.template_id) : fresh), soonPush = cardify(soonAll.filter((j) => !isPrice(j)).filter((j) => !habit.has(Number(j.id)) || j.combo));
     if (lean) out.lean = { skipNew: fresh.length - freshPush.length, skipSoon: soonAll.length - soonPush.length };
     const msgs = [
       ...groupPush(freshPush, (j) => ({ title: "📌 Việc mới: " + j.title, body: `Hạn ${when(j.due_at)} · bấm để xem và nộp ảnh`, url: APP + "#today", tag: "job-" + j.id }),
         (l) => ({ title: `📌 Bạn có ${l.length} việc mới`, body: l.slice(0, 4).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n"), url: APP + "#today", tag: "jobs-new" }), "new").map((m) => ({ ...m, data: { ...m.data, now: freshPush.some((j) => j.staff_id === m.staff_id && Date.parse(j.due_at) <= now + URGENT_MS) } })),
       ...groupPush(soonPush, (j) => ({ title: "⏰ Sắp tới hạn: " + j.title, body: `Hạn ${when(j.due_at)} · nộp ảnh trên tool`, url: APP + "#today", tag: "job-" + j.id }),
         (l) => ({ title: `⏰ ${l.length} việc sắp tới hạn`, body: l.slice(0, 4).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n"), url: APP + "#today", tag: "jobs-soon" }), "soon"),
-      ...groupPush(cardify(over), (j) => ({ title: "⚠️ Quá hạn: " + j.title, body: `Hạn ${when(j.due_at)} · ${j.template_id ? "nộp ngay (trễ được ghi nhận)" : "nộp ngay để tránh bị trừ sao"}`, url: APP + "#today", tag: "job-" + j.id }),
+      ...groupPush(cardify(over.filter((j) => !isPrice(j))), (j) => ({ title: "⚠️ Quá hạn: " + j.title, body: `Hạn ${when(j.due_at)} · ${j.template_id ? "nộp ngay (trễ được ghi nhận)" : "nộp ngay để tránh bị trừ sao"}`, url: APP + "#today", tag: "job-" + j.id }),
         (l) => ({ title: `⚠️ ${l.length} việc quá hạn`, body: l.slice(0, 4).map((j) => `• ${j.title}`).join("\n"), url: APP + "#today", tag: "jobs-over" }), "over"),
     ];
     // D13: còn 5 phút → nhắc lại; quá hạn → cứ 15 phút nhắc 1 lần (chỉ việc hạn trong hôm nay) · D115 nhắc gọn: bỏ "còn 5 phút", quá hạn chỉ nhắc lại 1 lần
     const soonMin = Math.max(1, Number(cfg.RT_REMIND_SOON_MIN ?? 5) || 5), every = Math.max(5, Number(cfg.RT_NAG_EVERY_MIN ?? 15) || 15);
     const near: any[] = lean ? [] : await rest(`${sel}&remind5_at=is.null&due_at=gt.${encodeURIComponent(nowIso)}&due_at=lte.${encodeURIComponent(new Date(now + soonMin * 60000).toISOString())}&order=due_at&limit=300`);
     const nag = ((await rest(`${sel}&info=eq.false&overdue_at=not.is.null${lean ? "&nag_at=is.null" : ""}&due_at=lt.${encodeURIComponent(nowIso)}&due_at=gte.${dayStart(vn.date)}&order=due_at&limit=500`)) as any[])
-      .filter((j) => !j.combo && !over.some((o) => o.id === j.id) && Date.parse(j.nag_at || j.overdue_at) <= now - every * 60000);   // D122 thẻ gộp: quá hạn báo 1 lần, không nhắc lại
+      .filter((j) => !j.combo && !isPrice(j) && !over.some((o) => o.id === j.id) && Date.parse(j.nag_at || j.overdue_at) <= now - every * 60000);   // D122 thẻ gộp: quá hạn báo 1 lần, không nhắc lại
     msgs.push(
       ...groupPush(near, (j) => ({ title: `⏰ Còn ${soonMin} phút: ${j.title}`, body: `Hạn ${when(j.due_at)} · nộp ảnh ngay trên tool`, url: APP + "#today", tag: "job-" + j.id }),
         (l) => ({ title: `⏰ ${l.length} việc còn ${soonMin} phút`, body: l.slice(0, 4).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n"), url: APP + "#today", tag: "jobs-near" }), "near"),
       ...groupPush(nag, (j) => ({ title: `⚠️ Quá hạn ${mins(Math.floor((now - Date.parse(j.due_at)) / 60000))}: ${j.title}`, body: `Hạn ${when(j.due_at)} · nộp ngay`, url: APP + "#today", tag: "job-" + j.id }),
         (l) => ({ title: `⚠️ Còn ${l.length} việc quá hạn chưa nộp`, body: l.slice(0, 4).map((j) => `• ${j.title} (hạn ${when(j.due_at)})`).join("\n"), url: APP + "#today", tag: "jobs-nag" }), "nag"),
     );
+    // D170 Lấy giá trước 9h: 8:00, 8:30, 8:45, rồi 15 phút 1 lần tới khi nộp (nag_at = lần nhắc gần nhất), kể cả bạn chưa vào ca
+    const price = ((await rest(`${sel}&template_id=not.is.null&title=ilike.${encodeURIComponent("lấy giá *")}&excused=not.is.true&due_at=gte.${dayStart(addDays(vn.date, -7))}&due_at=lte.${encodeURIComponent(new Date(now + 60 * 60000).toISOString())}&order=due_at&limit=100`)) as any[])
+      .filter((j) => isPrice(j) && vn.hm >= "07:30" && priceDue(now, Date.parse(j.due_at), j.nag_at ? Date.parse(j.nag_at) : null, vnHmDm(j.due_at).date === vn.date));
+    msgs.push(...price.map((j) => { const p = Math.floor((now - Date.parse(j.due_at)) / 60000); return { staff_id: j.staff_id, data: { title: p < 0 ? `⏰ Còn ${-p} phút: ${j.title}` : `⚠️ Quá hạn ${mins(p)}: ${j.title}`, body: "Gửi giá lên nhóm Zalo Săn Sale rồi nộp ảnh chụp màn hình", url: APP + "#today", tag: "job-" + j.id, kind: p < 0 ? "soon" : "nag", jobs: [Number(j.id)], now: true } as PushData }; }));
     try { msgs.push(...(await enTick())); } catch (e) { out.enError = String((e as Error).message).slice(0, 120); }   // D139, trước tin ca để tin ca có bài hôm nay
     // D126: 3 tin mỗi ca (đầu, giữa, cuối) thay tin 🕑 Vào ca; NOTIFY_3 = false → về tin cũ
     try { msgs.push(...(cfg.NOTIFY_3 === false ? await shiftStartNudges(vn) : await shiftDigests(vn, cardify))); } catch (e) { out.nudgeError = String((e as Error).message).slice(0, 120); }
@@ -325,6 +341,7 @@ export async function jobMaintenance(cfg: Record<string, any>) {
     if (over.length) await mark(over.map((j) => j.id), "overdue_at");
     if (near.length) await mark(near.map((j) => j.id), "remind5_at");
     if (nag.length) await mark(nag.map((j) => j.id), "nag_at");
+    if (price.length) await mark(price.map((j) => j.id), "nag_at");
     // cho tick gửi Telegram "Nhắc công việc" (mục jobdue) — việc lặp lại chỉ nhắc bằng thông báo đẩy (chủ quản chọn)
     const manual = (l: any[]) => l.filter((j) => !j.template_id && !j.combo);
     // D122 thẻ gộp: Telegram chỉ báo thẻ quá hạn ≥ 30 phút (mỗi thẻ 1 lần, đánh dấu nag_at)
@@ -333,6 +350,7 @@ export async function jobMaintenance(cfg: Record<string, any>) {
     if (cbLate.length) await mark(cbLate.map((j) => j.id), "nag_at");
     Object.defineProperty(out, "due", { value: { soon: manual([...soon, ...fresh.filter((j) => j.due_at <= soonAt)]), over: [...manual(over), ...cbOver], before }, enumerable: false });
   } catch (e) { out.pushError = String((e as Error).message); }
+  try { const w = await priceWeek(vn); if (w) out.priceWeek = w; } catch (e) { out.priceWeekError = String((e as Error).message).slice(0, 120); }
   try { const s = await shiftAuto(cfg); if (s) out.shift = s; } catch (e) { out.shiftError = String((e as Error).message); }
   try { const b = await biAuto(); if (b) out.bi = { read: b.read, errors: b.errors, remaining: b.remaining }; } catch (e) { out.biError = String((e as Error).message); }
   // D14 Trợ lý vận hành: báo lên trên, đối soát hết ca, canh lỗi, hộp duyệt theo khung giờ

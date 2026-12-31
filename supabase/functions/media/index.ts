@@ -6,6 +6,7 @@
 import { addDays, CORS, json, KEY, member, rest, rpc, tgFetch, URL_BASE, vnParts } from "../_shared/common.ts";
 import { drive, driveVersion } from "../_shared/drive.ts";
 import { privateChats } from "../_shared/greview-tg.ts";
+import { lineGroup } from "../_shared/line.ts";
 import { pushMany } from "../_shared/webpush.ts";
 import { copied, counts, diff, FIELDS, files, locate, moveText, workText, notes, pass, regionText, type Facts } from "../_shared/mediaday.ts";
 
@@ -28,14 +29,7 @@ async function tell(text: string) {   // chỉ tin nhắn riêng của chủ qu�
 // Báo dời lịch roadshow vào nhóm LINE mà bot của tool đang nối (cài ở Siêu thị 351). LINE tắt hoặc gửi lỗi thì nhắn riêng chủ quản, không để mất tin
 async function moves() {
   const l = (await rpc("media_moves", {})) || [], w = (await rpc("work_moves_out", {}).catch(() => [])) || []; if (!l.length && !w.length) return false;   // D169: thêm TikTok, trực vệ sinh
-  const text = [l.length && moveText(l), w.length && workText(w)].filter(Boolean).join("\n\n"); let err = "LINE chưa bật";
-  try {
-    const c = JSON.parse((await rest("private_settings?select=value&key=eq.SUPER351_LINE"))[0]?.value || "null");
-    if (c?.enabled && c.token && c.group) {
-      const r = await fetch("https://api.line.me/v2/bot/message/push", { method: "POST", headers: { Authorization: "Bearer " + c.token, "Content-Type": "application/json" }, body: JSON.stringify({ to: c.group, messages: [{ type: "text", text: text.slice(0, 4900) }] }), signal: AbortSignal.timeout(10000) });
-      err = r.ok ? "" : "LINE " + r.status;
-    }
-  } catch (e) { err = String((e as Error).message); }
+  const text = [l.length && moveText(l), w.length && workText(w)].filter(Boolean).join("\n\n"), err = await lineGroup(text);
   await log(err ? "media-line-error" : "media-line", vnParts().date, !err, err || `${l.length + w.length} lượt`);
   if (err) await tell(text.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "\nChưa gửi được lên LINE.");
   return true;

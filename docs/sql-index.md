@@ -189,10 +189,10 @@
 | `_wl_cfg` | function | 002330_work_lock.sql:15 |
 | `_wl_day` | function | 002330_work_lock.sql:18 |
 | `_wl_grace` | function | 002330_work_lock.sql:20 |
-| `_wl_kind` | function | 002330_work_lock.sql:22 |
+| `_wl_kind` | function | 002340_price_job.sql:3 |
 | `_wl_on_shift` | function | 002330_work_lock.sql:28 |
 | `_work_days` | function | 000720_report_items_from_contest.sql:9 |
-| `_work_debt` | function | 002330_work_lock.sql:33 |
+| `_work_debt` | function | 002340_price_job.sql:11 |
 | `_work_locked` | function | 002330_work_lock.sql:58 |
 | `account_act` | function | 001490_inactive_accounts.sql:87 |
 | `add_violation` | function | 000890_items_quick_violation_docs.sql:140 |
@@ -379,6 +379,7 @@
 | `popup_drop` | function | 001940_popup_items.sql:40 |
 | `popup_put` | function | 001940_popup_items.sql:20 |
 | `preview_daily_report` | function | 000200_logic.sql:198 |
+| `price_week` | function | 002340_price_job.sql:216 |
 | `private_setting_status` | function | 000780_tasks.sql:153 |
 | `push_overview` | function | 000940_jobs.sql:421 |
 | `push_status` | function | 000940_jobs.sql:411 |
@@ -406,7 +407,7 @@
 | `rs_report` | function | 001150_info_ticker_rs.sql:59 |
 | `rs_shift` | function | 002310_media_day.sql:314 |
 | `rs_valid_time` | function | 001230_rs_gap_jobs.sql:10 |
-| `rt_generate` | function | 002330_work_lock.sql:183 |
+| `rt_generate` | function | 002340_price_job.sql:37 |
 | `save_media` | function | 000840_report_todo_media.sql:26 |
 | `save_monthly_target` | function | 000720_report_items_from_contest.sql:75 |
 | `save_notify_items` | function | 000800_clean_zones_notify.sql:97 |
