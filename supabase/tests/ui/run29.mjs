@@ -51,7 +51,7 @@ try {
   psql("update public.media_cfg set cfg = cfg || jsonb_build_object('from', public.vn_today() - 1); insert into public.media_days(d, kind, channel, staff_id, shots, done_at) values (public.vn_today() - 1, 'mxh', 'tgdd', 'r29b', '[]', now())");
   p = await open("r29b@x.vn", 360, false, "today", "#md .md-lock"); assert.match(await p.textContent(".md-lock"), /còn thiếu báo cáo.*ngày \d/s); assert.ok(await wide(p)); assert.ok(!(await p.isVisible("#tabbar")));
   assert.ok(!(await p.isVisible("#mdTabs")), "còn nợ thì chưa mở tab khác"); await shot(p, "nv-khoa"); await p.evaluate(() => { location.hash = "today"; }); await p.waitForTimeout(800); assert.ok(await p.isVisible("#md .md-lock"), "không đi đường khác được"); assert.equal(await p.locator("text=Bỏ qua").count(), 0);
-  const B = await imgs(p, 3, "BaiB"), L = await imgs(p, 2, "LiveB"), YD = psql("select public.vn_today() - 1");
+  const B = await imgs(p, 3, "BaiB"), L = await imgs(p, 3, "LiveB"), YD = psql("select public.vn_today() - 1");
   await p.setInputFiles(`[data-add="live|tgdd|${YD}"]`, L); await p.waitForFunction((d) => !document.querySelector(`[data-k="live|tgdd|${d}"]`), YD); assert.ok(await p.isVisible(".md-lock"), "mới trả 1 phần");
   await p.setInputFiles(`[data-add="mxh|tgdd|${TD}"]`, B); await p.waitForFunction(() => !document.querySelector(".md-lock") && !document.documentElement.classList.contains("mdg")); assert.ok(await p.isVisible("#tabbar"));
   assert.ok(await p.evaluate(() => [...document.querySelectorAll("#tabbar button")].every((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && b.scrollWidth <= b.clientWidth + 1; })), "thanh dưới vừa màn 360");
