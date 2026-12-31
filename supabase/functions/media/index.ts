@@ -1,7 +1,7 @@
 // Edge Function "media" (D167): tab Truyền thông. Gọi mỗi 5 phút (pg_cron, x-cron-secret).
 //  1. Nhắc người phụ trách trước hạn (thông báo đẩy), báo chủ quản khi quá hạn còn thiếu (tin Telegram riêng, không gửi nhóm).
 //  2. 18:00, còn thiếu thì 22:00 (REGION_AT): chép số Roadshow / MXH / Livestream của cả TGDĐ và Topzone lên bảng của Vùng và ảnh vào thư mục của Vùng, qua Apps Script Drive chính.
-//     Ảnh cần Apps Script bản 9. Không ghi đè ô người khác đã điền số khác. Chép xong mỗi lượt thì báo kết quả; lượt 22:00 chỉ báo khi lượt trước còn thiếu.
+//     Ảnh vào thư mục con theo ngày (2026-12-31), cần Apps Script bản 10. Không ghi đè ô người khác đã điền số khác. Chép xong mỗi lượt thì báo kết quả; lượt 22:00 chỉ báo khi lượt trước còn thiếu.
 //  mode "tick": lịch · "check" | "sync": quản lý bấm trong tool (check chỉ đọc, không ghi).
 import { addDays, CORS, json, KEY, member, rest, rpc, tgFetch, URL_BASE, vnParts } from "../_shared/common.ts";
 import { drive, driveVersion } from "../_shared/drive.ts";
@@ -69,16 +69,16 @@ async function sync(f: Facts) {
       await rest(`media_region?d=eq.${d}`, { method: "PATCH", body: JSON.stringify({ sent: was }) });   // nhớ ngay, lỗi ở phần ảnh cũng không ghi nhầm lần sau
     }
     if (todo.length) {
-      if ((await driveVersion()) < 9) {   // chưa ghi được vào folder Vùng: để sẵn ở Drive của chủ quản
+      if ((await driveVersion()) < 10) {   // chưa ghi được vào folder Vùng: để sẵn ở Drive của chủ quản
         for (const x of todo.filter((x) => !done[x.key]).slice(0, MAX_FILES)) {
           const r = await drive({ path: [...TEMP, d], name: x.name, mime: "image/jpeg", data: await photo(x.key) });
           done[x.key] = "tam:" + r.id; await rest(`media_region?d=eq.${d}`, { method: "PATCH", body: JSON.stringify({ files: done }) });
         }
-        err = "Ảnh chưa sang được folder Vùng, tool đã để sẵn trong Drive của bạn. Apps Script cần cập nhật bản 9.";
+        err = "Ảnh chưa sang được folder Vùng, tool đã để sẵn trong Drive của bạn. Apps Script cần cập nhật bản 10.";
       }
       else for (const x of todo.slice(0, MAX_FILES)) {
         const folder = rg.folders?.[x.field]; if (!folder) { err = "Chưa cài thư mục ảnh của Vùng."; break; }
-        const r = await drive({ action: "upload_to", folder, name: x.name, mime: "image/jpeg", data: await photo(x.key) });
+        const r = await drive({ action: "upload_to", folder, sub: d, name: x.name, mime: "image/jpeg", data: await photo(x.key) });
         done[x.key] = r.id; await rest(`media_region?d=eq.${d}`, { method: "PATCH", body: JSON.stringify({ files: done }) });
       }
     }
@@ -128,7 +128,7 @@ Deno.serve(async (req) => {
     const today = vnParts().date, d = /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || "")) ? String(body.date) : today, f: Facts = await rpc("media_facts", { p_date: d }), rg = f.cfg.region;
     if (mode === "check") {
       const v = await driveVersion(), hit = await readRow(rg, d);
-      return json({ status: "success", message: `Đọc được bảng Vùng, dòng ${hit.row}. ` + (v >= 9 ? "Chép ảnh: sẵn sàng." : "Chép ảnh: Apps Script cần cập nhật bản 9."), cells: hit.cells, version: v });
+      return json({ status: "success", message: `Đọc được bảng Vùng, dòng ${hit.row}. ` + (v >= 10 ? "Chép ảnh: sẵn sàng." : "Chép ảnh: Apps Script cần cập nhật bản 10."), cells: hit.cells, version: v });
     }
     if (mode === "sync") {
       if (d > today || d < addDays(today, -7)) throw new Error("Chỉ chép được trong 7 ngày gần đây.");

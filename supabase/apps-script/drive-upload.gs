@@ -6,6 +6,7 @@
 // BẢN 6 (D27): bot Telegram ghi / sửa 1 dòng việc lặp lại (sheet_row).
 // BẢN 7 (30/11/2026): ảnh BI đọc xong → chuyển sang thư mục con "Đã úp lên tool/<ngày>" + đổi tên (move); get đọc được cả ảnh đã chuyển (path2).
 // BẢN 9 (D167, 29/12/2026): chép ảnh truyền thông vào thư mục của Vùng (upload_to); sheet_read đọc tiếp được từ dòng skip.
+// BẢN 10 (D171, 31/12/2026): ảnh truyền thông vào thư mục con theo ngày trong thư mục của Vùng (upload_to thêm sub).
 // BẢN 8 (D127, 19/12/2026): gửi bản tin sáng tới Gmail của CHÍNH người cài (mail), không nhận địa chỉ người khác.
 //
 // Cài đặt / cập nhật:
@@ -16,7 +17,7 @@
 //   Web app: Execute as: Me · Who has access: Anyone.
 const SECRET = 'ĐẶT_MÃ_BÍ_MẬT';
 const FOLDER_ID = '176C0AxvgopmScYWcD1s_byyCzEgu2ArV';
-const VERSION = 9;
+const VERSION = 10;
 
 function doPost(e) {
   try {
@@ -123,9 +124,9 @@ function doPost(e) {
       return out({ ok: true, version: VERSION });
     }
 
-    // Bản 9: lưu 1 ảnh vào thư mục theo mã (thư mục Vùng chia sẻ). Trùng tên thì trả về file đã có, không tạo thêm
+    // Bản 9: lưu 1 ảnh vào thư mục theo mã (thư mục Vùng chia sẻ). Bản 10: sub = tên thư mục con (ngày), chưa có thì tạo. Trùng tên thì trả về file đã có, không tạo thêm
     if (d.action === 'upload_to') {
-      const tf = DriveApp.getFolderById(d.folder), nm = String(d.name || 'anh.jpg').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 150), had = tf.getFilesByName(nm);
+      const tf = walk(DriveApp.getFolderById(d.folder), d.sub ? [String(d.sub).slice(0, 60)] : []).folder, nm = String(d.name || 'anh.jpg').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 150), had = tf.getFilesByName(nm);
       if (had.hasNext()) { const h = had.next(); return out({ ok: true, version: VERSION, id: h.getId(), url: h.getUrl(), had: true }); }
       const nf = tf.createFile(Utilities.newBlob(Utilities.base64Decode(d.data), d.mime || 'image/jpeg', nm));
       return out({ ok: true, version: VERSION, id: nf.getId(), url: nf.getUrl() });

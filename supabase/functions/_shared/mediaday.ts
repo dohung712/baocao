@@ -54,7 +54,7 @@ export const workText = (l: any[]) => ["🔁 Dời lịch công việc", ...l.ma
 // Giờ chép (chủ quản 30/12): đúng 18:00, còn thiếu thì 22:00 chép lần nữa. Mỗi lượt mở 20 phút để chép nốt / thử lại khi mạng lỗi. Trả về lượt 1, 2 hoặc 0
 export const REGION_AT = ["18:00", "22:00"];
 export const pass = (hm: string) => REGION_AT.findIndex((t) => m(hm) >= m(t) && m(hm) < m(t) + 20) + 1;
-// Apps Script chưa có bản 9: ảnh để tạm trong Drive của chủ quản, ghi "tam:<mã file>", chưa tính là đã chép sang Vùng
+// Apps Script chưa có bản 10: ảnh để tạm trong Drive của chủ quản, ghi "tam:<mã file>", chưa tính là đã chép sang Vùng
 export const copied = (id?: string) => !!id && !id.startsWith("tam:");
 export const FIELDS = [["rs", "Roadshow"], ["mxh", "MXH"], ["live", "Livestream"]] as const;
 export type Counts = { rs: number | null; mxh: number | null; live: number | null };

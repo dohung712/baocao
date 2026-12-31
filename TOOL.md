@@ -100,6 +100,7 @@ D8 · Khu vực vệ sinh theo bộ phận · pages/cv-zones.js
 D4 · Roadshow · pages/cv.js
 D170 · 🏷️ Lấy giá trước 9h, nhắc tới khi xong · _shared/pricejob.ts, _shared/line.ts
 D169 · 🔒 Quá hạn 60 phút chưa báo cáo thì khoá chức năng khác · js/work-gate.js, _shared/cleanauto.ts
+D171 · Ảnh truyền thông vào thư mục theo ngày
 D168 · Truyền thông chia 5 tab nhỏ · cv-flyer.js, app.js
 D167 · 📣 Truyền thông hằng ngày bằng ảnh · js/media-gate.js, pages/media.js
 D10 · 📄 Biên bản vi phạm · pages/cv-vio.js, js/photos.js
