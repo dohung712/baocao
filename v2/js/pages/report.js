@@ -27,7 +27,8 @@ export async function render(view, params, ctx) {
   let staffId = isManager() ? (localStorage.getItem(LS_STAFF) || own || visibleStaff()[0]?.id) : own;
   // Quản lý: chỉ chọn người có trong danh sách (mã NV của chính tài khoản có thể đang bị ẩn → ô chọn hiện người khác, form lại của người ẩn)
   if (isManager() && !visibleStaff().some((s) => s.id === staffId)) staffId = visibleStaff()[0]?.id;
-  st = { date: vnToday(), staffId, form: null, inputs: {}, comps: {}, preview: null, busy: false, extra: "", extraStars: "", revenue: "", revenueOld: null, media: { posts: "", line: "" }, mediaOld: null, todo: [] };
+  const pd = /^\d{4}-\d{2}-\d{2}$/.test(params?.date || "") && params.date <= vnToday() ? params.date : vnToday();   // D169 mở đúng ngày còn nợ
+  st = { date: pd, staffId, form: null, inputs: {}, comps: {}, preview: null, busy: false, extra: "", extraStars: "", revenue: "", revenueOld: null, media: { posts: "", line: "" }, mediaOld: null, todo: [] };
 
   if (!staffId) {
     view.innerHTML = `<div class="banner warn"><div><b>Tài khoản chưa gắn mã nhân viên</b>Nhờ chủ quản gắn mã NV cho email ${esc(S.me.email)} trong Quản lý → Phân quyền.</div></div>`;
@@ -412,7 +413,7 @@ async function submit(reason = null) {
       if (v?.reason) return submit(v.reason);
       btn.disabled = false; return;
     }
-    await saveRevenue(); await saveMedia();
+    await saveRevenue(); await saveMedia(); document.dispatchEvent(new Event("work:done"));   // D169
     if (res.status === "pending") { toast("✅ " + res.message, 4000); st.busy = false; btn.disabled = false; return; }
     st.busy = false;
     const hot = await rpc("check_hot_bonus", { p_staff: st.staffId, p_date: st.date }).catch(() => null);

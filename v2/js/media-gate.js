@@ -7,7 +7,7 @@ import { S, rpc, isManager } from "./store.js";
 let on = false, timer = null, busy = false, open = null, bound = false;
 export const owes = () => on;
 const cls = () => document.documentElement.classList.toggle("mdg", on);
-export function release() { on = false; cls(); }   // trang Truyền thông không mở được thì không giữ người dùng lại
+export function release() { on = false; cls(); document.dispatchEvent(new Event("work:done")); }   // trang Truyền thông không mở được thì không giữ người dùng lại
 const modalOpen = () => { const m = document.getElementById("modal"); return !!m && !m.hidden; };
 function enter(soft, t0 = Date.now()) {
   if (soft && Date.now() - t0 < 18e4) { clearTimeout(timer); timer = setTimeout(() => check(false), 18e4); return; }

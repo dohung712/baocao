@@ -13,6 +13,7 @@ import { initSnap } from "./snap.js";
 import { applyLayout, initLayoutBtn } from "./layout.js";
 import { initLock, lockPage, lockText, myLock } from "./staff-lock.js";   // D154
 import { initGate, owes, release } from "./media-gate.js";   // D167
+import { initWork, workPage, workRelease } from "./work-gate.js";   // D169
 import { initHide } from "./hidemode.js";
 import { initAvatars } from "./avatar.js";
 import { initTicker } from "./ticker.js";
@@ -205,6 +206,7 @@ async function go(id, params = {}) {
   const moved = id === "cv" || id === "jobs" ? oldMedia(id) : "";   // D168: Roadshow, Tờ rơi cũ của CV nay nằm trong 📣 Truyền thông
   if (moved) { id = "media"; params = { tab: moved }; }
   if (owes()) id = "media";   // D167 còn nợ báo cáo truyền thông
+  else if (workPage() && id !== workPage()) { id = workPage(); params = {}; }   // D169 đang khoá, chỉ mở trang nộp báo cáo
   const page = allowed().find((p) => p.id === id) || allowed()[0] || PAGES[0];
   if (page.id === "inpopup") { history_replace(current || "today"); location.href = "inpopup.html"; return; }   // D118: trả địa chỉ cũ trước khi đi, để nút Back về đúng trang
   if (cleanup) { try { cleanup(); } catch { /* bỏ qua */ } cleanup = null; }
@@ -226,6 +228,7 @@ async function go(id, params = {}) {
   } catch (e) {
     if (token !== navToken) return;
     if (owes()) release();   // D167: không mở được chỗ nộp thì không giữ lại
+    workRelease();   // D169
     console.error(e);
     // vừa có bản mới (file cũ / mới lệch nhau) → tự tải lại trang 1 lần
     if (/dynamically imported module|Importing a module script|does not provide an export/i.test(String(e?.message))) {
@@ -314,7 +317,7 @@ async function enterApp() {
   if (S.user?.user_metadata?.must_change) setTimeout(() => setPassword(false, true), 300);
   const id = location.hash.slice(1).split("?")[0] || "today";
   go(id);
-  remind(); cleanGate(); initGate((p) => (p ? go(p) : renderNav())); initLock(() => go(current || "today"));
+  remind(); cleanGate(); initWork(go); initGate((p) => (p ? go(p) : renderNav())); initLock(() => go(current || "today"));
   setTimeout(() => guideTrack.start(go), 1500);   // D16: 🆕 Có gì mới (hiện lại tới khi bấm Đã hiểu)
 }
 

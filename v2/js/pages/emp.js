@@ -17,7 +17,7 @@ import { revGoal } from "../goal.js";
 import { groupMon } from "../lib-mon.js";
 import { tr } from "../bi-brief.js";
 import { CHN, pct, storeCard, monRow, monOf, lateNote } from "../hn.js";
-import { loadMyDays, myDay, myNumber, commitHtml, commitClick } from "../day-commit.js";   // D126
+import { loadMyDays, myDay, myNumber, commitHtml, commitClick, commitGate } from "../day-commit.js";   // D126
 import { toolOn } from "../tools.js";
 import { monBars } from "../mon-bars.js";   // D130
 import { cardItems, rank } from "../lib-health.js";   // D128
@@ -115,6 +115,8 @@ async function onClick(e, { go, refresh, w, d }) {
   const jp = e.target.closest("[data-jump]"); if (jp) return jump(jp.dataset.jump);
   const cb = e.target.closest("[data-combo]");
   if (cb) { const c = splitCombo(W.jobs || []).cards.find((x) => x.key === cb.dataset.combo); if (c && (await openCombo(c))) refresh(); return; }
+  const wc = e.target.closest("[data-wc]");   // D169
+  if (wc) { const k = wc.dataset.wc; if (k === "commit") { if (await commitGate()) refresh(); return; } return go(k, k === "media" ? { tab: wc.dataset.wt } : {}); }
   const j = e.target.closest("[data-job]");
   if (j) { const job = (W.jobs || []).find((x) => String(x.id) === j.dataset.job); if (job && (await openSubmit(job))) refresh(); return; }
   if (e.target.closest("[data-team]")) return openTeamShift();

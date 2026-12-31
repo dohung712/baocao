@@ -22,8 +22,9 @@ export async function renderReminders(go) {
   if (tok !== busy) return;
   const items = [], c0 = (cl.data || []).find((c) => c.clean_date === today), c1 = (cl.data || []).find((c) => c.clean_date === tm);
   // D153: nhắc tới khi có ảnh (nộp ở thẻ việc hay ở Lịch vệ sinh đều tính; ngày không có ca thì không có thẻ việc)
-  if (c0 && (c0.photos || []).length < 3) items.push(["cl" + today, `🧹 <b>Hôm nay bạn trực vệ sinh, chưa có ảnh.</b> Nộp 4 ảnh ở thẻ việc, hoặc bấm Mở rồi chọn ô hôm nay.`]);
-  if (c1) items.push(["cl" + tm, `🧹 <b>Ngày mai (${dow(tm)} ${dmy(tm)}) bạn trực vệ sinh</b> theo lịch đăng ký — việc sẽ hiện ở 🏠 Hôm nay.`]);
+  const wl = setting("WORK_LOCK", null), own = !!wl?.on && today >= wl.warn_from;   // D169: trực vệ sinh đã có thẻ việc riêng
+  if (!own && c0 && (c0.photos || []).length < 3) items.push(["cl" + today, `🧹 <b>Hôm nay bạn trực vệ sinh, chưa có ảnh.</b> Nộp 4 ảnh ở thẻ việc, hoặc bấm Mở rồi chọn ô hôm nay.`]);
+  if (!own && c1) items.push(["cl" + tm, `🧹 <b>Ngày mai (${dow(tm)} ${dmy(tm)}) bạn trực vệ sinh</b> theo lịch đăng ký — việc sẽ hiện ở 🏠 Hôm nay.`]);
   const done = new Set((ck.data || []).map((x) => x.zone_id));
   const mine = (zs.data || []).filter((z) => zoneStaff(z).includes(me) && !done.has(z.id));
   if (mine.length) items.push(["zone" + today, `🧽 <b>Khu vực vệ sinh của bạn:</b> ${mine.map((z) => esc(z.name)).join(" · ")} — làm xong bấm “Xong hôm nay”.`]);

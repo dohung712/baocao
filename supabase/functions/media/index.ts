@@ -7,7 +7,7 @@ import { addDays, CORS, json, KEY, member, rest, rpc, tgFetch, URL_BASE, vnParts
 import { drive, driveVersion } from "../_shared/drive.ts";
 import { privateChats } from "../_shared/greview-tg.ts";
 import { pushMany } from "../_shared/webpush.ts";
-import { copied, counts, diff, FIELDS, files, locate, moveText, notes, pass, regionText, type Facts } from "../_shared/mediaday.ts";
+import { copied, counts, diff, FIELDS, files, locate, moveText, workText, notes, pass, regionText, type Facts } from "../_shared/mediaday.ts";
 
 const MAX_FILES = 24, TEMP = ["Tool Báo Cáo", "06 - Truyền thông chờ chép sang Vùng"], LINK = "https://dohung712.github.io/baocao/v2/#media";
 const log = (kind: string, period: string, ok: boolean, detail: string) => rest("notify_log", { method: "POST", body: JSON.stringify({ kind, period, ok, detail: detail.slice(0, 500) }) }).catch(() => {});
@@ -27,8 +27,8 @@ async function tell(text: string) {   // chỉ tin nhắn riêng của chủ qu�
 
 // Báo dời lịch roadshow vào nhóm LINE mà bot của tool đang nối (cài ở Siêu thị 351). LINE tắt hoặc gửi lỗi thì nhắn riêng chủ quản, không để mất tin
 async function moves() {
-  const l = await rpc("media_moves", {}); if (!l?.length) return false;
-  const text = moveText(l); let err = "LINE chưa bật";
+  const l = (await rpc("media_moves", {})) || [], w = (await rpc("work_moves_out", {}).catch(() => [])) || []; if (!l.length && !w.length) return false;   // D169: thêm TikTok, trực vệ sinh
+  const text = [l.length && moveText(l), w.length && workText(w)].filter(Boolean).join("\n\n"); let err = "LINE chưa bật";
   try {
     const c = JSON.parse((await rest("private_settings?select=value&key=eq.SUPER351_LINE"))[0]?.value || "null");
     if (c?.enabled && c.token && c.group) {
@@ -36,7 +36,7 @@ async function moves() {
       err = r.ok ? "" : "LINE " + r.status;
     }
   } catch (e) { err = String((e as Error).message); }
-  await log(err ? "media-line-error" : "media-line", vnParts().date, !err, err || `${l.length} lượt`);
+  await log(err ? "media-line-error" : "media-line", vnParts().date, !err, err || `${l.length + w.length} lượt`);
   if (err) await tell(text.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "\nChưa gửi được lên LINE.");
   return true;
 }

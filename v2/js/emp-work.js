@@ -10,6 +10,7 @@ import { keepTodo } from "./simplify.js";
 import { pendingFix } from "./shift-fix.js";
 import { pause, within, rows } from "./feed.js";
 import { setWork } from "./work-badge.js";
+import { loadGate, dayCards } from "./work-gate.js";   // D169
 
 const HIST = 7;
 const NEW = () => ({ jobs: null, at: 0, hist: null, histBad: false, shifts: null, pend: null, legacy: [], en: null });
@@ -19,7 +20,7 @@ const keyNow = () => (S.me?.staff_id || "") + "|" + vnToday();
 export function fit() { const k = keyNow(); if (W.key !== k) Object.assign(W, { key: k, ...NEW() }); return k; }
 export const forget = () => { W.key = ""; };
 
-const far = () => new Date(Date.now() + 8 * 864e5).toISOString(), at = (d) => `${d}T00:00:00+07:00`;
+const far = () => new Date(Date.now() + 15 * 864e5).toISOString(), at = (d) => `${d}T00:00:00+07:00`;
 // Lần 1 bỏ lỡ nhưng đã báo lần 2 / cho nộp bù thì việc mới thay cho nó → không đếm 2 lần (giống mục Việc trễ của QL)
 const again = (j) => j.status === "missed" && /đã báo lần 2|Cho nộp bù/i.test(j.note || ""), other = (j) => !!j.done_staff && j.done_staff !== j.staff_id;
 
@@ -32,6 +33,7 @@ export async function loadWork(live, paint) {
     rows(sb.from("jobs").select("*").eq("staff_id", me).neq("status", "todo").gte("due_at", at(addDays(today, -1))).lte("due_at", far()).order("due_at").limit(500)),
   ]);
   const extra = Promise.all([
+    soft("việc có hạn", loadGate(), () => {}),   // D169 cam kết, báo cáo ngày, truyền thông
     soft("loại việc", loadTypes(), () => {}),
     soft("lịch ca", rows(sb.from("shifts").select("d,slots,hours,ranges,fixed_at").eq("staff_id", me).gte("d", today).lte("d", addDays(today, 6)).order("d")), (v) => { W.shifts = v; }),
     soft("sửa ca", pendingFix(me), (v) => { W.pend = v; }),
@@ -84,22 +86,23 @@ function histRows(list) {
 }
 const histRow = (g) => { const t = vnAt(g.due); return row("", g.name, [`hạn ${t.hm} ${g.d === vnToday() ? "hôm nay" : `${dow(g.d)} ${dm(g.d)}`}`, g.nl ? `nộp trễ ${g.nm ? g.nl + " mục, lâu nhất " : ""}${minsTxt(Math.max(1, g.late))}` : "", g.nm ? `bỏ lỡ${g.nl || g.nm > 1 ? ` ${g.nm} mục` : ""}` : "", g.pen ? `trừ ${g.pen} sao` : ""].filter(Boolean).join(", "), g.nm ? PILL("bad", "Bỏ lỡ") : PILL("warn", "Nộp trễ")); };
 const leg = (x) => `<button type="button" class="jb-card leg lv-${esc(x.lv || "info")}" data-go="${esc(x.go || "")}"><span class="jb-ic">${esc(x.icon || "📌")}</span><span class="jb-main"><b>${esc(x.t)}</b>${x.d ? `<span class="jb-meta">${esc(x.d)}</span>` : ""}</span><span class="pill ${x.lv === "bad" ? "bad" : x.lv === "warn" ? "warn" : "info"}">Mở ›</span></button>`;
+const wc = (x, late) => `<button type="button" class="jb-card st-${late ? "over" : "soon"}" data-wc="${esc(x.k)}" data-wt="${esc(x.tab || "")}"><span class="jb-ic">${{ commit: "🎯", report: "📝", media: "📣" }[x.k] || "📌"}</span><span class="jb-main"><b>${esc(x.title)}</b><span class="jb-meta">hạn ${vnAt(x.due).hm}${x.sub ? ` · ${esc(x.sub)}` : ""}${late ? ` · <span class="jb-x">trễ ${minsTxt(Math.max(1, Math.floor((Date.now() - Date.parse(x.due)) / 6e4)))}</span>` : ""}</span></span><span class="pill ${late ? "bad" : "info"}">${late ? "Quá hạn" : "Mở ›"}</span></button>`;
 const noteBtn = (j, late) => `<button type="button" class="btn block e-nhac${late ? " bad" : ""}" data-job="${j.id}">${esc(j.title.startsWith("🧹") ? j.title : "Nhớ: " + j.title)}${late ? `, trễ ${minsTxt(Math.max(1, Math.floor((Date.now() - Date.parse(j.due_at)) / 6e4)))}` : ""} ›</button>`;
 const hm = (t) => vnAt(new Date(t).toISOString()).hm, reload = (t) => `<button type="button" class="hn-link" data-wk="reload">${t}</button>`;
 
 export function workParts({ err, busy } = {}) {
   fit(); const today = vnToday(), none = { late: "", open: "", done: "", next: "", hist: "" };
   if (!W.jobs) return { ...none, head: `<div class="hn-h"><h2>Việc hôm nay</h2></div>${err ? `<div class="banner bad ev-err"><div><b>Chưa tải được việc của bạn.</b> ${esc(errMsg(err))} Tool đang tự tải lại.</div></div><button type="button" class="btn primary block" data-wk="reload">${busy ? "Đang tải lại…" : "Tải lại ngay"}</button>` : '<p class="hn-none ev-load">Đang tải việc của bạn…</p>'}` };
-  const p = pick(W.jobs), card = (j) => (j._card ? comboCard(j, { today }) : jobCard(j, { today })), nOver = p.over.length + p.overNotes.length, nOpen = p.open.length + p.notes.length + W.legacy.length + enLeft(W.en);
+  const p = pick(W.jobs), card = (j) => (j._card ? comboCard(j, { today }) : jobCard(j, { today })), dc = dayCards(), cLate = dc.filter((x) => Date.parse(x.due) < Date.now()), cOpen = dc.filter((x) => Date.parse(x.due) >= Date.now()), nOver = p.over.length + p.overNotes.length + cLate.length, nOpen = cOpen.length + p.open.length + p.notes.length + W.legacy.length + enLeft(W.en);
   setWork(nBadge(p));
   const tile = (k, n, l, cls = "") => `<button type="button" class="ev-t ${cls}" data-jump="${k}"><b>${n}</b><span>${l}</span></button>`;
   const head = `<div class="hn-h"><h2>Việc hôm nay</h2>${reload(`Cập nhật ${hm(W.at)}, tải lại`)}</div>
     ${err ? `<p class="ev-err">${esc(errMsg(err))} Đây là danh sách lúc ${hm(W.at)}, tool đang tự tải lại.</p>` : ""}
     <div class="ev-4">${tile("late", nOver, "Đang trễ", nOver ? "bad" : "")}${tile("open", nOpen, "Cần làm")}${tile("done", p.done.length, "Đã xong")}${tile("next", p.next.length, "Sắp tới")}</div>`;
-  const late = nOver ? `<h4 class="ev-bad">Đang trễ ${nOver} việc, làm ngay</h4><div class="jb-list">${p.over.map(card).join("")}${p.overNotes.map((j) => noteBtn(j, true)).join("")}</div>` : "";
+  const late = nOver ? `<h4 class="ev-bad">Đang trễ ${nOver} việc, làm ngay</h4><div class="jb-list">${cLate.map((x) => wc(x, true)).join("")}${p.over.map(card).join("")}${p.overNotes.map((j) => noteBtn(j, true)).join("")}</div>` : "";
   const sh = (W.shifts || []).find((x) => x.d === today), off = sh && !(sh.slots?.length || sh.ranges?.length);
   const why = nOver ? "" : p.done.length ? "Bạn đã xong hết việc hôm nay." : off ? "Hôm nay bạn nghỉ, không có việc." : W.shifts && !sh ? "Chưa thấy lịch ca hôm nay của bạn nên chưa có việc theo ca." : "Hôm nay bạn chưa có việc nào.";
-  const open = nOpen ? `${nOver ? "<h4>Trong hôm nay</h4>" : ""}<div class="jb-list">${enCard(W.en)}${p.open.map(card).join("")}${p.notes.map((j) => noteBtn(j)).join("")}${W.legacy.map(leg).join("")}</div>`
+  const open = nOpen ? `${nOver ? "<h4>Trong hôm nay</h4>" : ""}<div class="jb-list">${enCard(W.en)}${cOpen.map((x) => wc(x)).join("")}${p.open.map(card).join("")}${p.notes.map((j) => noteBtn(j)).join("")}${W.legacy.map(leg).join("")}</div>`
     : why ? `<p class="hn-none">${why}${W.shifts && !sh && !p.done.length ? ' <button type="button" class="hn-link" data-fix>Có đi làm? Bấm để sửa ca</button>' : ""}</p>` : "";
   const done = p.done.length ? `<h4>Đã xong hôm nay</h4>${p.done.map(doneRow).join("")}` : "";
   const next = p.next.length ? `<details class="e-more" data-k="jobs2"><summary>Sắp tới ${p.next.length} việc</summary><div class="jb-list">${p.next.map(card).join("")}</div></details>` : "";

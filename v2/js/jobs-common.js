@@ -1,7 +1,7 @@
 // D12 Bảng việc — dùng chung cho trang Hôm nay (NV) và Giao việc (QL):
 // đọc giờ VN, trạng thái việc, thẻ việc, hộp nộp việc (chụp / chọn ảnh → nén → Google Drive → job_submit), hộp chi tiết cho QL.
 import { $, $$, esc, toast, modal, confirmBox, dm, dow, vnToday, addDays, shortName } from "./ui.js";
-import { sb, S, rpc, callFn, errMsg, staffById, isManager } from "./store.js";
+import { sb, S, rpc, callFn, errMsg, staffById, isManager, setting } from "./store.js";
 import { compress } from "./photos.js";
 
 const fmtVN = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -165,6 +165,9 @@ export async function uploadPhoto(jobId, idx, b) {
   return { ...r.file, ...(b._h ? { h: b._h } : {}), ...(b._t ? { t: b._t } : {}) };
 }
 
+// D169 việc tự dời được: TikTok (1 lần) và trực vệ sinh theo lịch đăng ký. Máy chủ (move_options) quyết định cuối cùng
+export const canMove = (j) => { const c = setting("WORK_LOCK", null); return !!c?.on && vnToday() >= c.warn_from && j.status === "todo" && !j.excused && !j.combo && !!j.template_id && (/^Trực vệ sinh/.test(j.title) || (Number(j.links_min) > 0 && /tiktok/i.test(j.title) && !j.moved)); };
+
 // Hộp nộp việc. Trả về true nếu đã nộp / cập nhật.
 export async function openSubmit(j) {
   try { await loadTypes(); } catch (e) { if (!S.jobTypes) { toast(errMsg(e), 4500); return false; } }
@@ -201,6 +204,7 @@ export async function openSubmit(j) {
   const shot = isShotJob(j), D = splitDetail(j.detail), linksOpt = !shot && j.proof !== "none";
   // D24: chưa tới giờ mở nộp → không ai nộp được (kể cả QL)
   const notOpen = j.status === "todo" && j.start_at && Date.parse(j.start_at) > Date.now(), lockedNow = notOpen;
+  const mv = own && !mgr && canMove(j);   // D169 TikTok, trực vệ sinh: tự dời, không cần duyệt
   const html = `<h3>${typeOf(j.type_id)?.icon || "📌"} ${esc(j.title)}</h3>
     <p class="small muted" style="margin:-4px 0 8px">${esc(typeLabel(j.type_id))} · hạn <b>${whenTxt(j.due_at)}</b> · <span class="pill ${cls}">${ic} ${lb}</span>${!own ? ` · NV: <b>${esc(staffById(j.staff_id)?.name || j.staff_id)}</b>` : ""}</p>
     ${scopeHtml(j)}
@@ -229,7 +233,7 @@ export async function openSubmit(j) {
     <label style="margin-top:10px;display:block">Ghi chú (không bắt buộc)<textarea id="jbNote" rows="2">${esc(j.note || "")}</textarea></label>
     ${!done && Date.parse(j.due_at) < Date.now() && j.pen_late ? `<p class="small" style="color:var(--bad)">⏰ Đã quá hạn: nộp bây giờ bị trừ ${j.pen_late}⭐.</p>` : ""}
     <p class="small muted" id="jbMsg" style="min-height:1.2em"></p>
-    ${own && j.status === "todo" && !j.excused ? `<details class="jb-req" style="margin-top:6px"><summary class="linkish small">🙋 Không kịp / không làm được? Xin dời hạn hoặc xin miễn</summary>
+    ${mv ? `<button type="button" class="btn block" data-v="move" style="margin-top:6px">Dời lịch</button>` : own && j.status === "todo" && !j.excused ? `<details class="jb-req" style="margin-top:6px"><summary class="linkish small">🙋 Không kịp / không làm được? Xin dời hạn hoặc xin miễn</summary>
       <div class="fields" style="margin-top:6px"><label>Loại<select id="rqType"><option value="delay">Xin dời hạn</option><option value="excuse">Xin miễn việc này</option></select></label>
       <label id="rqDueL">Hạn mới<input type="datetime-local" id="rqDue" value="${new Date(Math.max(Date.parse(j.due_at), Date.now()) + 7 * 3600e3 + 3600e3).toISOString().slice(0, 16)}"></label></div>
       <label>Lý do<input id="rqWhy" maxlength="300" placeholder="VD: đang đông khách, máy hỏng, không có ca…"></label>
@@ -312,6 +316,7 @@ export async function openSubmit(j) {
     },
   });
   fresh.forEach((b) => URL.revokeObjectURL(b._url));
+  if (v === "move") return (await import("./work-gate.js")).moveJob(j.id);   // D169
   return v === "ok";
 }
 

@@ -69,7 +69,8 @@ async function draw(quiet = false) {
 const err = (e) => toast(errMsg(e), 4500);
 function tabBadge() { const b = $('#cvTabs [data-t="tasks"]'), n = pendingCount(); if (b) b.innerHTML = "📋 Việc" + (n ? ` <b class="badge">${n}</b>` : ""); }
 const files = (inputs) => inputs.map((i) => i._blob || i.files?.[0]).filter(Boolean);
-function pickerHtml(labels, name = "ph", cam = true) { return `<div class="pick">${labels.map((l, i) => `<label>${esc(l)}<input type="file" accept="image/*"${cam ? ' capture="environment"' : ""} data-${name}="${i}"></label>`).join("")}</div>`; }
+function pickerHtml(labels, name = "ph") {   // D169: chụp mới hoặc chọn từ album, tệp
+  return `<div class="pick">${labels.map((l, i) => `<label>${esc(l)}<input type="file" accept="image/*" data-${name}="${i}"></label>`).join("")}</div>`; }
 // Chọn ảnh xong là đọc + nén NGAY vào bộ nhớ (điện thoại Android hay làm mất file tạm của ô chụp ảnh nếu để lâu mới đọc)
 function bindPicker(box) {
   box.querySelectorAll('.pick input[type=file]').forEach((inp) => inp.onchange = async () => {
@@ -157,7 +158,7 @@ async function clean(body) {
     ${calNav()}
     ${monthGrid(ym, (d) => { const c = byDay(d); if (!c) return d >= today ? `<span class="free">+ Còn trống</span>` : "";
       const st = c.photos.length >= 3 ? "ok" : d < today ? "bad" : "info"; return `<span class="tag ${st}">${esc(shortName(name(c.staff_id)))}</span>${c.photos.length >= 3 ? '<span class="tag ok">✅ Đã nộp ảnh</span>' : d < today ? '<span class="tag bad">⚠️ Chưa nộp</span>' : ""}`; })}
-    <div class="legend"><span>🟦 Đã đăng ký</span><span>✅ Đã nộp ảnh</span><span>⚠️ Quá ngày chưa nộp ảnh</span></div></div>`;
+    <div class="legend"><span>🟦 Đã đăng ký</span><span>✅ Đã nộp ảnh</span><span>⚠️ Quá ngày chưa nộp ảnh</span></div><p class="small muted">Đăng ký mở vào thứ 7 hàng tuần, cho tuần sau. Cần đổi ngày thì bấm Dời lịch ở thẻ việc.</p></div>`;
   bindNav(body);
   zones($("#zonesBox", body)).catch((x) => console.warn(x));
   body.onclick = async (e) => {
@@ -175,7 +176,7 @@ async function clean(body) {
     const mine = isManager() || c.staff_id === me(), canReport = mine && d <= today && c.photos.length < 3;
     await modal(`<h3>🧹 ${dow(d)} ${dmy(d)} · ${esc(name(c.staff_id))}</h3>
       <p class="small muted">Đăng ký lúc ${dmy(c.reg_date)} ${esc(c.reg_time)}${c.report_date ? ` · nộp ảnh ${dmy(c.report_date)} ${esc(c.report_time || "")}` : ""}</p>
-      ${c.photos.length ? `<div class="photos" id="clPhotos"></div>` : canReport ? `<p><b>Nộp 4 ảnh báo cáo</b></p>${pickerHtml(["WC", "Bàn ăn", "Phòng kho", "Gương WC"], "ph", false)}` : `<p class="muted">${d > today ? "Chưa tới ngày, chưa nộp ảnh được." : "Chưa nộp ảnh."}</p>`}
+      ${c.photos.length ? `<div class="photos" id="clPhotos"></div>` : canReport ? `<p><b>Nộp 4 ảnh báo cáo</b></p>${pickerHtml(["WC", "Bàn ăn", "Phòng kho", "Gương WC"])}` : `<p class="muted">${d > today ? "Chưa tới ngày, chưa nộp ảnh được." : "Chưa nộp ảnh."}</p>`}
       ${isManager() ? `<div class="row" style="margin-top:10px"><label class="grow">🔁 Đổi người trực${staffPicker("clSwap", c.staff_id)}</label><button class="btn" data-v="swap" type="button" style="align-self:flex-end">Đổi người</button></div>` : ""}
       <div class="modal-actions">${isManager() ? `<button class="btn danger" data-v="del">Xoá đăng ký</button>${c.photos.length ? `<button class="btn" data-v="delph">Xoá ảnh (cho nộp lại)</button>` : ""}<span class="grow"></span>` : ""}<button class="btn" data-v="cancel">Đóng</button>${canReport ? `<button class="btn primary" data-v="send">📤 Nộp ảnh</button>` : ""}</div>`,
       { onOpen: (b) => { if (c.photos.length) fillPhotos(b.querySelector("#clPhotos"), c.photos); bindPicker(b); b.addEventListener("click", (ev) => handle(ev, b)); } });

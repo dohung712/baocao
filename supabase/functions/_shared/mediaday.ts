@@ -45,6 +45,11 @@ export function notes(f: Facts, hm: string): Note[] {
 // Tin LINE cho quản lý khi có bạn dời lịch roadshow. Chữ thường, gom nhiều bạn vào 1 tin
 export const moveText = (l: any[]) => ["🔁 Dời lịch roadshow", ...l.map((x) => `• ${String(x.name || "").trim()}${x.dept ? ` (${x.dept})` : ""}: ngày ${dm(x.for)} chưa chạy, hẹn chạy bù ${x.time} ngày ${dm(x.d)}${x.n > 1 ? `, dời lần ${x.n}` : ""}`)].join("\n");
 
+// D169 Tin LINE khi có bạn dời TikTok hoặc trực vệ sinh (work_moves_out)
+const vnD = (t: string) => { const x = new Date(Date.parse(t) + 7 * 3600e3).toISOString(); return { d: x.slice(0, 10), hm: x.slice(11, 16) }; };
+export const workText = (l: any[]) => ["🔁 Dời lịch công việc", ...l.map((x) => { const o = vnD(x.old), n = x.new ? vnD(x.new) : null;
+  return `• ${String(x.name || "").trim()}${x.dept ? ` (${x.dept})` : ""}: ${x.kind === "clean" ? `trực vệ sinh ngày ${dm(o.d)}, trực bù ${(x.days || []).map(dm).join(" và ")}` : `${x.title} hạn ${o.hm} ${dm(o.d)}, dời tới ${n?.hm} ${dm(n?.d || o.d)}`}${x.late ? ", xin sau hạn" : ""}${Number(x.star) ? `, trừ ${x.star} sao` : ""}. Lý do: ${String(x.reason || "").replace(/\s+/g, " ").trim()}`; })].join("\n");
+
 // ---------- Bảng của Vùng ----------
 // Giờ chép (chủ quản 30/12): đúng 18:00, còn thiếu thì 22:00 chép lần nữa. Mỗi lượt mở 20 phút để chép nốt / thử lại khi mạng lỗi. Trả về lượt 1, 2 hoặc 0
 export const REGION_AT = ["18:00", "22:00"];

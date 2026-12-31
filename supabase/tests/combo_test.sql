@@ -32,14 +32,14 @@ begin
   select count(*) into n from public.jobs where staff_id = 'cb1' and combo ->> 'k' = 'dau';
   if n <> 1 then raise exception 'cb1 đầu ca % dòng', n; end if;
   if (select to_char(due_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') from public.jobs where staff_id = 'cb1' and combo ->> 'k' = 'dau') <> '08:00' then raise exception 'hạn đầu ca cb1 sai'; end if;
-  if (select string_agg(distinct to_char(due_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI'), ',') from public.jobs where staff_id = 'cb1' and combo ->> 'k' = 'cuoi') <> '14:45' then raise exception 'hạn cuối ca cb1 sai'; end if;
+  if (select string_agg(distinct to_char(due_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI'), ',') from public.jobs where staff_id = 'cb1' and combo ->> 'k' = 'cuoi') <> (case when public._wl_day(d) then '15:00' else '14:45' end) then raise exception 'hạn cuối ca cb1 sai'; end if;
   if (select to_char(start_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') from public.jobs where staff_id = 'cb1' and title = 'Xuất chuyển kho') <> '13:45' then raise exception 'mở nộp cuối ca sai'; end if;
   if (select combo ->> 'm' from public.jobs where staff_id = 'cb1' and title = 'Xuất chuyển kho') <> 'yn' then raise exception 'xuất kho phải Có/Không'; end if;
   if (select count(*) from public.jobs where staff_id = 'cb1' and combo ->> 'k' = 'cuoi') <> 3 then raise exception 'cb1 cuối ca phải 3 dòng'; end if;
   -- CV cuối ca: tick 2 mục, không cần ảnh
   if (select proof || photo_min from public.jobs where staff_id = 'cb1' and title = 'CV Cuối Ca') <> 'check0' then raise exception 'CV cuối ca phải tick không ảnh'; end if;
   -- cb2 tối: cuối ca 21:45; cb3 đúp: đầu ca 08:00, cuối ca 21:45 (1 dòng xuất kho, nhóm T); cb4 gãy: đầu 08:00, cuối 21:45
-  if (select string_agg(distinct to_char(due_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI'), ',') from public.jobs where staff_id = 'cb2' and combo ->> 'k' = 'cuoi') <> '21:45' then raise exception 'cb2 cuối ca sai'; end if;
+  if (select string_agg(distinct to_char(due_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI'), ',') from public.jobs where staff_id = 'cb2' and combo ->> 'k' = 'cuoi') <> (case when public._wl_day(d) then '22:00' else '21:45' end) then raise exception 'cb2 cuối ca sai'; end if;
   if (select to_char(due_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') from public.jobs where staff_id = 'cb2' and combo ->> 'k' = 'dau') <> '15:30' then raise exception 'cb2 đầu ca sai'; end if;
   if (select count(*) from public.jobs where staff_id = 'cb3' and title = 'Xuất chuyển kho') <> 1 then raise exception 'cb3 xuất kho phải 1 dòng'; end if;
   if (select group_key from public.jobs where staff_id = 'cb3' and title = 'Xuất chuyển kho') not like '%|cuoi|T|TOPZONE' then raise exception 'cb3 xuất kho phải nhóm ca tối'; end if;

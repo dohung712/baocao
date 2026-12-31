@@ -7,6 +7,8 @@
 //  • TRỄ = qua hôm sau chưa có ảnh (hoặc nộp sang hôm sau) → nhắn Telegram chủ quản + thông báo QL ngay, 📥 Duyệt (clean_late, QL ✅ Bắt bù / 🆓 Miễn bù)
 //    + NV bị giao ĐĂNG KÝ BỔ SUNG 2 NGÀY (2 việc "🧹 Vệ sinh bù 1/2, 2/2" — mỗi lần đăng ký mới xong 1 việc); QL Miễn bù → miễn cả 2. (02/12/2026, chủ quản chốt)
 //  • Ngày 1 và 16 lúc CLEAN_SUM_HM (08:00): Telegram chủ quản + thông báo QL tổng kết nửa tháng trước (số lần, đúng hạn, trễ, chưa nộp, ngày trống, nợ bù).
+//  • D169 (từ WORK_LOCK.warn_from): thứ 7 giao đăng ký cho CẢ TUẦN SAU, mỗi ngày 1 người, hạn 21:00; ngày thường chỉ lấp ngày trống trong 2 ngày tới.
+//    Quá hạn 60 phút chưa đăng ký / chưa nộp ảnh trực → tool khoá (work_gate). Không còn tự bắt trực bù 2 ngày: chỉ bạn nào bấm Dời lịch mới trừ sao và chọn 2 ngày bù.
 import { rest, vnParts, addDays } from "./common.ts";
 import { pushMany } from "./webpush.ts";
 import { tgAdmins } from "./receipt.ts";
@@ -31,8 +33,19 @@ const mkJob = async (j: Record<string, unknown>) => {
   return (await rest("jobs", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ proof: "none", photo_min: 0, photo_max: 6, created_by: "tu-dong", ...nhac, ...j }) }))[0];
 };
 
+// D169: ngày này đã áp luật khoá việc chưa
+export const lockDay = (cfg: any, d: string) => !!cfg && cfg.on === true && /^\d{4}-\d{2}-\d{2}$/.test(String(cfg.warn_from || "")) && d >= cfg.warn_from;
+// D169 chia ngày trống: thứ 7 = ngày mai + cả tuần sau, ngày thường = trong 2 ngày tới. Người ít lần nhất trước, bạn đã có lịch sắp tới xếp sau, ưu tiên ngày có ca
+export function planWeek(today: string, empty: string[], people: { id: string; n: number; future: boolean }[], works: (id: string, d: string) => boolean) {
+  const sat = new Date(today + "T00:00:00Z").getUTCDay() === 6, to = addDays(today, sat ? 8 : 2), days = empty.filter((d) => d <= to);
+  const left = [...people].sort((a, b) => a.n - b.n || Number(a.future) - Number(b.future)), out: { d: string; id: string }[] = [];
+  const turn = left.splice(0, days.length);   // đúng số người cần, theo lượt
+  for (const d of days) { if (!turn.length) break; let k = turn.findIndex((x) => works(x.id, d)); if (k < 0) k = 0; out.push({ d, id: turn.splice(k, 1)[0].id }); }
+  return out;
+}
+
 // ---------- việc đăng ký cho ngày trống ----------
-export async function cleanAssign(vn = vnParts()) {
+export async function cleanAssign(vn = vnParts(), lock: any = null) {
   const P = await pool(); if (!P.length) return { pool: 0 };
   const today = vn.date, mStart = today.slice(0, 8) + "01", horizon = addDays(today, 14);
   const [rows, open, maxId]: any[] = await Promise.all([
@@ -49,6 +62,14 @@ export async function cleanAssign(vn = vnParts()) {
   const cnt = (id: string) => rows.filter((r: any) => r.staff_id === id && r.clean_date >= mStart && r.clean_date <= monthEnd(today)).length - (owed.get(id) || 0);
   const all = P.map((s) => ({ s, n: cnt(String(s.id)) }));
   const min = Math.min(...all.map((x) => x.n));
+  if (lockDay(lock, today)) {   // D169
+    const sh: any[] = await rest(`shifts?select=staff_id,d,slots&d=gt.${today}&d=lte.${addDays(today, 8)}`);
+    const on = (id: string, d: string) => !sh.some((x) => x.d === d) || sh.some((x) => x.d === d && x.staff_id === id && (x.slots || []).length);
+    const plan = planWeek(today, empty, all.filter((x) => !busyJob.has(String(x.s.id))).map((x) => ({ id: String(x.s.id), n: x.n, future: future.has(String(x.s.id)) })), on), late = vn.hm >= "20:00";
+    for (const p of plan) await mkJob({ title: `🧹 Đăng ký lịch vệ sinh, gợi ý ${dowTxt(p.d)} ${dmTxt(p.d)}`, staff_id: p.id, due_at: ts(today, late ? "23:30" : "21:00"), src: `clreg:${p.d}:${p.id}:${maxId[0]?.id || 0}`,
+      detail: `Tới lượt bạn trực vệ sinh. Ngày ${dowTxt(p.d)} ${dmTxt(p.d)} đang trống, chọn ngày này hoặc ngày trống khác.\nQuá hạn 60 phút chưa đăng ký thì tool tạm khoá chức năng khác, đăng ký xong dùng lại được ngay.` });
+    return { empty: empty.length, created: plan.length, made: plan.map((p) => `${short(P.find((s) => String(s.id) === p.id)?.name)}→${dmTxt(p.d)}`) };
+  }
   let cand = all.filter((x) => !busyJob.has(String(x.s.id)) && !future.has(String(x.s.id))).sort((a, b) => a.n - b.n);
   const tie = cand.filter((x) => x.n === min), next = cand.filter((x) => x.n === min + 1);   // chênh lệch ≤ 2: chỉ người ít nhất (+ ít nhất + 1 nếu thiếu người)
   const need = Math.max(tie.length, empty.filter((d) => d <= addDays(today, 2)).length);
@@ -72,17 +93,19 @@ export async function cleanAssign(vn = vnParts()) {
 }
 
 // ---------- báo cáo trễ → Duyệt + việc bù ----------
-export async function cleanLate(vn = vnParts(), since = "2026-12-01") {   // luật trễ áp từ ngày vệ sinh CLEAN_LATE_FROM (không phạt ngược)
+export async function cleanLate(vn = vnParts(), since = "2026-12-01", lock: any = null) {   // luật trễ áp từ ngày vệ sinh CLEAN_LATE_FROM (không phạt ngược)
   const from = addDays(vn.date, -7) > since ? addDays(vn.date, -7) : since;
   const rows: any[] = await rest(`cleaning?select=id,clean_date,staff_id,report_date,report_time,photos,late_at&clean_date=gte.${from}&clean_date=lt.${vn.date}&late_at=is.null`);
   const late = rows.filter((r) => !r.report_date || r.report_date > r.clean_date);
   if (!late.length) return { late: 0 };
   const staff: any[] = await rest("staff?select=id,name"), nm = (id: string) => staff.find((s) => s.id === id)?.name || id;
   const lastId = (await rest("cleaning?select=id&order=id.desc&limit=1"))[0]?.id || 0;
-  const N = 2, lines: string[] = [];   // số ngày phải đăng ký bổ sung khi trễ
+  let made = 0; const N = 2, lines: string[] = [];   // số ngày phải đăng ký bổ sung khi trễ
   for (const r of late) {
     await rest(`cleaning?id=eq.${r.id}`, { method: "PATCH", body: JSON.stringify({ late_at: new Date().toISOString() }) });
     const why = r.report_date ? `nộp ảnh ${dmTxt(r.report_date)} ${r.report_time || ""} (sau ngày vệ sinh)` : "qua hôm sau vẫn chưa có ảnh vệ sinh";
+    if (lockDay(lock, r.clean_date)) { lines.push(`• ${short(nm(r.staff_id))}, vệ sinh ${dowTxt(r.clean_date)} ${dmTxt(r.clean_date)}: ${why}`); continue; }   // D169: tool khoá tới khi nộp hoặc dời, không tự bắt trực bù
+    made++;
     const ids: number[] = [];
     for (let k = 1; k <= N; k++) {
       const job = await mkJob({ title: `🧹 Vệ sinh bù ${k}/${N}: đăng ký thêm 1 ngày`, staff_id: r.staff_id, due_at: ts(addDays(vn.date, 2), "21:00"), src: `clmake:${r.id}-${k}:${r.staff_id}:${lastId}`,
@@ -95,7 +118,7 @@ export async function cleanLate(vn = vnParts(), since = "2026-12-01") {   // lu�
     lines.push(`• ${short(nm(r.staff_id))} — vệ sinh ${dowTxt(r.clean_date)} ${dmTxt(r.clean_date)}: ${why}`);
   }
   // nhắn QL ngay (Telegram chủ quản + thông báo đẩy QL)
-  const text = `🧹 BÁO CÁO VỆ SINH TRỄ (${late.length})\n${lines.join("\n")}\n\n→ Tool đã bắt mỗi NV đăng ký bổ sung ${N} ngày vệ sinh. Duyệt / miễn bù ở 📥 Duyệt.`;
+  const text = `🧹 BÁO CÁO VỆ SINH TRỄ (${late.length})\n${lines.join("\n")}\n\n${made ? `→ Tool đã bắt mỗi NV đăng ký bổ sung ${N} ngày vệ sinh. Duyệt / miễn bù ở 📥 Duyệt.` : "Bạn nào chưa nộp thì tool khoá chức năng khác tới khi nộp ảnh hoặc dời lịch."}`;
   const tg = await tgAdmins(text).catch(() => 0);
   const mgr: any[] = await rest("memberships?select=staff_id&active=eq.true&role=in.(owner,manager)&staff_id=not.is.null").catch(() => []);
   if (mgr.length) await pushMany([...new Set(mgr.map((m) => String(m.staff_id)))].map((sid) => ({ staff_id: sid, data: { title: `🧹 ${late.length} báo cáo vệ sinh trễ`, body: lines.slice(0, 4).join("\n").replace(/• /g, ""), url: "https://dohung712.github.io/baocao/v2/#duyet", tag: "clean-late", kind: "manual" } }))).catch(() => {});
@@ -150,8 +173,8 @@ export async function cleanTick(cfg: Record<string, any>) {
   const next = { ...st };
   if (vn.hm >= autoHm && st.day !== vn.date) {
     next.day = vn.date;
-    out.late = await cleanLate(vn, String(cfg.CLEAN_LATE_FROM || "2026-12-01")).catch((e) => ({ error: String((e as Error).message).slice(0, 100) }));
-    out.assign = await cleanAssign(vn).catch((e) => ({ error: String((e as Error).message).slice(0, 100) }));
+    out.late = await cleanLate(vn, String(cfg.CLEAN_LATE_FROM || "2026-12-01"), cfg.WORK_LOCK).catch((e) => ({ error: String((e as Error).message).slice(0, 100) }));
+    out.assign = await cleanAssign(vn, cfg.WORK_LOCK).catch((e) => ({ error: String((e as Error).message).slice(0, 100) }));
   }
   const dd = vn.date.slice(8, 10);
   if ((dd === "01" || dd === "16") && vn.hm >= sumHm && st.sum !== vn.date) { next.sum = vn.date; out.summary = await cleanSummary(vn).catch((e) => ({ error: String((e as Error).message).slice(0, 100) })); }

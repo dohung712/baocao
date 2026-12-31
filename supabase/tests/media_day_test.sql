@@ -62,7 +62,7 @@ do $$ declare t date := public.vn_today(); c jsonb; r jsonb; i bigint; begin
   perform pg_temp.as_user('md1@x.vn'); perform public.media_drop(t, 'mxh', 'tz', 'v2:tt/x/2.jpg'); perform public.media_add(t, 'mxh', 'tz', jsonb_build_array(pg_temp.sh(4), pg_temp.sh(6)));
   perform pg_temp.ok((select done_at is not null and late from public.media_days where d = t and kind = 'mxh' and channel = 'tz'), 'nộp trễ');
   perform pg_temp.err(format('select public.media_drop(%L, ''mxh'', ''tz'', ''v2:tt/x/1.jpg'')', t), 'Đã qua giờ hạn%');
-  perform public.media_add(t, 'live', 'tz', jsonb_build_array(pg_temp.sh(20), pg_temp.sh(21)));
+  perform public.media_add(t, 'live', 'tz', jsonb_build_array(pg_temp.sh(20), pg_temp.sh(21), pg_temp.sh(23)));   -- D169: 3 ảnh
   perform pg_temp.ok((select late from public.media_days where d = t and kind = 'live' and channel = 'tz'), 'live trễ vẫn nhận');
   perform pg_temp.ok(public.media_debt() ->> 'n' = '0', 'nộp đủ thì hết nợ'); perform set_config('request.path', '/rest/v1/rpc/job_submit', true); perform public._lock_req();
   perform pg_temp.as_user('md9@x.vn'); perform public.media_add(t, 'mxh', 'tgdd', jsonb_build_array(pg_temp.sh(5)));

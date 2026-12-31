@@ -65,15 +65,15 @@ function runCard() {   // roadshow của mình
   if (cur) {
     return `<section class="hn-card md-c" id="mdRun">${head}<div class="md-go"><span>${cur.d && cur.d !== D.today ? `Lượt ${dm(cur.d)}, bắt đầu` : "Đang chạy từ"} <b>${hm(cur.start_at)}</b></span><b class="md-clock">${span(now() - Date.parse(cur.start_at))}</b></div>
       <p class="md-step"><i>2</i><span><b>Chạy xong, nộp ảnh quãng đường</b>Ảnh chụp màn hình Strava hoặc app đo quãng đường, thấy rõ đường chạy, số km và thời gian.</span></p>
-      ${pic("route", "Chọn ảnh quãng đường", false)}
+      ${pic("route", "Chọn ảnh quãng đường")}
       <div class="md-in"><label>Quãng đường (km)<input id="mdKm" inputmode="decimal" autocomplete="off" placeholder="${ru.rs_km}" value="${esc(draft?.km || "")}"></label><label>Thời gian (phút)<input id="mdMin" inputmode="numeric" autocomplete="off" placeholder="${ru.rs_min}" value="${esc(draft?.min || "")}"></label></div>
       <p class="md-hint" id="mdHint" role="status"></p>
       <button type="button" class="btn primary block" data-done="${cur.id}" ${ing ? "disabled" : ""}>${ing ? "Đang gửi…" : "Gửi báo cáo"}</button>${cur.t ? "" : `<button type="button" class="btn ghost block" data-drop="${cur.id}">Bỏ lượt này</button>`}</section>`;
   }
   return `<section class="hn-card md-c" id="mdRun">${head}${done}${D.plan.map((p) => `<p class="md-plan">Đã hẹn chạy bù ${planTxt(p)}</p>`).join("")}
-    <p class="md-step"><i>1</i><span><b>${done ? "Chạy thêm lượt nữa" : "Chụp trước khi chạy"}</b>Ảnh thấy đủ xe, loa, fomex và người chạy. Tool ghi giờ, vị trí lên ảnh.</span></p>
+    <p class="md-step"><i>1</i><span><b>${done ? "Chạy thêm lượt nữa" : "Chụp trước khi chạy"}</b>Ảnh thấy đủ xe, loa, fomex và người chạy. Tool ghi giờ, vị trí lúc gửi. Ảnh cũ thì quản lý sẽ thấy cảnh báo.</span></p>
     <div class="seg md-seg" role="group" aria-label="Chạy cho">${["tgdd", "tz"].map((c) => `<button type="button" data-ch="${c}" class="${(draft?.ch || dept) === c ? "on" : ""}">Chạy cho ${CH[c]}</button>`).join("")}</div>
-    ${pic("before", "Chụp ảnh trước khi chạy", true)}
+    ${pic("before", "Chụp hoặc chọn ảnh trước khi chạy")}
     ${draft?.k === "before" ? `<button type="button" class="btn primary block" data-start="${draft.ch || dept}" ${ing ? "disabled" : ""}>${ing ? "Đang gửi…" : "Bắt đầu chạy"}</button>` : ""}
     <p class="muted small">Tối thiểu ${ru.rs_km} km, ${ru.rs_min} phút, tốc độ dưới ${ru.rs_max} km/h. Điện thoại hỏi quyền vị trí thì chọn Cho phép.</p></section>`;
 }
@@ -85,10 +85,10 @@ function moveCard(x) {   // chưa chạy roadshow: chọn lịch chạy bù
     <button type="button" class="btn primary block" data-mgo="${x.d}" ${!pt || ing ? "disabled" : ""}>${ing ? "Đang gửi…" : pt ? `Hẹn chạy ${pt} ngày ${dm(pd)}` : "Chọn ngày và giờ"}</button><p class="muted small">Tool báo quản lý trên LINE.</p></section>`;
 }
 const planTxt = (p) => `${p.time} ${dow(p.d)} ${dm(p.d)}, bù cho ngày ${dm(p.for)}${p.n > 1 ? `, dời lần ${p.n}` : ""}`;
-function pic(k, label, cam) {
+function pic(k, label) {   // D169: chụp mới hay lấy từ album, tệp đều được; ảnh cũ thì quản lý thấy cờ (flags)
   const has = draft?.k === k && draft.url, wait = busy === "pic";
   return `${has ? `<div class="md-prev"><img src="${draft.url}" alt="Ảnh vừa chọn"><p class="small ${draft.geo ? "muted" : "neg"}">${draft.geo ? `Đã lấy vị trí, chính xác khoảng ${fmt(draft.geo.acc)} m` : esc(draft.geoErr || "Chưa có vị trí")}</p>${draft.geo ? "" : `<button type="button" class="btn small" data-geo="1">Lấy lại vị trí</button>`}</div>` : ""}
-    <label class="btn block md-pick ${has ? "ghost" : "primary"} ${wait ? "off" : ""}">${wait ? "Đang xử lý ảnh, lấy vị trí…" : has ? "Đổi ảnh khác" : label}<input type="file" accept="image/*" ${cam ? 'capture="environment"' : ""} data-pic="${k}" ${wait ? "disabled" : ""}></label>`;
+    <label class="btn block md-pick ${has ? "ghost" : "primary"} ${wait ? "off" : ""}">${wait ? "Đang xử lý ảnh, lấy vị trí…" : has ? "Đổi ảnh khác" : label}<input type="file" accept="image/*" data-pic="${k}" ${wait ? "disabled" : ""}></label>`;
 }
 const map = (s) => (s?.lat === undefined ? "" : `<a href="https://www.google.com/maps?q=${Number(s.lat)},${Number(s.lng)}" target="_blank" rel="noopener">vị trí</a>`);
 function rsList() {   // quản lý
