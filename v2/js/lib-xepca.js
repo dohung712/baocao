@@ -14,6 +14,8 @@ const W_NOSHORT = 1e6;
 // chỉ nhẹ hơn "tuyệt đối không thiếu người" (no_short): còn xuất hiện nghĩa là không còn ai khác đóng ca được.
 const W_LONE6 = 50000;
 export const isLone6 = (p) => { const a = (p || []).map(Number); return a.length > 1 && a.includes(6) && !a.includes(5); };
+// D172: kiểu ngược lại — chỉ làm Ca 1 (1,5 giờ) rồi nghỉ Ca 2, lát sau mới vào lại (1+4, 1+3, 1456…) → cũng không xếp.
+export const isLone1 = (p) => { const a = (p || []).map(Number); return a.length > 1 && a.includes(1) && !a.includes(2); };
 // D35: dư người vượt mức cho phép (cfg.max_over) — "Chặt" nặng hơn luật khối ưu tiên (pref), vẫn nhẹ hơn thiếu người (short)
 export const OVER_LEVEL = { chat: 700, vua: 250, mem: 30 };
 // D36 công bằng (chủ quản 29/11): ngày "sáng" = khối ca không có Ca 5 / Ca 6 (xong trước 18h) · "tối" = có Ca 5 hoặc 6
@@ -114,7 +116,7 @@ export function solve({ days, staff, busy, cfg, store, slots, fixed = {}, seed =
   // Khối ưu tiên (VD 1-3 / 4-6): ngày làm khối khác bị trừ điểm W.pref (vẫn dùng khi cần cho đủ người)
   const prefSet = new Set((cfg?.prefer || []).map(parsePat).filter(Boolean).map(patKey));
   const PP = () => P.map((p) => (p.length && prefSet.size && !prefSet.has(patKey(p)) ? W.pref : 0));
-  const AV = () => P.map((p) => (p.length && avoidSet.has(patKey(p)) ? W.avoid : 0) + (p.some((x, t) => t && x !== p[t - 1] + 1) ? W.gap : 0) + (isLone6(p) ? W_LONE6 : 0));   // + ca gãy: chỉ dùng khi cần   // khối hạn chế: không giảm khi bật học lịch cũ
+  const AV = () => P.map((p) => (p.length && avoidSet.has(patKey(p)) ? W.avoid : 0) + (p.some((x, t) => t && x !== p[t - 1] + 1) ? W.gap : 0) + (isLone6(p) ? W_LONE6 : 0) + (isLone1(p) ? W_LONE6 : 0));   // + ca gãy: chỉ dùng khi cần   // khối hạn chế: không giảm khi bật học lịch cũ
   let PPen = PP();
   const need = days.map((d) => needOf(store, isoDow(d)));
   const maxOver = Math.max(0, Math.min(5, Number(cfg?.max_over ?? 0) || 0)), wEx = OVER_LEVEL[cfg?.over_level] ?? OVER_LEVEL.chat;
