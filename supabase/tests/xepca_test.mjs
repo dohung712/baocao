@@ -74,4 +74,21 @@ assert.equal(importRows({ days, rows, grid, slots: SLOTS }).find((x) => x.staff_
   const r = solve({ days, staff: A, busy: [...off("a3", 0), ...off("a4", 0), { staff_id: "a1", busy_date: days[0], type: "BAN", shifts: [5] }], cfg, store: S933, slots: SLOTS });
   assert.ok(r.grid["a1|" + days[0]].includes(6), "D171: chỉ còn 2 người thì vẫn phải đủ Ca 6");
 }
+// D173: NV có OFF so giờ TB mỗi ngày (hơn 1–3h), tránh ngày < 7h, ít ngày dài / gãy, bù 4 tuần
+{
+  const { carryOf, isBreak3 } = await import("../../v2/js/lib-xepca.js");
+  assert.ok(isBreak3([1, 2, 4, 5]) && isBreak3([1, 2, 4, 5, 6]) && !isBreak3([1, 2, 3, 4, 5]) && !isBreak3([1, 2, 5, 6]));
+  const d28 = [...Array(28)].map((_, i) => new Date(Date.parse("2026-11-02T00:00:00Z") + i * 864e5).toISOString().slice(0, 10));
+  const hist = d28.flatMap((d, i) => [{ staff_id: "a1", d, slots: i < 8 ? [1, 2, 4, 5, 6] : [1, 2, 3] }, { staff_id: "a2", d, slots: i < 4 ? [] : [4, 5, 6] }]);
+  const c = carryOf(hist, ["a1", "a2"]);
+  assert.deepEqual(c, { a1: { S: 8, T: -12, U: 4 }, a2: { S: -8, T: 12, U: -4 } });
+  assert.deepEqual(carryOf(hist.slice(0, 10), ["a1", "a2"]), {}, "dưới 14 ngày thì không bù");
+  const cfg = { max_day_h: 14, min_day_h: 3, min_off: 0, min_slots: 2, prefer: ["1-3", "4-6"], avoid: ["1-2", "3-6"], gap_ok: true, off_registered_only: true, no_short: true, hour_gap: 4, pairs: [["a1", "a2"]] };
+  const off = [5, 6].map((x) => ({ staff_id: "a4", busy_date: days[x], type: "OFF", shifts: [] }));
+  const r = solve({ days, staff: A, busy: off, cfg, store: S933, slots: SLOTS, seed: 7919 });
+  const dup = r.per.reduce((t, p) => t + p.d + p.g, 0), o = r.fair.offAvg[0];
+  console.log(`D173: dài + gãy ${dup} · dưới 7h ${r.under.length} · chênh giờ ${r.fair.hourGap} · OFF hơn ${o.diff}h/ngày`);
+  assert.equal(r.short.length, 0); assert.equal(r.over.length, 0, "D173: dư người"); assert.equal(o.id, "a4"); assert.ok(o.diff >= 0.5 && o.diff <= 3, "NV OFF lệch giờ TB " + o.diff);
+  assert.ok(dup <= 9, "nhiều ngày dài / gãy: " + dup); assert.ok(r.under.length <= 3, "nhiều ngày dưới 7h"); assert.ok(r.fair.hourGap <= 5, "chênh giờ " + r.fair.hourGap);
+}
 console.log("✅ xepca OK");

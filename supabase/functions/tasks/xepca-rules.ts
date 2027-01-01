@@ -22,6 +22,10 @@ const SCHEMA = {
     late_early: { type: "BOOLEAN", nullable: true },
     short_long: { type: "BOOLEAN", nullable: true },
     hour_gap: { type: "NUMBER", nullable: true },
+    off_fair: { type: "BOOLEAN", nullable: true },
+    dup_break: { type: "BOOLEAN", nullable: true },
+    carry4: { type: "BOOLEAN", nullable: true },
+    short_h: { type: "NUMBER", nullable: true },
     gap_ok: { type: "BOOLEAN", nullable: true },
     off_registered_only: { type: "BOOLEAN", nullable: true },
     no_short: { type: "BOOLEAN", nullable: true },
@@ -50,6 +54,8 @@ Thông số (để null nếu rule không nói tới):
 - no_consec: true = hạn chế 2 ngày liền cùng loại (sáng-sáng, tối-tối, đúp-đúp), tính cả CN tuần trước → T2
 - late_early: true = hạn chế hôm trước làm tới 22h (Ca 6) mà hôm sau vào Ca 1
 - hour_gap: tổng giờ tuần giữa các NV chênh tối đa bao nhiêu giờ (0 = tắt)
+- off_fair: true = NV có OFF thì tổng giờ tuần ít hơn, giờ trung bình mỗi ngày đi làm hơn NV không OFF 1–3 giờ (hour_gap khi đó chỉ so NV đi đủ ngày) · short_h: tránh ngày làm dưới bao nhiêu giờ (0 = tắt)
+- dup_break: true = ngày buộc phải làm dài thì ưu tiên nghỉ giữa Ca 3 (12 + 45 / 12 + 456) · carry4: true = nhớ 4 tuần trước, bù số ngày sáng / tối / dài + gãy
 - short_long: true = tránh ngày < 4.5h khi cùng tuần NV đó có ngày ≥ 13h
 - gap_ok: true = được xếp ca gãy (khối không liền) khi cần · avoid: khối ca hạn chế (dạng "1-2", "3-6")
 - off_registered_only: true = NV không đăng ký OFF thì luôn đi làm · no_short: true = tuyệt đối không thiếu người
@@ -59,7 +65,7 @@ Thông số (để null nếu rule không nói tới):
 - need: số người cần: store = mã siêu thị (${(cfg.stores || []).map((s: any) => `${s.code} ${s.name}`).join(", ")}), dows = thứ (1 = T2 … 7 = CN), slots = ca (1–6), people = số người
 "understood": mỗi rule 1 dòng: rule (nguyên văn ngắn) + meaning (bạn hiểu thế nào, thông số nào). Rule chỉ là thao tác (VD "chưa đạt thì bấm sắp lại") → meaning giải thích, không cần thông số.
 Nhân viên: ${staff.map((s) => `${s.id} ${s.name}`).join("; ")}
-Cấu hình hiện tại: ${JSON.stringify({ max_day_h: cfg.max_day_h, min_day_h: cfg.min_day_h, min_off: cfg.min_off, min_slots: cfg.min_slots, max_over: cfg.max_over ?? 0, over_level: cfg.over_level ?? "chat", fair_kinds: cfg.fair_kinds !== false, no_consec: cfg.no_consec !== false, late_early: cfg.late_early !== false, hour_gap: cfg.hour_gap ?? 4, short_long: cfg.short_long !== false, gap_ok: cfg.gap_ok === true, avoid: cfg.avoid, off_registered_only: cfg.off_registered_only === true, no_short: cfg.no_short === true, nv_pref: cfg.nv_pref || {}, prefer: cfg.prefer, forbid: cfg.forbid, count_pos: cfg.count_pos, pairs: cfg.pairs })}`;
+Cấu hình hiện tại: ${JSON.stringify({ max_day_h: cfg.max_day_h, min_day_h: cfg.min_day_h, min_off: cfg.min_off, min_slots: cfg.min_slots, max_over: cfg.max_over ?? 0, over_level: cfg.over_level ?? "chat", fair_kinds: cfg.fair_kinds !== false, no_consec: cfg.no_consec !== false, late_early: cfg.late_early !== false, hour_gap: cfg.hour_gap ?? 4, short_long: cfg.short_long !== false, off_fair: cfg.off_fair !== false, dup_break: cfg.dup_break !== false, carry4: cfg.carry4 !== false, short_h: cfg.short_h ?? 7, gap_ok: cfg.gap_ok === true, avoid: cfg.avoid, off_registered_only: cfg.off_registered_only === true, no_short: cfg.no_short === true, nv_pref: cfg.nv_pref || {}, prefer: cfg.prefer, forbid: cfg.forbid, count_pos: cfg.count_pos, pairs: cfg.pairs })}`;
 }
 
 const norm = (x: string) => String(x || "").replace(/Đ/g, "D").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").toLowerCase().trim();
@@ -78,8 +84,8 @@ export async function xepcaRules(key: string, text: string, cfg: any, staff: { i
   if (["chat", "vua", "mem"].includes(r.over_level)) c.over_level = r.over_level;
   if (typeof r.fair_morning === "boolean") c.fair_morning = r.fair_morning;
   if (typeof r.fair_double === "boolean") c.fair_double = r.fair_double;
-  for (const k of ["fair_kinds", "no_consec", "late_early", "short_long", "gap_ok", "off_registered_only", "no_short"]) if (typeof r[k] === "boolean") c[k] = r[k];
-  num("hour_gap", 0, 40);
+  for (const k of ["fair_kinds", "no_consec", "late_early", "short_long", "off_fair", "dup_break", "carry4", "gap_ok", "off_registered_only", "no_short"]) if (typeof r[k] === "boolean") c[k] = r[k];
+  num("hour_gap", 0, 40); num("short_h", 0, 12);
   for (const k of ["prefer", "forbid", "avoid"]) if (Array.isArray(r[k])) { const v = r[k].map(okPat).filter(Boolean); if (v.length || !r[k].length) c[k] = [...new Set(v)]; }
   if (Array.isArray(r.count_pos) && r.count_pos.length) c.count_pos = r.count_pos.map(String).filter(Boolean);
   if (Array.isArray(r.pairs)) {   // tên / mã → mã NV; không khớp chắc chắn thì báo, không đoán

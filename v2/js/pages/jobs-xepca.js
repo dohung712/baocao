@@ -6,7 +6,7 @@
 //   1 nút 🚀 Lưu & chạy ca lên HRM = duyệt (file Drive + lịch ca trong tool → NV thấy) rồi mở HRM. File Drive nạp SAU bản tool xếp → bảng theo file (file đè hết).
 import { $, $$, esc, toast, modal, confirmBox, vnToday, addDays, dm, dow, dmy, shortName, weekStart, monthStart } from "../ui.js";
 import { sb, S, rpc, callFn, setting, visibleStaff, errMsg, depts, loadSettings } from "../store.js";
-import { solve, report, sheetAoa, importRows, slotHours, parsePat, learnPrefs, kindOf } from "../lib-xepca.js";
+import { solve, report, sheetAoa, importRows, slotHours, parsePat, learnPrefs, kindOf, carryOf, shortH } from "../lib-xepca.js";
 import { parseCaSheet, weeksFromShifts, learnProfile, learnSummary } from "../lib-xepca-learn.js";
 
 const err = (e) => toast(errMsg(e), 5000);
@@ -82,13 +82,15 @@ export async function xepTab(body, alive) {
   const hist = hr.data || [], dPrev = addDays(X.week, -1), prev = {};
   for (const r of hist) if (r.d === dPrev) prev[r.staff_id] = r.slots || [];
   const prefs = learnPrefs(hist); X.autoPref = prefs;
-  const kx = { prev, prefs };
+  const carry = carryOf(hist.filter((r) => r.d >= addDays(X.week, -28) && r.d < X.week), team.map((s) => s.id));   // D173: bù 4 tuần
+  const kx = { prev, prefs, carry };
   const rep = store ? report({ days, staff: team, grid: X.grid, cfg, store, slots, busy, ...kx }) : null;
   // D120: ô cam = 2 ngày liền cùng loại / tối (Ca 6) → Ca 1 hôm sau / ngày quá ngắn trong tuần có ngày ≥ 13h
   const KN = { S: "sáng", T: "tối", U: "đúp" }, flag = new Map();
   const addF = (k, t) => flag.set(k, (flag.has(k) ? flag.get(k) + " · " : "") + t);
   for (const x of rep?.consec || []) addF(x.id + "|" + x.d, `2 ngày ${KN[x.kind] || ""} liên tiếp`);
   for (const x of rep?.lateEarly || []) addF(x.id + "|" + x.d, "hôm trước làm tới 22h → Ca 1");
+  for (const x of rep?.under || []) addF(x.id + "|" + x.d, `ngày ngắn ${x.h}h (dưới ${shortH(cfg)}h)`);
   for (const x of rep?.shortLong || []) addF(x.id + "|" + x.d, `ngày ngắn ${x.h}h trong tuần có ngày ≥ 13h`);
   const bmap = new Map(busyAll.map((b) => [b.staff_id + "|" + b.busy_date, b]));
   const offRows = offs.map((b) => ({ b, s: offSt(b) })).sort((a, z) => a.b.busy_date.localeCompare(z.b.busy_date));
@@ -119,7 +121,10 @@ export async function xepTab(body, alive) {
       ${(cfg.prefer || []).length ? `<br>🧩 ${rep.nonPref.length ? `${rep.nonPref.length} ngày-người không theo khối ưu tiên ${esc((cfg.prefer || []).join(" / "))} (để đủ người) — chưa ưng thì bấm 🔁 Xếp lại` : `Mọi ngày đều theo khối ưu tiên ${esc((cfg.prefer || []).join(" / "))}`}` : ""}
       ${rep.shortDays.length ? `<br>⏳ Dưới ${esc(cfg.min_day_h ?? 4)}h/ngày: ${rep.shortDays.map((x) => `${dow(x.d)} ${esc(nm(x.id))} ${x.h}h`).join(", ")}` : ""}
       ${rep.noOff.length ? `<br>😴 Thiếu ngày OFF: ${rep.noOff.map((x) => esc(nm(x.id))).join(", ")}` : ""}
-      ${rep.fair ? `<br>⚖️ Công bằng: ☀️ sáng (tính cả OFF) chênh ${rep.fair.morningGap}${rep.fair.morningGap > 1 ? " ⚠️" : " ✅"} · 🌙 tối chênh ${rep.fair.eveningGap}${rep.fair.eveningGap > 1 ? " ⚠️" : " ✅"} · 🔁✂️ đúp chênh ${rep.fair.doubleGap}${rep.fair.doubleGap > 1 ? " ⚠️" : " ✅"} ngày · giờ tuần chênh ${rep.fair.hourGap}h${rep.fair.hourGap > hourGapOf(cfg) && hourGapOf(cfg) > 0 ? " ⚠️" : " ✅"}` : ""}
+      ${rep.fair ? `<br>⚖️ Công bằng: ☀️ sáng (tính cả OFF) chênh ${rep.fair.morningGap}${rep.fair.morningGap > 1 ? " ⚠️" : " ✅"} · 🌙 tối chênh ${rep.fair.eveningGap}${rep.fair.eveningGap > 1 ? " ⚠️" : " ✅"} · 🔁✂️ đúp chênh ${rep.fair.doubleGap}${rep.fair.doubleGap > 1 ? " ⚠️" : " ✅"} ngày · giờ tuần (NV đi đủ ngày) chênh ${rep.fair.hourGap}h${rep.fair.hourGap > hourGapOf(cfg) && hourGapOf(cfg) > 0 ? " ⚠️" : " ✅"}` : ""}
+      ${rep.fair?.offAvg?.length ? `<br>🛌 NV có OFF, giờ TB mỗi ngày so với NV đi đủ (${rep.fair.fullAvg}h, cần hơn 1–3h): ${rep.fair.offAvg.map((x) => `${esc(nm(x.id))} ${x.diff > 0 ? "+" : ""}${x.diff}h${x.ok ? " ✅" : " ⚠️"}`).join(", ")}` : ""}
+      ${rep.under?.length ? `<br>🟧 Ngày dưới ${shortH(cfg)}h: ${rep.under.map((x) => `${dow(x.d)} ${esc(nm(x.id))} ${x.h}h`).join(", ")}` : ""}
+      ${cfg.carry4 !== false && Object.keys(carry).length ? `<br>📆 4 tuần trước so với TB (🔁✂️ ngày dài / gãy · 🌙 tối), tuần này bù lại: ${team.filter((s) => carry[s.id]).map((s) => `${esc(nm(s.id))} 🔁✂️${carry[s.id].U > 0 ? "+" : ""}${carry[s.id].U} 🌙${carry[s.id].T > 0 ? "+" : ""}${carry[s.id].T}`).join(" · ")}` : ""}
       ${rep.consec?.length ? `<br>🟧 2 ngày liền cùng loại: ${rep.consec.map((x) => `${dow(x.d)} ${esc(nm(x.id))} (${KN[x.kind] || ""})`).join(", ")}` : ""}
       ${rep.lateEarly?.length ? `<br>🟧 Tối (tới 22h) → Ca 1 hôm sau: ${rep.lateEarly.map((x) => `${dow(x.d)} ${esc(nm(x.id))}`).join(", ")}` : ""}
       ${rep.shortLong?.length ? `<br>🟧 Ngày ngắn trong tuần có ngày ≥ 13h: ${rep.shortLong.map((x) => `${dow(x.d)} ${esc(nm(x.id))} ${x.h}h`).join(", ")}` : ""}
@@ -285,7 +290,7 @@ function ruleNotes(cfg) {
 }
 function previewBox(p, cfg) {
   if (!p) return "";
-  const keys = [["max_over", "Dư tối đa mỗi ca"], ["over_level", "Mức giữ đúng số người"], ["fair_morning", "Công bằng ngày làm sáng"], ["fair_double", "Công bằng ca gãy (chênh ≤ 1)"], ["fair_kinds", "Công bằng sáng / tối / đúp"], ["no_consec", "Hạn chế 2 ngày liền cùng loại"], ["late_early", "Hạn chế tối → Ca 1"], ["hour_gap", "Giờ tuần chênh tối đa"], ["short_long", "Tránh ngày ngắn khi có ngày ≥ 13h"], ["gap_ok", "Cho ca gãy"], ["avoid", "Khối hạn chế"], ["off_registered_only", "Chỉ OFF khi NV đăng ký"], ["no_short", "Tuyệt đối đủ người"], ["nv_pref", "NV thích sáng / tối"], ["max_day_h", "Giờ tối đa / ngày"], ["min_day_h", "Giờ tối thiểu / ngày làm"], ["min_slots", "Số ca tối thiểu / ngày làm"], ["min_off", "Ngày OFF tối thiểu"], ["prefer", "Khối ưu tiên"], ["forbid", "Khối cấm"], ["count_pos", "Bộ phận được đếm"], ["pairs", "Cặp trái ca"]];
+  const keys = [["max_over", "Dư tối đa mỗi ca"], ["over_level", "Mức giữ đúng số người"], ["fair_morning", "Công bằng ngày làm sáng"], ["fair_double", "Công bằng ca gãy (chênh ≤ 1)"], ["fair_kinds", "Công bằng sáng / tối / đúp"], ["no_consec", "Hạn chế 2 ngày liền cùng loại"], ["late_early", "Hạn chế tối → Ca 1"], ["hour_gap", "Giờ tuần chênh tối đa"], ["off_fair", "NV có OFF: giờ TB mỗi ngày hơn 1–3h"], ["short_h", "Tránh ngày dưới (giờ)"], ["dup_break", "Ngày dài: ưu tiên nghỉ giữa Ca 3"], ["carry4", "Bù sáng / tối / đúp 4 tuần"], ["short_long", "Tránh ngày ngắn khi có ngày ≥ 13h"], ["gap_ok", "Cho ca gãy"], ["avoid", "Khối hạn chế"], ["off_registered_only", "Chỉ OFF khi NV đăng ký"], ["no_short", "Tuyệt đối đủ người"], ["nv_pref", "NV thích sáng / tối"], ["max_day_h", "Giờ tối đa / ngày"], ["min_day_h", "Giờ tối thiểu / ngày làm"], ["min_slots", "Số ca tối thiểu / ngày làm"], ["min_off", "Ngày OFF tối thiểu"], ["prefer", "Khối ưu tiên"], ["forbid", "Khối cấm"], ["count_pos", "Bộ phận được đếm"], ["pairs", "Cặp trái ca"]];
   const show = (v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.entries(v).map(([k, x]) => `${shortName(visibleStaff().find((s) => s.id === k)?.name || k)}: ${({ S: "sáng", T: "tối", none: "không" })[x] || x}`).join(", ") || "(không)" : Array.isArray(v) ? v.map((x) => (Array.isArray(x) ? x.join(" ↔ ") : x)).join(", ") || "(không)" : v ?? "(mặc định)");
   const ch = keys.filter(([k]) => JSON.stringify(p.cfg[k] ?? null) !== JSON.stringify(cfg[k] ?? null)).map(([k, l]) => `<li>${esc(l)}: ${esc(show(cfg[k]))} → <b>${esc(show(p.cfg[k]))}</b></li>`);
   const needCh = (p.cfg.stores || []).some((s, i) => JSON.stringify(s.need) !== JSON.stringify(cfg.stores?.[i]?.need)) ? `<li>Số người cần mỗi ca: <b>có thay đổi</b> (xem bảng sau khi áp dụng)</li>` : "";
@@ -346,7 +351,11 @@ function cfgForm(cfg, slots) {
       ${onOff("xcConsec", "2 ngày liền cùng loại (sáng-sáng, tối-tối, đúp-đúp)", cfg.no_consec !== false, "Hạn chế (tính cả CN tuần trước → T2)")}
       ${onOff("xcLate", "Hôm trước làm tới 22h → hôm sau Ca 1", cfg.late_early !== false, "Hạn chế — ưu tiên vào từ Ca 2")}
       ${onOff("xcShortLong", "Ngày < 4.5h khi tuần có ngày ≥ 13h", cfg.short_long !== false, "Hạn chế")}
-      <label>Tổng giờ tuần các NV chênh tối đa (giờ, 0 = tắt)<input id="xcHourGap" type="number" min="0" max="40" step="0.5" value="${esc(hourGapOf(cfg))}"></label>
+      ${onOff("xcOffFair", "Chia giờ khi có NV OFF", cfg.off_fair !== false, "NV OFF tổng giờ ít hơn, TB mỗi ngày hơn 1–3h")}
+      ${onOff("xcBreak", "Ngày buộc phải làm dài", cfg.dup_break !== false, "Ưu tiên nghỉ giữa Ca 3 (12 + 45 / 456)")}
+      ${onOff("xcCarry", "Bù sáng / tối / ngày dài theo 4 tuần trước", cfg.carry4 !== false, "Bật")}
+      <label>Tránh ngày làm dưới (giờ, 0 = tắt)<input id="xcShortH" type="number" min="0" max="12" step="0.5" value="${esc(shortH(cfg))}"></label>
+      <label>Tổng giờ tuần các NV đi đủ ngày chênh tối đa (giờ, 0 = tắt)<input id="xcHourGap" type="number" min="0" max="40" step="0.5" value="${esc(hourGapOf(cfg))}"></label>
       <label>Bộ phận được đếm số người (cách nhau dấu phẩy)<input id="xcPos" value="${esc((cfg.count_pos || []).join(", "))}"></label></div>
     <h4 style="margin:12px 0 4px">👥 Cặp “trái ca” (không làm chung giờ nếu có thể)</h4>
     ${(cfg.pairs || []).map((p, i) => `<div class="row xc-pair" style="margin-bottom:4px"><select class="xpA">${opt(p[0])}</select> ↔ <select class="xpB">${opt(p[1])}</select><button class="btn small" type="button" data-pdel="${i}">✕</button></div>`).join("")}
@@ -370,6 +379,7 @@ function readCfg(cfg) {
   if (X.rules) { c.rule_items = X.rules.filter((r) => r.t.trim()); c.text_rules = c.rule_items.filter((r) => r.on).map((r) => r.t.trim()).join("\n"); }
   c.max_over = Math.max(0, Math.min(5, Number($("#xcOverMax")?.value) || 0)); c.over_level = $("#xcOverLv")?.value || "chat";
   if ($("#xcFairK")) { c.fair_kinds = $("#xcFairK").value === "1"; c.no_consec = $("#xcConsec").value === "1"; c.late_early = $("#xcLate").value === "1"; c.short_long = $("#xcShortLong").value === "1"; c.hour_gap = Math.max(0, Math.min(40, Number($("#xcHourGap").value) || 0)); }
+  if ($("#xcOffFair")) { c.off_fair = $("#xcOffFair").value === "1"; c.dup_break = $("#xcBreak").value === "1"; c.carry4 = $("#xcCarry").value === "1"; c.short_h = Math.max(0, Math.min(12, Number($("#xcShortH").value) || 0)); }
   if ($$(".xc-nvpref").length) { c.nv_pref = {}; for (const s of $$(".xc-nvpref")) if (s.value) c.nv_pref[s.dataset.id] = s.value; }
   c.min_off = Number($("#xcOff").value) || 0;
   c.count_pos = $("#xcPos").value.split(",").map((x) => x.trim()).filter(Boolean);
