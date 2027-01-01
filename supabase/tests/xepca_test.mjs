@@ -61,4 +61,17 @@ assert.deepEqual(back.people.map((p) => [p.user, p.dept, p.days["2026-11-30"].sl
   [["18450", "BP Quản Lý Siêu Thị - ĐMX", [4, 5, 6], []], ["29649", "BP All In One - ĐMX", [1, 2, 3], [2, 3, 4, 5]]]);
 assert.equal(aoa[2][3], 7); assert.equal(aoa[3][3], 19.5);
 assert.equal(importRows({ days, rows, grid, slots: SLOTS }).find((x) => x.staff_id === "29649" && x.d === "2026-12-06").hours, 12);
+// D171: cho ca gãy nhưng không "về rồi quay lại chỉ để làm Ca 6" (4+6, 1236…); không còn ai khác thì vẫn phải đủ người Ca 6
+{
+  const lone = (g) => g.length > 1 && g.includes(6) && !g.includes(5);
+  const cfg = { max_day_h: 14, min_day_h: 3, min_off: 0, min_slots: 2, prefer: ["1-3", "4-6"], avoid: ["1-2", "3-6"], gap_ok: true, off_registered_only: true, no_short: true, pairs: [["a1", "a2"]] };
+  const off = (id, ...d) => d.map((x) => ({ staff_id: id, busy_date: days[x], type: "OFF", shifts: [] }));
+  for (let s = 1; s <= 6; s++) {
+    const r = solve({ days, staff: A, busy: off("a4", 5, 6), cfg, store: S933, slots: SLOTS, seed: s * 7919 });
+    assert.ok(!Object.values(r.grid).some(lone), "D171: còn ngày quay lại chỉ làm Ca 6 (seed " + s + ")");
+    assert.equal(r.short.length, 0, "D171: thiếu người");
+  }
+  const r = solve({ days, staff: A, busy: [...off("a3", 0), ...off("a4", 0), { staff_id: "a1", busy_date: days[0], type: "BAN", shifts: [5] }], cfg, store: S933, slots: SLOTS });
+  assert.ok(r.grid["a1|" + days[0]].includes(6), "D171: chỉ còn 2 người thì vẫn phải đủ Ca 6");
+}
 console.log("✅ xepca OK");
