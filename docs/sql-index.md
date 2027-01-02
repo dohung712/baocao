@@ -410,7 +410,7 @@
 | `rs_report` | function | 001150_info_ticker_rs.sql:59 |
 | `rs_shift` | function | 002310_media_day.sql:314 |
 | `rs_valid_time` | function | 001230_rs_gap_jobs.sql:10 |
-| `rt_generate` | function | 002380_write_less.sql:5 |
+| `rt_generate` | function | 002390_write_once.sql:5 |
 | `save_media` | function | 000840_report_todo_media.sql:26 |
 | `save_monthly_target` | function | 000720_report_items_from_contest.sql:75 |
 | `save_notify_items` | function | 000800_clean_zones_notify.sql:97 |

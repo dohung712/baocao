@@ -1,4 +1,4 @@
--- D181: giao việc và đồng bộ trang tính chỉ ghi dòng có thay đổi (dữ liệu giả)
+-- D181 + D182: giao việc và đồng bộ trang tính chỉ ghi dòng có thay đổi, mỗi việc 1 lần (dữ liệu giả)
 \set ON_ERROR_STOP 1
 begin;
 create or replace function pg_temp.ok(c boolean, t text) returns void language plpgsql as $$ begin if c is not true then raise exception 'FAIL: %', t; end if; end $$;
@@ -52,6 +52,13 @@ begin
   perform pg_temp.ok((r ->> 'removed')::int = 2 and not exists (select 1 from public.jobs where title = 'Việc nhóm'), 'bỏ dòng thì gỡ việc ' || r::text);
   perform public._rt_save_templates(rows, 'thu'); r := public.rt_generate(t);
   perform pg_temp.ok((r ->> 'new')::int = 2, 'thêm lại thì giao lại ' || r::text);
+  -- D182: 3 mốc giờ cùng gộp vào Cuối ca của 2 NV, mỗi NV vẫn 1 việc; mốc cuối thắng; chạy lại không ghi
+  rows := rows || jsonb_build_object('key', 'w5', 'row', 6, 'title', 'Nhiều mốc', 'type', 'Mẫu loại', 'rule', rule || '{"who":"at","kind":"group","times":[{"hm":"09:30"},{"hm":"10:30"},{"hm":"11:30"}],"combo":[{"k":"cuoi","m":"tick"}]}');
+  rows := rows || jsonb_build_object('key', 'w6', 'row', 7, 'title', 'Cả ngày', 'type', 'Mẫu loại', 'rule', rule || '{"who":"all","kind":"group","times":[{"hm":"09:30"},{"hm":"16:30"}],"combo":[{"k":"cuoi","m":"tick"}]}');
+  perform public._rt_save_templates(rows, 'thu'); delete from ghi; r := public.rt_generate(t);
+  perform pg_temp.ok((r ->> 'new')::int = 4 and pg_temp.so('jobs') = 4, 'nhiều mốc: thêm 4 việc, chỉ ghi thêm nhóm ' || r::text);
+  perform pg_temp.ok((select count(*) = 2 and bool_and(combo ->> 'b' = 'T' and split_part(group_key, '|', 4) = 'T' and cardinality(group_staff) = 1) from public.jobs where title = 'Cả ngày'), 'mốc sau cùng thắng');
+  r := public.rt_generate(t); perform pg_temp.ok(pg_temp.so('jobs') = 0 and (r ->> 'new')::int = 0, 'nhiều mốc: chạy lại không ghi');
   -- Hạng mục bị ẩn được bật lại
   update public.job_types set active = false where name = 'Mẫu loại'; perform public._rt_save_templates(rows, 'thu');
   perform pg_temp.ok((select active from public.job_types where name = 'Mẫu loại'), 'hạng mục bật lại');
