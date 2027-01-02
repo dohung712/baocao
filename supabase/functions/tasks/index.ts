@@ -11,6 +11,7 @@ import { json, CORS, rest, member, gemini, vnParts, URL_BASE, KEY } from "../_sh
 import { SCHEMA, systemPrompt, toFields } from "./prompt.ts";
 import { driveVersion, drive, photoDriveReady } from "../_shared/drive.ts";
 import { qlPostsSync } from "../_shared/qlpost.ts";
+import { shotGate } from "../_shared/shotgate.ts";
 import { rtSync } from "../_shared/rtask.ts";
 import { xepcaRules } from "./xepca-rules.ts";
 
@@ -62,13 +63,18 @@ async function jobUpload(m: { role: string; staff_id: string | null; stores: str
   const id = Number(body.job_id), idx = Math.max(1, Math.min(10, Number(body.idx) || 1)), data = String(body.data || "");
   if (!id) throw new Error("Thiếu mã việc.");
   if (!data || data.length > 14_000_000) throw new Error("Ảnh trống hoặc quá lớn.");
-  const job = (await rest(`jobs?select=id,staff_id,title,type_id,status&id=eq.${id}`))[0];
+  const job = (await rest(`jobs?select=id,staff_id,title,type_id,status,template_id&id=eq.${id}`))[0];
   if (!job) throw new Error("Không tìm thấy việc.");
   const st = (await rest(`staff?select=id,name,dept&id=eq.${encodeURIComponent(job.staff_id)}`))[0];
   if (!st) throw new Error("Không tìm thấy nhân viên.");
   if (m.role === "employee" && m.staff_id !== job.staff_id) throw new Error("Đây không phải việc của bạn.");
   if (m.role === "manager" && !(m.stores || []).includes(st.dept)) throw new Error("Ngoài phạm vi của bạn.");
   if (job.status === "missed") throw new Error("Việc đã bỏ lỡ, nhờ quản lý mở lại.");
+  // D178 việc "Kiểm ảnh": ảnh sai thì không cho nộp. Quản lý nộp hộ thì không kiểm (lối thoát khi AI nhận nhầm)
+  if (job.template_id && m.staff_id === job.staff_id) {
+    const want = String((await rest(`job_templates?select=rule&id=eq.${job.template_id}`))[0]?.rule?.verify || "");
+    if (want) { const g = await shotGate(job, want, data, String(body.h || "")); if (!g.ok) throw new Error(`${g.why} Chọn ảnh khác rồi nộp lại.`); }
+  }
   const type = job.type_id ? (await rest(`job_types?select=name&id=eq.${job.type_id}`))[0]?.name : "";
   const base = await setting("JOB_DRIVE_PATH");
   const path = [...(Array.isArray(base) ? base.map(String) : ["Tool Báo Cáo", "01 - Ảnh minh chứng công việc"]), cleanName(`${st.id} - ${st.name}`), cleanName(type || "Việc khác")];

@@ -157,13 +157,15 @@ export function parseRow2(c: string[], rowNo: number, col: Record<string, number
       else fixes.push(`Gộp vào "${g("gop vao")}" chưa hiểu → giao thẻ riêng`);
     }
   }
-  const photo_max = Math.max(6, photo_min);
+  // D178 "1 ảnh; Kiểm ảnh: <ảnh đúng phải có gì>" → ảnh sai thì không nộp được, mỗi lần đúng số ảnh đã ghi
+  const verify = screenshot && proof === "photo" ? (detT.normalize("NFC").match(/ki[ểe]m\s+[ảa]nh\s*:\s*([\s\S]+)/i) || [])[1]?.trim().slice(0, 600) : undefined;
+  const photo_max = verify ? photo_min : Math.max(6, photo_min);
   const rule: Record<string, unknown> = {
     stores, days, ...(dom ? { dom } : {}), ...(once ? { once } : {}), ...(skip.length ? { skip } : {}),
     who, kind, need_shift, ...(staff_ids ? { staff_ids } : {}), early_days, times, shift_end,
     ...(open ? { open } : {}), ...(late ? { late } : {}), pen_late, ...(pen_step ? { pen_step } : {}), proof, photo_min, photo_max, links_min, checklist, info, screenshot,
     links_opt: proof === "photo" && !screenshot, ...(event ? { event } : {}), tg, tg_mode: g("bao telegram"), scope,
-    ...(combo ? { combo } : {}),
+    ...(combo ? { combo } : {}), ...(verify ? { verify } : {}),
     detail: [report && `📷 Báo cáo: ${report}`, photo_min > 1 && detT && !checklist.length ? `Đủ ${photo_min} ảnh: ${detT}` : ""].filter(Boolean).join("\n"),
     v: 2, text: "",
   };
@@ -192,7 +194,7 @@ export function describe2(r: Record<string, any>) {
   const whoTxt = r.who === "slots" && r.kind === "each" ? "từng NV trong ca đó" : who;
   const pf = r.info ? "bấm Đã nhận" : r.proof === "none" ? (r.links_min ? `≥ ${r.links_min} link` : "bấm hoàn tất")
     : r.proof === "check" ? `tick ${r.checklist.length} mục${r.photo_min ? ` + ${r.photo_min} ảnh${r.screenshot ? " chụp màn hình" : ""}` : ""}`
-    : `${r.photo_min} ảnh${r.screenshot ? " CHỤP MÀN HÌNH" : ""}`;
+    : `${r.photo_min} ảnh${r.screenshot ? " CHỤP MÀN HÌNH" : ""}${r.verify ? ", sai ảnh thì không nộp được" : ""}`;
   const op = r.open?.before ? `mở nộp trước hạn ${r.open.before} phút` : r.open?.fixed ? `mở nộp từ ${r.open.fixed}` : r.open?.days ? `nộp trước được ${r.open.days} ngày` : "nộp ngay khi giao";
   const lt = r.late ? (r.late.eod ? "khoá cuối ngày" : r.late.after ? `khoá sau hạn ${r.late.after >= 60 && r.late.after % 60 === 0 ? r.late.after / 60 + " giờ" : r.late.after + " phút"}` : "khoá ngay khi hết hạn") : "trễ vẫn nộp";
   const ev = r.event ? ` · diễn ra ${r.event.hm}${r.event.day === "last" ? " ngày cuối tháng" : r.event.day !== "same" ? ` ngày ${r.event.day}` : ""}` : "";

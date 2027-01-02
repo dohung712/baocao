@@ -59,6 +59,7 @@ function scopeOf(j) {
   if (r) return (SCOPE[r.scope] && r.scope) || (r.who === "cleaning" ? "cleaning" : r.kind === "group" ? "group" : r.need_shift ? "shift_each" : "always");
   return j.group_staff?.length > 1 ? "group" : "own";
 }
+const mustMatch = (j) => !!(j.template_id && S.jobTpl?.[j.template_id]?.verify);   // D178 ảnh sai thì không nộp được
 const isShotJob = (j) => !!(j.template_id && S.jobTpl?.[j.template_id]?.screenshot);
 const scopeHtml = (j) => { const [ic, t, d] = SCOPE[scopeOf(j)]; return `<div class="jb-scope">${ic} <b>${t}</b> — ${d}</div>`; };
 // Chi tiết việc: dòng "📷 Báo cáo: …" chữ đỏ đậm ở trên; ghi chú (📝 …, Đủ n ảnh) chữ nhỏ ở cuối
@@ -214,7 +215,7 @@ export async function openSubmit(j) {
     ${j.event_at ? `<div class="jb-evbox">📅 Diễn ra: <b>${whenTxt(j.event_at)}</b>${j.info ? " · chỉ cần bấm 👍 Đã nhận, tool sẽ nhắc trước giờ diễn ra" : ""}</div>` : j.info ? `<div class="jb-evbox">📢 Việc thông báo — đọc nội dung rồi bấm 👍 Đã nhận</div>` : ""}
     ${j.group_staff?.length > 1 ? `<p class="small" style="margin:2px 0 6px">Cả ca: <b>${j.group_staff.map((id) => esc(shortName(staffById(id)?.name || id))).join(", ")}</b></p>` : ""}
     ${D.req}
-    ${shot ? `<div class="jb-shot">⚠️ Chỉ nhận <b>ẢNH CHỤP MÀN HÌNH</b> (vd màn hình LINE đã báo cáo) — không chụp bằng camera.</div>` : ""}
+    ${shot ? `<div class="jb-shot">⚠️ Chỉ nhận <b>ẢNH CHỤP MÀN HÌNH</b> (vd màn hình LINE đã báo cáo) — không chụp bằng camera.${mustMatch(j) ? " Tool kiểm tra ảnh, <b>không đúng thì không nộp được</b>." : ""}</div>` : ""}
     ${notOpen ? `<div class="jb-lock">🔒 Chưa mở nộp — mở lúc <b>${whenTxt(j.start_at)}</b>, hạn ${whenTxt(j.due_at)}. Chuẩn bị trước, tới giờ quay lại nộp.</div>` : ""}
     ${j.lock_at && !done && j.status === "todo" ? `<p class="small" style="margin:0 0 6px;color:var(--bad)">⛔ Khoá nộp lúc <b>${whenTxt(j.lock_at)}</b> — sau giờ này thành bỏ lỡ${j.pen_miss ? ` (−${j.pen_miss}⭐)` : ""}.</p>` : ""}
     ${byOther(j) ? `<div class="banner ok"><div>✅ <b>${esc(staffById(j.done_staff)?.name || j.done_staff)}</b> đã nộp cho cả ca${j.done_at ? ` lúc ${whenTxt(j.done_at)}` : ""}. Bạn không cần nộp nữa.</div></div>`
@@ -257,6 +258,7 @@ export async function openSubmit(j) {
           if (old.length + fresh.length >= j.photo_max) { toast(`Tối đa ${j.photo_max} ảnh`); break; }
           // D13d: ảnh nghi không phải ảnh chụp màn hình → không chặn, NV phải tick xác nhận + QL kiểm tra lại sau
           const c = shot ? await looksLikeScreenshot(f) : { ok: true };
+          if (!c.ok && mustMatch(j)) { if (/camera/.test(c.why)) { msg("Đây là ảnh chụp bằng camera. Chọn ảnh chụp màn hình nhé."); continue; } c.ok = true; }   // khổ ảnh lạ (máy gập) để máy chủ xem
           try { const b = await compress(f); b._url = URL.createObjectURL(b); if (!c.ok) b._sus = c.why; b._t = await takenAt(f, fromCam); b._h = await dHash(b); fresh.push(b); } catch { toast("Có ảnh không đọc được, chụp / chọn lại", 4000); }
         }
         draw();
@@ -297,8 +299,8 @@ export async function openSubmit(j) {
         try {
           const files = [...old];
           for (const [i, b] of fresh.entries()) {
-            msg(`Đang tải ảnh ${i + 1}/${fresh.length} lên Google Drive…`);
-            const r = await callFn("tasks", { mode: "job_upload", job_id: j.id, idx: old.length + i + 1, data: await b64(b) });
+            msg(mustMatch(j) ? "Đang kiểm tra ảnh, chờ chút nhé…" : `Đang tải ảnh ${i + 1}/${fresh.length} lên Google Drive…`);
+            const r = await callFn("tasks", { mode: "job_upload", job_id: j.id, idx: old.length + i + 1, data: await b64(b), h: b._h || "" });
             const ent = { ...r.file, ...(b._h ? { h: b._h } : {}), ...(b._t ? { t: b._t } : {}) }; files.push(ent); fresh[i].uploaded = ent;
           }
           msg("Đang lưu…");

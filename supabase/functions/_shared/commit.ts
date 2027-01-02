@@ -46,7 +46,7 @@ export async function qlJobs(cfg: Record<string, any>) {
   if ((vn.dow === 1 || vn.dow === 4) && vn.hm >= "06:00") {
     const bi: any[] = await rest(`bi_files?select=id&kind=eq.staff_card&status=eq.ok&processed_at=gte.${encodeURIComponent(vn.date + "T00:00:00+07:00")}&limit=1`);
     if (bi.length) await done(`bi:${vn.date}:%`, "Tool đã đọc ảnh BI thẻ NV hôm nay");
-    else { let n = 0; for (const sid of qls) n += await mk(`bi:${vn.date}:${sid}`, sid, "📊 Úp ảnh BI thẻ NV (vòng cam kết)", "Chụp ảnh BI thẻ từng NV (lũy kế tháng, % từng môn) → bỏ vào thư mục Drive \"00 - Nhập doanh thu và thi đua\". Tool tự đọc, đọc xong việc này tự hoàn thành. Cần có trước 8:00 để mở vòng cam kết.", `${vn.date}T08:00:00+07:00`); out.bi = n; }
+    else { let n = 0; for (const sid of qls) n += await mk(`bi:${vn.date}:${sid}`, sid, "📊 Úp ảnh BI thẻ NV", "Chụp ảnh BI thẻ từng NV (lũy kế tháng, % từng môn) → bỏ vào thư mục Drive \"00 - Nhập doanh thu và thi đua\". Tool tự đọc, đọc xong việc này tự hoàn thành. Cần có trước 8:00 để mở vòng cam kết.", `${vn.date}T08:00:00+07:00`); out.bi = n; }
   }
   // ⭐ môn trọng tâm tháng
   // 30/11/2026 môn trọng tâm riêng từng siêu thị: { TGD: [...], AAR: [...] } — đủ khi MỌI siêu thị (BI_STORES) có ≥ 1 môn; dạng cũ [môn] = chung

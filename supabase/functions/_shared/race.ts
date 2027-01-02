@@ -192,9 +192,11 @@ async function dataJobs(missing: string[], date: string, nm: (id: string) => str
   const due = `${date}T${vnParts().hm >= "11:00" ? "23:00" : "12:00"}:00+07:00`;   // tạo muộn (sau 11:00) → hạn cuối ngày, không quá hạn ngay
   // D61: tên việc ghi rõ NV còn thiếu thẻ (trước chỉ ghi "(1 NV)" → QL tưởng úp ảnh là xong)
   const who = ids.slice(0, 3).map(nm).join(", ") + (ids.length > 3 ? ` +${ids.length - 3}` : "");
-  const title = `📊 Úp ảnh BI thẻ NV: ${who} (Agent Thi Đua)`.slice(0, 200);
+  const title = `📊 Úp ảnh BI thẻ NV: ${who}`.slice(0, 200);
   let n = 0;
   for (const sid of shown.map((s) => String(s.id))) {
+    // D178: T2, T5 đã có việc "Úp ảnh BI thẻ NV" của vòng cam kết đang mở thì không tạo thêm việc thứ hai
+    if ((await rest(`jobs?select=id&src=eq.${encodeURIComponent(`bi:${date}:${sid}`)}&status=eq.todo`)).length) continue;
     const src = `race:${date}:${sid}`;
     const cur: any[] = await rest(`jobs?select=id,status&src=eq.${encodeURIComponent(src)}`);
     if (cur.length) { if (cur[0].status === "todo") await rest(`jobs?id=eq.${cur[0].id}`, { method: "PATCH", body: JSON.stringify({ detail, title }) }); continue; }
