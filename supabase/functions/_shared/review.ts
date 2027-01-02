@@ -6,6 +6,7 @@ import { rest, rpc, vnParts, addDays, gemini } from "./common.ts";
 import { aiKey } from "./advisor.ts";
 import { pushMany, type PushData } from "./webpush.ts";
 import { tgAdmins } from "./receipt.ts";
+import { tgOn } from "./tg-on.ts";   // D175
 
 const APP = "https://dohung712.github.io/baocao/v2/";
 const short = (n: string) => String(n || "").trim().split(/\s+/).slice(-2).join(" ");
@@ -78,8 +79,8 @@ export async function reviewRun(kind: "week" | "month", by: string, date?: strin
   return { id: row?.id, created_at: row?.created_at, text: full, from, to };
 }
 
-async function deliver(kind: "week" | "month", r: { text: string; from: string; to: string }) {
-  const tg = await tgAdmins(r.text).catch(() => 0);
+async function deliver(kind: "week" | "month", r: { text: string; from: string; to: string }, cfg: Record<string, any>) {
+  const tg = tgOn(cfg, "review") ? await tgAdmins(r.text).catch(() => 0) : 0;
   const mgr: any[] = await rest("memberships?select=staff_id&active=eq.true&role=in.(owner,manager)&staff_id=not.is.null").catch(() => []);
   const ids = [...new Set(mgr.map((m) => m.staff_id))];
   if (ids.length) await pushMany(ids.map((sid) => ({ staff_id: sid, data: { title: `📊 Đã có tổng kết ${kind === "week" ? "tuần" : "tháng"} ${dmy(r.from)} – ${dmy(r.to)}`, body: "Bấm để xem bản tổng kết + nội dung họp", url: APP + "#ai", tag: `review-${kind}-${r.from}`, kind: "manual" } as PushData }))).catch(() => {});
@@ -94,12 +95,12 @@ export async function reviewAuto(cfg: Record<string, any>) {
   const wk = reviewPeriod("week").from;
   if (vn.dow === 0 && vn.hm >= String(cfg.REVIEW_WEEK_TIME || "21:00") && sent.week !== wk) {
     sent.week = wk; await save();
-    try { const r = await reviewRun("week", "tu-dong"); await deliver("week", r); out.push("week"); } catch (e) { out.push("week-error " + String((e as Error).message).slice(0, 100)); }
+    try { const r = await reviewRun("week", "tu-dong"); await deliver("week", r, cfg); out.push("week"); } catch (e) { out.push("week-error " + String((e as Error).message).slice(0, 100)); }
   }
   const lastDay = addDays(vn.date, 1).slice(8) === "01", mo = vn.date.slice(0, 7);
   if (lastDay && vn.hm >= String(cfg.REVIEW_MONTH_TIME || "17:00") && sent.month !== mo) {
     sent.month = mo; await save();
-    try { const r = await reviewRun("month", "tu-dong"); await deliver("month", r); out.push("month"); } catch (e) { out.push("month-error " + String((e as Error).message).slice(0, 100)); }
+    try { const r = await reviewRun("month", "tu-dong"); await deliver("month", r, cfg); out.push("month"); } catch (e) { out.push("month-error " + String((e as Error).message).slice(0, 100)); }
   }
   return out.length ? out : null;
 }

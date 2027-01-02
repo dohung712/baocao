@@ -9,6 +9,7 @@
 import { rest, rpc, vnParts, addDays } from "./common.ts";
 import { pushMany, type PushData } from "./webpush.ts";
 import { tgAdmins } from "./receipt.ts";
+import { tgOn } from "./tg-on.ts";   // D175
 import { tgPlain } from "./advisor.ts";
 
 const APP = "https://dohung712.github.io/baocao/v2/";
@@ -173,7 +174,7 @@ export async function raceTick(c: Record<string, any>) {
   if (at(String(c.RACE_TIME || "21:00")) && (await once("ql"))) {
     const text = raceText(a, nm);
     const chats = (Array.isArray(c.AGENT_CHAT_IDS) ? c.AGENT_CHAT_IDS : []).map(String).filter(Boolean);
-    out.tg = chats.length ? await tgPlain(chats, text).catch(() => 0) : await tgAdmins(text).catch(() => 0);
+    out.tg = !tgOn(c, "race") ? 0 : chats.length ? await tgPlain(chats, text).catch(() => 0) : await tgAdmins(text).catch(() => 0);
     await rest("advisor_reports", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ kind: "race", text, by: "tu-dong" }) }).catch(() => {});
   }
   return Object.keys(out).length ? out : null;

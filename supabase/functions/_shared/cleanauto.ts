@@ -12,6 +12,7 @@
 import { rest, vnParts, addDays } from "./common.ts";
 import { pushMany } from "./webpush.ts";
 import { tgAdmins } from "./receipt.ts";
+import { tgOn } from "./tg-on.ts";   // D175
 
 const saveSet = (key: string, value: unknown) => rest("settings?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ key, value, updated_by: "tu-dong", updated_at: new Date().toISOString() }) });
 const dmTxt = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
@@ -93,7 +94,7 @@ export async function cleanAssign(vn = vnParts(), lock: any = null) {
 }
 
 // ---------- báo cáo trễ → Duyệt + việc bù ----------
-export async function cleanLate(vn = vnParts(), since = "2026-12-01", lock: any = null) {   // luật trễ áp từ ngày vệ sinh CLEAN_LATE_FROM (không phạt ngược)
+export async function cleanLate(vn = vnParts(), since = "2026-12-01", lock: any = null, tele = true) {   // luật trễ áp từ ngày vệ sinh CLEAN_LATE_FROM (không phạt ngược)
   const from = addDays(vn.date, -7) > since ? addDays(vn.date, -7) : since;
   const rows: any[] = await rest(`cleaning?select=id,clean_date,staff_id,report_date,report_time,photos,late_at&clean_date=gte.${from}&clean_date=lt.${vn.date}&late_at=is.null`);
   const late = rows.filter((r) => !r.report_date || r.report_date > r.clean_date);
@@ -119,7 +120,7 @@ export async function cleanLate(vn = vnParts(), since = "2026-12-01", lock: any 
   }
   // nhắn QL ngay (Telegram chủ quản + thông báo đẩy QL)
   const text = `🧹 BÁO CÁO VỆ SINH TRỄ (${late.length})\n${lines.join("\n")}\n\n${made ? `→ Tool đã bắt mỗi NV đăng ký bổ sung ${N} ngày vệ sinh. Duyệt / miễn bù ở 📥 Duyệt.` : "Bạn nào chưa nộp thì tool khoá chức năng khác tới khi nộp ảnh hoặc dời lịch."}`;
-  const tg = await tgAdmins(text).catch(() => 0);
+  const tg = tele ? await tgAdmins(text).catch(() => 0) : 0;
   const mgr: any[] = await rest("memberships?select=staff_id&active=eq.true&role=in.(owner,manager)&staff_id=not.is.null").catch(() => []);
   if (mgr.length) await pushMany([...new Set(mgr.map((m) => String(m.staff_id)))].map((sid) => ({ staff_id: sid, data: { title: `🧹 ${late.length} báo cáo vệ sinh trễ`, body: lines.slice(0, 4).join("\n").replace(/• /g, ""), url: "https://dohung712.github.io/baocao/v2/#duyet", tag: "clean-late", kind: "manual" } }))).catch(() => {});
   return { late: late.length, tg };
@@ -138,7 +139,7 @@ export async function cleanSync() {
 }
 
 // ---------- tổng kết ngày 1 & 16 ----------
-export async function cleanSummary(vn = vnParts(), send = true) {
+export async function cleanSummary(vn = vnParts(), send = true, tele = true) {
   const d = Number(vn.date.slice(8, 10));
   const from = d >= 16 ? vn.date.slice(0, 8) + "01" : addDays(vn.date.slice(0, 8) + "01", -1).slice(0, 8) + "16";
   const to = d >= 16 ? vn.date.slice(0, 8) + "15" : addDays(vn.date.slice(0, 8) + "01", -1);
@@ -156,7 +157,7 @@ export async function cleanSummary(vn = vnParts(), send = true) {
     + per.map((x: any, i: number) => `${i + 1}. ${short(x.s.name)}: ${x.n} lần${x.n ? ` (✅ ${x.ok} đúng hạn${x.late ? ` · ⏰ ${x.late} trễ` : ""}${x.none ? ` · ❌ ${x.none} chưa nộp` : ""})` : ""}${x.owe ? ` · nợ bù ${x.owe}` : ""}`).join("\n")
     + `\n\nĐúng hạn = nộp đủ ảnh + xác nhận trong ngày vệ sinh. Trễ (qua hôm sau chưa có ảnh) → NV phải đăng ký bổ sung 2 ngày (QL duyệt / miễn ở 📥 Duyệt).`;
   if (!send) return { text };
-  const tg = await tgAdmins(text).catch(() => 0);
+  const tg = tele ? await tgAdmins(text).catch(() => 0) : 0;
   const mgr: any[] = await rest("memberships?select=staff_id&active=eq.true&role=in.(owner,manager)&staff_id=not.is.null").catch(() => []);
   const late = per.filter((x: any) => x.late || x.none).map((x: any) => short(x.s.name));
   if (mgr.length) await pushMany([...new Set(mgr.map((m) => String(m.staff_id)))].map((sid) => ({ staff_id: sid, data: { title: `🧹 Tổng kết vệ sinh ${dmTxt(from)}–${dmTxt(to)}`, body: `${rows.length} lượt${emptyN ? ` · ${emptyN} ngày trống` : ""}${late.length ? ` · trễ / chưa nộp: ${late.slice(0, 4).join(", ")}` : ""}`, url: "https://dohung712.github.io/baocao/v2/#jobs", tag: "clean-sum", kind: "manual" } }))).catch(() => {});
@@ -173,11 +174,11 @@ export async function cleanTick(cfg: Record<string, any>) {
   const next = { ...st };
   if (vn.hm >= autoHm && st.day !== vn.date) {
     next.day = vn.date;
-    out.late = await cleanLate(vn, String(cfg.CLEAN_LATE_FROM || "2026-12-01"), cfg.WORK_LOCK).catch((e) => ({ error: String((e as Error).message).slice(0, 100) }));
+    out.late = await cleanLate(vn, String(cfg.CLEAN_LATE_FROM || "2026-12-01"), cfg.WORK_LOCK, tgOn(cfg, "cleanlate")).catch((e) => ({ error: String((e as Error).message).slice(0, 100) }));
     out.assign = await cleanAssign(vn, cfg.WORK_LOCK).catch((e) => ({ error: String((e as Error).message).slice(0, 100) }));
   }
   const dd = vn.date.slice(8, 10);
-  if ((dd === "01" || dd === "16") && vn.hm >= sumHm && st.sum !== vn.date) { next.sum = vn.date; out.summary = await cleanSummary(vn).catch((e) => ({ error: String((e as Error).message).slice(0, 100) })); }
+  if ((dd === "01" || dd === "16") && vn.hm >= sumHm && st.sum !== vn.date) { next.sum = vn.date; out.summary = await cleanSummary(vn, true, tgOn(cfg, "cleanlate")).catch((e) => ({ error: String((e as Error).message).slice(0, 100) })); }
   if (next.day !== st.day || next.sum !== st.sum) await saveSet("CLEAN_AUTO_STATE", next);
   return Object.keys(out).length ? out : null;
 }

@@ -8,6 +8,7 @@ import { rest, rpc, vnParts, addDays } from "./common.ts";
 import { cardBases } from "./bi.ts";
 import { pushMany, type PushData } from "./webpush.ts";
 import { tgAdmins } from "./receipt.ts";
+import { tgOn } from "./tg-on.ts";   // D175
 import { tgPlain } from "./advisor.ts";
 
 const APP = "https://dohung712.github.io/baocao/v2/";
@@ -118,7 +119,7 @@ export async function commitSummary(rd: any, cfg: Record<string, any>, send = tr
   }).join("\n\n") + `\n\nChi tiết: ${APP}#commit`;
   if (!send) return { text };
   const chats = (Array.isArray(cfg.AGENT_CHAT_IDS) ? cfg.AGENT_CHAT_IDS : []).map(String).filter(Boolean);
-  const tg = chats.length ? await tgPlain(chats, text).catch(() => 0) : await tgAdmins(text).catch(() => 0);
+  const tg = !tgOn(cfg, "commit") ? 0 : chats.length ? await tgPlain(chats, text).catch(() => 0) : await tgAdmins(text).catch(() => 0);
   const mgr: any[] = await rest("memberships?select=staff_id&active=eq.true&role=in.(owner,manager)&staff_id=not.is.null").catch(() => []);
   const ids = [...new Set(mgr.map((m) => m.staff_id))];
   if (ids.length) await pushMany(ids.map((sid) => ({ staff_id: sid, data: { title: `🎯 Cam kết ${dm(rd.round_date)}: ${done}/${rows.length} môn`, body: `${[...by.keys()].filter((s) => by.get(s)!.every((r) => r.status === "pending" || r.status === "none")).map(nm).join(", ") || "Mọi NV đã cam kết"}`, url: APP + "#commit", tag: "commit-sum-" + rd.id, kind: "manual" } as PushData }))).catch(() => {});

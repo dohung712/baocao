@@ -7,6 +7,7 @@
 import { rest, vnParts, addDays } from "./common.ts";
 import { drive } from "./drive.ts";
 import { pushMany } from "./webpush.ts";
+import { tgOn } from "./tg-on.ts";   // D175
 
 const APP = "https://dohung712.github.io/baocao/v2/";
 const priv = async (k: string) => (await rest("private_settings?select=value&key=eq." + k))[0]?.value as string | undefined;
@@ -95,7 +96,7 @@ export async function qlRemindTick(cfg: Record<string, any>, force = false) {
   const text = `📌 VIỆC QUAN TRỌNG CỦA QL — ${posts.length} việc chưa xong (${vn.hm} ${vn.date.slice(8, 10)}/${vn.date.slice(5, 7)})\n\n`
     + posts.map((p, i) => `${i + 1}. ${p.title}\n   ${p.deadline ? `Hạn ${dlTxt(p.deadline)} · ${leftTxt(p.deadline)}` : "Chưa có hạn"}`).join("\n")
     + `\n\nXong việc nào bấm ✅ việc đó (hoặc ✅ ở trang 🗂️ Công việc) — tool nhắc mỗi ngày tới khi báo xong.`;
-  const tg = await tgSend(text, doneKb(posts));
+  const tg = tgOn(cfg, "qlpost") ? await tgSend(text, doneKb(posts)) : 0;
   const mgr: any[] = await rest("memberships?select=staff_id&active=eq.true&role=in.(owner,manager)&staff_id=not.is.null").catch(() => []);
   const over = posts.filter((p) => p.deadline && Date.parse(p.deadline) < Date.now()).length;
   const push = mgr.length ? await pushMany([...new Set(mgr.map((m) => m.staff_id))].map((sid) => ({ staff_id: sid, data: { title: `📌 ${posts.length} việc quan trọng chưa xong${over ? ` · ${over} quá hạn` : ""}`,

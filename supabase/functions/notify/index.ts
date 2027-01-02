@@ -2,13 +2,17 @@
 //  - mode "tick": lịch pg_cron gọi 5 phút/lần (xác thực bằng x-cron-secret), tự gửi khi tới giờ
 //  - mode "draw" | "pics_run": hàm tự gọi mình để vẽ và gửi 5 ảnh sáng (D135, cùng x-cron-secret)
 //  - mode "preview" | "send" | "test" | "detect": gọi từ giao diện (xác thực bằng phiên đăng nhập)
-import { dailySummary, weeklySummary, splitMessage, type Ctx } from "./summary.ts";
+import { dailySummary, weeklySummary, weekStats, splitMessage, type Ctx } from "./summary.ts";
 import { revenueMsg, scoreMsg, tiktokMsg, cleanMsg, cleanRemindMsg, cumMsg, busyDeadlineMsg, flyerMsg, flyerNewMsg, busyMsg, rsMsg, serviceMsg, fundMsg } from "./summary2.ts";
 import { jobDayMsg, jobWeekMsg, jobDueMsg, loadJobs, loadPush, weekRange, jobMaintenance, shiftConflictMsg, comboStatus } from "./jobs.ts";
 import { dayShotRun, renderPng } from "../_shared/dayshot.ts";
 import { morningMail } from "../_shared/morning.ts";
 import { hideKey, tgFetch } from "../_shared/common.ts";   // D149
 import { exportImages } from "../_shared/exports.ts";   // D132
+import { TG_EVENTS, tgOn } from "../_shared/tg-on.ts";   // D175
+import { lineFlush, lineImg, lineOn, lineQueue, lineText, plain, type LineMsg } from "../_shared/line.ts";
+import { dayText, lineDue, LINE_LABEL, weekText } from "../_shared/linejob.ts";
+import { priceWeekText } from "../_shared/pricejob.ts";
 import { PICS, callSelf, picsDue, picsFail, picsJob, picsRun, type To } from "../_shared/pics-tg.ts";   // D135
 import { askMsg, GR, grWait, greviewMsg, privateChats } from "../_shared/greview-tg.ts";   // D150
 
@@ -66,21 +70,22 @@ async function buildCtx(from: string, to: string, cfg: Record<string, any>): Pro
   };
 }
 
-export const ITEMS: Record<string, { label: string; freq: string; time: string; dow?: number; on?: boolean }> = {
+// when: mục gửi theo sự kiện, bảng cài đặt ghi chữ này thay cho ô chọn giờ
+export const ITEMS: Record<string, { label: string; freq: string; time: string; dow?: number; on?: boolean; when?: string }> = {
   daily: { label: "Thi đua ngày", freq: "daily", time: "22:35" },
   weekly: { label: "Tổng kết thi đua tuần", freq: "weekly", time: "22:45", dow: 0 },
   revenue: { label: "Doanh thu QĐ lũy kế", freq: "daily", time: "22:40" },
   score: { label: "Bảng điểm xếp hạng", freq: "weekly", time: "22:50", dow: 0 },
   tiktok: { label: "TikTok (ngày hạn T3, T6)", freq: "due", time: "20:00" },
-  busydl: { label: "Nhắc hạn đăng ký bận/OFF tuần sau (T5)", freq: "weekly", time: "20:00", dow: 4, on: true },
+  busydl: { label: "Nhắc hạn đăng ký bận/OFF tuần sau", freq: "weekly", time: "20:00", dow: 3, on: true },
   cum: { label: "Nhắc cập nhật lũy kế tuần (thứ 2)", freq: "weekly", time: "10:00", dow: 1, on: true },
   cleanam: { label: "Nhắc vệ sinh đầu ngày (người trực + khu vực)", freq: "daily", time: "08:30", on: true },
   clean: { label: "Vệ sinh (cuối ngày: ảnh, khu vực chưa xong)", freq: "daily", time: "21:00" },
   busy: { label: "Lịch bận / OFF ngày mai", freq: "daily", time: "21:30" },
   rs: { label: "Roadshow", freq: "daily", time: "21:30" },
-  flyernew: { label: "Tờ rơi: báo đợt phát mới ngay khi QL tạo (lịch, tuyến, người)", freq: "daily", time: "00:00", on: true },
-  flyerpre: { label: "Tờ rơi: nhắc người chưa nộp ảnh trước giờ hạn (số phút: FLYER_REMIND_BEFORE_MIN)", freq: "daily", time: "00:00", on: true },
-  flyer: { label: "Tờ rơi: báo QL đúng giờ hạn từng tuyến (giờ ở đây chỉ dùng khi gửi thử)", freq: "daily", time: "20:00", on: true },
+  flyernew: { label: "Tờ rơi: báo đợt phát mới (lịch, tuyến, người)", freq: "daily", time: "00:00", on: true, when: "Ngay khi quản lý tạo" },
+  flyerpre: { label: "Tờ rơi: nhắc người chưa nộp ảnh trước giờ hạn (số phút: FLYER_REMIND_BEFORE_MIN)", freq: "daily", time: "00:00", on: true, when: "Trước giờ hạn" },
+  flyer: { label: "Tờ rơi: báo QL đúng giờ hạn từng tuyến", freq: "daily", time: "20:00", on: true, when: "Đúng giờ hạn từng tuyến" },
   service: { label: "Phục vụ & vi phạm", freq: "weekly", time: "09:00", dow: 1 },
   fund: { label: "Quỹ thu chi (chi tiết thu, chi, số dư)", freq: "weekly", time: "09:00", dow: 1, on: true },
   jobday: { label: "📋 Công việc trong ngày theo hạng mục (đã nộp, chưa nộp, số ảnh, số lần trễ)", freq: "daily", time: "22:20", on: true },
@@ -88,9 +93,9 @@ export const ITEMS: Record<string, { label: string; freq: string; time: string; 
   pics5: { label: "🖼️ 5 ảnh sáng (doanh thu · thi đua TGDĐ · thi đua Topzone · nhân viên và xếp hạng · MỤC TIÊU) + danh sách môn chưa ra số: gửi khi đủ số BI hôm qua, trễ nhất 09:30 gửi phần đang có (giờ ở đây là giờ sớm nhất)", freq: "daily", time: "06:00", on: true },
   greview: { label: "⭐ Đánh giá Google Topzone: nhân viên báo, số thật trên map, ai viết gì (chỉ gửi tin nhắn riêng, không gửi nhóm)", freq: "daily", time: "22:30", on: true },
   jobweek: { label: "📋 Tổng kết công việc tuần theo hạng mục (gửi CN: tuần này · ngày khác: tuần trước)", freq: "weekly", time: "09:05", dow: 1, on: true },
-  shiftcheck: { label: "⚠️ Lịch ca trùng lịch bận / OFF (gửi ngay khi tool đọc file lịch ca mới)", freq: "daily", time: "00:00", on: true },
-  jobdue: { label: "⏰ Nhắc công việc sắp tới hạn / quá hạn chưa nộp ảnh (gửi ngay lúc tới giờ; số phút trước hạn: JOB_REMIND_BEFORE_MIN)", freq: "daily", time: "00:00", on: true },
-  agent: { label: "🤖 Trợ lý vận hành: hộp duyệt theo khung giờ AGENT_TIMES (12:00 · 17:00 · 21:30) + cảnh báo gấp (nơi nhận: AGENT_CHAT_IDS, trống = như trên)", freq: "daily", time: "00:00", on: true },
+  shiftcheck: { label: "⚠️ Lịch ca trùng lịch bận / OFF", freq: "daily", time: "00:00", on: true, when: "Khi có file lịch ca mới" },
+  jobdue: { label: "⏰ Nhắc công việc sắp tới hạn / quá hạn chưa nộp ảnh (số phút trước hạn: JOB_REMIND_BEFORE_MIN)", freq: "daily", time: "00:00", on: true, when: "Ngay lúc tới giờ" },
+  agent: { label: "🤖 Trợ lý vận hành: hộp duyệt + cảnh báo gấp (nơi nhận: AGENT_CHAT_IDS, trống = như trên)", freq: "daily", time: "00:00", on: true, when: "Hộp duyệt 1 lần cuối ngày (21:30), cảnh báo gấp gửi ngay" },
 };
 function items(cfg: Record<string, any>) {
   const saved: any[] = Array.isArray(cfg.NOTIFY_ITEMS) ? cfg.NOTIFY_ITEMS : [];
@@ -100,8 +105,8 @@ function items(cfg: Record<string, any>) {
     // freq: daily (hằng ngày) · weekly (1 thứ/tuần, dow) · days (chọn nhiều thứ, dows) · due (TikTok: ngày hạn T3, T6). QL chỉnh qua save_notify_items.
     const freq = ["daily", "weekly", "days", "due"].includes(x.freq) ? x.freq : d.freq;
     const dows = (Array.isArray(x.dows) ? x.dows : []).map(Number).filter((n: number) => n >= 0 && n <= 6);
-    return { id, ...d, defFreq: d.freq, freq, on: x.on ?? (legacy as any).on ?? d.on ?? false, time: x.time || (legacy as any).time || d.time, dow: Number(x.dow ?? (legacy as any).dow ?? (id === "busydl" && vnParts().date <= "2026-12-04" ? 5 : d.dow) ?? 0), dows };   // D65: tối 04/12 còn nhắc hạn thứ 6 cũ
-  });
+    return { id, ...d, defFreq: d.freq, ev: false, freq, on: x.on ?? (legacy as any).on ?? d.on ?? false, time: x.time || (legacy as any).time || d.time, dow: Number(x.dow ?? (legacy as any).dow ?? d.dow ?? 0), dows };
+  }).concat(Object.entries(TG_EVENTS).map(([id, e]) => ({ id, label: e.label, when: e.when, ev: true, on: tgOn(cfg, id), freq: "daily", defFreq: "daily", time: "00:00", dow: 0, dows: [] })) as any[]);
 }
 
 async function compose(kind: string, date: string, cfg: Record<string, any>, opt: { from?: string } = {}): Promise<{ text: string | null; period: string }> {
@@ -252,6 +257,45 @@ async function flyerNewText(store: string, auto: boolean, out?: { ids: number[] 
   return parts.join("\n\n") || null;
 }
 
+// ---------- D175 nhóm LINE ----------
+const escH = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+async function lineBuild(id: string, date: string, cfg: Record<string, any>): Promise<string> {
+  const staff: any[] = await rest("staff?select=id,name&hidden=eq.false"), names = new Map<string, string>(staff.map((x) => [x.id, x.name]));
+  if (id === "day") return dayText(date, (await loadJobs(date, date)).every, names, new Date().toISOString());
+  if (id === "week") {
+    const { from, to } = weekRange(date), [ctx, j, price] = await Promise.all([buildCtx(from, to, cfg), loadJobs(from, to), rpc("price_week", { p_from: from })]);
+    return weekText({ from, to, ...weekStats(ctx, from, to), jobs: j.every, names, price: priceWeekText(price || [], from, to) });
+  }
+  return plain((await compose("busydl", date, cfg)).text || "");
+}
+// LINE không nhận được thì nhắn riêng quản lý trên Telegram để chuyển tay, không để mất tin. 5 ảnh sáng thì Telegram đã có sẵn
+async function lineLost(m: { kind: string; messages: LineMsg[] }, why: string, cfg: Record<string, any>) {
+  if (m.kind === "pics") return;
+  const priv = privateChats(cfg), txt = m.messages.map((x) => (x.type === "text" ? escH(x.text) : "")).filter(Boolean).join("\n\n"), img = m.messages.flatMap((x) => (x.type === "image" ? [x.originalContentUrl] : []));
+  await sendAll([`⚠️ <b>Chưa gửi được vào nhóm LINE</b> (${escH(why)}). Bạn chuyển giúp tin này:`, txt, img.map((u, i) => `<a href="${escH(u)}">Ảnh ${i + 1}</a>`).join(" · ")].filter(Boolean).join("\n\n"), priv.length ? { ...cfg, NOTIFY_CHAT_IDS: priv } : cfg);
+}
+async function lineSend(id: string, date: string, messages: LineMsg[], o: { until?: string; expire?: string }, cfg: Record<string, any>) {
+  const err = messages.length ? await lineQueue(id, date, messages, o) : "";
+  if (err) await lineLost({ kind: id, messages }, err, cfg).catch(() => {});
+  await log("line-" + id, date, true, err || (messages.length ? "đã xếp" : "không có nội dung"));
+}
+async function lineTick(cfg: Record<string, any>, now: { date: string; hm: string; dow: number }) {
+  const out: Record<string, unknown> = {};
+  for (const m of ((await rpc("line_out_expired")) || []) as any[]) {
+    await log("line-" + m.kind + "-error", now.date + " " + now.hm, false, m.err || "hết giờ chờ, không gửi được");
+    await lineLost(m, m.err || "hết giờ chờ", cfg).catch(() => {});
+  }
+  for (const id of ["week", "busydl"]) {
+    if (!lineOn(cfg, id) || !lineDue(id, now) || ((await rest(`notify_log?select=id&kind=eq.line-${id}&ok=eq.true&period=eq.${now.date}&limit=1`)) as any[]).length) continue;
+    try {
+      const text = await lineBuild(id, now.date, cfg);
+      await lineSend(id, now.date, text ? [lineText(text)] : [], { expire: id === "week" ? `${now.date}T21:00:00+07:00` : `${addDays(now.date, 1)}T11:30:00+07:00` }, cfg); out[id] = true;
+    } catch (e) { await log("line-" + id + "-error", now.date + " " + now.hm, false, String((e as Error).message)); }
+  }
+  if (now.hm >= "07:00" && now.hm < "23:10") { const n = await lineFlush(); if (n) out.push = n; }   // không gửi bằng hạn mức lúc khuya
+  return Object.keys(out).length ? out : null;
+}
+
 async function telegram(token: string, method: string, body: unknown) {
   const r = await tgFetch(`https://api.telegram.org/bot${token}/${method}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const j = await r.json();
@@ -324,6 +368,7 @@ async function tick() {
   await heartbeat(jobs as Record<string, any>).catch(() => {});
   const mail = await morningMail(cfg).catch((e) => ({ err: String((e as Error).message).slice(0, 200) })); if (mail) (jobs as any).mail = mail;   // D127 bản tin Gmail sáng
   const pics = await exportImages(cfg).catch((e) => ({ err: String((e as Error).message).slice(0, 200) })); if (pics) (jobs as any).pics = pics;   // D132 5 ảnh vào Dropbox
+  const line = await lineTick(cfg, vnParts()).catch((e) => ({ err: String((e as Error).message).slice(0, 200) })); if (line) (jobs as any).line = line;   // D175
   if (cfg.NOTIFY_ENABLED !== true) return { skipped: "off", jobs };
   const now = vnParts(); const done: string[] = [];
   // D12d: file lịch ca mới xếp trùng lịch bận / OFF → báo nhóm ngay (mỗi file 1 lần)
@@ -355,7 +400,7 @@ async function tick() {
     }
   }
   for (const it of items(cfg)) {
-    if (it.id === "jobdue" || it.id === "shiftcheck" || it.id === "agent") continue;   // gửi ở trên theo sự kiện
+    if (it.ev || it.id === "jobdue" || it.id === "shiftcheck" || it.id === "agent") continue;   // gửi ở trên theo sự kiện
     if (it.id === "flyer" || it.id === "flyerpre" || it.id === "flyernew") {
       // không theo giờ cố định: đợt mới → gửi ngay; trước hạn X phút → nhắc; tới giờ hạn → báo; mỗi tuyến / đợt 1 lần
       if (!it.on) continue;
@@ -373,7 +418,7 @@ async function tick() {
       } catch (e) { await log(it.id + "-error", now.date + " " + now.hm, false, String((e as Error).message)); }
       continue;
     }
-    if (!it.on || now.hm < it.time) continue;
+    if (!(it.on || (it.id === "dayshot" && lineOn(cfg, "day"))) || now.hm < it.time) continue;
     if (it.freq === "weekly" && now.dow !== it.dow) continue;
     if (it.freq === "due" && ![2, 5].includes(now.dow)) continue;
     if (it.freq === "days" && !it.dows.includes(now.dow)) continue;
@@ -392,8 +437,9 @@ async function tick() {
       if (now.date < String(cfg.COMBO_FROM || "2026-12-21")) continue;   // chạy cùng thẻ gộp D122
       try {
         const token = await privateSetting("TELEGRAM_BOT_TOKEN"), chats: string[] = Array.isArray(cfg.NOTIFY_CHAT_IDS) ? cfg.NOTIFY_CHAT_IDS.map(String).filter(Boolean) : [];
-        const r = await dayShotRun(now.date, cfg, comboStatus, { tg: token && chats.length ? { token, chats } : undefined, push: true });
+        const r = await dayShotRun(now.date, cfg, comboStatus, { tg: it.on && token && chats.length ? { token, chats } : undefined, push: true });
         await log(it.id, period, true, "auto " + r.map((x) => `${x.store}:${x.bad}`).join(" "));
+        if (lineOn(cfg, "day")) await lineSend("day", now.date, [lineText(await lineBuild("day", now.date, cfg)), ...r.map((x) => lineImg(x.url))], { until: `${now.date}T23:00:00+07:00`, expire: `${addDays(now.date, 1)}T09:00:00+07:00` }, cfg);
         done.push(it.id);
       } catch (e) { await log(it.id + "-error", period + " " + now.hm, false, String((e as Error).message)); }
       continue;
@@ -432,7 +478,11 @@ Deno.serve(async (req) => {
     const cfg = await settings();
     const kind = ITEMS[String(body.kind)] ? String(body.kind) : "daily";
     const date = /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || "")) ? String(body.date) : vnParts().date;
-    if (mode === "items") return json({ status: "success", items: items(cfg) });
+    if (mode === "items") return json({ status: "success", items: items(cfg), line: Object.entries(LINE_LABEL).map(([id, l]) => ({ id, ...l, on: lineOn(cfg, id) })) });
+    if (mode === "line_preview") {   // D175 xem trước tin LINE, không gửi
+      const id = String(body.kind); if (!LINE_LABEL[id] || id === "pics") throw new Error("Tin này là ảnh, xem ở Sức khỏe, nút Tải 5 ảnh.");
+      return json({ status: "success", text: (await lineBuild(id, date, cfg)) || "(Không có nội dung để gửi)" });
+    }
     const opt = { from: String(body.from || "") };   // Quỹ: QL chọn "từ ngày" (bỏ trống = từ lần gửi trước)
     if (mode === "preview") { const m = await compose(kind, date, cfg, opt); return json({ status: "success", ...m, text: m.text || "(Không có nội dung cần gửi cho đầu mục này hôm nay)" }); }
     if (mode === "send" && kind === PICS) {

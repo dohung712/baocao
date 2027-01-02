@@ -15,7 +15,7 @@ const TABS = [
   { id: "home", label: "🏠 Tổng quan" }, { id: "approve", label: "Duyệt" }, { id: "score", label: "Điểm & DT" }, { id: "lock", label: "Khoá sổ" }, { id: "staff", label: "Nhân sự" },
   { id: "items", label: "Môn & sao thưởng/phạt" }, { id: "targets", label: "Target NV", owner: true },
   { id: "accounts", label: "Tài khoản NV", owner: true }, { id: "settings", label: "Cài đặt", owner: true },
-  { id: "telegram", label: "Telegram" }, { id: "members", label: "Phân quyền", owner: true }, { id: "audit", label: "Nhật ký", owner: true },
+  { id: "telegram", label: "Telegram & LINE" }, { id: "members", label: "Phân quyền", owner: true }, { id: "audit", label: "Nhật ký", owner: true },
 ];
 let tab = "home", root, offs = [], wantFocus = "";
 // D74: mở thẳng 1 mục từ ô tìm công cụ / ▦ Tất cả
@@ -589,27 +589,31 @@ async function telegram(body) {
   const chats = Array.isArray(setting("NOTIFY_CHAT_IDS", [])) ? setting("NOTIFY_CHAT_IDS", []) : [];
   const { data: logs } = await sb.from("notify_log").select("*").order("sent_at", { ascending: false }).limit(10);
   const days = ["Chủ nhật", "Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7"];
-  const items = (await notify({ mode: "items" }).catch(() => ({ items: [] }))).items;
+  const { items, line = [] } = await notify({ mode: "items" }).catch(() => ({ items: [] }));
   body.innerHTML = `
     ${own ? `<div class="card" style="margin-bottom:14px"><div class="card-h"><h2>🤖 Kết nối bot Telegram</h2><span class="pill ${status.TELEGRAM_BOT_TOKEN ? "ok" : "warn"}">${status.TELEGRAM_BOT_TOKEN ? "Đã có token" : "Chưa có token"}</span></div>
       <ol class="small muted" style="margin:0 0 10px;padding-left:18px"><li>Telegram → <b>@BotFather</b> → <code>/newbot</code> → copy token.</li><li>Thêm bot vào nhóm quản lý, nhắn 1 câu bất kỳ trong nhóm.</li><li>Dán token → Lưu → bấm <b>Tìm nhóm</b> → tick nhóm nhận tin → Lưu cài đặt gửi.</li></ol>
       <div class="row"><input id="tgToken" type="password" placeholder="${status.TELEGRAM_BOT_TOKEN ? "•••••••• (đã lưu — dán token mới để thay)" : "123456789:ABC…"}" class="grow" style="width:auto" autocomplete="off"><button class="btn" id="tgSaveToken" type="button">Lưu token</button><button class="btn" id="tgDetect" type="button">🔎 Tìm nhóm</button></div>
       <div id="tgChats" style="margin-top:10px"></div></div>` : ""}
     ${isAdmin() ? `<div id="tgBotBox"></div>` : ""}
-    <div class="card" style="margin-bottom:14px"><div class="card-h"><h2>🗓️ Gửi tự động theo từng đầu mục</h2>${mgr ? `<button class="btn small primary" id="tgSave" type="button">💾 Lưu lịch gửi</button>` : ""}</div>
+    ${line.length ? `<div class="card" style="margin-bottom:14px"><div class="card-h"><h2>Tin tự động vào nhóm LINE</h2>${own ? `<button class="btn small primary" id="lnSave" type="button">Lưu tin LINE</button>` : ""}</div>
+      <div class="ln-list">${line.map((l) => `<div class="ln-row"><label class="inline"><input type="checkbox" class="lnOn" value="${l.id}" ${l.on ? "checked" : ""} ${own ? "" : "disabled"}> <span><b>${esc(l.label)}</b><br><span class="small muted">${esc(l.when)}</span></span></label>${l.id === "pics" ? "" : `<button class="btn small" data-lnpv="${l.id}" type="button">Xem trước</button>`}</div>`).join("")}</div>
+      <p class="small muted" style="margin-top:8px">Tới giờ, bot chờ có người nhắn trong nhóm rồi gửi kèm nên không tốn hạn mức LINE. Chờ 1 giờ không ai nhắn (ảnh tổng kết ngày: tới 23:00) thì bot tự gửi, mỗi lần tốn hạn mức bằng số người trong nhóm. Không gửi được thì tool nhắn Telegram riêng cho bạn. Bật tắt bot và xem hạn mức: trang Fanpage, mục AI & LINE.</p>
+      <div id="lnOut"></div></div>` : ""}
+    <div class="card" style="margin-bottom:14px"><div class="card-h"><h2>Tin gửi Telegram</h2>${mgr ? `<button class="btn small primary" id="tgSave" type="button">💾 Lưu lịch gửi</button>` : ""}</div>
       <div class="fields" style="margin-bottom:10px"><label>Trạng thái chung<select id="tgOn" ${own ? "" : "disabled"}><option value="false">Tắt tất cả</option><option value="true" ${setting("NOTIFY_ENABLED", false) === true ? "selected" : ""}>Bật</option></select></label>
         <label style="grid-column:span 2">Nơi nhận (chat ID, cách nhau dấu phẩy)<input id="tgIds" value="${esc(chats.join(", "))}" ${own ? "" : "disabled"} placeholder="Bấm Tìm nhóm để điền tự động"></label></div>
       <div class="tbl-wrap"><table class="tg-sched"><thead><tr><th>Đầu mục</th><th>Gửi</th><th>Tần suất & ngày gửi</th><th>Giờ</th><th></th></tr></thead><tbody>
       ${items.map((it) => { const dis = mgr ? "" : "disabled", dows = it.dows?.length ? it.dows : it.freq === "weekly" ? [it.dow ?? 0] : [];
         return `<tr data-it="${it.id}"><td><b>${esc(it.label)}</b></td><td><input type="checkbox" class="itOn" ${it.on ? "checked" : ""} ${dis}></td>
-        <td class="small"><select class="itFreq" style="width:auto" ${dis}><option value="daily" ${it.freq === "daily" ? "selected" : ""}>Hằng ngày</option><option value="weekly" ${it.freq === "weekly" ? "selected" : ""}>Hằng tuần (1 ngày)</option><option value="days" ${it.freq === "days" ? "selected" : ""}>Chọn thứ trong tuần</option>${it.defFreq === "due" ? `<option value="due" ${it.freq === "due" ? "selected" : ""}>Ngày hạn nộp (T3, T6)</option>` : ""}</select>
+        ${it.when ? `<td class="small muted" colspan="2">${esc(it.when)}</td>` : `<td class="small"><select class="itFreq" style="width:auto" ${dis}><option value="daily" ${it.freq === "daily" ? "selected" : ""}>Hằng ngày</option><option value="weekly" ${it.freq === "weekly" ? "selected" : ""}>Hằng tuần (1 ngày)</option><option value="days" ${it.freq === "days" ? "selected" : ""}>Chọn thứ trong tuần</option>${it.defFreq === "due" ? `<option value="due" ${it.freq === "due" ? "selected" : ""}>Ngày hạn nộp (T3, T6)</option>` : ""}</select>
           <select class="itDow" style="width:auto" ${dis} ${it.freq === "weekly" ? "" : "hidden"}>${days.map((d, i) => `<option value="${i}" ${it.dow === i ? "selected" : ""}>${d}</option>`).join("")}</select>
           <span class="itDays chips" ${it.freq === "days" ? "" : "hidden"}>${[1, 2, 3, 4, 5, 6, 0].map((i) => `<label class="chip inline tiny"><input type="checkbox" value="${i}" ${dows.includes(i) ? "checked" : ""} ${dis}> ${i ? "T" + (i + 1) : "CN"}</label>`).join("")}</span></td>
-        <td><input type="time" class="itTime" value="${esc(it.time)}" style="width:auto" ${dis}></td>
-        <td class="num"><button class="btn small" data-pv="${it.id}" type="button">Xem trước</button> <button class="btn small" data-sd="${it.id}" type="button">Gửi ngay</button></td></tr>`; }).join("")}
-      </tbody></table></div><p class="small muted" style="margin-top:8px">Mỗi đầu mục gửi 1 tin riêng vào nhóm, đúng giờ đã đặt (chậm tối đa ~5 phút). Quản lý đổi được giờ, tần suất (hằng ngày / hằng tuần / chọn thứ) rồi bấm <b>Lưu lịch gửi</b>. Máy chủ kiểm tra 5 phút/lần, không cần mở web; đầu mục không có nội dung trong ngày sẽ tự bỏ qua.</p></div>
+        <td><input type="time" class="itTime" value="${esc(it.time)}" style="width:auto" ${dis}></td>`}
+        <td class="num">${it.ev ? "" : `<button class="btn small" data-pv="${it.id}" type="button">Xem trước</button> <button class="btn small" data-sd="${it.id}" type="button">Gửi ngay</button>`}</td></tr>`; }).join("")}
+      </tbody></table></div><p class="small muted" style="margin-top:8px">Mỗi đầu mục gửi 1 tin riêng vào nhóm, đúng giờ đã đặt (chậm tối đa ~5 phút). Quản lý đổi được giờ, tần suất (hằng ngày / hằng tuần / chọn thứ) rồi bấm <b>Lưu lịch gửi</b>. Trạng thái chung mà tắt thì cả ảnh tổng kết ngày và 5 ảnh sáng vào LINE cũng ngưng. Máy chủ kiểm tra 5 phút/lần, không cần mở web; đầu mục không có nội dung trong ngày sẽ tự bỏ qua.</p></div>
     <div class="card" style="margin-bottom:14px"><div class="card-h"><h2>👀 Xem trước & gửi ngay</h2></div>
-      <div class="row"><select id="tgKind" style="width:auto">${items.map((it) => `<option value="${it.id}">${esc(it.label)}</option>`).join("")}</select>
+      <div class="row"><select id="tgKind" style="width:auto">${items.filter((it) => !it.ev).map((it) => `<option value="${it.id}">${esc(it.label)}</option>`).join("")}</select>
         <label class="inline small" id="tgFromWrap" hidden title="Bỏ trống = từ lần gửi báo cáo quỹ trước">Từ ngày <input type="date" id="tgFrom" max="${vnToday()}" style="width:auto"></label>
         <span class="small muted" id="tgToLbl" hidden>đến</span><input type="date" id="tgDate" value="${vnToday()}" max="${vnToday()}" style="width:auto">
         <button class="btn" id="tgPreview" type="button">Xem trước</button><button class="btn primary" id="tgSend" type="button">📤 Gửi ngay</button>${own ? `<button class="btn" id="tgTest" type="button">Gửi tin thử</button><button class="btn" id="gmTest" type="button">Gửi thử bản tin Gmail</button>` : ""}</div>
@@ -633,7 +637,7 @@ async function telegram(body) {
     tr.querySelector(".itDow").hidden = f.value !== "weekly"; tr.querySelector(".itDays").hidden = f.value !== "days";
   });
   $("#tgSave")?.addEventListener("click", (e) => run(e.target, async () => {
-    const its = $$("[data-it]", body).map((tr) => ({ id: tr.dataset.it, on: tr.querySelector(".itOn").checked, time: tr.querySelector(".itTime").value, freq: tr.querySelector(".itFreq").value,
+    const its = $$("[data-it]", body).map((tr) => !tr.querySelector(".itTime") ? (({ id, time, freq, dow, dows }) => ({ id, time, freq, dow, dows, on: tr.querySelector(".itOn").checked }))(items.find((i) => i.id === tr.dataset.it)) : ({ id: tr.dataset.it, on: tr.querySelector(".itOn").checked, time: tr.querySelector(".itTime").value, freq: tr.querySelector(".itFreq").value,
       dow: Number(tr.querySelector(".itDow").value), dows: $$(".itDays input:checked", tr).map((c) => Number(c.value)) }));
     const bad = its.find((x) => !/^\d{2}:\d{2}$/.test(x.time) || (x.freq === "days" && !x.dows.length));
     if (bad) throw new Error(`“${items.find((i) => i.id === bad.id)?.label}”: ${bad.freq === "days" && !bad.dows.length ? "chọn ít nhất 1 thứ" : "nhập giờ gửi"}.`);
@@ -656,6 +660,12 @@ async function telegram(body) {
     if (pv) run(pv, async () => { const r = await notify({ mode: "preview", kind: pv.dataset.pv, date: vnToday() }); $("#tgOut").innerHTML = `<pre class="preview">${esc(html2text(r.text))}</pre>`; $("#tgOut").scrollIntoView({ behavior: "smooth", block: "center" }); });
     if (sd) run(sd, async () => { if (!(await confirmBox("Gửi ngay?", "Gửi đầu mục này tới các nơi nhận đã cài.", "Gửi"))) return; const r = await notify({ mode: "send", kind: sd.dataset.sd, date: vnToday() }); toast(r.message); });
   });
+  // D175 nhóm LINE
+  $("#lnSave")?.addEventListener("click", (e) => run(e.target, async () => {
+    const { error } = await sb.from("settings").upsert([{ key: "LINE_ITEMS", value: Object.fromEntries($$(".lnOn", body).map((c) => [c.value, c.checked])), updated_by: S.me.email, updated_at: new Date().toISOString() }]);
+    if (error) throw error; await loadSettings(); toast("Đã lưu tin LINE");
+  }));
+  $$("[data-lnpv]", body).forEach((b) => b.addEventListener("click", () => run(b, async () => { const r = await notify({ mode: "line_preview", kind: b.dataset.lnpv }); $("#lnOut").innerHTML = `<pre class="preview">${esc(r.text)}</pre>`; })));
   $("#gmTest")?.addEventListener("click", (e) => run(e.target, async () => { const r = await notify({ mode: "mail_test" }); toast(r.message, 5000); }));   // D127
   $("#tgTest")?.addEventListener("click", (e) => run(e.target, async () => { const r = await notify({ mode: "test" }); toast(r.message); }));
 }

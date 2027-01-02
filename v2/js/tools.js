@@ -75,7 +75,7 @@ const LIST = [
   ["month", "📆", "Tổng quan tháng", 3, "tong quan thang lich quan ly kpi", A("home")],
   ["types", "🧩", "Hạng mục & điểm", 3, "hang muc nhom viec diem", J("types")],
   ["jobcfg", "🛠️", "Cài đặt giao việc", 3, "cai dat giao viec nhac", J("cfg")],
-  ["telegram", "📲", "Telegram", 3, "telegram tin nhan lich gui", A("telegram")],
+  ["telegram", "📲", "Telegram & LINE", 3, "telegram line tin nhan lich gui", A("telegram")],
   ["accounts", "🔑", "Tài khoản NV", 3, "tai khoan mat khau dang nhap", A("accounts"), true],
   ["members", "🛡️", "Phân quyền", 3, "phan quyen quan ly email truong ca", A("members"), true],
   ["settings", "⚙️", "Cài đặt tool", 3, "cai dat chung trong so gio chot an trang", A("settings"), true],

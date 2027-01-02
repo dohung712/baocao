@@ -1,7 +1,8 @@
 // D122 Ảnh tổng kết ngày mỗi siêu thị (22:00): lấy số liệu → SVG (dayshot-svg.ts) → PNG (resvg-wasm) → lưu kho thidua-v2/dayshot/
 //  → bảng day_shots (NV / PG xem ở 🏠 Ca của tôi) → Telegram gửi ảnh cho QL (chuyển LINE) + thông báo đẩy QL và NV / PG của siêu thị.
 import { initWasm, Resvg } from "npm:@resvg/resvg-wasm@2.6.2";
-import { rest, rpc, addDays, tgFetch, URL_BASE, KEY } from "./common.ts";
+import { rest, rpc, addDays, tgFetch } from "./common.ts";
+import { putShot } from "./line.ts";
 import { pushMany } from "./webpush.ts";
 import { shotSvg, type ShotData, type CardCell } from "./dayshot-svg.ts";
 
@@ -104,14 +105,6 @@ export async function renderPng(svg: string) {
 }
 
 // ---- lưu + gửi ----
-async function upload(path: string, png: Uint8Array) {
-  const h = { apikey: KEY, Authorization: "Bearer " + KEY };
-  const up = await fetch(`${URL_BASE}/storage/v1/object/thidua-v2/${path}`, { method: "POST", headers: { ...h, "Content-Type": "image/png", "x-upsert": "true" }, body: png });
-  if (!up.ok) throw new Error("Lưu ảnh lỗi: " + (await up.text()).slice(0, 120));
-  const sg = await fetch(`${URL_BASE}/storage/v1/object/sign/thidua-v2/${path}`, { method: "POST", headers: { ...h, "Content-Type": "application/json" }, body: JSON.stringify({ expiresIn: 60 * 60 * 24 * 120 }) });
-  const j = await sg.json(); if (!j.signedURL) throw new Error("Không tạo được link ảnh.");
-  return `${URL_BASE}/storage/v1${j.signedURL}`;
-}
 async function tgPhoto(token: string, chat: string, png: Uint8Array, caption: string) {
   const fd = new FormData();
   fd.append("chat_id", chat); fd.append("caption", caption); fd.append("parse_mode", "HTML");
@@ -125,7 +118,7 @@ export async function dayShotRun(date: string, cfg: Record<string, any>, comboSt
   const data = await shotData(date, cfg, comboStatus), res: { store: string; url: string; bad: number }[] = [];
   for (const d of data) {
     const png = await renderPng(shotSvg(d));
-    const url = await upload(`dayshot/${date}-${d.store}.png`, png);
+    const url = await putShot(`dayshot/${date}-${d.store}.png`, png);
     const bad = d.cards.filter((r) => r.cards.some((c) => c.st === "bad")).length;
     await rest("day_shots?on_conflict=d,store", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ d: date, store: d.store, url, info: { bad, people: d.cards.length, top: d.rank[0]?.name || null } }) });
     if (opt.tg) for (const c of opt.tg.chats) await tgPhoto(opt.tg.token, c, png, `🖼️ <b>${d.title}</b> · tổng kết ${d.date}${bad ? ` · ${bad} người còn thiếu việc` : " · đủ việc"}\nChuyển ảnh này vào nhóm LINE siêu thị.`);

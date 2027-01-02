@@ -5,6 +5,7 @@ Lấy đúng 1 mã, không đọc cả file: `grep -n "^| D11 |" docs/tool/*.md`
 Chưa biết mã: `grep -i "từ khoá" TOOL.md`. Luật tính, cài đặt, kỹ thuật: `docs/luat-cai-dat.md`.
 
 ## docs/tool/ai-telegram.md: Trợ lý AI, Cố vấn, Duyệt, thông báo, Telegram
+D175 · 💬 Tin tự động vào nhóm LINE, bớt tin Telegram · _shared/line.ts, _shared/linejob.ts
 D12c · 🔔 Thông báo đẩy · sw.js, js/push.js
 D27 · 💬 Bot Telegram nhắc việc
 D27b · Bot biết học
@@ -170,6 +171,10 @@ D119 · Rule ca mới · pages/cv-busy.js, pages/cv.js
 D120 · Xếp ca đều theo loại ngày · lib-xepca.js, pages/jobs-xepca.js
 D121 · Xếp ca: OFF = ngày sáng + xếp lại nguyên ngày · lib-xepca.js, pages/jobs-xepca.js
 D131 · Duyệt bận / OFF khi siêu thị dưới đích + cam kết đầu ca bắt… · js/commit-image.js, report.js
+D171 · Xếp ca: không quay lại chỉ để làm Ca 6 · lib-xepca.js
+D172 · Xếp ca: không làm lẻ Ca 1 rồi nghỉ
+D173 · Rule xếp ca chốt qua 8 câu hỏi
+D174 · ⚡ Nhập ca HRM tự kiểm tra, tự chạy tiếp · v2/hrm-nhapca.js
 D17 · 🤖 Xếp ca tự động · v2/js/pages/jobs-xepca.js, v2/js/lib-xepca.js
 D17c · 📝 Rule xếp ca bằng chữ · tasks/xepca-rules.ts
 

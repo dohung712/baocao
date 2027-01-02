@@ -22,12 +22,12 @@ function adminConfig(s){
       <details ${s.line_picker_ready?"":"open"}><summary>Liên kết bằng mã (dự phòng)</summary>
       <button class="btn small" data-line="pair" type="button">Tạo mã liên kết nhóm</button>
       <p class="small muted">Nếu bot đã ở trong nhóm từ trước, gửi lệnh /noi do V3 tạo vào đúng nhóm để liên kết.</p><div id="s351pair" class="small"></div></details>
-      <label>Giờ gửi báo cáo mỗi ngày (VN)<input type="time" id="s351time" value="${esc(s.line_time)}"></label>
+      <p class="small">Chọn loại tin gửi vào nhóm: <b>Quản lý → Telegram & LINE</b>.</p>
       <div class="row"><button class="btn primary small" data-line="schedule" data-enabled="true" type="button" ${s.line_linked?"":"disabled"}>Bật gửi tự động</button>
       <button class="btn small" data-line="schedule" data-enabled="false" type="button">Tắt tự động</button>
       <button class="btn small" data-line="test" type="button" ${s.line_linked?"":"disabled"}>Gửi tin thử</button>
       <button class="btn small danger" data-line="off" type="button">Ngắt LINE</button></div>
-      <p class="small muted">Lịch: ${s.line_enabled?"Đang bật":"Đang tắt"}${s.line_last_sent? " · Đã gửi gần nhất "+esc(s.line_last_sent):""}</p>
+      <p class="small muted">Tin tự động: ${s.line_enabled?"Đang bật":"Đang tắt"}${s.line_last_sent? " · Đã gửi gần nhất "+esc(s.line_last_sent):""}</p>
       ${typeof s.line_commands_enabled==="boolean"?`<hr><b>Lệnh LINE và hạn mức</b>
         <p class="small muted">Bot ghi nhận tin nhóm trong im lặng. Các lệnh được bật chỉ phản hồi ở nhóm đã liên kết, tối đa một lần mỗi 20 giây.</p>
         <div class="row"><button class="btn small" type="button" data-line="commands" data-enabled="${!s.line_commands_enabled}">${s.line_commands_enabled?"Tắt lệnh trong nhóm":"Bật lệnh trong nhóm"}</button>
@@ -68,12 +68,12 @@ export function mountIntegrations(host, day, name, scopedIds){
     if(b.dataset.ai==="true"&&!confirm("Bật AI tự động gửi ảnh minh chứng Fanpage từ Drive tới Gemini để phân tích?"))return;
     if(action==="off"&&!confirm("Ngắt LINE Bot và xóa khóa đã lưu?"))return;
     if(action==="test"&&!confirm("Gửi một tin thử vào nhóm LINE quản lý đã liên kết?"))return;
-    if(action==="schedule"&&b.dataset.enabled==="true"&&!confirm("Bật gửi tổng kết Fanpage tự động vào nhóm LINE quản lý đã liên kết?"))return;
+    if(action==="schedule"&&b.dataset.enabled==="true"&&!confirm("Bật gửi tin tự động vào nhóm LINE đã liên kết?"))return;
     busy=true;b.disabled=true;try{
       if(b.dataset.review){banner("AI đang đọc ảnh…");const a=await api("review",{job_id:Number(b.dataset.review)});toast(a.error|| (a.skipped?"Đang xử lý hoặc đã đọc.":"Đã đọc ảnh."),5000);}
       else if(b.dataset.ai!==undefined){await api("ai_auto",{enabled:b.dataset.ai==="true"});toast("Đã cập nhật AI tự động.");}
       else if(action==="pair"){const a=await api("line_pair");const cmd="/noi "+a.code,p=node.querySelector("#s351pair");p.innerHTML='<p><b>Mã hiệu lực 10 phút:</b></p><input readonly value="'+esc(cmd)+'"><button type="button" class="btn small" id="s351copyPair">Copy lệnh</button>';p.querySelector("#s351copyPair").onclick=()=>copyText(cmd);toast("Gửi lệnh này trong nhóm LINE quản lý, sau đó bấm Làm mới.");return;}
-      else if(action==="schedule"){await api("line_schedule",{enabled:b.dataset.enabled==="true",time:node.querySelector("#s351time").value});toast("Đã cập nhật lịch LINE.");}
+      else if(action==="schedule"){await api("line_schedule",{enabled:b.dataset.enabled==="true"});toast("Đã cập nhật lịch LINE.");}
       else if(action==="commands"){const x=await api("line_commands",{enabled:b.dataset.enabled==="true"});toast(x.enabled?"Đã bật lệnh trong nhóm.":"Đã tắt lệnh trong nhóm.");}
       else if(action==="quota"){
         const q=node.querySelector("#s351Quota");

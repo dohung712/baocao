@@ -54,6 +54,8 @@ function curSlot(slots: string[], hm: string) {
   return i >= 0 ? i + 1 : null;
 }
 
+const slots = (cfg: Record<string, any>) => (Array.isArray(cfg.AGENT_TIMES) ? cfg.AGENT_TIMES : ["12:00", "17:00", "21:30"]).map(String).filter((t: string) => /^\d{2}:\d{2}$/.test(t)).sort() as string[];
+const lastSlot = (cfg: Record<string, any>) => slots(cfg).at(-1);
 export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: string } = {}) {
   const out: Record<string, unknown> = {};
   if (cfg.AGENT_ON === false) return null;
@@ -294,7 +296,7 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
   // ---------- 4. Hộp duyệt theo khung giờ ----------
   let digest: string | null = null;
   try {
-    const times: string[] = (Array.isArray(cfg.AGENT_TIMES) ? cfg.AGENT_TIMES : ["12:00", "17:00", "21:30"]).map(String).filter((t: string) => /^\d{2}:\d{2}$/.test(t)).sort();
+    const times = slots(cfg);
     const t = times.find((x) => toMin(vn.hm) >= toMin(x) && toMin(vn.hm) < toMin(x) + 15);
     if (t && (await once(vn.date, "digest-" + t))) {
       const pfOff = (await rest("settings?select=value&key=eq.PHOTO_FLAG_ON"))[0]?.value === false;   // tạm ẩn 🚩 gắn cờ ảnh
@@ -356,7 +358,8 @@ export async function agentTick(cfg: Record<string, any>, ctx: { rtError?: strin
     }
   } catch (e) { out.briefError = String((e as Error).message).slice(0, 160); }
 
-  Object.defineProperty(out, "digestText", { value: digest, enumerable: false });
+  // D175: Telegram chỉ nhận hộp duyệt 1 lần, ở khung cuối ngày; các khung khác vẫn có thông báo đẩy
+  Object.defineProperty(out, "digestText", { value: out.digest === lastSlot(cfg) ? digest : null, enumerable: false });
   Object.defineProperty(out, "alertText", { value: alerts.length ? `⚠️ <b>TRỢ LÝ VẬN HÀNH: CẦN XỬ LÝ GẤP</b>\n${alerts.map((a) => "• " + esc(a)).join("\n")}\n\nXem: ${APP}#duyet` : null, enumerable: false });
   return out;
 }

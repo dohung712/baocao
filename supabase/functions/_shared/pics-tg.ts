@@ -6,6 +6,7 @@ import { exportImages } from "./exports.ts";
 import { MAIL_LATE } from "./morning-lib.ts";
 import { minOf } from "./dayplan-lib.ts";
 import { streaks, teleText } from "./streak-lib.js";   // D151
+import { lineCfg, lineFlush, lineImg, lineOn, lineQueue, putShot } from "./line.ts";   // D175
 
 export const PICS = "pics5", MAX_ERR = 3, EXTRA = " bổ sung";
 export type To = { token: string; chats: string[]; secret: string };
@@ -59,6 +60,18 @@ async function say(token: string, chat: string, text: string) {
   if (!j.ok) throw new Error("Telegram: " + (j.description || j.error_code));
 }
 
+// D175: đủ số trước 08:30 thì 5 ảnh vào luôn nhóm LINE (chờ người nhắn, trễ nhất 08:25 gửi), sau 08:30 bỏ qua. Ảnh thứ 6 có tên khách nên không gửi. Lỗi ở đây không làm hỏng tin Telegram
+export async function picsLine(cfg: Record<string, any>, pngs: Uint8Array[], vn = vnParts()): Promise<string> {
+  if (!lineOn(cfg, "pics") || vn.hm >= "08:30") return "";
+  try {
+    if (!(await lineCfg())) return "";
+    const urls: string[] = []; for (const [i, p] of pngs.slice(0, 5).entries()) urls.push(await putShot(`lineshot/${vn.date.slice(8)}-${i + 1}.png`, p));   // ghi đè theo ngày trong tháng nên không phình kho
+    const err = await lineQueue("pics", vn.date, urls.map(lineImg), { until: `${vn.date}T08:25:00+07:00`, expire: `${vn.date}T08:30:00+07:00` });
+    if (!err && vn.hm >= "08:20") await lineFlush();
+    return err || "đã xếp LINE";
+  } catch (e) { return "LINE lỗi: " + String((e as Error).message).slice(0, 120); }
+}
+
 // period = null: bấm "Gửi ngay" (không tính là lượt tự gửi) · dry: chỉ vẽ thử, không gửi, không ghi nhật ký
 export async function picsRun(cfg: Record<string, any>, to: To, period: string | null, dry = false) {
   const date = vnParts().date, r: any = await exportImages(cfg, true, true);
@@ -75,6 +88,7 @@ export async function picsRun(cfg: Record<string, any>, to: To, period: string |
   const text = period?.endsWith(EXTRA) ? null : await streakText(cfg).catch((e) => { console.error("chuỗi 7 ngày:", (e as Error).message); return null; });
   for (const c of to.chats) try { const got = await album(to.token, c, ids.length === pngs.length ? ids : pngs, caption); if (!ids.length) ids = got; n++; if (text) await say(to.token, c, text).catch((e) => { errs.push("danh sách môn trống: " + String((e as Error).message).slice(0, 120)); }); } catch (e) { errs.push(String((e as Error).message).slice(0, 150)); }
   if (id !== null && n) await rest(`notify_log?id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ detail: `${state(r.missing.length)} · gửi ${n} nơi${errs.length ? " · lỗi: " + errs.join("; ") : ""}`.slice(0, 500) }) }).catch(() => {});
+  if (n && period && !r.missing.length && !r.oldCards.length) { const l = await picsLine(cfg, pngs); if (l && id !== null) await rest(`notify_log?id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ detail: `${state(0)} · gửi ${n} nơi · ${l}`.slice(0, 500) }) }).catch(() => {}); }
   if (!n) { if (id !== null) await rest(`notify_log?id=eq.${id}`, { method: "DELETE" }); throw new Error(errs[0] || "Chưa chọn nơi nhận Telegram."); }   // không nơi nào nhận được: bỏ giữ chỗ để lượt sau thử lại
   return { sent: n, missing: r.missing.length, errs };
 }

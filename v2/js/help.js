@@ -128,7 +128,7 @@ const H = [
   ['#aTabs [data-t="targets"]', "Target NV", "Sao thưởng/phạt riêng cho từng nhân viên (target ngày đã theo môn thi đua tháng).", true],
   ['#aTabs [data-t="accounts"]', "Tài khoản NV", "Cấp tài khoản đăng nhập bằng mã NV, đặt lại mật khẩu.", true],
   ['#aTabs [data-t="settings"]', "Cài đặt", "Luật thưởng/trừ sao, target báo cáo ngày, trọng số điểm, giờ chốt, ẩn trang, khoá AI.", true],
-  ['#aTabs [data-t="telegram"]', "Telegram", "Bật/tắt và giờ gửi từng loại tóm tắt về nhóm Telegram.", true],
+  ['#aTabs [data-t="telegram"]', "Telegram & LINE", "Bật/tắt từng loại tin gửi vào nhóm LINE và Telegram, đổi giờ gửi.", true],
   ['#aTabs [data-t="members"]', "Phân quyền", "Thêm email quản lý, giới hạn bộ phận, bấm 🔑 Đặt mật khẩu để quản lý vào ngay bằng email + mật khẩu.", true],
   ["[data-pw]", "🔑 Đặt mật khẩu", "Đặt mật khẩu cho tài khoản email này; gửi cho người đó để đăng nhập bằng email + mật khẩu. Có thể bắt đổi ở lần đầu.", true],
   ['#aTabs [data-t="audit"]', "Nhật ký", "Ai đã làm gì, lúc nào.", true],

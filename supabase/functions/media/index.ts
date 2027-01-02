@@ -6,7 +6,7 @@
 import { addDays, CORS, json, KEY, member, rest, rpc, tgFetch, URL_BASE, vnParts } from "../_shared/common.ts";
 import { drive, driveVersion } from "../_shared/drive.ts";
 import { privateChats } from "../_shared/greview-tg.ts";
-import { lineGroup } from "../_shared/line.ts";
+import { lineQueue, lineText } from "../_shared/line.ts";
 import { pushMany } from "../_shared/webpush.ts";
 import { copied, counts, diff, FIELDS, files, locate, moveText, workText, notes, pass, regionText, type Facts } from "../_shared/mediaday.ts";
 
@@ -29,8 +29,8 @@ async function tell(text: string) {   // chỉ tin nhắn riêng của chủ qu�
 // Báo dời lịch roadshow vào nhóm LINE mà bot của tool đang nối (cài ở Siêu thị 351). LINE tắt hoặc gửi lỗi thì nhắn riêng chủ quản, không để mất tin
 async function moves() {
   const l = (await rpc("media_moves", {})) || [], w = (await rpc("work_moves_out", {}).catch(() => [])) || []; if (!l.length && !w.length) return false;   // D169: thêm TikTok, trực vệ sinh
-  const text = [l.length && moveText(l), w.length && workText(w)].filter(Boolean).join("\n\n"), err = await lineGroup(text);
-  await log(err ? "media-line-error" : "media-line", vnParts().date, !err, err || `${l.length + w.length} lượt`);
+  const text = [l.length && moveText(l), w.length && workText(w)].filter(Boolean).join("\n\n"), vn = vnParts(), key = `${vn.date} ${vn.hm}`, err = await lineQueue("move", key, [lineText(text)]);   // D175: chờ người nhắn rồi gửi kèm
+  await log(err ? "media-line-error" : "media-line", key, !err, err || `${l.length + w.length} lượt`);
   if (err) await tell(text.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "\nChưa gửi được lên LINE.");
   return true;
 }

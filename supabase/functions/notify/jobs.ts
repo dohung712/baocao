@@ -5,8 +5,7 @@
 import * as XLSX from "npm:xlsx@0.18.5";
 import { rest, rpc, vnParts, addDays } from "../_shared/common.ts";
 import { pushMany, type PushData } from "../_shared/webpush.ts";
-import { isPrice, priceDue, priceWeekText } from "../_shared/pricejob.ts";
-import { lineGroup } from "../_shared/line.ts";
+import { isPrice, priceDue } from "../_shared/pricejob.ts";
 import { drive, driveReady, driveVersion } from "../_shared/drive.ts";
 import { parseShiftAoa, matchStaff } from "../_shared/shift.ts";
 import { biSync } from "../_shared/bi.ts";
@@ -31,7 +30,7 @@ const APP = "https://dohung712.github.io/baocao/v2/";
 
 export async function loadJobs(from: string, to: string) {
   const [jobs, types] = await Promise.all([
-    rest(`jobs?select=id,type_id,staff_id,title,due_at,status,done_at,late_min,photos,group_key,done_staff,seen_at,combo,checklist&excused=eq.false&due_at=gte.${dayStart(from)}&due_at=lt.${dayStart(addDays(to, 1))}&order=due_at&limit=5000`),
+    rest(`jobs?select=id,type_id,staff_id,title,due_at,status,done_at,late_min,photos,group_key,done_staff,seen_at,combo,checklist,info&excused=eq.false&due_at=gte.${dayStart(from)}&due_at=lt.${dayStart(addDays(to, 1))}&order=due_at&limit=5000`),
     rest("job_types?select=id,name,icon,sort,tg&order=sort,id"),
   ]);
   const all = jobs as any[];
@@ -252,16 +251,6 @@ export async function habitOk(list: any[], date: string, minOk = 3) {
   return out;
 }
 
-// D170: 8h thứ 2 báo nhóm LINE bạn nào lấy giá trễ tuần trước. Lỗi thì lượt sau (5 phút) thử lại tới 9h
-async function priceWeek(vn: { date: string; hm: string }) {
-  if (dow(vn.date) !== "T2" || vn.hm < "08:00" || vn.hm >= "09:00") return "";
-  if (((await rest(`notify_log?select=id&kind=eq.price-week&ok=eq.true&period=eq.${vn.date}&limit=1`)) as any[]).length) return "";
-  const from = addDays(vn.date, -7), text = priceWeekText((await rpc("price_week", { p_from: from })) || [], from, addDays(vn.date, -1));
-  const err = text ? await lineGroup(text) : "";
-  await rest("notify_log", { method: "POST", body: JSON.stringify({ kind: err ? "price-week-error" : "price-week", period: err ? `${vn.date} ${vn.hm}` : vn.date, ok: !err, detail: (err || text || "không có việc lấy giá").slice(0, 500) }) }).catch(() => {});
-  return err || "sent";
-}
-
 export async function jobMaintenance(cfg: Record<string, any>) {
   const out: Record<string, unknown> = {};
   try { out.missed = (await rpc("job_tick"))?.missed ?? 0; } catch (e) { out.tickError = String((e as Error).message); }
@@ -350,7 +339,6 @@ export async function jobMaintenance(cfg: Record<string, any>) {
     if (cbLate.length) await mark(cbLate.map((j) => j.id), "nag_at");
     Object.defineProperty(out, "due", { value: { soon: manual([...soon, ...fresh.filter((j) => j.due_at <= soonAt)]), over: [...manual(over), ...cbOver], before }, enumerable: false });
   } catch (e) { out.pushError = String((e as Error).message); }
-  try { const w = await priceWeek(vn); if (w) out.priceWeek = w; } catch (e) { out.priceWeekError = String((e as Error).message).slice(0, 120); }
   try { const s = await shiftAuto(cfg); if (s) out.shift = s; } catch (e) { out.shiftError = String((e as Error).message); }
   try { const b = await biAuto(); if (b) out.bi = { read: b.read, errors: b.errors, remaining: b.remaining }; } catch (e) { out.biError = String((e as Error).message); }
   // D14 Trợ lý vận hành: báo lên trên, đối soát hết ca, canh lỗi, hộp duyệt theo khung giờ

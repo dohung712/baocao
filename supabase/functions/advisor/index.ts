@@ -16,6 +16,7 @@ import { mplanTick } from "../_shared/mplan.ts";   // D81
 import { planImport, planNew, planFeed } from "../_shared/mplanai.ts";   // D82
 import { cleanTick, cleanLate, cleanAssign, cleanSummary } from "../_shared/cleanauto.ts";   // D47 🧹   // D44c nhắc việc quan trọng của QL
 import { starTick, starDay, hotAlert } from "../_shared/starbot.ts";   // D48 ⭐ bot sao
+import { tgOn } from "../_shared/tg-on.ts";   // D175
 import { inactiveTick } from "../_shared/inactive.ts";   // D56 💤
 import { raceTick, raceAnalyze, raceDefaultFrom, raceText } from "../_shared/race.ts";
 
@@ -37,7 +38,7 @@ async function deliver(kind: "biz" | "people" | "day", text: string, c: Record<s
   const first = text.split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 3).join("\n");
   await pushMany((await leaders()).map((staff_id) => ({ staff_id, data: { title, body: first.slice(0, 220), url: APP + "#advisor", tag: "adv-" + kind, kind: "advisor" } }))).catch(() => {});
   const to = kind !== "people" ? (chats(c.AGENT_CHAT_IDS).length ? chats(c.AGENT_CHAT_IDS) : chats(c.NOTIFY_CHAT_IDS)) : chats(c.ADV_PRIVATE_CHAT_IDS);
-  if (c.NOTIFY_ENABLED === true || kind === "people") await tgPlain(to, `${title.toUpperCase()} · ${String(c.STORE_NAME || "")}\n\n${text}\n\nChi tiết: ${APP}#advisor`).catch(() => {});
+  if (kind === "people" || (c.NOTIFY_ENABLED === true && (kind !== "biz" || tgOn(c, "biz")))) await tgPlain(to, `${title.toUpperCase()} · ${String(c.STORE_NAME || "")}\n\n${text}\n\nChi tiết: ${APP}#advisor`).catch(() => {});
 }
 
 async function cron() {

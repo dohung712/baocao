@@ -9,6 +9,7 @@ import { rest, vnParts, addDays, gemini } from "./common.ts";
 import { aiKey } from "./advisor.ts";
 import { pushMany, type PushData } from "./webpush.ts";
 import { tgAdmins } from "./receipt.ts";
+import { tgOn } from "./tg-on.ts";   // D175
 
 const APP = "https://dohung712.github.io/baocao/v2/";
 const short = (n: string) => String(n || "").trim().split(/\s+/).slice(-2).join(" ");
@@ -153,7 +154,7 @@ export async function fraudDigest(cfg: Record<string, any>, force = false, send 
   const text = `🚩 BẤT THƯỜNG HÔM NAY ${dmy(vn.date)} (${list.length} điểm, ${per.size} NV)\n\n` + [...per.entries()].map(([sid, l]) => `👤 ${nm(sid)}\n` + l.slice(0, 6).map((f) => `• ${KIND[f.kind] || f.kind}: ${f.kind === "batch" ? f.detail : `"${f.title}" — ${f.detail}`}`).join("\n")).join("\n\n")
     + `\n\nẢnh bị gắn cờ nằm ở 📥 Duyệt (✅ Ảnh đạt / ↩️ Bắt nộp lại). Đây là dấu hiệu để kiểm tra, chưa phải kết luận vi phạm.`;
   if (!send) return { findings: list.length, text };
-  const tg = await tgAdmins(text).catch(() => 0);
+  const tg = tgOn(cfg, "fraud") ? await tgAdmins(text).catch(() => 0) : 0;
   const mgr: any[] = await rest("memberships?select=staff_id&active=eq.true&role=in.(owner,manager)&staff_id=not.is.null").catch(() => []);
   const ids = [...new Set(mgr.map((m) => m.staff_id))];
   if (ids.length) await pushMany(ids.map((sid) => ({ staff_id: sid, data: { title: `🚩 ${list.length} dấu hiệu bất thường hôm nay`, body: [...per.keys()].slice(0, 5).map(nm).join(", "), url: APP + "#ai", tag: "fraud-" + vn.date, kind: "manual" } as PushData }))).catch(() => {});

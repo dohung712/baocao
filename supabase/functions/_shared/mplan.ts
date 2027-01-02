@@ -5,6 +5,7 @@
 import { rest, vnParts, addDays } from "./common.ts";
 import { pushMany } from "./webpush.ts";
 import { tgSend } from "./qlpost.ts";
+import { tgOn } from "./tg-on.ts";   // D175
 
 const APP = "https://dohung712.github.io/baocao/v2/";
 const dm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
@@ -53,8 +54,8 @@ async function claim(keys: string[]): Promise<Set<string>> {
   const r: any[] = await rest("mplan_sent?on_conflict=key&select=key", { method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=representation" }, body: JSON.stringify(keys.map((key) => ({ key }))) });
   return new Set(r.map((x) => x.key));
 }
-export async function send(title: string, body: string, text: string, tag: string) {
-  const tg = await tgSend(`${text}\n\nMở kế hoạch: ${APP}#plan`).catch(() => 0);
+export async function send(title: string, body: string, text: string, tag: string, tele = true) {
+  const tg = !tele ? 0 : await tgSend(`${text}\n\nMở kế hoạch: ${APP}#plan`).catch(() => 0);
   const mgr: any[] = await rest("memberships?select=staff_id&active=eq.true&role=in.(owner,manager)&staff_id=not.is.null").catch(() => []);
   const push = mgr.length ? await pushMany([...new Set(mgr.map((m) => m.staff_id))].map((staff_id) => ({ staff_id, data: { title, body: body.slice(0, 230), url: APP + "#plan", tag, kind: "manual" } }))).catch(() => 0) : 0;
   return { tg, push };
@@ -76,7 +77,7 @@ export async function mplanTick(cfg: Record<string, any>, force = false) {
   if (s.length || v.length) {
     const title = v.length ? `⛔ ${v.length} việc vừa quá hạn${s.length ? ` · ${s.length} sắp tới hạn` : ""}` : `⏰ ${s.length} việc sắp tới hạn`;
     const text = [title.toUpperCase(), ...(v.length ? ["", "⛔ Vừa quá hạn", ...v.map(line)] : []), ...(s.length ? ["", "⏰ Còn dưới 2 giờ", ...s.map(line)] : [])].join("\n");
-    out.alert = await send(title, [...v, ...s].map((o) => o.it.title).join(" · "), text, "mplan-alert");
+    out.alert = await send(title, [...v, ...s].map((o) => o.it.title).join(" · "), text, "mplan-alert", tgOn(cfg, "mplan"));
   }
   // 2) tổng hợp theo giờ
   const times: string[] = (Array.isArray(cfg.MPLAN_REMIND_TIMES) && cfg.MPLAN_REMIND_TIMES.length ? cfg.MPLAN_REMIND_TIMES.map(String) : ["07:45", "14:00", "20:00"]).sort();
@@ -85,7 +86,7 @@ export async function mplanTick(cfg: Record<string, any>, force = false) {
     const first = force || (await claim([`digest:${vn.date}:${due}`])).size > 0;
     if (first) {
       const m = digestMsg(open, vn.date, now, due === times[0]);
-      if (m) out.digest = await send(m.title, m.top.slice(0, 4).map((o) => o.it.title).join(" · "), m.text, "mplan-digest");
+      if (m) out.digest = await send(m.title, m.top.slice(0, 4).map((o) => o.it.title).join(" · "), m.text, "mplan-digest", tgOn(cfg, "mplan"));
     }
   }
   return Object.keys(out).length ? out : null;

@@ -97,6 +97,12 @@ export function dailySummary(ctx: Ctx, date: string): string {
   return L.join("\n");
 }
 
+// D175 số liệu thi đua cho tin tuần gửi LINE
+export function weekStats(ctx: Ctx, from: string, to: string) {
+  const rows = ctx.rows.filter((r) => r.report_date >= from && r.report_date <= to), ps = perStaff({ ...ctx, rows });
+  return { stars: ps.filter((x) => x.days.size).sort((a, b) => b.star - a.star).map((x) => ({ name: x.s.name, star: x.star })), ok: ps.reduce((a, x) => a + x.ok, 0), all: ps.reduce((a, x) => a + x.all, 0),
+    items: itemStats(rows).filter((i) => i.all >= 3).sort((a, b) => a.pct - b.pct).map((i) => ({ name: i.name, pct: i.pct })) };
+}
 export function weeklySummary(ctx: Ctx, from: string, to: string, workDays: number): string {
   const rows = ctx.rows.filter((r) => r.report_date >= from && r.report_date <= to);
   const ps = perStaff({ ...ctx, rows });

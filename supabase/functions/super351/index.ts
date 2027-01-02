@@ -1,5 +1,7 @@
 import { CORS,json,rest,rpc,member,gemini,vnParts,addDays,URL_BASE } from "../_shared/common.ts";
 import { drive } from "../_shared/drive.ts";
+import { canReply,lineOn,lineReplyNext } from "../_shared/line.ts";
+import { LINE_LABEL } from "../_shared/linejob.ts";
 import { shareSummary } from "./share-summary.mjs";
 import { isFanpage,photoIds,canReview,normalizeAI,lineCommandForEvent,lineMessage,summarizeLineJobs } from "./core.mjs";
 import { digestEvent,digestHighlights,isLineAuthor } from "./line-digest.mjs";
@@ -17,9 +19,10 @@ const lineCfg=async()=>{try{return JSON.parse(await priv("SUPER351_LINE")||"null
 const DIGEST_KEY="SUPER351_LINE_DIGEST";
 const PICKER_KEY="SUPER351_LINE_GROUP_PICKER";
 const COMMAND_KEY="SUPER351_LINE_COMMANDS";
-async function lastLineSent(group:string){
-  const marker=await priv("SUPER351_LINE_SENT");
-  return marker?.endsWith(":"+group)?marker.slice(0,10):null;
+// D175: tin tự động nằm ở line_outbox (nhóm nối lại thì vẫn xem được lần gửi cuối)
+async function lastLineSent(){
+  const r=(await rest("line_outbox?select=kind,sent_at&status=eq.sent&order=sent_at.desc&limit=1").catch(()=>[]))[0];
+  if(!r)return null;const p=vnParts(new Date(r.sent_at));return p.date+" "+p.hm;
 }
 async function digestCfg(group:string){
   const room=await hash(group);
@@ -58,7 +61,7 @@ async function status(m:any) {
   const digest=c?.group?(await digestCfg(c.group)).config:null;
   return {admin,ai_ready:!!(await priv("GEMINI_API_KEY")),ai_auto:(await priv("SUPER351_AI_AUTO"))==="true",line_configured:!!(c?.token&&c?.secret),line_linked:!!c?.group,line_enabled:!!c?.enabled,line_time:c?.time||"22:30",
     line_digest_enabled:digest?.enabled===true,line_digest_started:digest?.started||null,line_picker_ready:true,
-    line_commands_enabled:c?.token?(await priv(COMMAND_KEY))!=="false":null,line_last_sent:c?.group?await lastLineSent(c.group):null,webhook:admin?WEBHOOK:null};
+    line_commands_enabled:c?.token?(await priv(COMMAND_KEY))!=="false":null,line_last_sent:c?.group?await lastLineSent():null,webhook:admin?WEBHOOK:null};
 }
 const SCHEMA={type:"OBJECT",properties:{verdict:{type:"STRING",enum:["likely","unclear","needs_review"]},post_match:{type:"BOOLEAN"},shared_visible:{type:"BOOLEAN"},visible_group_count:{type:"INTEGER",nullable:true},reason:{type:"STRING"}},required:["verdict","post_match","shared_visible","visible_group_count","reason"]};
 async function inspectJob(j:any,retry=false) {
@@ -173,9 +176,9 @@ async function lineText(cmd:string,d=vnParts().date,line?:any) {
   if(cmd==="help")return "⚡ SUPER APP 351\n/viec — công việc hôm nay\n/quahan — việc quá hạn và bỏ lỡ trong 7 ngày\n/fanpage — tổng kết bài chia sẻ\n/doanhthu — doanh thu ngày và lũy kế BI\n/thidua — môn thi đua cần đẩy\n/lich — lịch và ngày gửi Fanpage gần nhất\n"+APP;
   if(cmd==="viec"||cmd==="quahan")return await lineWork(cmd,d);
   if(cmd==="lich"){
-    const last=line?.group?await lastLineSent(line.group):null;
-    return "🕒 LỊCH FANPAGE 351\n"+(line?.enabled?"Bật · "+(line.time||"22:30")+" giờ VN mỗi ngày":"Đang tắt")
-      +"\nLần gửi theo lịch gần nhất: "+(last||"chưa có xác nhận")+"\n"+APP;
+    const last=line?.group?await lastLineSent():null,cfg={LINE_ITEMS:await setting("LINE_ITEMS")};
+    return ["🕒 LỊCH TIN TỰ ĐỘNG 351",...(line?.enabled?Object.entries(LINE_LABEL).filter(([id])=>lineOn(cfg,id)).map(([,l])=>"• "+l.label+": "+l.when):["Đang tắt"]),
+      "Bot chờ có người nhắn trong nhóm rồi gửi kèm, trễ nhất khoảng 1 giờ.","Lần gửi gần nhất: "+(last||"chưa có")].join("\n");
   }
   if(cmd==="fanpage"){
     const [jobs,staff]=await Promise.all([jobRows(d),staffRows()]),s=shareSummary(jobs),reviews=await reviewRows(jobs),names=new Map(staff.map((x:any)=>[String(x.id),x.name]));
@@ -200,7 +203,7 @@ async function handleLine(raw:string,signature:string){
   let body:any;try{body=JSON.parse(raw);}catch{return new Response("bad request",{status:400});}
   let digest=c.group?await digestCfg(c.group):null, failed=false;
   let picker:Promise<any>|null=null;
-  let commands:Promise<string|undefined>|null=null;
+  let commands:Promise<string|undefined>|null=null,idle=false;
   for(const e of (Array.isArray(body.events)?body.events:[])){
     if(e?.source?.type!=="group"||!/^C[0-9a-f]{32}$/i.test(String(e.source.groupId||"")))continue;
     const group=e.source.groupId,text=String(e.message?.text||"").trim(),p=/^\/noi ([0-9a-f]{32})$/i.exec(text);
@@ -225,6 +228,7 @@ async function handleLine(raw:string,signature:string){
           p_message:row.id,p_author:row.author,p_at:row.time,p_body:row.text}).catch(()=>{failed=true;});
       }
       const cmd=linked?lineCommandForEvent(e,c.group):null;
+      if(!cmd&&!idle&&linked&&canReply(e,c.group))idle=!await lineReplyNext(c,e.replyToken);   // D175: có người nhắn thì gửi kèm 1 tin đang chờ
       if(cmd){
         commands??=priv(COMMAND_KEY);
         if(await commands!=="false"){
@@ -268,15 +272,8 @@ async function lineDigest(c:any,b:any){
   return json({status:"success",from,to:day,startAt,total:a.total,active_days:a.active_days,authors:a.authors,
     sampled:a.sample.length,sections:digestHighlights(a.sample)});
 }
-async function retryUuid(s:string){const h=await hash(s);return h.slice(0,8)+"-"+h.slice(8,12)+"-4"+h.slice(13,16)+"-a"+h.slice(17,20)+"-"+h.slice(20,32);}
 async function tick(){
-  const c=await lineCfg(),now=vnParts(),out:any={line:"off",ai:"off"};
-  if(c?.enabled&&c.group&&c.token&&now.hm>=(c.time||"22:30")){
-    const mark=now.date+":"+c.group;
-    if(await priv("SUPER351_LINE_SENT")!==mark){
-      try{await push(c,await lineText("fanpage",now.date),await retryUuid("super351:"+mark));await setPriv("SUPER351_LINE_SENT",mark);out.line="sent";}catch{out.line="error";}
-    }else out.line="already_sent";
-  }
+  const now=vnParts(),out:any={ai:"off"};   // D175: tin tự động vào nhóm LINE do notify xếp (line_outbox), tin Fanpage 22:30 đã bỏ; cần xem thì gõ /fanpage
   if((await priv("SUPER351_AI_AUTO"))==="true"){
     out.ai="idle";
     if(Number(await priv("SUPER351_AI_PAUSE")||0)>Date.now())out.ai="paused";

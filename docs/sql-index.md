@@ -334,6 +334,9 @@
 | `legacy_hm` | function | 000610_update_logic.sql:6 |
 | `legacy_num` | function | 000300_migrate.sql:21 |
 | `legacy_text` | function | 000300_migrate.sql:32 |
+| `line_out_claim` | function | 002360_line_auto.sql:19 |
+| `line_out_done` | function | 002360_line_auto.sql:28 |
+| `line_out_expired` | function | 002360_line_auto.sql:35 |
 | `media_add` | function | 002310_media_day.sql:174 |
 | `media_cfg_save` | function | 002310_media_day.sql:228 |
 | `media_day` | function | 002310_media_day.sql:147 |
@@ -527,6 +530,7 @@
 | `job_templates` | table | 001010_recurring.sql:22 |
 | `job_types` | table | 000940_jobs.sql:22 |
 | `jobs` | table | 000940_jobs.sql:35 |
+| `line_outbox` | table | 002360_line_auto.sql:4 |
 | `locked_dates` | table | 000100_core.sql:86 |
 | `media_cfg` | table | 002310_media_day.sql:17 |
 | `media_days` | table | 002310_media_day.sql:20 |
