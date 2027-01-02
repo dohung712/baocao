@@ -25,6 +25,7 @@
 /* đầu trang theo chủ đề (cả máy tính) */
 :root:is([data-theme="tgdd"],[data-theme="topzone"],[data-theme="tet"],[data-theme="noel"]) .top{background:var(--deco) 0 0/var(--deco-size),var(--hdr);color:var(--on-hdr);border-bottom:0}
 :root:is([data-theme="tgdd"],[data-theme="topzone"],[data-theme="tet"],[data-theme="noel"]) .top :is(.brand small,.btn.ghost,.live,.nav button){color:color-mix(in srgb,var(--on-hdr) 86%,transparent)}
+:root:is([data-theme="tgdd"],[data-theme="topzone"],[data-theme="tet"],[data-theme="noel"]) .top .nav button:hover{background:color-mix(in srgb,var(--on-hdr) 10%,transparent);color:var(--on-hdr)}
 :root:is([data-theme="tgdd"],[data-theme="topzone"],[data-theme="tet"],[data-theme="noel"]) .top .nav button.on{background:color-mix(in srgb,var(--on-hdr) 16%,transparent);color:var(--on-hdr)}
 :root:is([data-theme="tgdd"],[data-theme="topzone"],[data-theme="tet"],[data-theme="noel"]) .top .nav button.on::after{background:var(--on-hdr)}
 :root:is([data-theme="tgdd"],[data-theme="topzone"],[data-theme="tet"],[data-theme="noel"]) .top .logo{background:color-mix(in srgb,var(--on-hdr) 16%,transparent);color:var(--on-hdr);box-shadow:none}

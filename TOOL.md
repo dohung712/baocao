@@ -281,3 +281,4 @@ D122 · Gom việc NV thành thẻ + ảnh tổng kết 22:00 · rtask2.ts, comb
 D136 · Việc hôm nay lên đầu trang NV + mục Việc trễ cho QL · pages/emp.js, v2/js/jobs-late.js
 D149 · Sửa lỗi nhân viên không thấy việc, không thấy việc trễ · v2/js/emp-work.js, v2/js/feed.js
 D178 · Truyền thông và live TikTok bắt buộc, ảnh sai không nộp được · rtask2.ts, race.ts
+D179 · 4 nút hay dùng đầu trang Việc hôm nay của NV · pages/emp.js, icons.js

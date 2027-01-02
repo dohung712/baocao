@@ -28,6 +28,7 @@ import { splitCombo, comboCard, openCombo } from "../combo.js";   // D122 thẻ 
 import { isLearner, isFree } from "../en-card.js";   // D139 Tiếng Anh Topzone
 import { W, fit, forget, loadWork, workParts, markSeen } from "../emp-work.js";   // D149
 import { feed, fill, slot, pause, rows } from "../feed.js";
+import { tabIcon } from "../icons.js";
 
 const APPS = [
   ["inpopup", "🏷️", "In Pop Up"],   // D118 trang riêng inpopup.html (go() trong app.js mở)
@@ -38,6 +39,9 @@ const APPS = [
 const appOk = (k) => k === "english" ? isLearner() || isFree() : toolOn(k.replace("cv:", "")) && (   // D126: công cụ QL đang cất thì NV cũng không thấy
   k.startsWith("cv:") ? !isHidden("cv") && !isHidden("cv." + k.slice(3)) : !isHidden(k));
 const appsHtml = () => `<div class="td-apps">${APPS.filter(([k]) => appOk(k)).map(([k, i, l]) => `<button type="button" class="td-app" data-go="${k}"><span>${i}</span>${esc(l)}</button>`).join("")}</div>`;
+// D179: 4 nút hay dùng ngay đầu trang Việc hôm nay, khỏi mở ＋ rồi chọn
+const TOP4 = [["job", "Nộp ảnh<br>công việc"], ["inpopup", "In<br>Pop Up"], ["cv:busy", "Lịch bận<br>/ OFF"], ["report", "Báo cáo<br>cuối ca"]];
+const top4Html = () => { const l = TOP4.filter(([k]) => k === "job" || appOk(k)); return `<nav class="e-top4" aria-label="Làm nhanh">${l.map(([k, t]) => `<button type="button" data-go="${k}"><span>${tabIcon("e-" + k)}</span><b>${t}</b></button>`).join("")}</nav>`; };
 const upd = (iso) => { if (!iso) return ""; const d = new Date(Date.parse(iso) + 7 * 3600e3).toISOString(); return `${d.slice(11, 16)} ${d.slice(8, 10)}/${d.slice(5, 7)}`; };
 const monthFrom = () => vnToday().slice(0, 8) + "01";
 
@@ -123,7 +127,7 @@ async function onClick(e, { go, refresh, w, d }) {
   if (e.target.closest("[data-fix]")) return openShiftFix(S.me.staff_id, refresh);
   const ins = e.target.closest("[data-insight]"); if (ins) return openStaffInsight(ins.dataset.insight);
   const g = e.target.closest("[data-go]");
-  if (g) { const k = g.dataset.go; if (!k) return; if (k === "theme") return openThemes(); if (k === "cum") return (await import("../cumulative.js")).openCum(S.me.staff_id); if (k.startsWith("cv:")) return openCv(go, k.slice(3)); return go(k); }
+  if (g) { const k = g.dataset.go; if (!k) return; if (k === "job") return pickJob(go); if (k === "theme") return openThemes(); if (k === "cum") return (await import("../cumulative.js")).openCum(S.me.staff_id); if (k.startsWith("cv:")) return openCv(go, k.slice(3)); return go(k); }
   const p = e.target.closest("[data-push]");
   if (p) {
     e.preventDefault();
@@ -177,7 +181,7 @@ function storeBlock() {
   return `<div class="hn-goals${chs.length < 2 ? " one" : ""}">${chs.map((c) => storeCard(c, D.bi, goal)).join("")}</div>${chs.map(mon).join("")}`;
 }
 // Khung cố định, mỗi ô vẽ lại khi có thay đổi: thẻ việc luôn nằm đầu trang, các thẻ nạp riêng (đánh giá Google, ảnh tổng kết, cam kết vòng) không bị dựng lại mỗi phút
-const HOME = `<div class="hn">${slot("top")}<section class="hn-card ev" data-k="viec">${["head", "late", "open", "done", "next", "hist"].map((k) => slot("w-" + k)).join("")}</section>
+const HOME = `<div class="hn">${slot("top")}${slot("top4")}<section class="hn-card ev" data-k="viec">${["head", "late", "open", "done", "next", "hist"].map((k) => slot("w-" + k)).join("")}</section>
   ${slot("num")}${slot("dc")}<section class="hn-card st" id="empStar" hidden></section><section class="hn-card gr" id="empGreview" hidden></section><div id="empPush"></div>${slot("store")}${slot("cta")}<div id="empCommit"></div>${slot("navs")}${slot("shift")}<section id="empShot" hidden></section>${slot("apps")}</div>`;
 function drawHome(box, { w, d }) {
   if (!box.firstElementChild) box.innerHTML = HOME;
@@ -189,6 +193,7 @@ function drawHome(box, { w, d }) {
   const closing = endAt && now >= endAt - 2 * 3600e3 && !isHidden("report"), work = !!(sh?.slots?.length || sh?.ranges?.length), off = !!sh && !work;
   const nv = myChs().length === 1, ten = String(staff?.name || "").trim().split(/\s+/).pop();
   fill(box, "top", `<header class="hn-top"><div><h1>Chào ${esc(ten || "bạn")}</h1><p>${dow(today) === "CN" ? "Chủ nhật" : "Thứ " + dow(today).slice(1)}, ${dm(today)}. ${sh ? (work ? esc(slotText(sh.slots, slots, sh.ranges)).replace(/^PG · /, "Ca ") : "Hôm nay bạn nghỉ") : W.shifts ? "Chưa có lịch ca" : ""}</p></div></header>`);
+  fill(box, "top4", top4Html());
   fill(box, "cta", closing ? `<button type="button" class="btn primary block hn-cta" data-go="report">Sắp tan ca ${esc(end)}: làm báo cáo cuối ca</button>` : "");
   fill(box, "shift", `<section class="hn-card"><div class="hn-h"><h2>Lịch ca 7 ngày</h2><button class="hn-link" type="button" data-team>Ca cả nhóm</button></div>
       ${W.shifts?.length ? weekStrip(W.shifts, W.pend || new Map(), today) : `<p class="hn-none">${W.shifts ? "Chưa có lịch ca." : "Đang tải lịch ca…"}</p>`}
@@ -246,6 +251,20 @@ export const health = (sec) => ({ render: (view, _p, ctx = {}) => {
 } });
 
 // ---------- ➕ Làm nhanh ----------
+async function pickJob(go) {
+  const { data, error } = await sb.from("jobs").select("*").eq("staff_id", S.me.staff_id).eq("status", "todo").eq("excused", false).lte("due_at", new Date(Date.now() + 36 * 3600e3).toISOString()).order("due_at").limit(30);
+  if (error) return toast(errMsg(error), 5000);   // D149: rớt mạng thì nói rõ, đừng báo "không có việc"
+  const now = new Date().toISOString(), all = (data || []).filter((j) => (!j.start_at || j.start_at <= now) && !(j.lock_at && j.lock_at < now));
+  const { cards, rest: openJ } = splitCombo(all);   // D122: thẻ gộp hiện 1 thẻ
+  const opts = [...cards, ...openJ];
+  if (!opts.length) {   // D136: còn việc nhưng chưa tới giờ mở thì nói rõ, đừng báo "không có việc"
+    const w = splitCombo((data || []).filter((j) => j.start_at > now)), l = [...w.cards, ...w.rest].filter((j) => j.start_at).sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at))[0];
+    return toast(l ? `Chưa tới giờ nộp. Việc gần nhất: ${l.title}, mở lúc ${whenTxt(l.start_at)}` : "Không có việc nào đang chờ nộp ✅", 4500);
+  }
+  let pick = opts[0];
+  if (opts.length > 1) { await loadTypes().catch(() => {}); const id = await modal(`<h3>📷 Chọn việc để nộp</h3><div class="jb-list">${opts.map((j) => (j._card ? comboCard(j, { today: vnToday() }).replace(`data-combo="${esc(j.key)}"`, `data-v="${esc(j.id)}"`) : jobCard(j, { today: vnToday() }).replace(`data-job="${j.id}"`, `data-v="${j.id}"`))).join("")}</div>`); pick = opts.find((j) => String(j.id) === String(id)); }
+  if (pick && (await (pick._card ? openCombo(pick) : openSubmit(pick)))) { forget(); go(location.hash.slice(1).split("?")[0] || "today"); }
+}
 export async function quick(go) {
   const list = [["job", "📷", "Nộp ảnh công việc"], ["report", "📝", "Báo cáo cuối ca · bán thêm"], ["cv:busy", "🗓️", "Đăng ký bận / OFF"], ["fix", "✏️", "Sửa ca / đổi ca"], ["team", "👥", "Ca cả nhóm"]]
     .filter(([k]) => k === "job" || k === "team" || k === "fix" || appOk(k));
@@ -255,21 +274,7 @@ export async function quick(go) {
   if (v === "team") return openTeamShift();
   if (v === "fix") return openShiftFix(S.me.staff_id, () => { forget(); go(location.hash.slice(1).split("?")[0] || "today"); });
   if (v === "theme") return openThemes();
-  if (v === "job") {
-    const { data, error } = await sb.from("jobs").select("*").eq("staff_id", S.me.staff_id).eq("status", "todo").eq("excused", false).lte("due_at", new Date(Date.now() + 36 * 3600e3).toISOString()).order("due_at").limit(30);
-    if (error) return toast(errMsg(error), 5000);   // D149: rớt mạng thì nói rõ, đừng báo "không có việc"
-    const now = new Date().toISOString(), all = (data || []).filter((j) => (!j.start_at || j.start_at <= now) && !(j.lock_at && j.lock_at < now));
-    const { cards, rest: openJ } = splitCombo(all);   // D122: thẻ gộp hiện 1 thẻ
-    const opts = [...cards, ...openJ];
-    if (!opts.length) {   // D136: còn việc nhưng chưa tới giờ mở thì nói rõ, đừng báo "không có việc"
-      const w = splitCombo((data || []).filter((j) => j.start_at > now)), l = [...w.cards, ...w.rest].filter((j) => j.start_at).sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at))[0];
-      return toast(l ? `Chưa tới giờ nộp. Việc gần nhất: ${l.title}, mở lúc ${whenTxt(l.start_at)}` : "Không có việc nào đang chờ nộp ✅", 4500);
-    }
-    let pick = opts[0];
-    if (opts.length > 1) { await loadTypes().catch(() => {}); const id = await modal(`<h3>📷 Chọn việc để nộp</h3><div class="jb-list">${opts.map((j) => (j._card ? comboCard(j, { today: vnToday() }).replace(`data-combo="${esc(j.key)}"`, `data-v="${esc(j.id)}"`) : jobCard(j, { today: vnToday() }).replace(`data-job="${j.id}"`, `data-v="${j.id}"`))).join("")}</div>`); pick = opts.find((j) => String(j.id) === String(id)); }
-    if (pick && (await (pick._card ? openCombo(pick) : openSubmit(pick)))) { forget(); go(location.hash.slice(1).split("?")[0] || "today"); }
-    return;
-  }
+  if (v === "job") return pickJob(go);
   if (v.startsWith("cv:")) return openCv(go, v.slice(3));
   go(v);
 }
