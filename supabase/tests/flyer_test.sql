@@ -1,6 +1,7 @@
 -- D11 Phát tờ rơi: tạo đợt, chia người / ngày, sửa nhân sự, NV nộp ảnh, quyền
 \set ON_ERROR_STOP 1
 select set_config('app.claim_admin', '1', false) \g /dev/null
+update public.settings set value = value || '{"on":false}' where key = 'CLEAN_ROUND';   -- đợt vệ sinh D186 có bài thử riêng
 insert into staff(id, name, dept) select g::text, 'NV ' || g, 'Topzone' from generate_series(1001, 1007) g on conflict do nothing;
 insert into memberships(email, role, staff_id, stores) values ('own@x.vn','owner',null,'{}'), ('nv1001@x.vn','employee','1001','{Topzone}'), ('nv1003@x.vn','employee','1003','{Topzone}') on conflict do nothing;
 -- chỉ cho kiểm thử: đọc thẳng bảng (bảng thật chỉ đọc qua hàm)

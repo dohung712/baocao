@@ -45,12 +45,20 @@ export function weekText(w: Week) {
   return L.length > 1 ? L.join("\n") : "";
 }
 
+// D185 Thứ 7: mở đăng ký roadshow tuần sau. w = tuần máy chủ đang mở (_rs_wk); chưa mở tuần sau (chờ lịch ca) thì trả "" để lượt sau hỏi lại
+export function rsWeekText(w: any, date: string, url: string) {
+  if (!w?.from || Date.parse(w.from) - Date.parse(date) !== 2 * 864e5) return "";
+  return [`🏍️ ĐĂNG KÝ CHẠY ROADSHOW TUẦN ${dm(w.from)} ĐẾN ${dm(w.to)}`, `Hạn: trước ${w.due_hm} tối nay (${dm(date)})`, "", `• Chạy cá nhân, mỗi ngày ${w.per_day} lượt, mỗi lượt 1 bạn`, `• Mỗi bạn đăng ký ${w.min} đến ${w.max} ngày`, "• Không trùng giờ với bạn khác",
+    `• Ngày nào làm dưới ${String(w.hours).replace(".", ",")} tiếng thì chọn giờ ngoài ca`, "", "Chưa đăng ký thì chưa dùng được các chức năng khác của tool.", "", "Bấm vào đây để đăng ký:", `${url}?openExternalBrowser=1#media`].join("\n");
+}
+
 // Khung giờ xếp tin theo lịch: tới giờ thì xếp 1 lần, sau đó chờ người nhắn
-export const LINE_PLAN: Record<string, { dow: number; from: string; to: string }> = { week: { dow: 1, from: "08:00", to: "12:00" }, busydl: { dow: 3, from: "20:00", to: "22:00" } };
+export const LINE_PLAN: Record<string, { dow: number; from: string; to: string }> = { week: { dow: 1, from: "08:00", to: "12:00" }, busydl: { dow: 3, from: "20:00", to: "22:00" }, rsweek: { dow: 6, from: "08:00", to: "21:30" } };
 export const lineDue = (id: string, now: { hm: string; dow: number }) => { const p = LINE_PLAN[id]; return !!p && now.dow === p.dow && now.hm >= p.from && now.hm < p.to; };
 export const LINE_LABEL: Record<string, { label: string; when: string }> = {
   day: { label: "Ảnh tổng kết ngày 2 siêu thị + ai còn thiếu việc", when: "22:30 mỗi tối" },
   week: { label: "Tổng kết tuần: thi đua, công việc, lấy giá trễ", when: "08:00 thứ 2" },
   busydl: { label: "Nhắc đăng ký bận / OFF tuần sau", when: "20:00 thứ 4" },
+  rsweek: { label: "Link đăng ký roadshow tuần sau", when: "Thứ 7, khi tool mở đăng ký (từ 08:00)" },
   pics: { label: "5 ảnh sáng (đi cùng tin 5 ảnh Telegram)", when: "Ngay khi đủ số, sau 08:30 thì bỏ qua" },
 };

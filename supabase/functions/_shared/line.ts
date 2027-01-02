@@ -6,7 +6,7 @@ export type LineMsg = { type: "text"; text: string } | { type: "image"; original
 export const lineText = (text: string): LineMsg => ({ type: "text", text: text.slice(0, 4500).replace(/[\uD800-\uDBFF]$/, "") });
 export const lineImg = (url: string): LineMsg => ({ type: "image", originalContentUrl: url, previewImageUrl: url });
 export const plain = (h: string) => h.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
-export const LINE_ITEMS = ["day", "week", "busydl", "pics"];
+export const LINE_ITEMS = ["day", "week", "busydl", "rsweek", "pics"];
 export const lineOn = (cfg: Record<string, any>, id: string) => cfg.LINE_ITEMS?.[id] !== false;
 
 export async function lineCfg(): Promise<Cfg | null> {

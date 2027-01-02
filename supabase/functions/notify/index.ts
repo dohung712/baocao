@@ -11,7 +11,7 @@ import { hideKey, tgFetch } from "../_shared/common.ts";   // D149
 import { exportImages } from "../_shared/exports.ts";   // D132
 import { TG_EVENTS, tgOn } from "../_shared/tg-on.ts";   // D175
 import { lineFlush, lineImg, lineOn, lineQueue, lineText, plain, type LineMsg } from "../_shared/line.ts";
-import { dayText, lineDue, LINE_LABEL, weekText } from "../_shared/linejob.ts";
+import { dayText, lineDue, LINE_LABEL, rsWeekText, weekText } from "../_shared/linejob.ts";
 import { priceWeekText } from "../_shared/pricejob.ts";
 import { PICS, callSelf, picsDue, picsFail, picsJob, picsRun, type To } from "../_shared/pics-tg.ts";   // D135
 import { askMsg, GR, grWait, greviewMsg, privateChats } from "../_shared/greview-tg.ts";   // D150
@@ -260,6 +260,7 @@ async function flyerNewText(store: string, auto: boolean, out?: { ids: number[] 
 // ---------- D175 nhóm LINE ----------
 const escH = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 async function lineBuild(id: string, date: string, cfg: Record<string, any>): Promise<string> {
+  if (id === "rsweek") return rsWeekText(await rpc("_rs_wk"), date, APP_URL);   // D185
   const staff: any[] = await rest("staff?select=id,name&hidden=eq.false"), names = new Map<string, string>(staff.map((x) => [x.id, x.name]));
   if (id === "day") return dayText(date, (await loadJobs(date, date)).every, names, new Date().toISOString());
   if (id === "week") {
@@ -285,11 +286,11 @@ async function lineTick(cfg: Record<string, any>, now: { date: string; hm: strin
     await log("line-" + m.kind + "-error", now.date + " " + now.hm, false, m.err || "hết giờ chờ, không gửi được");
     await lineLost(m, m.err || "hết giờ chờ", cfg).catch(() => {});
   }
-  for (const id of ["week", "busydl"]) {
+  for (const id of ["week", "busydl", "rsweek"]) {
     if (!lineOn(cfg, id) || !lineDue(id, now) || ((await rest(`notify_log?select=id&kind=eq.line-${id}&ok=eq.true&period=eq.${now.date}&limit=1`)) as any[]).length) continue;
     try {
-      const text = await lineBuild(id, now.date, cfg);
-      await lineSend(id, now.date, text ? [lineText(text)] : [], { expire: id === "week" ? `${now.date}T21:00:00+07:00` : `${addDays(now.date, 1)}T11:30:00+07:00` }, cfg); out[id] = true;
+      const text = await lineBuild(id, now.date, cfg); if (!text && id === "rsweek") continue;   // D185: chưa có lịch ca thì chưa mở, 5 phút sau hỏi lại
+      await lineSend(id, now.date, text ? [lineText(text)] : [], { until: id === "rsweek" ? `${now.date}T20:15:00+07:00` : undefined, expire: id === "week" ? `${now.date}T21:00:00+07:00` : id === "rsweek" ? `${now.date}T22:00:00+07:00` : `${addDays(now.date, 1)}T11:30:00+07:00` }, cfg); out[id] = true;
     } catch (e) { await log("line-" + id + "-error", now.date + " " + now.hm, false, String((e as Error).message)); }
   }
   if (now.hm >= "07:00" && now.hm < "23:10") { const n = await lineFlush(); if (n) out.push = n; }   // không gửi bằng hạn mức lúc khuya

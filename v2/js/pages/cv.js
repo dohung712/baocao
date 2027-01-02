@@ -152,13 +152,15 @@ async function tiktok(body) {
 // =================== Vệ sinh ===================
 async function clean(body) {
   const from = ym + "-01", to = shiftMonth(ym, 1) + "-01", today = vnToday();
-  D.clean = await load("cleaning", "clean_date", from, addDays(to, -1));
+  const [rows, rd] = await Promise.all([load("cleaning", "clean_date", from, addDays(to, -1)), rpc("clean_round").catch(() => null)]);   // rd: đợt mỗi bạn 1 ngày (D186)
+  D.clean = rows;
   const byDay = (d) => D.clean.find((c) => c.clean_date === d && !staffById(c.staff_id)?.hidden) || D.clean.find((c) => c.clean_date === d);
   body.innerHTML = `<div id="zonesBox"></div><div class="card"><div class="card-h"><h2>🧹 Lịch vệ sinh</h2><span class="small muted">Mỗi ngày 1 người · nộp 4 ảnh khi xong, ở đây hay ở thẻ việc đều được · người trực được nhắc trên tool hôm trước & trong ngày · quản lý đổi người / xoá được</span></div>
+    ${rd ? `<p class="${rd.need.length ? "neg" : "pos"}">${rd.need.length ? `Mỗi bạn trực 1 ngày tới ${dm(rd.to)}. Còn ${rd.need.length} bạn chưa đăng ký${isManager() ? `: ${rd.need.map((x) => esc(shortName(x.name))).join(", ")}` : ""}` : `Cả nhóm đã có ngày trực tới ${dm(rd.to)}`}</p>` : ""}
     ${calNav()}
     ${monthGrid(ym, (d) => { const c = byDay(d); if (!c) return d >= today ? `<span class="free">+ Còn trống</span>` : "";
       const st = c.photos.length >= 3 ? "ok" : d < today ? "bad" : "info"; return `<span class="tag ${st}">${esc(shortName(name(c.staff_id)))}</span>${c.photos.length >= 3 ? '<span class="tag ok">✅ Đã nộp ảnh</span>' : d < today ? '<span class="tag bad">⚠️ Chưa nộp</span>' : ""}`; })}
-    <div class="legend"><span>🟦 Đã đăng ký</span><span>✅ Đã nộp ảnh</span><span>⚠️ Quá ngày chưa nộp ảnh</span></div><p class="small muted">Đăng ký mở vào thứ 7 hàng tuần, cho tuần sau. Cần đổi ngày thì bấm Dời lịch ở thẻ việc.</p></div>`;
+    <div class="legend"><span>🟦 Đã đăng ký</span><span>✅ Đã nộp ảnh</span><span>⚠️ Quá ngày chưa nộp ảnh</span></div><p class="small muted">Đăng ký mở vào thứ 7 hàng tuần, cho tuần sau. Tới 21:00 mà ngày mai chưa ai trực thì tool tự xếp 1 bạn. Cần đổi ngày thì bấm Dời lịch ở thẻ việc.</p></div>`;
   bindNav(body);
   zones($("#zonesBox", body)).catch((x) => console.warn(x));
   body.onclick = async (e) => {

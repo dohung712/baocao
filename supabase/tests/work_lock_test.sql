@@ -5,6 +5,7 @@ create or replace function pg_temp.as_user(e text) returns void language sql as 
 create or replace function pg_temp.ok(c boolean, t text) returns void language plpgsql as $$ begin if c is not true then raise exception 'FAIL: %', t; end if; end $$;
 create or replace function pg_temp.err(q text, pat text) returns void language plpgsql as $$ begin execute q; raise exception 'FAIL: phải lỗi: %', pat; exception when others then if sqlerrm not like pat then raise; end if; end $$;
 create or replace function pg_temp.kinds(s text) returns text language sql as $$ select coalesce(string_agg(x ->> 't' || case when (x ->> 'lock')::boolean then '!' else '' end || case when (x ->> 'move')::boolean then '>' else '' end, ' '), '') from jsonb_array_elements(public._work_debt(s)) x $$;
+update public.settings set value = value || '{"on":false}' where key = 'CLEAN_ROUND';   -- đợt D186 có bài thử riêng
 delete from public.cleaning where clean_date >= public.vn_today() - 10; delete from public.shifts where d >= public.vn_today() - 10; delete from public.job_templates; delete from public.jobs;
 insert into public.staff(id, name, dept, base_star) values ('wl1', 'Wl Một', 'TGDĐ', 1000), ('wl2', 'Wl Hai', 'Topzone', 120), ('wl9', 'Wl Quản', 'Quản Lý', 0);
 select set_config('app.claim_admin', '1', true) \g /dev/null

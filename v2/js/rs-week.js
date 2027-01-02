@@ -1,5 +1,5 @@
 // D184 Đăng ký chạy roadshow cá nhân theo tuần. Chưa đăng ký đủ số ngày thì màn hình này che các chức năng khác (như lịch vệ sinh D153).
-//   Luật ở máy chủ: rs_week (ngày, giờ còn chọn được), rs_week_save. Tuần nào, hạn mấy giờ: cài đặt RS_WEEK. Quản lý, PG và chế độ xem thử không bị che.
+//   Luật ở máy chủ: rs_week (ngày, giờ còn chọn được), rs_week_save. D185: tự mở mỗi thứ 7 cho tuần sau, tới khi nào xem cài đặt RS_WEEK. Quản lý, PG và chế độ xem thử không bị che.
 //   Dùng chung 1 mẫu chọn ngày giờ cho màn che (nhân viên), hộp Đổi lịch và hộp Đăng ký hộ (quản lý) ở tab Truyền thông → Roadshow.
 import { esc, fmt, toast, modal, dow, dm, shortName } from "./ui.js";
 import { sb, S, rpc, isManager, errMsg } from "./store.js";
@@ -77,12 +77,12 @@ export function initRsWeek() {
 export const loadWeek = () => rpc("rs_week").then((W) => (W?.on ? W : null)).catch(() => null);
 export function weekCard(W) {
   if (!W) return "";
-  const mine = (W.days || []).filter((x) => x.mine), nm = (x) => esc(shortName(x.name));
+  const today = new Date(Date.parse(W.now) + 7 * 36e5).toISOString().slice(0, 10), mine = W.plan.filter((p) => p.d >= today).flatMap((p) => p.l.filter((x) => x.staff === W.staff && !x.done).map((x) => ({ d: p.d, t: x.t }))), picked = (W.days || []).some((x) => x.mine), nm = (x) => esc(shortName(x.name));
   const all = W.plan.map((p) => `<div class="md-7 r"><b>${dow(p.d)} ${dm(p.d)}</b><span><span class="${p.l.length >= W.per_day ? "pos" : ""}">${p.l.length}/${W.per_day} lượt</span><small>${p.l.map((x) => `${x.t} ${nm(x)}${x.done ? " ✓" : ""}`).join(", ") || "Chưa ai đăng ký"}</small></span></div>`).join("");
-  if (!W.mgr) return `<section class="hn-card md-c"><h3>Roadshow tuần ${span(W)}</h3>${W.days ? (mine.length ? `<p class="md-plan">Bạn chạy: ${mine.map((x) => `${x.mine} ${dow(x.d)} ${dm(x.d)}`).join(", ")}</p>` : `<p class="muted">Bạn chưa có lượt nào sắp tới.</p>`) : ""}
-    ${W.days && W.edit ? `<button type="button" class="btn block" data-rw="me">${mine.length ? "Đổi lịch" : "Đăng ký"}</button>` : ""}<details class="rw-all"><summary>Lịch cả nhóm</summary>${all}</details></section>`;
+  if (!W.mgr) return `<section class="hn-card md-c"><h3>Roadshow tuần ${span(W)}</h3>${W.days ? (mine.length ? `<p class="md-plan">Bạn chạy: ${mine.map((x) => `${x.t} ${dow(x.d)} ${dm(x.d)}`).join(", ")}</p>` : `<p class="muted">Bạn chưa có lượt nào sắp tới.</p>`) : ""}
+    ${W.days && W.edit ? `<button type="button" class="btn block" data-rw="me">${picked ? "Đổi lịch" : "Đăng ký"}</button>` : ""}<details class="rw-all"><summary>Lịch cả nhóm</summary>${all}</details></section>`;
   const miss = W.who.filter((x) => x.n < W.min);
-  return `<section class="hn-card md-c"><h3>Đăng ký roadshow tuần ${span(W)}</h3><p class="${miss.length ? "neg" : "pos"}">${miss.length ? `Còn ${miss.length} bạn chưa đăng ký đủ ${W.min} ngày` : `Cả ${W.who.length} bạn đã đăng ký đủ`}</p>${all}
+  return `<section class="hn-card md-c"><h3>Đăng ký roadshow tuần ${span(W)}</h3>${W.hold ? `<p class="neg">Tuần ${dm(W.hold)} chưa mở đăng ký vì chưa có lịch ca. Tới ${esc(W.force_hm)} hôm nay tool vẫn mở.</p>` : ""}<p class="${miss.length ? "neg" : "pos"}">${miss.length ? `Còn ${miss.length} bạn chưa đăng ký đủ ${W.min} ngày` : `Cả ${W.who.length} bạn đã đăng ký đủ`}</p>${all}
     <p class="small muted">Bấm tên để đăng ký hộ hoặc đổi lịch.</p><div class="rw-w">${W.who.map((x) => `<button type="button" class="btn small" data-rw="${esc(x.id)}">${nm(x)} <b class="${x.n < W.min ? "neg" : "pos"}">${x.n}</b></button>`).join("")}</div></section>`;
 }
 // Hộp Đổi lịch / Đăng ký hộ. Trả về true nếu đã lưu

@@ -21,7 +21,7 @@ globalThis.fetch = async (url, init = {}) => {
   throw new Error("chưa giả: " + path);
 };
 const { lineQueue, lineFlush, lineReplyNext, canReply, lineText, lineOn, plain } = await import("../functions/_shared/line.ts");
-const { dayText, weekText, lineDue } = await import("../functions/_shared/linejob.ts"), { tgOn } = await import("../functions/_shared/tg-on.ts"), { picsLine } = await import("../functions/_shared/pics-tg.ts");
+const { dayText, weekText, lineDue, rsWeekText } = await import("../functions/_shared/linejob.ts"), { tgOn } = await import("../functions/_shared/tg-on.ts"), { picsLine } = await import("../functions/_shared/pics-tg.ts");
 const reset = () => { api = []; box = []; rows = []; fail = 0; puts = []; };
 
 // 1. Xếp tin: chờ 60 phút, không quá giờ trễ nhất, tối đa 5 mục; LINE tắt thì trả lý do
@@ -59,6 +59,11 @@ assert.equal(weekText({ ...wk, all: 0, jobs: [], price: "" }), "");
 
 // 7. Lịch và công tắc
 assert.ok(lineDue("week", { hm: "08:00", dow: 1 }) && !lineDue("week", { hm: "07:55", dow: 1 }) && !lineDue("week", { hm: "08:00", dow: 2 }) && lineDue("busydl", { hm: "20:05", dow: 3 }) && !lineDue("busydl", { hm: "20:05", dow: 4 }));
+// D185: thứ 7, chỉ gửi khi máy chủ đã mở tuần sau
+const rw = { from: "2027-01-11", to: "2027-01-17", due_hm: "22:00", per_day: 3, min: 2, max: 3, hours: 8 }, rt = rsWeekText(rw, "2027-01-09", "https://x.vn/v2/");
+assert.ok(rt.includes("TUẦN 11/01 ĐẾN 17/01") && rt.includes("trước 22:00 tối nay (09/01)") && rt.endsWith("https://x.vn/v2/?openExternalBrowser=1#media"));
+assert.equal(rsWeekText({ ...rw, from: "2027-01-04" }, "2027-01-09", ""), ""); assert.equal(rsWeekText(null, "2027-01-09", ""), "");
+assert.ok(lineDue("rsweek", { hm: "08:00", dow: 6 }) && !lineDue("rsweek", { hm: "07:55", dow: 6 }) && !lineDue("rsweek", { hm: "08:00", dow: 0 }));
 assert.ok(lineOn({}, "day") && !lineOn({ LINE_ITEMS: { day: false } }, "day")); assert.ok(!tgOn({}, "race") && tgOn({}, "mplan") && tgOn({ NOTIFY_ITEMS: [{ id: "race", on: true }] }, "race") && !tgOn({ NOTIFY_ITEMS: [{ id: "mplan", on: false }] }, "mplan"));
 assert.equal(plain("<b>A &amp; B</b> &lt;c&gt;"), "A & B <c>");
 console.log("✅ line_auto");

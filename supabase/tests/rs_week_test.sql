@@ -8,14 +8,33 @@ create or replace function pg_temp.pk(variadic a text[]) returns jsonb language 
 create or replace function pg_temp.sv(s text, variadic a text[]) returns text language sql as $$ select format('select public.rs_week_save(%L, %L)', s, pg_temp.pk(variadic a)) $$;
 select set_config('app.claim_admin', '1', true) \g /dev/null
 update public.staff set hidden = true; delete from public.roadshow;
+update public.settings set value = value || '{"on":false}' where key = 'CLEAN_ROUND';   -- đợt vệ sinh D186 có bài thử riêng
 insert into public.staff(id, name, dept) select 'rw' || g, 'Rw ' || g, case when g < 5 then 'TGDĐ' else 'Topzone' end from generate_series(1, 9) g;
 insert into public.staff(id, name, dept) values ('rwp', 'Rw PG', 'PG');
 insert into public.memberships(email, role, staff_id, stores, active) select 'rw' || g || '@x.vn', 'employee', 'rw' || g, case when g < 5 then '{TGDĐ}'::text[] else '{Topzone}'::text[] end, true from generate_series(1, 9) g;
 insert into public.memberships(email, role, staff_id, stores, active) values ('rwp@x.vn', 'employee', 'rwp', '{TGDĐ}', true), ('rwq@x.vn', 'owner', null, '{}', true);
-do $$ declare t date := public.vn_today(); r jsonb; i int; v text; picks jsonb; b bigint; begin
+do $$ declare t date := public.vn_today(); a date; r jsonb; i int; v text; picks jsonb; b bigint; begin
   -- tuần thử: ngày mai + 1 tới + 7
-  update public.settings set value = value || jsonb_build_object('from', t + 2, 'to', t + 8, 'due', now() + interval '1 hour') where key = 'RS_WEEK';
   update public.media_cfg set cfg = cfg || jsonb_build_object('from', t - 1, 'rs_hm', '18:00', 'rs_run_hm', '17:00', 'rs_people', 4);
+  -- D185: tự mở mỗi thứ 7 cho tuần sau, tới hết 28/02
+  perform pg_temp.ok(public._rs_wk_at('2027-01-01', '12:00') is null and public._rs_wk_at('2027-03-01', '12:00') is null, 'ngoài đợt');
+  perform pg_temp.ok(public._rs_wk_at('2027-01-09', '12:00') ->> 'from' = '2027-01-04' and public._rs_wk_hold('2027-01-09', '12:00') = '2027-01-11' and public._rs_wk_hold('2027-01-09', '07:00') is null, 'chưa có lịch ca thì chờ');
+  perform pg_temp.ok(public._rs_wk_at('2027-01-09', '20:00') ->> 'from' = '2027-01-11' and public._rs_wk_hold('2027-01-09', '20:00') is null and public._rs_wk_at('2027-01-10', '00:05') ->> 'from' = '2027-01-11', '20h hoặc chủ nhật thì mở luôn');
+  insert into public.shifts(staff_id, d, slots) select s.id, '2027-01-11', '{1,2,3}' from public.staff s where s.dept = 'TGDĐ' and s.id like 'rw%' on conflict (staff_id, d) do nothing;
+  perform pg_temp.ok(not public._rs_wk_ready('2027-01-11'), 'mới có lịch ca 1 bộ phận thì chưa mở');
+  perform pg_temp.ok(exists (select 1 from public.notify_log where kind = 'line-rsweek' and period = '2027-01-02' and ok), 'tối 02/01 không gửi lại link');
+  insert into public.shifts(staff_id, d, slots) select 'rw' || g, date '2027-01-04' + 7 * k1, '{1,2,3}' from generate_series(1, 7) g, generate_series(0, 8) k1 on conflict (staff_id, d) do nothing;
+  for i in 0 .. 7 loop
+    a := date '2027-01-02' + 7 * i; r := public._rs_wk_at(a, '08:00');
+    perform pg_temp.ok((r ->> 'from')::date = a + 2 and (r ->> 'to')::date = a + 8 and (r ->> 'due')::timestamptz = (a || 'T22:00:00+07:00')::timestamptz and r ->> 'per_day' = '3', 'thứ 7 mở tuần sau ' || a);
+    perform pg_temp.ok((public._rs_wk_at(a, '07:59') ->> 'from') is not distinct from (case when i > 0 then (a - 5)::text end), 'trước 8h vẫn là tuần cũ ' || a);
+    perform pg_temp.ok(not exists (select 1 from generate_series(1, 6) g where (public._rs_wk_at(a + g, '23:00') ->> 'from')::date is distinct from a + 2), 'cả tuần giữ nguyên ' || a);
+  end loop;
+  perform pg_temp.ok(public._rs_wk_at('2027-02-27', '21:00') ->> 'from' = '2027-02-22' and public._rs_wk_at('2027-02-28', '21:00') ->> 'from' = '2027-02-22' and public._rs_wk_hold('2027-02-27', '12:00') is null, 'hết tháng 2 không mở nữa');
+  perform pg_temp.ok(public._rs_need('2027-01-03') = 4 and public._rs_need('2027-01-04') = 3 and public._rs_need('2027-02-28') = 3 and public._rs_need('2027-03-01') = 4, 'sau tháng 2 về luật cũ');
+  delete from public.shifts where staff_id like 'rw%';
+  -- từ đây: 1 kỳ riêng quanh hôm nay
+  update public.settings set value = value - 'until' || jsonb_build_object('from', t + 2, 'to', t + 8, 'due', now() + interval '1 hour') where key = 'RS_WEEK';
   insert into public.shifts(staff_id, d, slots) select 'rw' || g, t + o, case when g % 2 = 1 then '{1,2,3}'::int[] else '{4,5,6}'::int[] end from generate_series(1, 9) g, generate_series(2, 8) o;
   update public.shifts set slots = '{2,3,4}' where staff_id = 'rw1' and d = t + 3;   -- 9 tiếng
   perform pg_temp.as_user('rwp@x.vn'); r := public.rs_week();

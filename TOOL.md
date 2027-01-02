@@ -99,6 +99,8 @@ D2 · Vệ sinh · pages/cv.js, js/photos.js
 D9 · Nhắc việc NV theo lịch đăng ký · js/reminders.js, app.js
 D8 · Khu vực vệ sinh theo bộ phận · pages/cv-zones.js
 D4 · Roadshow · pages/cv.js
+D186 · Vệ sinh: mỗi bạn 1 ngày tới 11/01, không để trống lịch · clean-gate.js, _shared/cleanauto.ts
+D185 · Đăng ký roadshow tự mở mỗi thứ 7 · _shared/linejob.ts, notify/index.ts
 D184 · 🏍️ Đăng ký roadshow cá nhân theo tuần · js/rs-week.js, pages/media.js
 D170 · 🏷️ Lấy giá trước 9h, nhắc tới khi xong · _shared/pricejob.ts, _shared/line.ts
 D169 · 🔒 Quá hạn 60 phút chưa báo cáo thì khoá chức năng khác · js/work-gate.js, _shared/cleanauto.ts

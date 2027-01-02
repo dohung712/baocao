@@ -1,5 +1,6 @@
 -- D122 thẻ gộp: rt_generate gom việc theo cột "Gộp vào" + combo_submit (dòng chung / riêng, Không phát sinh / Có + ảnh)
 \set ON_ERROR_STOP 1
+update public.settings set value = value || '{"on":false}' where key = 'CLEAN_ROUND';   -- đợt vệ sinh D186 có bài thử riêng
 insert into staff(id, name, dept) values ('cb1', 'NV Gop Mot', 'Topzone'), ('cb2', 'NV Gop Hai', 'Topzone'), ('cb3', 'NV Gop Ba', 'Topzone'), ('cb4', 'NV Gop Bon', 'Topzone')
 on conflict do nothing;
 insert into memberships(email, role, staff_id, stores) values ('cb1@x.vn', 'employee', 'cb1', '{Topzone}'), ('cb2@x.vn', 'employee', 'cb2', '{Topzone}') on conflict do nothing;

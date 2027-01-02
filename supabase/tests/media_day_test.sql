@@ -5,6 +5,7 @@ create or replace function pg_temp.as_user(e text) returns void language sql as 
 create or replace function pg_temp.ok(c boolean, t text) returns void language plpgsql as $$ begin if c is not true then raise exception 'FAIL: %', t; end if; end $$;
 create or replace function pg_temp.err(q text, pat text) returns void language plpgsql as $$ begin execute q; raise exception 'FAIL: phải lỗi: %', pat; exception when others then if sqlerrm not like pat then raise; end if; end $$;
 create or replace function pg_temp.sh(n int, geo boolean default false) returns jsonb language sql as $$ select jsonb_build_object('p', 'v2:tt/x/' || n || '.jpg', 'h', lpad(to_hex(n), 64, '0')) || case when geo then '{"lat":16.03,"lng":108.21,"acc":12}'::jsonb else '{}'::jsonb end $$;
+update public.settings set value = value || '{"on":false}' where key = 'CLEAN_ROUND';   -- đợt vệ sinh D186 có bài thử riêng
 insert into public.staff(id, name, dept) values ('md1', 'Md Một', 'Topzone'), ('md2', 'Md Hai', 'TGDĐ'), ('md3', 'Md Ba', 'TGDĐ');
 select set_config('app.claim_admin', '1', true) \g /dev/null
 insert into public.memberships(email, role, staff_id, stores, active) values ('md1@x.vn', 'employee', 'md1', '{Topzone}', true), ('md2@x.vn', 'employee', 'md2', '{TGDĐ}', true), ('md3@x.vn', 'employee', 'md3', '{TGDĐ}', true), ('md9@x.vn', 'owner', null, '{}', true);

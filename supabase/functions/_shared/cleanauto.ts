@@ -8,8 +8,10 @@
 //    + NV bị giao ĐĂNG KÝ BỔ SUNG 2 NGÀY (2 việc "🧹 Vệ sinh bù 1/2, 2/2" — mỗi lần đăng ký mới xong 1 việc); QL Miễn bù → miễn cả 2. (02/12/2026, chủ quản chốt)
 //  • Ngày 1 và 16 lúc CLEAN_SUM_HM (08:00): Telegram chủ quản + thông báo QL tổng kết nửa tháng trước (số lần, đúng hạn, trễ, chưa nộp, ngày trống, nợ bù).
 //  • D169 (từ WORK_LOCK.warn_from): thứ 7 giao đăng ký cho CẢ TUẦN SAU, mỗi ngày 1 người, hạn 21:00; ngày thường chỉ lấp ngày trống trong 2 ngày tới.
+//  • D186 không để trống lịch: tới CLEAN_FILL_HM (21:00) mà ngày mai chưa ai trực thì tự xếp 1 bạn (clean_fill); sáng còn sót hôm nay thì xếp bù. Trong đợt CLEAN_ROUND (mỗi bạn 1 ngày)
+//    các ngày trống để dành cho bạn chưa có ngày, không giao thêm việc đăng ký.
 //    Quá hạn 60 phút chưa đăng ký / chưa nộp ảnh trực → tool khoá (work_gate). Không còn tự bắt trực bù 2 ngày: chỉ bạn nào bấm Dời lịch mới trừ sao và chọn 2 ngày bù.
-import { rest, vnParts, addDays } from "./common.ts";
+import { rest, rpc, vnParts, addDays } from "./common.ts";
 import { pushMany } from "./webpush.ts";
 import { tgAdmins } from "./receipt.ts";
 import { tgOn } from "./tg-on.ts";   // D175
@@ -37,8 +39,13 @@ const mkJob = async (j: Record<string, unknown>) => {
 // D169: ngày này đã áp luật khoá việc chưa
 export const lockDay = (cfg: any, d: string) => !!cfg && cfg.on === true && /^\d{4}-\d{2}-\d{2}$/.test(String(cfg.warn_from || "")) && d >= cfg.warn_from;
 // D169 chia ngày trống: thứ 7 = ngày mai + cả tuần sau, ngày thường = trong 2 ngày tới. Người ít lần nhất trước, bạn đã có lịch sắp tới xếp sau, ưu tiên ngày có ca
+export const planTo = (today: string) => addDays(today, new Date(today + "T00:00:00Z").getUTCDay() === 6 ? 8 : 2);
+// D186: ngày trống còn phải giao. Còn bạn chưa có ngày trong đợt thì ngày của đợt để dành cho các bạn đó tự chọn (màn hình vệ sinh đang che tool)
+export const openDays = (empty: string[], round: { to: string; need: unknown[] } | null) => (round?.need?.length ? empty.filter((d) => d > round.to) : empty);
+// Ngày cần tự xếp người ở lượt chạy này
+export const fillDay = (vn: { date: string; hm: string }, hm: string) => (!hm ? "" : vn.hm >= hm ? addDays(vn.date, 1) : vn.hm >= "07:00" && vn.hm < "12:00" ? vn.date : "");
 export function planWeek(today: string, empty: string[], people: { id: string; n: number; future: boolean }[], works: (id: string, d: string) => boolean) {
-  const sat = new Date(today + "T00:00:00Z").getUTCDay() === 6, to = addDays(today, sat ? 8 : 2), days = empty.filter((d) => d <= to);
+  const to = planTo(today), days = empty.filter((d) => d <= to);
   const left = [...people].sort((a, b) => a.n - b.n || Number(a.future) - Number(b.future)), out: { d: string; id: string }[] = [];
   const turn = left.splice(0, days.length);   // đúng số người cần, theo lượt
   for (const d of days) { if (!turn.length) break; let k = turn.findIndex((x) => works(x.id, d)); if (k < 0) k = 0; out.push({ d, id: turn.splice(k, 1)[0].id }); }
@@ -55,8 +62,9 @@ export async function cleanAssign(vn = vnParts(), lock: any = null) {
     rest("cleaning?select=id&order=id.desc&limit=1"),
   ]);
   const taken = new Set(rows.map((r: any) => r.clean_date));
-  const empty: string[] = []; for (let d = addDays(today, 1); d <= horizon; d = addDays(d, 1)) if (!taken.has(d)) empty.push(d);
-  if (!empty.some((d) => d <= addDays(today, 2))) return { empty: empty.length, created: 0 };   // chưa tới 2 ngày trước ngày trống
+  let empty: string[] = []; for (let d = addDays(today, 1); d <= horizon; d = addDays(d, 1)) if (!taken.has(d)) empty.push(d);
+  empty = openDays(empty, await rpc("clean_round").catch(() => null) as any);
+  if (!empty.some((d) => d <= (lockDay(lock, today) ? planTo(today) : addDays(today, 2)))) return { empty: empty.length, created: 0 };   // chưa tới 2 ngày trước ngày trống
   const owed = new Map<string, number>(); for (const j of open) if (String(j.src).startsWith("clmake:")) owed.set(j.staff_id, (owed.get(j.staff_id) || 0) + 1);
   const busyJob = new Set(open.filter((j: any) => String(j.src).startsWith("clreg:")).map((j: any) => String(j.staff_id)));
   const future = new Set(rows.filter((r: any) => r.clean_date >= today).map((r: any) => String(r.staff_id)));   // đã có lịch sắp tới → không giao thêm
@@ -164,6 +172,14 @@ export async function cleanSummary(vn = vnParts(), send = true, tele = true) {
   return { tg, n: rows.length, empty: emptyN };
 }
 
+// ---------- D186 tự xếp người cho ngày trống ----------
+export async function cleanFill(d: string, today: string) {
+  const r: any = await rpc("clean_fill", { p_d: d }); if (!r?.staff) return null;
+  const when = `${d === today ? "hôm nay" : "ngày mai"} ${dowTxt(d)} ${dmTxt(d)}`;
+  await pushMany([{ staff_id: String(r.staff), data: { title: `Bạn trực vệ sinh ${when}`, body: "Chưa ai đăng ký nên tool xếp bạn. Nộp 4 ảnh trong ngày. Bận thì bấm Dời lịch ở thẻ việc.", url: "https://dohung712.github.io/baocao/v2/#today", tag: "clean-fill", kind: "manual" } }]).catch(() => {});
+  return `${short(r.name)}→${dmTxt(d)}`;
+}
+
 // ---------- cron (advisor 10 phút / lần) ----------
 export async function cleanTick(cfg: Record<string, any>) {
   if (cfg.CLEAN_AUTO === false) return null;
@@ -177,6 +193,9 @@ export async function cleanTick(cfg: Record<string, any>) {
     out.late = await cleanLate(vn, String(cfg.CLEAN_LATE_FROM || "2026-12-01"), cfg.WORK_LOCK, tgOn(cfg, "cleanlate")).catch((e) => ({ error: String((e as Error).message).slice(0, 100) }));
     out.assign = await cleanAssign(vn, cfg.WORK_LOCK).catch((e) => ({ error: String((e as Error).message).slice(0, 100) }));
   }
+  const fd = fillDay(vn, String(cfg.CLEAN_FILL_HM ?? "21:00"));
+  if (fd) out.fill = await cleanFill(fd, vn.date).catch((e) => ({ error: String((e as Error).message).slice(0, 100) })) || undefined;
+  if (!out.fill) delete out.fill;
   const dd = vn.date.slice(8, 10);
   if ((dd === "01" || dd === "16") && vn.hm >= sumHm && st.sum !== vn.date) { next.sum = vn.date; out.summary = await cleanSummary(vn, true, tgOn(cfg, "cleanlate")).catch((e) => ({ error: String((e as Error).message).slice(0, 100) })); }
   if (next.day !== st.day || next.sum !== st.sum) await saveSet("CLEAN_AUTO_STATE", next);
