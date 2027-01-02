@@ -18,7 +18,7 @@ import { groupMon } from "../lib-mon.js";
 import { tr } from "../bi-brief.js";
 import { CHN, pct, storeCard, monRow, monOf, lateNote } from "../hn.js";
 import { loadMyDays, myDay, myNumber, commitHtml, commitClick, commitGate } from "../day-commit.js";   // D126
-import { toolOn } from "../tools.js";
+import { toolOn, cell } from "../tools.js";
 import { monBars } from "../mon-bars.js";   // D130
 import { cardItems, rank } from "../lib-health.js";   // D128
 import { sameProg } from "../prog-match.js";
@@ -32,16 +32,21 @@ import { tabIcon } from "../icons.js";
 
 const APPS = [
   ["inpopup", "🏷️", "In Pop Up"],   // D118 trang riêng inpopup.html (go() trong app.js mở)
-  ["cv:busy", "🗓️", "Lịch bận / OFF"], ["cv:clean", "🧹", "Vệ sinh"], ["cv:tiktok", "🎬", "TikTok"], ["cv:flyer", "📄", "Tờ rơi"], ["cv:mtk", "🏘️", "Truyền thông theo khu"],
-  ["cv:rs", "🏍️", "Roadshow"], ["cv:vio", "📋", "Biên bản"], ["cv:fund", "💵", "Quỹ"], ["report", "📝", "Báo cáo ngày"],
-  ["theme", "🎨", "Giao diện"], ["store", "🏢", "Siêu thị"], ["history", "🕒", "Đã nộp"], ["assistant", "💬", "Hỏi đáp"], ["ai", "🤖", "Trợ lý AI"], ["top1", "🏆", "Trợ lý top 1"], ["english", "🗣️", "Tiếng Anh"], ["guide", "📖", "Hướng dẫn"], ["rules", "📜", "Rule"],
-];
+  ["cv:busy", "🗓️", "Lịch bận / OFF"], ["cv:clean", "🧹", "Vệ sinh"], ["cv:tiktok", "🎬", "TikTok"], ["cv:rs", "🏍️", "Roadshow"], ["cv:flyer", "📄", "Tờ rơi"], ["cv:mtk", "🏘️", "Truyền thông theo khu"],
+  ["cv:fund", "💵", "Quỹ"], ["guide", "📖", "Hướng dẫn"], ["report", "📝", "Báo cáo ngày"], ["cv:vio", "📋", "Biên bản"],
+  ["ai", "🤖", "Trợ lý AI"], ["top1", "🏆", "Trợ lý top 1"], ["store", "🏢", "Siêu thị"], ["english", "🗣️", "Tiếng Anh"], ["theme", "🎨", "Giao diện"], ["history", "🕒", "Đã nộp"], ["assistant", "💬", "Hỏi đáp"], ["rules", "📜", "Rule"],
+];   // D183: thứ tự này cũng là thứ tự ô ở bảng công cụ đầu trang
 const appOk = (k) => k === "english" ? isLearner() || isFree() : toolOn(k.replace("cv:", "")) && (   // D126: công cụ QL đang cất thì NV cũng không thấy
   k.startsWith("cv:") ? !isHidden("cv") && !isHidden("cv." + k.slice(3)) : !isHidden(k));
-const appsHtml = () => `<div class="td-apps">${APPS.filter(([k]) => appOk(k)).map(([k, i, l]) => `<button type="button" class="td-app" data-go="${k}"><span>${i}</span>${esc(l)}</button>`).join("")}</div>`;
 // D179: 4 nút hay dùng ngay đầu trang Việc hôm nay, khỏi mở ＋ rồi chọn
 const TOP4 = [["job", "Nộp ảnh<br>công việc"], ["inpopup", "In<br>Pop Up"], ["cv:busy", "Lịch bận<br>/ OFF"], ["report", "Báo cáo<br>cuối ca"]];
 const top4Html = () => { const l = TOP4.filter(([k]) => k === "job" || appOk(k)); return `<nav class="e-top4" aria-label="Làm nhanh">${l.map(([k, t]) => `<button type="button" data-go="${k}"><span>${tabIcon("e-" + k)}</span><b>${t}</b></button>`).join("")}</nav>`; };
+// D183: bảng công cụ ngay dưới 4 nút (thay "Mục khác" gập ở cuối trang): 7 ô + Tất cả, bấm Tất cả thì mở đủ tại chỗ
+let allTools = false;
+const toolsHtml = () => {
+  const l = APPS.filter(([k]) => appOk(k) && !TOP4.some(([x]) => x === k)), long = l.length > 8; if (!l.length) return "";
+  return `<section class="hn-card tb" aria-label="Công cụ"><div class="tb-g">${(long && !allTools ? l.slice(0, 7) : l).map(([k, i, t]) => cell(k.replace("cv:", ""), i, t, `data-go="${k}"`)).join("")}${long ? cell(allTools ? "less" : "all", "▦", allTools ? "Thu gọn" : "Tất cả", `data-tb aria-expanded="${allTools}"`) : ""}</div></section>`;
+};
 const upd = (iso) => { if (!iso) return ""; const d = new Date(Date.parse(iso) + 7 * 3600e3).toISOString(); return `${d.slice(11, 16)} ${d.slice(8, 10)}/${d.slice(5, 7)}`; };
 const monthFrom = () => vnToday().slice(0, 8) + "01";
 
@@ -127,6 +132,7 @@ async function onClick(e, { go, refresh, w, d }) {
   if (wc) { const k = wc.dataset.wc; if (k === "commit") { if (await commitGate()) refresh(); return; } return go(k, k === "media" ? { tab: wc.dataset.wt } : {}); }
   const j = e.target.closest("[data-job]");
   if (j) { const job = (W.jobs || []).find((x) => String(x.id) === j.dataset.job); if (job && (await openSubmit(job))) refresh(); return; }
+  if (e.target.closest("[data-tb]")) { allTools = !allTools; const b = $(".emp"); fill(b, "tools", toolsHtml()); b.querySelector("[data-tb]")?.focus({ preventScroll: true }); return; }   // D183
   if (e.target.closest("[data-team]")) return openTeamShift();
   if (e.target.closest("[data-fix]")) return openShiftFix(S.me.staff_id, refresh);
   const ins = e.target.closest("[data-insight]"); if (ins) return openStaffInsight(ins.dataset.insight);
@@ -185,8 +191,8 @@ function storeBlock() {
   return `<div class="hn-goals${chs.length < 2 ? " one" : ""}">${chs.map((c) => storeCard(c, D.bi, goal)).join("")}</div>${chs.map(mon).join("")}`;
 }
 // Khung cố định, mỗi ô vẽ lại khi có thay đổi: thẻ việc luôn nằm đầu trang, các thẻ nạp riêng (đánh giá Google, ảnh tổng kết, cam kết vòng) không bị dựng lại mỗi phút
-const HOME = `<div class="hn">${slot("top")}${slot("top4")}<section class="hn-card ev" data-k="viec">${["head", "late", "open", "done", "next", "hist"].map((k) => slot("w-" + k)).join("")}</section>
-  ${slot("num")}${slot("dc")}<section class="hn-card st" id="empStar" hidden></section><section class="hn-card gr" id="empGreview" hidden></section><div id="empPush"></div>${slot("store")}${slot("cta")}<div id="empCommit"></div>${slot("navs")}${slot("shift")}<section id="empShot" hidden></section>${slot("apps")}</div>`;
+const HOME = `<div class="hn">${slot("top")}${slot("top4")}${slot("tools")}<section class="hn-card ev" data-k="viec">${["head", "late", "open", "done", "next", "hist"].map((k) => slot("w-" + k)).join("")}</section>
+  ${slot("num")}${slot("dc")}<section class="hn-card st" id="empStar" hidden></section><section class="hn-card gr" id="empGreview" hidden></section><div id="empPush"></div>${slot("store")}${slot("cta")}<div id="empCommit"></div>${slot("navs")}${slot("shift")}<section id="empShot" hidden></section></div>`;
 function drawHome(box, { w, d }) {
   if (!box.firstElementChild) box.innerHTML = HOME;
   const today = vnToday(), now = Date.now(), staff = staffById(S.me.staff_id), slots = setting("SHIFT_SLOTS", []), sh = (W.shifts || []).find((x) => x.d === today);
@@ -197,12 +203,11 @@ function drawHome(box, { w, d }) {
   const closing = endAt && now >= endAt - 2 * 3600e3 && !isHidden("report"), work = !!(sh?.slots?.length || sh?.ranges?.length), off = !!sh && !work;
   const nv = myChs().length === 1, ten = String(staff?.name || "").trim().split(/\s+/).pop();
   fill(box, "top", `<header class="hn-top"><div><h1>Chào ${esc(ten || "bạn")}</h1><p>${dow(today) === "CN" ? "Chủ nhật" : "Thứ " + dow(today).slice(1)}, ${dm(today)}. ${sh ? (work ? esc(slotText(sh.slots, slots, sh.ranges)).replace(/^PG · /, "Ca ") : "Hôm nay bạn nghỉ") : W.shifts ? "Chưa có lịch ca" : ""}</p></div></header>`);
-  fill(box, "top4", top4Html());
+  fill(box, "top4", top4Html()); fill(box, "tools", toolsHtml());
   fill(box, "cta", closing ? `<button type="button" class="btn primary block hn-cta" data-go="report">Sắp tan ca ${esc(end)}: làm báo cáo cuối ca</button>` : "");
   fill(box, "shift", `<section class="hn-card"><div class="hn-h"><h2>Lịch ca 7 ngày</h2><button class="hn-link" type="button" data-team>Ca cả nhóm</button></div>
       ${W.shifts?.length ? weekStrip(W.shifts, W.pend || new Map(), today) : `<p class="hn-none">${W.shifts ? "Chưa có lịch ca." : "Đang tải lịch ca…"}</p>`}
       <div class="hn-foot"><button type="button" class="hn-link" data-fix>Ca chưa đúng hoặc vừa đổi ca? Tự sửa lại</button></div></section>`);
-  fill(box, "apps", `<details class="hn-card hn-jobs" data-k="apps"><summary><span class="hn-t"><b>Mục khác</b><small>In Pop Up, lịch bận, vệ sinh, báo cáo, hướng dẫn</small></span><i aria-hidden="true">›</i></summary>${appsHtml()}</details>`);
   if (!D.ready) { fill(box, "num", '<section class="hn-card"><p class="hn-none">Đang tải số của bạn…</p></section>'); return ["dc", "store", "navs"].forEach((k) => fill(box, k, "")); }
   const g = myGroups(), rk = rankInfo(), miss = d.err && !D.bi && !D.card;
   fill(box, "num", miss ? `<section class="hn-card"><p class="hn-none">Chưa tải được số của bạn. ${esc(errMsg(d.err))} <button type="button" class="hn-link" data-wk="nums">Tải lại</button></p></section>` : nv ? myNumber(myDay(D.card, D.dc), off) : "");

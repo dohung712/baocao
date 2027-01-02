@@ -12,6 +12,16 @@
 .e-top4 button:active{background:var(--brand-soft)}
 .e-top4 span{color:var(--brand)}.e-top4 svg{width:26px;height:26px;display:block}
 .e-top4 b{font-size:13px;font-weight:700;line-height:1.25;text-align:center}
+/* D183: bảng công cụ ở trang đầu (NV dưới 4 nút, QL dưới tiêu đề) */
+.hn-card.tb{padding:10px 8px}
+.tb .hn-h{padding:2px 8px 4px;align-items:center}.tb .hn-link{min-height:32px;padding:4px 0}
+.tb-g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}
+@media (min-width:760px){.tb-g{grid-template-columns:repeat(8,minmax(0,1fr))}}
+.tb-i{position:relative;font:inherit;color:var(--ink);background:none;border:0;border-radius:12px;min-height:68px;padding:8px 2px 6px;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer}
+.tb-i:hover,.tb-i:active{background:var(--brand-soft)}
+.tb-i span{color:var(--brand);font-size:21px;line-height:24px;height:24px}.tb-i svg{width:24px;height:24px;display:block}
+.tb-i b{font-size:12.5px;font-weight:600;line-height:1.25;text-align:center;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tb-i .badge{position:absolute;top:2px;left:calc(50% + 6px);margin:0}
 .hn .btn.primary{background:var(--brand);color:var(--card);box-shadow:none}   /* nút chính màu thương hiệu: đỏ chỉ dành cho tình trạng xấu */
 .hn-warn{border-left:4px solid var(--warn);background:var(--card);border-radius:10px;padding:10px 14px;font-size:14px;line-height:1.5;box-shadow:var(--shadow)}
 .hn-link{font:inherit;font-size:13.5px;font-weight:700;color:var(--brand);background:none;border:0;padding:8px 0;min-height:36px;cursor:pointer;text-align:left}
@@ -504,6 +514,18 @@ button.sk-r{cursor:pointer}.sk-h0{border-top:0;min-height:0;padding:8px 0 4px}.s
 .mt :is(.mt-gr,.mt-tb) th{text-transform:none;letter-spacing:0}.mt .mt-gr tbody :is(th,td){border-bottom:0}.mt-g2 th{white-space:normal;vertical-align:bottom}.mt-g2 td:nth-child(4),.mt-g2 thead tr:first-child th:nth-child(3),.mt-g2 thead tr:last-child th:nth-child(3){border-left:1px solid var(--line)}
 /* D169 Khoá khi quá hạn báo cáo. Nằm dưới hộp thoại (50) để nộp việc ngay trên màn khoá */
 #workGate{position:fixed;inset:0;z-index:45;background:var(--bg);display:flex;padding:16px;overflow:auto}
+/* D184 đăng ký roadshow theo tuần: trên workGate (45), dưới hộp thoại (50) */
+#rsGate{position:fixed;inset:0;z-index:46;background:var(--bg);padding:16px;overflow:auto;-webkit-overflow-scrolling:touch}
+.rw-on body{overflow:hidden}.rw-box{max-width:480px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 16px;display:grid;gap:10px}
+.rw-box h2{margin:0;font-size:21px;line-height:1.3}.rw-box p{margin:0}.rw-due{font-weight:700}.rw-due.bad{color:var(--bad)}
+.rw-r{margin:0;padding-left:20px;font-size:14px;line-height:1.55;color:var(--muted)}
+.rw-l{display:grid;gap:8px}.rw-d{border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden}.rw-d>p,.rw-d>.btn{margin:0 12px 12px}
+.rw-d>button[data-rwd]{width:100%;min-height:56px;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 12px;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.rw-d>button[data-rwd]:disabled{opacity:.55;cursor:default}.rw-d b{font-size:16px}.rw-d small{display:block;font-size:13px;color:var(--muted)}.rw-d em{font-style:normal;font-size:14px;color:var(--muted);white-space:nowrap}
+.rw-d.on{border-color:var(--brand);background:var(--brand-soft)}.rw-d.on em{color:var(--brand);font-weight:800;font-size:18px}
+.rw-t{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:2px 12px 12px}
+.rw-t button{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;cursor:pointer}.rw-t [aria-pressed=true]{border-color:var(--brand);background:var(--brand);color:#fff;font-weight:700}
+.rw-m{color:var(--bad);font-size:14px;min-height:20px;margin:0}.rw-w{display:flex;flex-wrap:wrap;gap:8px}.rw-all{margin-top:10px}.rw-all summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
 .wg-on body{overflow:hidden}.wg-box{display:grid;gap:10px}.wg-box p{margin:0}
 .wg-i{border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:10px;padding:12px}.wg-i.on{border-left-color:var(--bad)}
 .wg-i>b,.wg-i>small{display:block;line-height:1.4}.wg-i>small{color:var(--muted);font-size:13px;margin-top:2px}.wg-b{display:flex;gap:8px;margin-top:10px}.wg-b .btn{flex:1;min-height:44px}

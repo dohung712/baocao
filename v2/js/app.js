@@ -201,7 +201,8 @@ function empTabbar(pages, on) {
 }
 
 function oldMedia(id) {
-  try { const k = id === "cv" ? "thidua-v2-cv" : "thidua-v2-jobs", t = { rs: "rs", flyer: "fl", "cv:rs": "rs", "cv:flyer": "fl" }[localStorage.getItem(k)] || ""; if (t) localStorage.removeItem(k); return t; } catch { return ""; }
+  try { const k = id === "cv" ? "thidua-v2-cv" : "thidua-v2-jobs", t = { rs: "rs", flyer: "fl", tiktok: "live", "cv:rs": "rs", "cv:flyer": "fl", "cv:tiktok": "live" }[localStorage.getItem(k)] || "";   // D183 TikTok → Livestream
+    if (t) localStorage.removeItem(k); return t; } catch { return ""; }
 }
 async function go(id, params = {}) {
   const moved = id === "cv" || id === "jobs" ? oldMedia(id) : "";   // D168: Roadshow, Tờ rơi cũ của CV nay nằm trong 📣 Truyền thông
@@ -254,6 +255,9 @@ function cleanGate() {
   chk(); if (cgBound) return; cgBound = true;
   onChange((w) => { if (w === "cv" && $("#cleanGate")) chk(); }); document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("#app").hidden) chk(); });
 }
+// D184: chưa đăng ký chạy roadshow tuần tới → màn hình đăng ký che các chức năng khác (tải riêng, lỗi thì tool vẫn chạy)
+let rwBound = false;
+function rsWeek() { if (isManager()) return; import("./rs-week.js").then((m) => { if (rwBound) return m.checkRsWeek(); rwBound = true; m.initRsWeek(); }).catch(() => {}); }
 // Nhắc việc theo lịch đăng ký (vệ sinh) — gắn sự kiện 1 lần
 let remBound = false;
 function remind() {
@@ -319,7 +323,7 @@ async function enterApp() {
   if (S.user?.user_metadata?.must_change) setTimeout(() => setPassword(false, true), 300);
   const id = location.hash.slice(1).split("?")[0] || "today";
   go(id);
-  remind(); cleanGate(); initWork(go); initGate((p) => (p ? go(p) : renderNav())); initLock(() => go(current || "today"));
+  remind(); cleanGate(); rsWeek(); initWork(go); initGate((p) => (p ? go(p) : renderNav())); initLock(() => go(current || "today"));
   setTimeout(() => guideTrack.start(go), 1500);   // D16: 🆕 Có gì mới (hiện lại tới khi bấm Đã hiểu)
 }
 

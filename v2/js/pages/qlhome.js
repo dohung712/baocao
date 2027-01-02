@@ -10,6 +10,7 @@ import { dayGoal } from "../week-lib.js";
 import { briefParts, tr } from "../bi-brief.js";
 import { CHN, num, pct, hm, storePlan, storeCard, monRow, monOf, lateNote } from "../hn.js";
 import { loadTeamDay, teamLine } from "../day-commit.js";   // D126
+import { pinBoard, editPins, runTool } from "../tools.js";   // D183
 import { render as dayList } from "../../../v3/js/pages/qlday.js";
 
 export { CHN, storePlan, monRow, monOf, lateNote };
@@ -56,6 +57,7 @@ export async function render(view, _p, ctx = {}) {
   const alive = () => !dead && view.isConnected;
   view.innerHTML = `<div class="hn">
     <header class="hn-top"><div><h1>${dow(today) === "CN" ? "Chủ nhật" : "Thứ " + dow(today).slice(1)}, ${dm(today)}</h1><p data-k="src">Đang đọc số BI…</p></div><button type="button" class="btn primary" data-act="up">Úp ảnh BI</button></header>
+    <section class="hn-card tb" data-k="tools" aria-label="Công cụ"></section>
     <div data-k="warn"></div>
     <button type="button" class="hn-approve hn-late" data-act="late" data-k="late" hidden></button>
     <section class="hn-goals" data-k="goals"><div class="hn-goal hn-skel"></div><div class="hn-goal hn-skel"></div></section>
@@ -70,6 +72,7 @@ export async function render(view, _p, ctx = {}) {
     <section data-k="shot" hidden></section></div>`;
   const k = (n) => view.querySelector(`[data-k="${n}"]`);
 
+  const drawTools = () => { const b = k("tools"); if (b) b.innerHTML = pinBoard(); };   // D183 bảng công cụ, chọn được
   const approve = () => {
     const P = S.pending || {}, n = (P.proposals || 0) + (P.changes || 0) + (P.hot || 0) + (P.agent || 0), b = k("approve"); if (!b) return;
     b.hidden = !n; b.innerHTML = `<b>${n}</b><span>mục đang chờ bạn duyệt</span><i aria-hidden="true">›</i>`;
@@ -120,6 +123,7 @@ export async function render(view, _p, ctx = {}) {
 
   async function act(b) {
     const a = b.dataset.act;
+    if (a === "pins") return editPins(drawTools);
     if (a === "late") return openLate(ctx.go || ((id) => { location.hash = id; }));
     if (a === "copy") { const t = bi ? briefParts(bi, Date.now(), { goal: revGoal() }).text : ""; toast(t && (await copyText(t)) ? "Đã chép bản tin" : "Chưa chép được"); return; }
     if (a === "shot") { const { mountDayShot } = await import("../dayshot.js"), el = k("shot"); await mountDayShot(el); if (el.hidden) toast("Chưa có ảnh tổng kết hôm nay / hôm qua"); else el.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
@@ -134,15 +138,16 @@ export async function render(view, _p, ctx = {}) {
     }
   }
   view.onclick = async (e) => {
+    const t = e.target.closest("[data-tool]"); if (t) return runTool(t.dataset.tool, ctx.go).catch((x) => toast(errMsg(x), 4500));
     const b = e.target.closest("[data-act]"); if (!b || b.disabled) return;
     b.disabled = true; try { await act(b); } catch (x) { toast(errMsg(x), 4500); } b.disabled = false;
   };
 
-  const off = onChange((w) => { if (!alive()) return; if (w === "wake") { late(); remind(); load(); } if (w === "pending") approve(); if (w === "jobs") late(); if (w === "settings") draw(); if (w === "contest") poll(); });
+  const off = onChange((w) => { if (!alive()) return; if (w === "wake") { late(); remind(); load(); } if (w === "pending") { approve(); drawTools(); } if (w === "jobs") late(); if (w === "settings") draw(); if (w === "contest") poll(); });
   const timer = setInterval(poll, POLL_MS);
   function stop() { if (dead) return; dead = true; clearInterval(timer); view.onclick = null; try { off?.(); } catch { /* bỏ qua */ } try { stopDay?.(); } catch { /* bỏ qua */ } }
 
-  approve(); late(); remind();
+  drawTools(); approve(); late(); remind();
   // Phần nhắc việc nạp riêng: lỗi thì chỉ ẩn thẻ này, số mục tiêu vẫn lên
   function remind() { import("../job-board.js").then((m) => { if (alive()) return m.remindCard(k("remind"), { ...ctx, lite: true, max: 3 }); }).catch((e) => { console.warn("Nhắc việc:", e); const b = k("remind"); if (b) b.hidden = true; }); }
   import("../greview.js").then((m) => { if (alive()) return m.mountMgr(k("greview")); }).catch((e) => console.warn("Đánh giá Google:", e));   // D137

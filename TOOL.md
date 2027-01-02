@@ -99,6 +99,7 @@ D2 · Vệ sinh · pages/cv.js, js/photos.js
 D9 · Nhắc việc NV theo lịch đăng ký · js/reminders.js, app.js
 D8 · Khu vực vệ sinh theo bộ phận · pages/cv-zones.js
 D4 · Roadshow · pages/cv.js
+D184 · 🏍️ Đăng ký roadshow cá nhân theo tuần · js/rs-week.js, pages/media.js
 D170 · 🏷️ Lấy giá trước 9h, nhắc tới khi xong · _shared/pricejob.ts, _shared/line.ts
 D169 · 🔒 Quá hạn 60 phút chưa báo cáo thì khoá chức năng khác · js/work-gate.js, _shared/cleanauto.ts
 D168 · Truyền thông chia 5 tab nhỏ · cv-flyer.js, app.js
@@ -152,6 +153,7 @@ D154 · 🔒 Khoá / Mở lại nhân viên · js/staff-lock.js
 D16 · 📖 Hướng dẫn sống · v2/huongdan.html, huongdan.html
 D16b · 🔒 Hướng dẫn chỉ xem khi đăng nhập, theo vai trò · v2/huongdan.html, pages/guide.js
 D163 · Các tab số liệu theo giao diện Sức khỏe · app.js, feed.js
+D183 · Bảng công cụ ở đầu trang
 
 ## docs/tool/lich-ca.md: Lịch ca, xếp ca, bận / OFF, đổi ca
 D3b · Khoá đăng ký bận/OFF · pages/cv.js

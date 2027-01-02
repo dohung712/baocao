@@ -1,10 +1,11 @@
 // D74 🧰 Danh mục công cụ của Quản lý / Chủ quản: dùng chung cho 🏠 Điều hành (ghim), ▦ Tất cả và ô 🔎 tìm nhanh
 import { esc, modal } from "./ui.js";
 import { S, isHidden, setting } from "./store.js";
+import { tabIcon } from "./icons.js";
 
-// D124 (chủ quản chốt 19/12/2026): tạm cất các công cụ trùng / ít dùng cho menu gọn. Dữ liệu và trang vẫn còn;
-// bật lại từng cái ở ▦ Tất cả công cụ → "Đang cất" (cài đặt TOOLS_ON = [id]).
-const OFF = new Set(["tiktok", "rs", "ks", "fanpage", "board0", "super", "month", "cum", "advisor", "ai", "top1", "race"]);
+// D124 (19/12/2026) cất 12 công cụ ít dùng cho menu gọn; D183 (02/01/2027, chủ quản chốt): hiện lại hết.
+// Muốn cất cái nào thì thêm id vào đây; bật lại từng cái ở ▦ Tất cả công cụ → "Đang cất" (cài đặt TOOLS_ON = [id]).
+const OFF = new Set([]);
 export const toolOn = (id) => { if (!OFF.has(id)) return true; const on = setting("TOOLS_ON", []); return Array.isArray(on) && on.includes(id); };
 
 export const pendingCount = () => (S.pending.proposals || 0) + (S.pending.changes || 0) + (S.pending.hot || 0) + (S.pending.agent || 0);
@@ -61,7 +62,7 @@ const LIST = [
   ["english", "🗣️", "Tiếng Anh Topzone", 2, "tieng anh hoc giao tiep khach nuoc ngoai topzone lo trinh 30 ngay tra cau", P("english")],
   ["report", "📝", "Báo cáo ngày", 2, "bao cao ngay nop ho sua pg", P("report")],
   ["history", "🕒", "Báo cáo đã nộp", 2, "lich su bao cao da nop", P("history")],
-  ["tiktok", "🎬", "TikTok (kiểu cũ)", 2, "tiktok link video nop", J("cv:tiktok")],
+  ["tiktok", "🎬", "TikTok, livestream", 2, "tiktok link video nop live livestream", J("cv:tiktok")],   // D183: mở Truyền thông → Livestream (app.js oldMedia)
   ["rs", "🏃", "Roadshow", 2, "roadshow chay xe", J("cv:rs")],
   ["flyer", "📰", "Phát tờ rơi", 2, "to roi phat tuyen duong cho khu khach hang hieu qua tem ma", J("cv:flyer")],
   ["media", "📣", "Truyền thông hằng ngày", 2, "truyen thong mxh bai dang roadshow livestream bao cao anh vung 933", P("media")],   // D167
@@ -115,11 +116,16 @@ export function matchTools(q, list = tools()) {
 const LS = { get(k) { try { const v = JSON.parse(localStorage.getItem(k) || "null"); return Array.isArray(v) ? v : null; } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* bỏ qua */ } } };
 const byIds = (ids) => { const l = tools(); return ids.map((id) => l.find((t) => t.id === id)).filter(Boolean); };
 export const recent = () => byIds(LS.get("thidua-v2-recent") || []);
-const PIN_DEFAULT = ["assign", "duyet", "commit", "shift", "fund", "staff"];
+const PIN_DEFAULT = ["assign", "duyet", "commit", "inpopup", "shift", "fund", "staff"], PIN_MAX = 11;   // D183: 7 (hoặc 11) + ô Tất cả = vừa 2 (3) hàng điện thoại
 export const pins = () => byIds(LS.get("thidua-v2-pins") || PIN_DEFAULT);
 
 const badge = (t) => { const n = t.id === "duyet" ? pendingCount() : 0; return n ? `<i class="badge">${n}</i>` : ""; };
 export const tile = (t) => `<button type="button" class="mg-app" data-tool="${t.id}"><span>${t.ic}</span><b>${esc(t.name)}</b>${badge(t)}</button>`;
+// D183: 1 ô của bảng công cụ ở trang đầu, NV (emp.js) và QL (qlhome.js) dùng chung
+export const cell = (id, ic, name, attr, n = 0) => `<button type="button" class="tb-i" ${attr}><span>${tabIcon("t-" + id) || ic}</span><b>${esc(name)}</b>${n ? `<i class="badge">${n}</i>` : ""}</button>`;
+// Tên dài thì rút gọn cho vừa ô (tên đủ vẫn ở ▦ Tất cả công cụ)
+const SHORT = { dayrep: "Báo cáo của NV", plan: "CV Quản lý", qlday: "Nhắc việc", live: "Số trực tiếp", health: "Sức khỏe", mon: "Môn cần chạy", store: "Số liệu BI", selfrev: "NV tự báo", mtk: "Truyền thông khu", performance: "Hiệu quả việc", media: "Truyền thông", tiktok: "TikTok", board0: "Điều hành cũ", super: "Điều hành" };
+export const pinBoard = () => `<div class="hn-h"><h2>Công cụ</h2><button type="button" class="hn-link" data-act="pins">Chọn công cụ</button></div><div class="tb-g">${pins().map((t) => cell(t.id, t.ic, SHORT[t.id] || t.name, `data-tool="${t.id}"`, t.id === "duyet" ? pendingCount() : 0)).join("")}${cell("all", "▦", "Tất cả", 'data-page="all"')}</div>`;
 export const line = (t) => `<button type="button" class="mg-line" data-tool="${t.id}"><span>${t.ic}</span><span><b>${esc(t.name)}</b><small>${esc(t.group)}</small></span><i>›</i></button>`;
 
 export async function runTool(id, go = goNow) {
@@ -140,10 +146,10 @@ export async function runTool(id, go = goNow) {
 
 export async function editPins(done) {
   const cur = new Set(pins().map((t) => t.id)), list = tools();
-  const v = await modal(`<h3>📌 Chọn công cụ ghim</h3><p class="small muted">Tối đa 9 công cụ, lưu trên máy này.</p><form><div class="mg-pinlist">${list.map((t) => `<label><input type="checkbox" name="p_${t.id}" ${cur.has(t.id) ? "checked" : ""}> ${t.ic} ${esc(t.name)}</label>`).join("")}</div></form>
+  const v = await modal(`<h3>📌 Chọn công cụ ghim</h3><p class="small muted">Tối đa ${PIN_MAX} công cụ, hiện ở đầu trang Hôm nay, lưu trên máy này.</p><form><div class="mg-pinlist">${list.map((t) => `<label><input type="checkbox" name="p_${t.id}" ${cur.has(t.id) ? "checked" : ""}> ${t.ic} ${esc(t.name)}</label>`).join("")}</div></form>
     <div class="modal-actions"><button class="btn" data-v="cancel">Huỷ</button><button class="btn primary" data-v="submit">Lưu</button></div>`);
   if (!v) return;
   const ids = list.filter((t) => v["p_" + t.id]).map((t) => t.id);
-  LS.set("thidua-v2-pins", [...[...cur].filter((x) => ids.includes(x)), ...ids.filter((x) => !cur.has(x))].slice(0, 9));
+  LS.set("thidua-v2-pins", [...[...cur].filter((x) => ids.includes(x)), ...ids.filter((x) => !cur.has(x))].slice(0, PIN_MAX));
   done?.();
 }
