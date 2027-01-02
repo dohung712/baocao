@@ -2,19 +2,22 @@
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-export const fmt = (n, d = 0) => (Number(n) || 0).toLocaleString("vi-VN", { maximumFractionDigits: d });
+// D180: tạo bộ định dạng 1 lần rồi dùng lại (tạo mới mỗi lần gọi tốn 0,3 giây lúc mở tool trên máy yếu)
+const NF = {};
+export const fmt = (n, d = 0) => (NF[d] ||= new Intl.NumberFormat("vi-VN", { maximumFractionDigits: d })).format(Number(n) || 0);
 export const sign = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + fmt(Math.abs(n));
 export const starHtml = (n) => `<span class="${n > 0 ? "pos" : n < 0 ? "neg" : "muted"}">${sign(n)}⭐</span>`;
 export const initials = (name) => String(name || "?").trim().split(/\s+/).slice(-2).map((w) => w[0]).join("").toUpperCase();
 export const shortName = (name) => String(name || "").trim().split(/\s+/).slice(-2).join(" ");
 
 // Ngày giờ theo giờ Việt Nam
+const DAY_F = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }), HM_F = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 export function vnToday(offset = 0) {
   const d = new Date(Date.now() + offset * 864e5);
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(d);
+  return DAY_F.format(d);
 }
 export function vnHM() {
-  return new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
+  return HM_F.format(new Date());
 }
 export const dmy = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : "");
 export const dm = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : "");

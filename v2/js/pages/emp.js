@@ -55,20 +55,24 @@ function month(workDays) {
 const EMPTY = () => ({ key: "", ready: false, bi: null, dc: [], mine: null, people: [], m: month(null), card: null });
 let D = EMPTY();
 const dKey = () => (S.me?.staff_id || "") + "|" + vnToday(), fitD = () => { if (D.key !== dKey()) D = { ...EMPTY(), key: dKey() }; return D; };
-async function loadNums(live, paint) {
+async function loadNums(live, paint, home) {
   const d = fitD(), me = S.me.staff_id, today = vnToday(), bad = [], showStore = !isHidden("store"), showScore = !isHidden("score");
   // 1 phần lỗi thì giữ số cũ của phần đó, các phần khác vẫn hiện
   const part = (name, p, set) => p.then((v) => { if (live() && D === d) set(v); }).catch((e) => { bad.push(e); console.warn(`Số của tôi, ${name}:`, errMsg(e)); });
-  const all = Promise.all([
-    showStore && part("số siêu thị", loadBi(null, 35), (v) => { d.bi = v; }),
+  // D180: bảng điểm và số từng bạn là 2 câu nặng nhất; trang Việc hôm nay hỏi sau khi các số nhẹ đã hiện, Sức khỏe hỏi cùng lúc
+  const heavy = () => Promise.all([
     showScore && part("bảng điểm", rpc("score_board", { p_from: monthFrom(), p_to: today, p_full: true }), (v) => { d.mine = (Array.isArray(v) ? v : []).find((r) => r.staff_id === me) || null; }),   // target CẢ THÁNG của mình
     showScore && part("xếp hạng", loadPeople(), (v) => { d.people = v || []; }),   // D128 số từng bạn để xếp hạng
+  ]);
+  const light = Promise.all([
+    showStore && part("số siêu thị", loadBi(null, 35), (v) => { d.bi = v; }),
     part("ngày làm việc", rows(sb.from("monthly_targets").select("work_days,month").eq("staff_id", me).order("month", { ascending: false }).limit(3)), (v) => { d.m = month((v || []).find((r) => String(r.month).slice(0, 7) === today.slice(0, 7))?.work_days); }),
     showStore && part("thẻ BI", rows(sb.from("bi_files").select("data,data_through,processed_at").eq("kind", "staff_card").eq("status", "ok").eq("staff_id", me).eq("month", today.slice(0, 7)).order("data_through", { ascending: false }).limit(1)), (v) => { d.card = v?.[0] || null; }),
     showStore && part("cam kết", loadMyDays(me), (v) => { d.dc = v || []; }),   // D126
     part("mục tiêu", loadWeek(), () => {}),   // D132
   ]);
-  if (!d.ready) { await Promise.race([all, pause(5000)]); if (live()) { d.ready = true; paint(); } }   // chậm quá 5 giây thì hiện phần đã có
+  const all = home ? Promise.race([light, pause(4000)]).then(() => live() && Promise.all([light, heavy()])) : Promise.all([light, heavy()]);
+  if (!d.ready) { await Promise.race([home ? light : all, pause(5000)]); if (live()) { d.ready = true; paint(); } }   // chậm quá 5 giây thì hiện phần đã có
   await all; if (live()) d.ready = true;
   const net = bad.find(isNetErr); if (net) throw net;
 }
@@ -83,7 +87,7 @@ function page(view, ctx, { draw, title, work = false, mounts }) {
   let numAt = 0, numT = null, workT = null, day = vnToday();
   const paint = () => { if (!alive()) return; fitD(); if (work) fit(); draw(box, { w, d, go }); if (work) markSeen(); };
   const w = work ? feed((live) => loadWork(live, paint), paint) : null;
-  const d = feed((live) => loadNums(live, paint), paint, { max: 30e3, tries: 4 });
+  const d = feed((live) => loadNums(live, paint, work), paint, { max: 30e3, tries: 4 });
   const runNums = () => { clearTimeout(numT); numT = null; numAt = Date.now(); d.run(); }, runWork = () => { clearTimeout(workT); workT = null; w?.run(); };
   const refresh = () => { runWork(); runNums(); mounts?.(); };   // vừa nộp việc, nhận cam kết, sửa ca
   paint(); refresh();

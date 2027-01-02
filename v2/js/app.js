@@ -138,7 +138,8 @@ const DATA_LOOK = new Set(["store", "qlrev", "score", "dayrep", "minset", "ranki
 const allowed = () => PAGES.filter((p) => (!p.manager || isManager()) && (!p.emp || !isManager()) && (p.ok ? p.ok() : !isHidden(p.id)));
 let current = null, cleanup = null, navToken = 0;
 
-function show(id) { for (const x of ["boot", "login", "app"]) $("#" + x).hidden = x !== id; }
+const fontNow = () => window.v2Font?.();   // D180: chữ Be Vietnam Pro tải sau khi trang đầu đã hiện, khỏi giành mạng và dàn trang 2 lần
+function show(id) { if (id === "login") fontNow(); for (const x of ["boot", "login", "app"]) $("#" + x).hidden = x !== id; }
 
 function pendingCount() { return (S.pending.proposals || 0) + (S.pending.changes || 0) + (S.pending.hot || 0) + (S.pending.agent || 0); }
 const isTab = (p) => (typeof p.tab === "function" ? p.tab() : !!p.tab);
@@ -223,7 +224,7 @@ async function go(id, params = {}) {
   try {
     const c = (await page.mod.render(view, params, { go })) || null;
     if (token !== navToken) { try { c?.(); } catch { /* bỏ qua */ } return; } // đã chuyển trang khác trong lúc tải
-    cleanup = c;
+    cleanup = c; setTimeout(fontNow, 400);
     guideTrack.visit(page.id);   // D16: bước nhập môn "mở trang …"
   } catch (e) {
     if (token !== navToken) return;
@@ -300,6 +301,7 @@ async function enterApp() {
   clearTimeout(bootT);
   $("#storeName").textContent = setting("STORE_NAME", "");
   applyTheme();   // D72 🎨
+  try { localStorage.setItem("v2-vai", isManager() ? "ql" : "nv"); } catch { /* bỏ qua */ }   // D180
   $("#btnMe").textContent = S.me.viewAs ? `👁️ ${roleLabel(S.me.role)} · ${S.me.role === "employee" ? (S.allStaff || []).find((s) => s.id === S.me.staff_id)?.name || S.me.staff_id : (S.me.stores || []).join(", ")}` : `👤 ${S.me.email.split("@")[0]} · ${roleName(S.me)}`;
   show("app");
   initSearch(() => allowed().filter((p) => !p.alias), go);   // D45 🔎 tìm kiếm (phân quyền ở máy chủ)
