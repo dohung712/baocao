@@ -5,7 +5,7 @@ import { doneDay } from "./phone-lib.ts";   // D152 ảnh thi đua chụp giữa
 import { drive, driveReady } from "./drive.ts";
 import { minOf, daysIn } from "./dayplan-lib.ts";
 import { goalRev, MAIL_LATE } from "./morning-lib.ts";
-import { weekCon, weekEnd, weekRev } from "./week-lib.js";
+import { monGoal, weekCon, weekEnd, weekRev } from "./week-lib.js";
 import { conImg, greviewImg, revImg, staffImg, weekImg } from "./export-svg.ts";
 
 const CH: [string, string][] = [["TGD", "TGDĐ"], ["AAR", "Topzone"]], DOW = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"], KIND = "xuat-anh";
@@ -61,7 +61,7 @@ export async function exportImages(cfg: Record<string, any>, force = false, only
       const rows = (data.get(k.id)?.programs || []).map((p: any) => ({ name: String(p.name || "").replace(/^\s*T\d{1,2}\s*[-–]\s*/i, "").trim(), type: p.unit === "SL" ? "SỐ LƯỢNG" : "DOANH THU", actual: n(p.actual) ?? 0, target: n(p.target) ?? 0, forecast: n(p.forecast) })).filter((p: any) => p.name && p.target >= 0.05);
       const all: any = weekCon(rows, k.data_through, k.data_through, null), left = Math.max(1, daysIn(k.data_through) - Number(k.data_through.slice(8)));
       if (all) out.con = { total: all.total, now: all.now, want: all.want, through: k.data_through, all: [...all.all].sort((p: any, q: any) => q.fc - p.fc).map((m: any) => ({ ...m, ...(m.actual >= m.target ? { day: "Đủ", hint: "đạt cả tháng" } : { day: amt((m.target - m.actual) / left, m.sl), hint: "cần mỗi ngày" }) })) };
-      out.wc = weekCon(rows, k.data_through, today, picks.find((p) => p.branch === c)?.items || null);
+      out.wc = weekCon(rows, k.data_through, today, picks.find((p) => p.branch === c)?.items || null, monGoal(cfg.STORE_GOAL, ym, c));
     }
     return out;
   });

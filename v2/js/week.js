@@ -3,7 +3,7 @@
 //   Cách tính ở week-lib.js (máy chủ dùng chung để cộng vào cam kết sáng).
 import { esc, dm, shortName, toast, vnToday } from "./ui.js";
 import { sb, S, rpc, callFn, errMsg, setting } from "./store.js";
-import { revGoal, minOf } from "./goal.js";
+import { revGoal, minOf, monOf } from "./goal.js";
 import { tr } from "./bi-brief.js";
 import { CHN, pct, num } from "./hn.js";
 import { weekEnd, weekRev, weekCon, powerOf, weekSplit } from "./week-lib.js";
@@ -19,7 +19,7 @@ export async function loadWeek(mgr) {
 }
 const own = (id) => num(W.powers.find((x) => String(x.staff_id) === String(id))?.power);
 const revOf = (c, bi) => { const p = bi?.rev?.[c]; return p ? weekRev({ actual: p.actual, target: p.target, forecast: p.v?.forecast }, p.row?.data_through, vnToday(), revGoal()) : null; };
-const conOf = (c, bi) => weekCon((bi?.contestRows || []).filter((r) => r.branch === c), bi?.contest?.[c]?.data_through, vnToday(), SEL[c] ? [...SEL[c]] : W.picks.find((x) => x.branch === c)?.items || null);
+const conOf = (c, bi) => weekCon((bi?.contestRows || []).filter((r) => r.branch === c), bi?.contest?.[c]?.data_through, vnToday(), SEL[c] ? [...SEL[c]] : W.picks.find((x) => x.branch === c)?.items || null, monOf(c));
 
 function tile(k, cap, big, unit, l1, l2) { return `<div class="wk-t ${k}"><p>${cap}</p><strong>${big}<small>${unit}</small></strong><b>${l1}</b><span>${l2}</span></div>`; }
 function storeHtml(c, bi, mgr) {
@@ -65,7 +65,7 @@ function mineHtml(me, rows) {
 }
 
 export function weekHtml(bi, { mgr = false, people = [], me = null, rows = [], store = true } = {}) {
-  const note = `<p class="hn-note wk-note">Sáng thứ 2 mở BI phải đạt 2 mốc: hơn nửa số môn thi đua dự kiến từ 100% và doanh thu dự kiến từ ${pct(revGoal())}.</p>`;
+  const note = `<p class="hn-note wk-note">Sáng thứ 2 mở BI phải đạt 2 mốc: ${CHS.some(monOf) ? `số môn dự kiến từ 100% là ${CHS.map((c) => `${CHN[c]} ${monOf(c) ? monOf(c) + " môn" : "hơn nửa số môn"}`).join(", ")}` : "hơn nửa số môn thi đua dự kiến từ 100%"} và doanh thu dự kiến từ ${pct(revGoal())}.</p>`;
   return `${note}${store ? `<div class="hn-2">${CHS.map((c) => `<div class="hl-col">${storeHtml(c, bi || {}, mgr)}</div>`).join("")}</div>` : ""}${mgr ? teamHtml(bi, people) : mineHtml(me, rows)}
     ${mgr && S.me?.role === "owner" && !S.me.viewAs ? '<div class="hl-links"><button type="button" class="hn-link" data-wkpics>Xuất lại 5 ảnh vào Dropbox</button></div>' : ""}`;
 }

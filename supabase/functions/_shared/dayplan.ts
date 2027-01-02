@@ -8,7 +8,7 @@ import type { PushData } from "./webpush.ts";
 import { blocksOf, daysIn, digestText, enMissText, enWarnText, gradeOf, lateText, minOf, phaseAt, planOf, storeNeeds, toMin, withDry, withWeek } from "./dayplan-lib.ts";
 import { streaks } from "./streak-lib.js";   // D151
 import { goalRev } from "./morning-lib.ts";
-import { powerOf, weekAssign, weekCon, weekEnd, weekRev, weekSplit } from "./week-lib.js";   // D132 mục tiêu tuần
+import { monGoal, powerOf, weekAssign, weekCon, weekEnd, weekRev, weekSplit } from "./week-lib.js";   // D132 mục tiêu tuần
 
 const APP = "https://dohung712.github.io/baocao/v2/";
 const CH: Record<string, string> = { "TGDĐ": "TGD", "Topzone": "AAR" };
@@ -83,7 +83,7 @@ export async function dayPlanTick(cfg: Record<string, any>) {
     if (cfg.WEEK_GOAL !== false) for (const dept of Object.keys(CH)) {
       const ch = CH[dept], rv = store("store_revenue", ch), k = Number(split[dept]) || 0;
       const wr: any = rv ? weekRev({ actual: rv.rev.dt_qd, target: rv.rev.target, forecast: rv.rev.forecast }, rv.data_through, today, goal) : null;
-      const wc: any = weekCon(sc.filter((r) => r.branch === ch), conDay(ch), today, picks.find((x) => x.branch === ch)?.items || null);
+      const wc: any = weekCon(sc.filter((r) => r.branch === ch), conDay(ch), today, picks.find((x) => x.branch === ch)?.items || null, monGoal(cfg.STORE_GOAL, ym, ch));
       if (!wr && !wc) continue;
       const people = nv.filter((s) => s.dept === dept).map((s) => {
         const id = String(s.id), c: any = cardOf(id); if (!c?.target) return null;

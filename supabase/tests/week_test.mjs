@@ -1,5 +1,5 @@
 // D132 mốc thứ 2: node --experimental-strip-types --no-warnings supabase/tests/week_test.mjs
-import { needMon, weekEnd, weekRev, weekCon, powerOf, weekSplit, weekAssign } from "../functions/_shared/week-lib.js";
+import { monGoal, needMon, weekEnd, weekRev, weekCon, powerOf, weekSplit, weekAssign } from "../functions/_shared/week-lib.js";
 import { withWeek } from "../functions/_shared/dayplan-lib.ts";
 import { revImg, conImg, staffImg, weekImg } from "../functions/_shared/export-svg.ts";
 let n = 0; const bad = [];
@@ -22,6 +22,10 @@ const c = weekCon(rows, "2026-12-18", "2026-12-19");
 eq("7 môn cần 5, đang có 2", [c.total, c.want, c.now, c.miss], [7, 5, 2, 3]);
 eq("tool chọn môn dễ nhất", c.pick.map((x) => x.name), ["A", "B", "C", "D", "E"]);
 eq("cần bán tới hết chủ nhật: B 1,5 giữ, C 3 cái, D 4", [c.all[1].need, c.all[1].hold, c.all[2].need, c.all[3].need], [1.5, true, 3, 4]);
+const G = { months: { "2027-01": { pct: 111, mon: { TGD: 15, AAR: 8 } } } };
+eq("D176 số môn đặt riêng theo tháng", [monGoal(G, "2027-01", "TGD"), monGoal(G, "2027-01", "AAR"), monGoal(G, "2027-02", "TGD"), monGoal({}, "2027-01", "TGD"), monGoal({ months: { "2027-01": { mon: { TGD: 0 } } } }, "2027-01", "TGD")], [15, 8, null, null, null]);
+const R21 = Array.from({ length: 21 }, (_, i) => ({ name: "M" + i, type: "SỐ LƯỢNG", actual: i, target: 10 })), w21 = (g) => { const x = weekCon(R21, "2027-01-05", "2027-01-06", null, g); return [x.total, x.want, x.pick.length]; };
+eq("21 môn: chưa đặt cần 12, đặt 15 cần 15, đặt quá thì bằng tổng", [w21(null), w21(15), w21(40)], [[21, 12, 12], [21, 15, 15], [21, 21, 21]]);
 eq("quản lý đổi môn", weekCon(rows, "2026-12-18", "2026-12-19", ["F", "G", "không có"]).pick.map((x) => x.name), ["F", "G"]);
 
 // Sức bán + chia: min 115% × 310 ÷ 31 = 11,5/ngày

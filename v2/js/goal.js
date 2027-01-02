@@ -1,10 +1,11 @@
 // D75 🚩 Mục tiêu chung của siêu thị (cao hơn 100%), áp cho mọi NV × mọi môn thi đua + doanh thu.
 //   Giữ nguyên target và % theo BI; "Đạt" / điểm / sao / xếp hạng vẫn tính mốc 100%.
 //   Mức chung chỉ dùng để: đích cần bán, còn thiếu, cần/ngày, cảnh báo chậm và vòng cam kết.
-//   Cài đặt STORE_GOAL = { pct, rev, items: { "tên môn không dấu": pct }, months: { "2026-12": { pct, rev } } } — chưa lưu thì 120%.
+//   Cài đặt STORE_GOAL = { pct, rev, items: { "tên môn không dấu": pct }, months: { "2026-12": { pct, rev, mon: { TGD, AAR } } } } — chưa lưu thì 120%.
 //   D124 (19/12/2026): đích đặt riêng từng tháng — có trong months thì dùng, không có thì theo pct chung (vd 12/2026 = 115%, các tháng sau 130%).
 import { sb, S, setting, loadSettings, errMsg } from "./store.js";
 import { esc, fmt, modal, toast } from "./ui.js";
+import { monGoal } from "./week-lib.js";
 
 export const GOAL_DEFAULT = 120;
 const nk = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -23,6 +24,7 @@ export function minOf(id, ym = ymNow()) {
 }
 export const goalOf = (name) => { const c = goalCfg(); return clamp(c.items[nk(name)], c.pct); };
 export const revGoal = () => goalCfg().rev;
+export const monOf = (ch) => monGoal(setting("STORE_GOAL", {}), ymNow(), ch);   // D176 số môn phải đạt tháng này, chưa đặt thì null
 // Đích cần bán theo mục tiêu (target là số nguyên thì làm tròn lên)
 export function aim(target, goal) { const t = Number(target) || 0, v = (t * goal) / 100; return Number.isInteger(t) ? Math.ceil(v - 1e-9) : Math.round(v * 100) / 100; }
 export const gapTo = (actual, target, goal) => Math.max(0, aim(target, goal) - (Number(actual) || 0));
@@ -56,16 +58,17 @@ export async function editGoal() {
   const v = await modal(`<h3>🚩 Mục tiêu chung của siêu thị</h3><form>
     <div class="fields"><label>Tháng này ${ym.slice(5)}/${ym.slice(0, 4)} (%)<input name="pct" type="number" inputmode="numeric" min="100" max="300" step="1" required value="${c.pct}"></label>
     <label>Các tháng sau (%)<input name="base" type="number" inputmode="numeric" min="100" max="300" step="1" required value="${c.base}"></label>
-    <label>Doanh thu tháng này nếu khác (%)<input name="rev" type="number" inputmode="numeric" min="100" max="300" step="1" value="${c.rev === c.pct ? "" : c.rev}" placeholder="theo mức chung"></label></div>
+    <label>Doanh thu tháng này nếu khác (%)<input name="rev" type="number" inputmode="numeric" min="100" max="300" step="1" value="${c.rev === c.pct ? "" : c.rev}" placeholder="theo mức chung"></label>
+    ${[["TGD", "TGDĐ"], ["AAR", "Topzone"]].map(([k, n]) => `<label>${n}: số môn phải đạt tháng này<input name="mon${k}" type="number" inputmode="numeric" min="1" max="99" step="1" value="${monOf(k) ?? ""}" placeholder="nửa số môn + 1"></label>`).join("")}</div>
     <details class="goal-items"><summary>Đặt riêng cho từng môn (để trống = theo mức chung)</summary><div class="goal-list">${names.map(([k, n], i) => `<label><span>${esc(n)}</span><input name="g${i}" type="number" inputmode="numeric" min="100" max="300" step="1" value="${esc(c.items[k] ?? "")}" placeholder="—"></label>`).join("")}</div></details>
     <p class="small muted">Đặt 100% = tắt. % theo BI, điểm, sao, xếp hạng không đổi. Vòng cam kết mở từ bây giờ tính theo mục tiêu mới.</p></form>
     <div class="modal-actions"><button class="btn" data-v="cancel">Huỷ</button><button class="btn primary" data-v="submit">Lưu</button></div>`);
   if (!v) return false;
   const pct = clamp(v.pct, null), base = clamp(v.base, null), rev = clamp(v.rev, null);
   if (!pct || !base) { toast("Mục tiêu phải từ 100% đến 300%", 4000); return false; }
-  const items = {};
+  const items = {}, mon = Object.fromEntries(["TGD", "AAR"].map((k) => [k, Number(v["mon" + k]) || 0]).filter(([, n]) => n > 0));
   names.forEach(([k], i) => { const x = clamp(v["g" + i], null); if (x) items[k] = x; });
-  const { error } = await sb.from("settings").upsert({ key: "STORE_GOAL", value: { pct: base, rev: null, items, months: { ...c.months, [ym]: { pct, ...(rev ? { rev } : {}) } } }, updated_by: S.me.email, updated_at: new Date().toISOString() });
+  const { error } = await sb.from("settings").upsert({ key: "STORE_GOAL", value: { pct: base, rev: null, items, months: { ...c.months, [ym]: { pct, ...(rev ? { rev } : {}), ...(Object.keys(mon).length ? { mon } : {}) } } }, updated_by: S.me.email, updated_at: new Date().toISOString() });
   if (error) { toast(errMsg(error), 5000); return false; }
   await loadSettings();
   toast(`✅ Tháng này ${pct}%, các tháng sau ${base}%`, 3500);

@@ -1,5 +1,5 @@
 // D132 (19/12/2026) Mốc thứ 2: mỗi sáng thứ 2 mở BI phải đạt 2 mục tiêu (chủ quản chốt)
-//   1. Thi đua: số môn dự kiến từ 100% ≥ nửa số môn làm tròn lên + 1 (12 môn cần 7, 7 môn cần 5)
+//   1. Thi đua: số môn dự kiến từ 100% ≥ nửa số môn làm tròn lên + 1 (12 môn cần 7, 7 môn cần 5); D176: tháng nào chủ quản đặt số môn riêng thì theo số đó
 //   2. Doanh thu: dự kiến cả tháng (tính theo số đã bán tới hết chủ nhật) ≥ đích của tháng (12/2026: 115%, từ 2027: 130%)
 // Chỉ tính toán. File này có 2 bản GIỐNG HỆT nhau: v2/js/week-lib.js (trang web) và supabase/functions/_shared/week-lib.js (máy chủ).
 //   Sửa thì sửa cả 2, bài thử supabase/tests/week_test.mjs so hai bản.
@@ -11,6 +11,8 @@ const addD = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOS
 const median = (l) => { const s = [...l].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
 
 export const needMon = (n) => (n ? Math.min(n, Math.ceil(n / 2) + 1) : 0);
+// D176 số môn phải đạt chủ quản đặt cho 1 tháng: STORE_GOAL.months["2027-01"].mon = { TGD: 15, AAR: 8 }; chưa đặt thì null
+export const monGoal = (g, ym, ch) => { const x = num(g?.months?.[ym]?.mon?.[ch]); return x !== null && Number.isInteger(x) && x >= 1 && x <= 99 ? x : null; };
 // Chủ nhật của tuần này; tuần vắt qua tháng sau thì dừng ở ngày cuối tháng (BI tính lại từ đầu khi sang tháng)
 export function weekEnd(today) {
   const dow = new Date(today + "T00:00:00Z").getUTCDay(), sun = addD(today, dow ? 7 - dow : 0);
@@ -29,9 +31,9 @@ export function weekRev(rev, through, today, goal) {
   return { goal, end, days, left, to, gap, per: gap / days, pace, fc: ((f ?? (a * tot) / (d + off)) * 100) / t, next: ((a + pace * days) * tot * 100) / at / t, ok: gap <= 0 };
 }
 
-// rows = bảng thi đua 1 siêu thị { name, type, actual, target, forecast } · picks = tên môn quản lý đã chọn (null = tool tự chọn)
+// rows = bảng thi đua 1 siêu thị { name, type, actual, target, forecast } · picks = tên môn quản lý đã chọn (null = tool tự chọn) · goal = số môn phải đạt (monGoal, null = nửa số môn + 1)
 //   Mỗi môn: need = còn phải bán tới hết chủ nhật để sáng thứ 2 dự kiến ≥ 100% · per = mỗi ngày · hold = đang trên 100%, bán để khỏi rớt
-export function weekCon(rows, through, today, picks = null) {
+export function weekCon(rows, through, today, picks = null, goal = null) {
   const d = dayNo(through), l = (rows || []).filter((r) => num(r.target) > 0 && !STORE_TOTAL.test(String(r.name || "").normalize("NFC").trim()));
   if (!l.length || !d || String(through).slice(0, 7) !== today.slice(0, 7)) return null;
   const tot = daysIn(today), end = weekEnd(today), off = frac(l.map((r) => { const a = num(r.actual), f = num(r.forecast); return a > 0 && f > 20 ? (((a * 100) / num(r.target)) * tot) / f : -1; }), d);
@@ -40,7 +42,7 @@ export function weekCon(rows, through, today, picks = null) {
     const sl = r.type === "SỐ LƯỢNG", a = num(r.actual) || 0, t = num(r.target), raw = Math.max(0, (t * at) / tot - a), need = sl ? Math.ceil(raw - 1e-9) : raw;
     return { name: r.name, sl, actual: a, target: t, fc: num(r.forecast) ?? (((a * 100) / t) * tot) / (d + off), need, per: need / days, hard: raw / t };
   }).sort((x, y) => x.hard - y.hard || y.fc - x.fc);
-  const want = needMon(all.length), has = new Set(all.map((x) => x.name)), mine = (picks || []).filter((n) => has.has(n)), on = new Set(mine.length ? mine : all.slice(0, want).map((x) => x.name));
+  const want = goal ? Math.min(all.length, goal) : needMon(all.length), has = new Set(all.map((x) => x.name)), mine = (picks || []).filter((n) => has.has(n)), on = new Set(mine.length ? mine : all.slice(0, want).map((x) => x.name));
   for (const x of all) { x.on = on.has(x.name); x.hold = x.fc >= 100 && x.need > 0; }
   const now = all.filter((x) => x.fc >= 100).length;
   return { total: all.length, want, now, miss: Math.max(0, want - now), end, days, left, all, pick: all.filter((x) => x.on), auto: !mine.length, ok: all.filter((x) => !x.need).length >= want };

@@ -210,6 +210,7 @@ D111 · 🩺 Sức khoẻ AI · pages/ai.js, functions/_shared/common.ts
 D127 · Antigravity đọc ảnh BI + bản tin Gmail sáng · _shared/biside.ts, _shared/morning.ts
 D129 · Sức khỏe: giao diện số liệu mới · pages/health.js
 D130 · Thi đua dạng thanh + trang đầy đủ của 1 nhân viên · js/mon-bars.js, js/staff-full.js
+D176 · Số môn phải đạt đặt theo tháng · week-lib.js, goal.js
 D132 · Mốc thứ 2 + tự xuất 5 ảnh vào Dropbox · week-lib.js, v2/js/week.js
 D133 · Đọc ảnh BI nhanh hơn · biside.ts
 D134 · Nút Tải 5 ảnh ở Sức khỏe · pages/health.js, v2/js/day-pics.js
