@@ -152,7 +152,7 @@
 | `_rs_work` | function | 002310_media_day.sql:77 |
 | `_rt_block_start` | function | 001230_rs_gap_jobs.sql:108 |
 | `_rt_on` | function | 001440_pg_hours.sql:17 |
-| `_rt_save_templates` | function | 001310_jobs_ql.sql:17 |
+| `_rt_save_templates` | function | 002380_write_less.sql:187 |
 | `_rt_slot_at` | function | 001010_recurring.sql:71 |
 | `_rt_slot_hm` | function | 001010_recurring.sql:66 |
 | `_rt_span` | function | 001980_combo_jobs.sql:19 |
@@ -410,7 +410,7 @@
 | `rs_report` | function | 001150_info_ticker_rs.sql:59 |
 | `rs_shift` | function | 002310_media_day.sql:314 |
 | `rs_valid_time` | function | 001230_rs_gap_jobs.sql:10 |
-| `rt_generate` | function | 002340_price_job.sql:37 |
+| `rt_generate` | function | 002380_write_less.sql:5 |
 | `save_media` | function | 000840_report_todo_media.sql:26 |
 | `save_monthly_target` | function | 000720_report_items_from_contest.sql:75 |
 | `save_notify_items` | function | 000800_clean_zones_notify.sql:97 |

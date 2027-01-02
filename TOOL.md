@@ -283,3 +283,4 @@ D149 · Sửa lỗi nhân viên không thấy việc, không thấy việc trễ
 D178 · Truyền thông và live TikTok bắt buộc, ảnh sai không nộp được · rtask2.ts, race.ts
 D179 · 4 nút hay dùng đầu trang Việc hôm nay của NV · pages/emp.js, icons.js
 D180 · Mở tool nhanh hơn · index.html, pages/emp.js
+D181 · Giao việc chỉ ghi khi có thay đổi
