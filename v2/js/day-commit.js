@@ -5,7 +5,8 @@ import { sb, S, rpc, callFn, errMsg, staffById, visibleStaff, isManager } from "
 import { openCommitImage } from "./commit-image.js";   // D131
 import { tr } from "./bi-brief.js";
 import { minOf } from "./goal.js";
-import { num, pct, big, hm, ST } from "./hn.js";
+import { num, pct, big, hm, ST, dayWhy } from "./hn.js";
+import { dayGoal } from "./week-lib.js";
 
 const n1 = (v) => Math.round(Number(v) * 10) / 10;
 // 35,4 tr · 280k · môn tính theo cái: chỉ số
@@ -30,16 +31,14 @@ export function myDay(card, rows) {
   const r = (rows || []).find((x) => x.d === vnToday()) || null, s = card?.data?.staff, t = num(s?.revenue_target) ?? num(r?.target), a = num(s?.revenue_qd) ?? num(r?.sold) ?? 0;
   if (!t) return null;
   const el = num(card?.data?.days_elapsed) ?? (Number(String(card?.data_through || r?.through || "").slice(8)) || 0), tot = num(card?.data?.days_total) ?? new Date(Date.UTC(+vnToday().slice(0, 4), +vnToday().slice(5, 7), 0)).getUTCDate();
-  const min = num(r?.min_pct) ?? minOf(S.me.staff_id), fc = el ? (((a * 100) / t) * tot) / el : null, good = fc !== null && fc >= min, goal = num(r?.goal_pct) ?? (good ? min + 5 : min);
+  const min = minOf(S.me.staff_id), goal = min, fc = el ? (((a * 100) / t) * tot) / el : null, good = fc !== null && fc >= min, day = dayGoal({ a, t, el, tot }, goal);   // D177
   const left = Math.max(1, tot - el), to = (t * goal) / 100, gap = Math.max(0, to - a), pace = el ? a / el : null;
-  const need = num(r?.rev_need) ?? (good ? Math.max(gap / left, pace * 1.05) : gap / left);
-  return { wk: weekUp(r) ? r.wk : null, a, t, el, tot, left, min, goal, fc, good, to, gap, pace, need, through: card?.data_through || r?.through || null, st: a >= (t * min) / 100 ? "done" : fc === null ? "" : good ? "ok" : fc >= Math.min(100, min) ? "warn" : "bad" };
+  const need = (num(r?.goal_pct) === goal && !weekUp(r) ? num(r.rev_need) : null) ?? day.need;   // dòng đề xuất tính theo cách cũ (trước D177) thì tính lại
+  return { over: day.over, capped: day.capped, a, t, el, tot, left, min, goal, fc, good, to, gap, pace, need, through: card?.data_through || r?.through || null, st: a >= (t * min) / 100 ? "done" : fc === null ? "" : good ? "ok" : fc >= Math.min(100, min) ? "warn" : "bad" };
 }
 export function myNumber(x, off = false) {
   if (!x) return `<article class="hn-goal"><div class="hn-gh"><b>Doanh thu của bạn</b></div><p class="hn-none">Chưa có số BI của bạn tháng này. Quản lý úp thẻ nhân viên là số hiện ở đây.</p></article>`;
-  const [cls, l] = ST[x.st], label = x.st === "done" ? `Đã đạt min ${pct(x.min)}` : l, more = x.pace === null ? null : x.need - x.pace;
-  const sub = x.wk ? `Gồm phần siêu thị cần để kịp MỤC TIÊU sáng thứ 2. Theo mức min ${pct(x.min)} thì cần ${tr(x.wk.base)}` : x.good || x.st === "done" ? `Bạn đang vượt nhịp min ${pct(x.min)}, đẩy thêm 5% để về đích sớm hơn`
-    : more === null ? `Chia đều target tháng để đạt min ${pct(x.min)}` : `Đang bán ${tr(x.pace)}/ngày, cần thêm ${tr(Math.max(0, more))} mỗi ngày để đạt min ${pct(x.min)}`;
+  const [cls, l] = ST[x.st], label = x.st === "done" ? `Đã đạt min ${pct(x.min)}` : l, sub = dayWhy(x, x.goal, x.pace);
   return `<article class="hn-goal ${cls}"><div class="hn-gh"><b>Doanh thu của bạn</b>${label ? `<span class="hn-st ${cls}">${label}</span>` : ""}</div>
     <p class="hn-cap">${off ? "Hôm nay bạn nghỉ. Ngày đi làm cần bán" : "Hôm nay bạn cần bán"}</p><p class="hn-big">${big(x.need)}</p><p class="hn-sub">${sub}</p>
     <div class="hn-month"><div class="hn-bar" title="Vạch đậm: mức cần có tới hết ngày ${x.el}"><i style="width:${x.to ? Math.min(100, (x.a * 100) / x.to) : 0}%"></i><u style="left:${Math.min(100, (x.el * 100) / x.tot)}%"></u></div>
@@ -74,7 +73,7 @@ export function commitHtml(rows) {
     : `<div class="hn-n"><b>${val(v, sl)}</b></div>`}</div>`;
   return `<section class="hn-card dc"><div class="hn-h"><h2>Cam kết hôm nay</h2>${done ? `<span class="hn-st ok">Đã nhận ${hm(r.accepted_at)}</span>` : ""}</div>
     ${dueHtml(r, rows.state)}${prev}
-    ${row("", "Doanh thu", weekUp(r) ? `Phần chia để siêu thị kịp MỤC TIÊU sáng thứ 2, tính tới hết ${dm(r.wk.end)}` : `Đủ để về ${pct(r.goal_pct)} target`, rev, b.rev, false)}
+    ${row("", "Doanh thu", weekUp(r) ? `Phần chia để siêu thị kịp MỤC TIÊU sáng thứ 2, tính tới hết ${dm(r.wk.end)}` : `Mục tiêu ngày theo đích ${pct(r.goal_pct)}`, rev, b.rev, false)}
     ${b.items.map((it) => row(it.n, it.n, why(it), e.q[it.n] ?? Number(it.q), Number(it.q), it.sl)).join("")}
     ${open ? `<button type="button" class="btn primary block dc-go" data-dc="save" ${done && !up ? "disabled" : ""}>${done ? "Lưu mức mới" : up ? "Nhận mức cao hơn" : "Nhận cam kết"}</button>` : ""}
     <div class="hn-foot"><p class="hn-note">${open ? "Làm được hơn thì bấm +. " : ""}Số BI sáng mai tự chấm.</p>${done && !e.open ? `<button type="button" class="hn-link" data-dc="more">Tăng thêm</button>` : ""}</div>${done && !e.open ? `<button type="button" class="btn block dc-go" data-dc="img">Ảnh cam kết gửi LINE</button>` : ""}</section>`;

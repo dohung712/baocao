@@ -5,7 +5,7 @@
 //   D124 (19/12/2026): đích đặt riêng từng tháng — có trong months thì dùng, không có thì theo pct chung (vd 12/2026 = 115%, các tháng sau 130%).
 import { sb, S, setting, loadSettings, errMsg } from "./store.js";
 import { esc, fmt, modal, toast } from "./ui.js";
-import { monGoal } from "./week-lib.js";
+import { monGoal, revDay } from "./week-lib.js";
 
 export const GOAL_DEFAULT = 120;
 const nk = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -16,11 +16,10 @@ export function goalCfg(ym = ymNow()) {
   const base = clamp(g.pct, GOAL_DEFAULT), own = clamp(m.pct, null), pct = own ?? base;
   return { pct, rev: clamp(m.rev, own ?? clamp(g.rev, base)), base, months, items: g.items && typeof g.items === "object" ? g.items : {} };
 }
-// D124 mức MIN của từng NV (% target BI): QL chưa đặt thì 115%. STAFF_MIN = { "2026-12": { all: 115, "<mã NV>": 120 } }
-export const MIN_DEFAULT = 115;
+// D124 mức MIN của từng NV (% target BI): QL chưa đặt thì theo đích doanh thu của tháng đó (D177). STAFF_MIN = { "2026-12": { all: 115, "<mã NV>": 120 } }
 export function minOf(id, ym = ymNow()) {
   const m = (setting("STAFF_MIN", {}) || {})[ym] || {}, ok = (v) => { const x = Number(v); return v !== null && v !== undefined && v !== "" && x >= 50 && x <= 300 ? x : null; };
-  return ok(m[id]) ?? ok(m.all) ?? MIN_DEFAULT;
+  return ok(m[id]) ?? ok(m.all) ?? goalCfg(ym).rev;
 }
 export const goalOf = (name) => { const c = goalCfg(); return clamp(c.items[nk(name)], c.pct); };
 export const revGoal = () => goalCfg().rev;
@@ -40,12 +39,11 @@ export function goalNote() {
   return `<p class="goal-note">Mục tiêu chung của siêu thị: <b>${fmt(c.pct)}%</b>${c.rev !== c.pct ? ` · doanh thu <b>${fmt(c.rev)}%</b>` : ""}${own ? ` · ${own} môn đặt riêng` : ""}<span>Đạt 100% vẫn tính “Đạt” — bán thêm tới đích để bù cho môn / bạn chưa đạt.</span></p>`;
 }
 const money = (x) => fmt(x, x >= 100 ? 0 : 1);
-// Dòng mục tiêu dưới 1 khối doanh thu: p = { actual, target, left }
-export function goalRevLine(p) {
-  const g = revGoal();
+// Dòng mục tiêu dưới 1 khối doanh thu: p = { actual, target, el, tot, fcPct } · g = đích (% target), cần mỗi ngày tính ở week-lib.js dayGoal
+export function goalRevLine(p, g = revGoal()) {
   if (!p?.target || g <= 100) return "";
-  const gap = gapTo(p.actual, p.target, g);
-  return `<p class="goal-line">🚩 Đích <b>${fmt(g)}%</b> = ${money(aim(p.target, g))} tr · ${gap ? `còn ${money(gap)} · cần <b>${money(gap / Math.max(1, p.left || 1))} tr</b>/ngày` : "✅ đã về đích"}</p>`;
+  const gap = gapTo(p.actual, p.target, g), d = revDay(p, g);
+  return `<p class="goal-line">🚩 Đích <b>${fmt(g)}%</b> = ${money(aim(p.target, g))} tr · ${gap ? `còn ${money(gap)}` : "đã về đích"}${d ? ` · cần <b>${money(d.need)} tr</b>/ngày` : ""}</p>`;
 }
 
 // Chủ quản chỉnh mức chung / doanh thu / riêng từng môn

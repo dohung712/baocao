@@ -26,7 +26,7 @@ export async function morningMail(cfg: Record<string, any>, force = false) {
   const inM = (h: any) => h && String(h.data_through).slice(0, 7) === ym;   // ngày 1 đầu tháng: số hôm qua là của tháng trước, không dùng để tính đích tháng này
   const goal = goalRev(cfg.STORE_GOAL, ym);
   const stores = CH.map(([c, l]) => { const r = rev(c), k = con(c); return { name: l, need: inM(r) ? storeNeed(full.get(r.id)?.data, goal) : null, ...monNeed(k ? full.get(k.id)?.data?.programs : [], k?.data_through || yest, today) }; });
-  const low = lowStaff([...cards].filter(([, h]) => inM(h)).map(([id, h]) => ({ id, name: name.get(id), data: full.get(h.id)?.data })), cfg.STAFF_MIN, ym);
+  const low = lowStaff([...cards].filter(([, h]) => inM(h)).map(([id, h]) => ({ id, name: name.get(id), data: full.get(h.id)?.data })), cfg, ym);
   const jobs: any[] = await rest(`jobs?select=staff_id&status=in.(todo,missed)&info=eq.false&excused=eq.false&due_at=gte.${encodeURIComponent(yest + "T00:00:00+07:00")}&due_at=lt.${encodeURIComponent(today + "T00:00:00+07:00")}&limit=2000`);
   const cnt = new Map<string, number>(); for (const j of jobs) cnt.set(String(j.staff_id), (cnt.get(String(j.staff_id)) || 0) + 1);
   const m = mailOf({ today, through: yest, stores, low, missing, jobs: [...cnt].map(([id, n]) => ({ name: name.get(id) || id, n })).sort((a, b) => b.n - a.n) }, APP);

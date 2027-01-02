@@ -5,6 +5,7 @@ import { isAdmin } from "../roles.js";
 
 // go: { tab, sub, focus } = tab trong Quản lý · { page } = trang khác
 export const FEATURES = [
+  { c: "D177", t: "Mục tiêu ngày của siêu thị và từng nhân viên theo đích tháng: đang trên đích thì giữ mức thấp nhất mỗi ngày, dưới đích thì chia phần còn thiếu, tối đa 200% target ngày · cam kết sáng bằng đúng mục tiêu ngày", w: "Hôm nay, thẻ Hôm nay cần bán; Sức khỏe", k: "muc tieu ngay hom nay can ban cam ket doanh thu dich min", go: { tab: "settings" } },
   { c: "D176", t: "Đặt số môn thi đua phải đạt theo tháng cho từng siêu thị, cùng chỗ với đích % của tháng", w: "Sức khỏe, phần MỤC TIÊU; đổi số ở nút Mục tiêu siêu thị", k: "muc tieu so mon thi dua dich thang target", go: { tab: "settings" } },
   { c: "D175", t: "Tin tự động vào nhóm LINE: ảnh tổng kết ngày, tổng kết tuần, nhắc đăng ký bận, 5 ảnh sáng · bật tắt từng loại tin LINE và Telegram ở một chỗ", w: "Quản lý → Telegram & LINE", k: "line nhóm tự động tin nhắn telegram tắt bớt tổng kết ngày tuần ảnh sáng", go: { tab: "telegram" } },
   { c: "D165", t: "Doanh thu theo tháng: doanh thu và target từng tháng của TGDĐ 933 và Topzone 10341, biểu đồ so với target và so với năm trước · thêm tháng mới, sửa số ngay trong tool · chỉ quản lý xem được", w: "Sức khỏe, phần Doanh thu → Doanh thu theo tháng", k: "doanh thu tháng target năm cùng kỳ biểu đồ so sánh 933 10341", go: { page: "months" } },

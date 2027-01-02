@@ -53,7 +53,7 @@ async function album(token: string, chat: string, pics: (Uint8Array | string)[],
 // D151: danh sách bạn nào đang trống môn nào, gửi ngay sau album. Lỗi phần này không làm hỏng lượt gửi ảnh
 export async function streakText(cfg: Record<string, any>): Promise<string | null> {
   const raw = await rpc("_streak_data"); if (!raw?.cards?.length) return null;
-  return teleText(streaks(raw, (id: string, m: string) => minOf(cfg.STAFF_MIN, id, m)), raw.cards.map((c: any) => c.d).sort().at(-1));
+  return teleText(streaks(raw, (id: string, m: string) => minOf(cfg, id, m)), raw.cards.map((c: any) => c.d).sort().at(-1));
 }
 async function say(token: string, chat: string, text: string) {
   const j: any = await (await tgFetch(`https://api.telegram.org/bot${token}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: chat, text, parse_mode: "HTML", disable_notification: true }) })).json();

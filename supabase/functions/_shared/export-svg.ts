@@ -40,7 +40,7 @@ export function revImg(d: any) {
       const k = zone(r.fc, r.goal), f = ON[k], top = Math.max(r.goal * 1.2, Math.min(r.fc * 1.05, 220)), bw = W - PAD * 2 - 72, X = PAD + 36;
       o.push(R(PAD, y, W - PAD * 2, 400, C[k], 26), T(X, y + 54, s.name, 34, f, 700), T(W - X, y + 54, r.old ? "Tháng trước" : ZN[k], 28, f, 700, "end"));
       o.push(T(X, y + 94, r.old ? "Cả tháng đạt" : "Dự kiến cuối tháng", 24, f, 600), T(X - 4, y + 196, pct(r.fc), 106, f, 800));
-      if (!r.old) o.push(T(W - X, y + 94, "Hôm nay cần bán", 24, f, 600, "end"), T(W - X, y + 180, r.gap ? money(r.need) : "Đã đủ", 78, f, 800, "end"));
+      if (!r.old) o.push(T(W - X, y + 94, "Hôm nay cần bán", 24, f, 600, "end"), T(W - X, y + 180, money(r.need), 78, f, 800, "end"));
       o.push(`<rect x="${X}" y="${y + 250}" width="${bw}" height="18" rx="9" fill="#000000" fill-opacity="0.2"/>`, R(X, y + 250, (bw * Math.min(top, r.fc)) / top, 18, f, 9), R(X + (bw * r.goal) / top - 2, y + 241, 4, 36, f), T(X + (bw * r.goal) / top, y + 232, `Đích ${pct(r.goal)}`, 23, f, 700, "middle"));
       [["Đã bán", money(r.a)], ["Đích tháng", money(r.to)], ["Còn thiếu", r.gap ? money(r.gap) : "0"], ["Đang bán mỗi ngày", money(r.pace)]].forEach((q: any, i: any) => o.push(T(X + (bw / 4) * i, y + 322, q[0], 22, f, 600), T(X + (bw / 4) * i, y + 364, q[1], 36, f, 800)));
       y += 424;
@@ -88,7 +88,7 @@ export function staffImg(d: any) {
     rev.forEach((p: any, i: any) => {
       const k = zone(p.fc, p.min), yy = y + i * h;
       o.push(R(X, yy, W - PAD * 2 - 44, 1.5, C.line), T(X, yy + 41, i + 1, 23, C.muted, 700), T(X + 42, yy + 41, fit(p.name, 25, 250), 25, C.ink, 600), T(bx - 20, yy + 40, p.dept, 18, C.muted, 400, "end"), R(bx, yy + 20, w2, 24, "#e8ecf2", 4), R(bx, yy + 20, (w2 * Math.min(top, p.fc)) / top, 24, C[k], 4), R(bx + (w2 * p.min) / top - 1.5, yy + 13, 3, 38, C.ink));
-      o.push(T(bx + w2 + 96, yy + 42, pct(p.fc), 29, TX[k], 800, "end"), T(W - PAD - 160, yy + 41, p.need ? money(p.need) : "Đã đạt", 25, C.ink, 600, "end"), T(W - PAD - 22, yy + 41, p.total ? `${p.ok}/${p.total}` : "—", 27, C.ink, 700, "end"));
+      o.push(T(bx + w2 + 96, yy + 42, pct(p.fc), 29, TX[k], 800, "end"), T(W - PAD - 160, yy + 41, p.need ? money(p.need) : "—", 25, C.ink, 600, "end"), T(W - PAD - 22, yy + 41, p.total ? `${p.ok}/${p.total}` : "—", 27, C.ink, 700, "end"));
     });
     y += rev.length * h + 36; o.push(T(X, y, "Vạch đậm là mức min của từng bạn.", 20, C.muted));
     return [o, y];
@@ -103,7 +103,7 @@ export function weekImg(d: any) {
     for (const s of d.stores) {
       const r = s.wr, c = s.wc; o.push(T(PAD, y + 30, s.name, 34, C.ink, 800)); y += 50;
       if (c) tile(PAD, c.now >= c.want ? "g" : "r", [`Thi đua: môn dự kiến từ 100%`, `${c.now}/${c.want} môn`, c.now >= c.want ? "Đủ mốc, giữ đừng để rớt" : `Còn thiếu ${c.want - c.now} môn`, `Mốc ${c.want} trên tổng ${c.total} môn`]); else wait(PAD, "Chưa có số thi đua tháng này");
-      if (r) tile(px, r.fc >= r.goal ? "g" : r.fc >= 100 ? "y" : "r", [`Doanh thu: dự kiến cả tháng, mốc ${pct(r.goal)}`, pct(r.fc), r.ok ? "Đã đủ cho sáng thứ 2" : `Cần ${money(r.per)} mỗi ngày`, r.ok ? `Đang bán ${money(r.pace)} mỗi ngày` : `Cần ${money(r.per * r.left)} tới hết ${dm(r.end)}, đang bán ${money(r.pace)}/ngày`]); else wait(px, "Chưa có số doanh thu tháng này");
+      if (r) tile(px, r.fc >= r.goal ? "g" : r.fc >= 100 ? "y" : "r", [`Doanh thu: dự kiến cả tháng, mốc ${pct(r.goal)}`, pct(r.fc), r.ok ? "Đã đủ cho sáng thứ 2" : `Hôm nay cần ${money(s.rev.need)}`, r.ok ? `Hôm nay cần ${money(s.rev.need)}, đang bán ${money(r.pace)}/ngày` : `Mốc: ${money(r.gap)} tới hết ${dm(r.end)}, đang bán ${money(r.pace)}/ngày`]); else wait(px, "Chưa có số doanh thu tháng này");
       y += 260;
       if (c) {
         const l = c.pick.filter((m: any) => m.need > 0), h = 58; o.push(R(PAD, y, W - PAD * 2, 56 + Math.max(1, l.length) * h, "#ffffff", 20));

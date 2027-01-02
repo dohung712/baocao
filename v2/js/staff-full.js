@@ -6,6 +6,7 @@ import { sb, S, rpc, rankFilter, staffById, isManager, isHidden, setting } from 
 import { analyze } from "./staff-insight.js";
 import { person, rank } from "./lib-health.js";
 import { minOf } from "./goal.js";
+import { dayGoal } from "./week-lib.js";
 import { tr } from "./bi-brief.js";
 import { pct, num } from "./hn.js";
 import { slotText } from "./lib-shift.js";
@@ -45,7 +46,7 @@ function hero(x) {
   return `<article class="hs-st ${k}"><div class="hs-sh"><b>Doanh thu</b><span>${gap ? ZN[k] : "Đã đạt min"}</span></div>
     <p class="hs-cap">Dự kiến cuối tháng</p><p class="hs-big">${Math.round(x.fc)}<small>%</small></p>
     <div class="hs-goal" aria-hidden="true"><i style="width:${w(x.fc)}%"></i><u style="left:${w(min)}%"></u><em style="left:${w(min)}%">Min ${pct(min)}</em></div>
-    <div class="hs-need"><p>${gap ? `Cần <b>${tr(gap / x.left)}</b> mỗi ngày` : `Vượt min <b>${tr(x.a - to)}</b>`}</p><p>${x.el ? `Đang bán ${tr(x.a / x.el)}/ngày` : ""}</p></div>
+    <div class="hs-need"><p>Cần <b>${tr(dayGoal(x, min).need)}</b> mỗi ngày</p><p>${x.el ? `Đang bán ${tr(x.a / x.el)}/ngày` : ""}</p></div>
     <p class="hs-day">Cả tháng đã bán ${tr(x.a)} / min ${tr(to)}</p></article>`;
 }
 function tiles(x, D) {

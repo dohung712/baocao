@@ -3,16 +3,18 @@ import { planOf, gradeOf, minOf, storeNeeds, blocksOf, phaseAt, digestText, push
 let n = 0; const bad = [];
 const eq = (name, got, want) => { n++; if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(`${name}: ra ${JSON.stringify(got)}, đúng phải ${JSON.stringify(want)}`); };
 
-// Mức min: riêng từng người → chung tháng → 115
-eq("min riêng", minOf({ "2026-12": { all: 120, a: 110 } }, "a", "2026-12"), 110);
-eq("min chung", minOf({ "2026-12": { all: 120 } }, "b", "2026-12"), 120);
-eq("min mặc định", minOf({ "2026-12": { b: 999 } }, "b", "2026-12"), 115);
+// Mức min: riêng từng người → chung tháng → đích siêu thị của tháng (D177)
+eq("min riêng", minOf({ STAFF_MIN: { "2026-12": { all: 120, a: 110 } } }, "a", "2026-12"), 110);
+eq("min chung", minOf({ STAFF_MIN: { "2026-12": { all: 120 } } }, "b", "2026-12"), 120);
+const SG = { pct: 130, months: { "2026-12": { pct: 115 }, "2027-01": { pct: 111 } } };
+eq("min mặc định = đích tháng", ["2026-12", "2027-01", "2027-02"].map((m) => minOf({ STAFF_MIN: { "2026-12": { b: 999 } }, STORE_GOAL: SG }, "b", m)), [115, 111, 130]);
 
 // Đề xuất: dưới min → chia đều phần thiếu cho ngày còn lại · từ min trở lên → +5%
 const card = (sold, progs = []) => ({ through: "2026-12-18", el: 18, tot: 31, sold, target: 1000, progs });
 const low = planOf(card(400), 115), good = planOf(card(800), 115);
 eq("dưới min: (1150 − 400) / 13", [low.rev_need, low.goal_pct], [57.7, 115]);
-eq("đang tốt: nhịp 44,4 × 1,05", [good.rev_need, good.goal_pct], [46.7, 120]);
+eq("đang tốt: 1150 ÷ 31, không cộng 5%", [good.rev_need, good.goal_pct], [37.1, 115]);
+eq("thiếu quá nhiều: tối đa 200% target ngày", planOf(card(100), 115).rev_need, 64.6);
 eq("đầu tháng chưa có thẻ BI", planOf({ through: null, el: 0, tot: 31, sold: 0, target: 620, progs: [] }, 115).rev_need, 23);
 eq("không có target", planOf({ ...card(1), target: null }, 115), null);
 

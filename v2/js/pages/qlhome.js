@@ -1,11 +1,12 @@
 // D124 (19/12/2026) Trang Hôm nay của QL, làm lại theo 20/80 — thứ tự chủ quản chốt:
-//   1. Mỗi siêu thị hôm nay cần bán bao nhiêu để về đích (115% tháng 12/2026, các tháng sau 130%)
+//   1. Mỗi siêu thị hôm nay cần bán bao nhiêu (mục tiêu ngày, week-lib.js dayGoal)
 //   2. Môn thi đua: Giữ trên 100% · Kéo lên 100%   3. NV đang dưới mức min   4. Nhắc việc   5. Việc trong ngày
 // Số BI tải 1 lần dùng cho cả trang; có ảnh BI mới (kể cả từ máy khác) thì tự vẽ lại.
 import { esc, vnToday, addDays, dm, dow, shortName, toast, copyText } from "../ui.js";
 import { sb, S, callFn, errMsg, isManager, onChange, setting, staffById, visibleStaff } from "../store.js";
 import { loadBi } from "../bi.js";
 import { revGoal, minOf } from "../goal.js";
+import { dayGoal } from "../week-lib.js";
 import { briefParts, tr } from "../bi-brief.js";
 import { CHN, num, pct, hm, storePlan, storeCard, monRow, monOf, lateNote } from "../hn.js";
 import { loadTeamDay, teamLine } from "../day-commit.js";   // D126
@@ -32,8 +33,8 @@ export function staffGaps(bi, ym) {
   return (bi?.cards || []).filter((r) => r.staff_id && on.has(String(r.staff_id))).map((r) => {
     const s = r.data?.staff || {}, a = num(s.revenue_qd) || 0, t = num(s.revenue_target), el = num(r.data?.days_elapsed) ?? bi.days.el, tot = num(r.data?.days_total) ?? bi.days.tot;
     if (!t || !el || !tot) return null;
-    const min = minOf(r.staff_id, ym), fc = (((a * 100) / t) * tot) / el, need = Math.max(0, (t * min) / 100 - a) / Math.max(1, tot - el);
-    return { id: r.staff_id, name: staffById(r.staff_id)?.name || s.name || r.staff_id, dept: staffById(r.staff_id)?.dept || "", min, fc, need, pace: a / el, actual: a, target: t, left: tot - el, through: r.data_through, low: fc < min };
+    const min = minOf(r.staff_id, ym), fc = (((a * 100) / t) * tot) / el, need = dayGoal({ a, t, el, tot }, min).need;
+    return { id: r.staff_id, name: staffById(r.staff_id)?.name || s.name || r.staff_id, dept: staffById(r.staff_id)?.dept || "", min, fc, need, pace: a / el, actual: a, target: t, el, tot, left: tot - el, through: r.data_through, low: fc < min };
   }).filter(Boolean).sort((a, b) => a.fc / a.min - b.fc / b.min);
 }
 

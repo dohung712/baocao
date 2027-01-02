@@ -47,7 +47,7 @@ eq("ngày 1 tháng sau không tính số tháng trước", monNeed(P, "2026-12-3
 
 // NV dưới min
 const card = (id, sold) => ({ id, name: "NV " + id, data: { days_elapsed: 18, days_total: 31, staff: { revenue_qd: sold, revenue_target: 1000 } } });
-const low = lowStaff([card("a", 400), card("b", 800), card("c", 300)], { "2026-12": { c: 60 } }, "2026-12");
+const low = lowStaff([card("a", 400), card("b", 800), card("c", 300)], { STAFF_MIN: { "2026-12": { c: 60 } }, STORE_GOAL: G }, "2026-12");
 eq("dưới min, xa min nhất đứng đầu", low.map((x) => [x.name, x.min, r1(x.need)]), [["NV a", 115, 57.7], ["NV c", 60, 23.1]]);
 
 const m = mailOf({ today: "2026-12-19", through: "2026-12-18", stores: [{ name: "TGDĐ", need, ...M }, { name: "Topzone", need: null, giu: [], keo: [] }], low, jobs: [{ name: "<b>X", n: 2 }], missing: ["Thi đua Topzone"] }, "https://x/");

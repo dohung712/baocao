@@ -5,7 +5,7 @@ import { doneDay } from "./phone-lib.ts";   // D152 ảnh thi đua chụp giữa
 import { drive, driveReady } from "./drive.ts";
 import { minOf, daysIn } from "./dayplan-lib.ts";
 import { goalRev, MAIL_LATE } from "./morning-lib.ts";
-import { monGoal, weekCon, weekEnd, weekRev } from "./week-lib.js";
+import { dayGoal, monGoal, weekCon, weekEnd, weekRev } from "./week-lib.js";
 import { conImg, greviewImg, revImg, staffImg, weekImg } from "./export-svg.ts";
 
 const CH: [string, string][] = [["TGD", "TGDĐ"], ["AAR", "Topzone"]], DOW = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"], KIND = "xuat-anh";
@@ -53,21 +53,21 @@ export async function exportImages(cfg: Record<string, any>, force = false, only
   const stores = CH.map(([c, name]) => {
     const h = rev(c), k = con(c), v = h ? data.get(h.id)?.revenue || {} : {}, a = n(v.dt_qd), t = n(v.target), out: any = { name, rev: null, con: null, wr: null, wc: null };
     if (h && a !== null && t) {
-      const goal = goalRev(cfg.STORE_GOAL, h.data_through.slice(0, 7)), tot = daysIn(h.data_through), el = Number(h.data_through.slice(8)), to = (t * goal) / 100, gap = Math.max(0, to - a);
-      out.rev = { a, t, to, gap, need: gap / Math.max(1, tot - el), pace: a / el, fc: ((n(v.forecast) ?? (a * tot) / el) * 100) / t, goal, old: h.data_through.slice(0, 7) !== ym };
+      const goal = goalRev(cfg.STORE_GOAL, h.data_through.slice(0, 7)), tot = daysIn(h.data_through), el = Number(h.data_through.slice(8)), to = (t * goal) / 100, fc = ((n(v.forecast) ?? (a * tot) / el) * 100) / t, g: any = dayGoal({ a, t, el, tot, fc }, goal);   // D177
+      out.rev = { a, t, to, gap: g.gap, need: g.need, pace: a / el, fc, goal, old: h.data_through.slice(0, 7) !== ym };
       out.wr = weekRev({ actual: a, target: t, forecast: v.forecast }, h.data_through, today, goalRev(cfg.STORE_GOAL, ym));
     }
     if (k) {
       const rows = (data.get(k.id)?.programs || []).map((p: any) => ({ name: String(p.name || "").replace(/^\s*T\d{1,2}\s*[-–]\s*/i, "").trim(), type: p.unit === "SL" ? "SỐ LƯỢNG" : "DOANH THU", actual: n(p.actual) ?? 0, target: n(p.target) ?? 0, forecast: n(p.forecast) })).filter((p: any) => p.name && p.target >= 0.05);
-      const all: any = weekCon(rows, k.data_through, k.data_through, null), left = Math.max(1, daysIn(k.data_through) - Number(k.data_through.slice(8)));
+      const all: any = weekCon(rows, k.data_through, k.data_through, null, monGoal(cfg.STORE_GOAL, k.data_through.slice(0, 7), c)), left = Math.max(1, daysIn(k.data_through) - Number(k.data_through.slice(8)));
       if (all) out.con = { total: all.total, now: all.now, want: all.want, through: k.data_through, all: [...all.all].sort((p: any, q: any) => q.fc - p.fc).map((m: any) => ({ ...m, ...(m.actual >= m.target ? { day: "Đủ", hint: "đạt cả tháng" } : { day: amt((m.target - m.actual) / left, m.sl), hint: "cần mỗi ngày" }) })) };
       out.wc = weekCon(rows, k.data_through, today, picks.find((p) => p.branch === c)?.items || null, monGoal(cfg.STORE_GOAL, ym, c));
     }
     return out;
   });
   const people = staff.filter((s) => (s.dept === "TGDĐ" || s.dept === "Topzone") && cards.has(String(s.id))).map((s) => {
-    const h = cards.get(String(s.id)), d: any = data.get(h.id) || {}, a = n(d.staff?.revenue_qd) || 0, t = n(d.staff?.revenue_target), el = n(d.days_elapsed) || Number(h.data_through.slice(8)), tot = n(d.days_total) || daysIn(h.data_through), min = minOf(cfg.STAFF_MIN, s.id, h.data_through.slice(0, 7));
-    return { name: short(s.name), dept: s.dept, min, fc: t ? (((a * 100) / t) * tot) / el : null, need: t ? Math.max(0, (t * min) / 100 - a) / Math.max(1, tot - el) : 0, ...cardMon(d, h.data_through) };
+    const h = cards.get(String(s.id)), d: any = data.get(h.id) || {}, a = n(d.staff?.revenue_qd) || 0, t = n(d.staff?.revenue_target), el = n(d.days_elapsed) || Number(h.data_through.slice(8)), tot = n(d.days_total) || daysIn(h.data_through), min = minOf(cfg, s.id, h.data_through.slice(0, 7));
+    return { name: short(s.name), dept: s.dept, min, fc: t ? (((a * 100) / t) * tot) / el : null, need: dayGoal({ a, t, el, tot }, min)?.need || 0, ...cardMon(d, h.data_through) };
   });
   const oldCards = stale(staff);
   const D: any = { oldCards, date: today, dow: DOW[new Date(today + "T00:00:00Z").getUTCDay()], through: yest, missing, stores, people, revThrough: CH.map(([c]) => rev(c)?.data_through).filter(Boolean).sort()[0], end: stores.some((s) => s.wr || s.wc) ? end : null, left: Number(end.slice(8)) - Number(today.slice(8)) + 1 };

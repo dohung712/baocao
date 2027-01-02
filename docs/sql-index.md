@@ -435,7 +435,7 @@
 | `staff_board` | function | 001840_staff_board.sql:5 |
 | `staff_lock_set` | function | 002200_staff_lock.sql:113 |
 | `staff_overview` | function | 000900_report_month_staff_overview.sql:33 |
-| `staff_power_save` | function | 002040_week_goal.sql:39 |
+| `staff_power_save` | function | 002370_day_goal.sql:4 |
 | `staff_sheet` | function | 001840_staff_board.sql:36 |
 | `staff_total` | function | 000700_scoring.sql:120 |
 | `staff_unlock` | function | 002200_staff_lock.sql:145 |

@@ -1,7 +1,8 @@
 // D126 (19/12/2026) Cam kết hằng ngày + 3 tin mỗi ca — phần TÍNH TOÁN (không gọi mạng, kiểm thử riêng: supabase/tests/day_plan_test.mjs)
-// Quy tắc chủ quản chốt: đề xuất theo mức min; bạn đang chạy tốt (dự kiến ≥ min) thì + 5% để về đích sớm hơn · 2–3 môn · BI hôm sau tự chấm
+// Quy tắc chủ quản chốt: đề xuất = mục tiêu ngày theo mức min của bạn (D177, week-lib.js dayGoal; bỏ cộng 5%) · 2–3 môn · BI hôm sau tự chấm
 //   3 tin mỗi ngày: đầu ca, giữa ca, cuối ca · chỉ việc quá hạn báo riêng
-export const BOOST = 5, MIN_DEFAULT = 115, PULL_MIN = 70;
+import { dayGoal } from "./week-lib.js";
+export const PULL_MIN = 70;
 const num = (v: any) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 const dayNo = (d: any) => Number(String(d || "").slice(8, 10)) || 0;
 export const daysIn = (d: any) => new Date(Date.UTC(Number(String(d).slice(0, 4)), Number(String(d).slice(5, 7)), 0)).getUTCDate();
@@ -14,9 +15,15 @@ export const money = (v: any) => {
 };
 export const qtyTxt = (it: any) => (it.sl ? String(it.q) : money(it.q));
 
+// Đích doanh thu của tháng — cùng cách với v2/js/goal.js
+export function goalRev(g: any, ym: any) {
+  const c = (v: any, d: any) => { const x = num(v); return x !== null && x >= 100 && x <= 300 ? x : d; }, m = g?.months?.[ym] || {}, base = c(g?.pct, 120), own = c(m.pct, null);
+  return c(m.rev, own ?? c(g?.rev, base));
+}
+// Mức min của 1 NV: riêng từng người → mức chung của tháng → đích siêu thị của tháng (D177). cfg = cả bộ cài đặt
 export function minOf(cfg: any, id: any, ym: any) {
-  const m = (cfg || {})[ym] || {}, ok = (v: any) => { const x = num(v); return x !== null && x >= 50 && x <= 300 ? x : null; };
-  return ok(m[id]) ?? ok(m.all) ?? MIN_DEFAULT;
+  const m = (cfg?.STAFF_MIN || {})[ym] || {}, ok = (v: any) => { const x = num(v); return x !== null && x >= 50 && x <= 300 ? x : null; };
+  return ok(m[id]) ?? ok(m.all) ?? goalRev(cfg?.STORE_GOAL, ym);
 }
 
 // Môn siêu thị đang cần (Giữ trên 100% / Kéo lên 100%) — cùng cách chia với v2/js/lib-mon.js
@@ -34,9 +41,7 @@ export function storeNeeds(rows: any, through: any) {
 export function planOf(card: any, min: any, needs: any = new Map()) {
   const t = num(card?.target) || 0, a = num(card?.sold) || 0, el = num(card?.el) || 0, tot = num(card?.tot) || 0;
   if (!t || !tot) return null;
-  const left = Math.max(1, tot - el), fc = el ? (((a * 100) / t) * tot) / el : 0, good = el > 0 && fc >= min, goal = good ? min + BOOST : min;
-  let need = Math.max(0, (t * goal) / 100 - a) / left;
-  if (good) need = Math.max(need, (a / el) * (1 + BOOST / 100));   // đã vượt nhịp min → nhịp đang bán + 5%
+  const left = Math.max(1, tot - el), fc = el ? (((a * 100) / t) * tot) / el : 0, need = dayGoal({ a, t, el, tot }, min)!.need;
   const l = [];
   if (el) for (const x of card.progs || []) {
     const p = num(x.p), b = num(x.b); if (p === null || !b || b <= 0 || p >= 100) continue;
@@ -50,21 +55,21 @@ export function planOf(card: any, min: any, needs: any = new Map()) {
   l.sort((x, y) => Number(y.hit) - Number(x.hit) || ord[x.g] - ord[y.g] || y.f - x.f);
   const pick = l.filter((x) => x.hit).slice(0, 3);
   for (const x of l) if (pick.length < 2 && !pick.includes(x)) pick.push(x);
-  return { through: card.through || null, target: t, sold: a, min_pct: min, goal_pct: goal, fc: Math.round(fc * 10) / 10, rev_need: up(need),
+  return { through: card.through || null, target: t, sold: a, min_pct: min, goal_pct: min, fc: Math.round(fc * 10) / 10, rev_need: up(need),
     items: pick.map(({ n, q, sl, p, b, g }) => ({ n, q, sl, p, b, g })) };
 }
 
-// D132 cộng phần chia mốc thứ 2 vào đề xuất: số nào cao hơn thì lấy. w = { end, rev (phần chia hôm nay), power, items: [{ n, sl, q, p, b }] }
+// D132 thêm môn siêu thị cần cho mốc thứ 2 vào đề xuất (D177: doanh thu giữ đúng mục tiêu ngày, không cộng phần chia). w = { end, power, items: [{ n, sl, q, p, b }] }
 export function withWeek(plan: any, w: any) {
   if (!plan || !w) return plan;
-  const rev = up(w.rev || 0), moc: any[] = [];
+  const moc: any[] = [];
   for (const x of w.items || []) {
     if (!x.b || (!x.sl && x.q < 0.05)) continue;
     const old = plan.items.find((i: any) => i.n === x.n);
     moc.push({ n: x.n, q: Math.max(old?.q || 0, up(x.q, x.sl)), sl: !!x.sl, p: x.p ?? null, b: x.b, g: "moc" });
   }
   const items = [...moc, ...plan.items.filter((i: any) => !moc.some((x) => x.n === i.n))].slice(0, Math.max(4, moc.length));
-  return { ...plan, rev_need: Math.max(plan.rev_need, rev), items, wk: { end: w.end, rev, base: plan.rev_need, power: Math.round((w.power || 0) * 10) / 10 } };
+  return { ...plan, items, wk: { end: w.end, power: Math.round((w.power || 0) * 10) / 10 } };
 }
 
 // D151 (24/12/2026, chủ quản chốt) ưu tiên môn chưa ra số lâu nhất (streak-lib.js: từ 3 ngày làm việc). Số đề xuất = mức min chia đều mỗi ngày.

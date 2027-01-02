@@ -1,6 +1,7 @@
 // 10/12/2026 📸 Agent Số liệu trực tiếp — BẢN TIN NHANH từ số BI (ảnh QL úp trong ngày).
 // Chỉ tính toán từ kết quả loadBi(): KHÔNG gọi AI (không tốn lượt Gemini miễn phí), KHÔNG dùng giao diện → chạy được trong node để kiểm thử.
 // Mọi số tiền của BI tính bằng TRIỆU đồng (895 = 895 triệu, 2929 = 2,93 tỷ).
+import { revDay } from "./week-lib.js";
 const num = (v) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 const dm = (d) => (d ? `${String(d).slice(8, 10)}/${String(d).slice(5, 7)}` : "");
 const vn = (ms) => new Date(ms + 7 * 36e5).toISOString();   // giờ Việt Nam (đọc bằng .slice, không dùng múi giờ máy)
@@ -74,10 +75,10 @@ export function briefParts(bi, now = Date.now(), opt = {}) {
     const through = bi.through ? ` (tới hết ${dm(bi.through)}${T.el && T.tot ? `, ngày ${T.el}/${T.tot}` : ""})` : "";
     lines.push(`💰 Lũy kế tháng${through}: ${tr(T.actual)}${T.target ? ` / ${tr(T.target)} = ${pc(T.pct)}` : ""}${T.fcPct !== null && T.fcPct !== undefined ? ` · dự kiến ${pc(T.fcPct)}` : ""}`);
     if (T.target && T.gap) {
-      const aim = (T.target * goal) / 100, need = Math.max(0, aim - T.actual), per = T.left ? need / T.left : need;
+      const aim = (T.target * goal) / 100, need = Math.max(0, aim - T.actual), per = revDay(T, goal)?.need ?? 0;   // D177
       const pace = T.pace !== null && T.pace !== undefined ? ` · đang bán ${tr(T.pace)}/ngày` : "";
-      const days = T.left ? ` (còn ${T.left} ngày)` : "", up = goal !== 100 && need > 0;   // D162: có đích riêng thì chỉ nói còn thiếu và cần / ngày theo đích
-      lines.push(up ? `   Để về ${goal}%: còn thiếu ${tr(need)} → cần ${tr(per)}/ngày${days}${pace}` : `   Còn thiếu ${tr(T.gap)} → cần ${tr(T.perDay)}/ngày${days}${pace}`);
+      const days = T.left ? ` (còn ${T.left} ngày)` : "", up = goal !== 100;   // D162: có đích riêng thì chỉ nói còn thiếu và cần / ngày theo đích
+      lines.push(up ? `   Để về ${goal}%: ${need ? `còn thiếu ${tr(need)}` : "đã đủ cả tháng"} → cần ${tr(per)}/ngày${days}${pace}` : `   Còn thiếu ${tr(T.gap)} → cần ${tr(T.perDay)}/ngày${days}${pace}`);
     } else if (T.target) lines.push(`   ✅ Đã đạt chỉ tiêu tháng`);
     // thứ tự cố định TGDĐ → Topzone (không phụ thuộc ảnh nào vừa đọc xong)
     const order = ["TGD", "AAR", ...Object.keys(bi.rev || {}).filter((c) => c !== "TGD" && c !== "AAR")];

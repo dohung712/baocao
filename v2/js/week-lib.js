@@ -48,6 +48,23 @@ export function weekCon(rows, through, today, picks = null, goal = null) {
   return { total: all.length, want, now, miss: Math.max(0, want - now), end, days, left, all, pick: all.filter((x) => x.on), auto: !mine.length, ok: all.filter((x) => !x.need).length >= want };
 }
 
+// D177 (02/01/2027, chủ quản chốt) MỤC TIÊU NGÀY, dùng chung cho siêu thị và từng nhân viên. goal = đích tháng (% target)
+//   Dự kiến từ đích trở lên → mức thấp nhất = target × đích ÷ số ngày của tháng (đã về đích vẫn giữ mức này, không giảm)
+//   Dự kiến dưới đích → (target × đích − đã bán) ÷ số ngày còn lại, tối đa 200% target ngày
+//   p = { a đã bán, t target, el số ngày đã có số, tot số ngày của tháng, fc % dự kiến (không có thì tự tính) }
+export const DAY_MAX = 200;
+export function dayGoal(p, goal) {
+  const t = num(p?.t) || 0, tot = num(p?.tot) || 0, a = num(p?.a) || 0, el = num(p?.el) || 0; if (!t || !tot) return null;
+  const floor = (t * goal) / 100 / tot, cap = Math.max(floor, (t * DAY_MAX) / 100 / tot), gap = Math.max(0, (t * goal) / 100 - a), fc = num(p.fc) ?? (el ? (((a * 100) / t) * tot) / el : null);
+  const over = fc !== null && fc >= goal, raw = gap / Math.max(1, tot - el);
+  return { need: over ? floor : Math.min(cap, Math.max(floor, raw)), floor, cap, gap, over, capped: !over && raw > cap + 1e-9 };
+}
+// Khối doanh thu đã đọc từ BI { actual, target, el, tot, fcPct, parts }: cả siêu thị (parts) = cộng mục tiêu ngày của từng siêu thị
+export function revDay(p, goal) {
+  const g = dayGoal({ a: p?.actual, t: p?.target, el: p?.el, tot: p?.tot, fc: p?.fcPct }, goal), l = (p?.parts || []).map((x) => revDay(x, goal));
+  return g && l.length && l.every(Boolean) ? { ...g, need: l.reduce((s, x) => s + x.need, 0), capped: l.some((x) => x.capped) } : g;
+}
+
 // Sức bán 1 ngày của 1 bạn (triệu): nhịp đang bán, không dưới mức min; bạn tự chỉnh thì lấy số đã chỉnh, cũng không dưới min
 export function powerOf(p, min, own = null) {
   const t = num(p?.t) || 0, tot = num(p?.tot) || 0; if (!t || !tot) return null;

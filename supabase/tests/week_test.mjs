@@ -1,5 +1,5 @@
 // D132 mốc thứ 2: node --experimental-strip-types --no-warnings supabase/tests/week_test.mjs
-import { monGoal, needMon, weekEnd, weekRev, weekCon, powerOf, weekSplit, weekAssign } from "../functions/_shared/week-lib.js";
+import { dayGoal, revDay, monGoal, needMon, weekEnd, weekRev, weekCon, powerOf, weekSplit, weekAssign } from "../functions/_shared/week-lib.js";
 import { withWeek } from "../functions/_shared/dayplan-lib.ts";
 import { revImg, conImg, staffImg, weekImg } from "../functions/_shared/export-svg.ts";
 let n = 0; const bad = [];
@@ -41,8 +41,19 @@ eq("giao 1 cái cho 1 người", [...weekAssign([{ name: "s", sl: true, need: 0.
 
 // Cộng vào cam kết: lấy số cao hơn
 const plan = { rev_need: 30, items: [{ n: "A", q: 5, b: 100, g: "keo" }, { n: "Z", q: 1, b: 10, g: "giu" }] }, p1 = withWeek(plan, { end: "2026-12-20", rev: 41.23, power: 12, items: [{ n: "A", q: 3, sl: false, p: 50, b: 100 }, { n: "C", q: 2, sl: true, p: 10, b: 9 }] });
-eq("lấy số cao hơn", [p1.rev_need, p1.wk.base, p1.items.map((x) => [x.n, x.q])], [41.3, 30, [["A", 5], ["C", 2], ["Z", 1]]]);
-eq("phần chia thấp hơn thì giữ min", withWeek(plan, { end: "x", rev: 10, items: [] }).rev_need, 30);
+eq("D177: thêm môn, doanh thu giữ nguyên", [p1.rev_need, p1.wk.rev, p1.items.map((x) => [x.n, x.q])], [30, undefined, [["A", 5], ["C", 2], ["Z", 1]]]);
+eq("không có môn thì giữ nguyên", withWeek(plan, { end: "x", items: [] }).rev_need, 30);
+// D177 mục tiêu ngày: target 3100, 31 ngày, đích 111% → thấp nhất 111/ngày, tối đa 200/ngày
+const dg = (a, el, fc) => { const g = dayGoal({ a, t: 3100, el, tot: 31, fc }, 111); return [r1(g.need), g.over, g.capped]; };
+eq("trên đích: giữ 111/ngày", dg(1500, 10), [111, true, false]);
+eq("đã về đích cả tháng: vẫn 111/ngày", dg(3500, 20), [111, true, false]);
+eq("dưới đích: (3441 − 1000) ÷ 21", dg(1000, 10), [116.2, false, false]);
+eq("dưới đích nhiều: tối đa 200/ngày", dg(300, 20), [200, false, true]);
+eq("lấy dự kiến của BI khi có", [dg(1112, 10, 112), dg(1112, 10, 110)], [[111, true, false], [111, false, false]]);
+eq("ngày đầu tháng chưa có số", dg(0, 0), [111, false, false]);
+eq("chưa có target", dayGoal({ a: 1, t: 0, el: 1, tot: 31 }, 111), null);
+{ const P = (actual) => ({ actual, target: 3100, el: 10, tot: 31, fcPct: (actual * 310) / 3100 }), x = P(1500), y = P(1000);
+  eq("cả siêu thị = cộng 2 siêu thị", r1(revDay({ actual: 2500, target: 6200, el: 10, tot: 31, fcPct: 125, parts: [x, y] }, 111).need), 227.2); }
 eq("không có mốc thì như cũ", withWeek(plan, undefined), plan);
 
 // Ảnh: dựng được cả khi thiếu số

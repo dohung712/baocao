@@ -18,6 +18,7 @@ import { openShiftFix, pendingFix, weekStrip } from "../shift-fix.js";   // D76
 import { openStaffInsight } from "../staff-insight.js";
 import { commitCard } from "../commit-card.js";
 import { goalOf, revGoal, gapTo, aim, goalNote, goalRevLine } from "../goal.js";   // D75
+import { revDay } from "../week-lib.js";
 
 const APPS = [
   ["report", "📝", "Báo cáo ngày"], ["cv:clean", "🧹", "Đăng ký vệ sinh"], ["cv:flyer", "📄", "Tờ rơi"], ["cv:mtk", "📣", "Truyền thông"],
@@ -156,7 +157,7 @@ function revHtml() {
   const mini = (label, p) => p ? `<div class="td-mini"><small>${label}</small><b>${money(p.actual)}<span class="muted"> / ${money(p.target)}</span></b>
     <div class="bar ${revCls(p.fcPct ?? 0)}"><i style="width:${Math.min(100, p.pct ?? 0)}%"></i></div>
     <span class="tiny">Dự kiến <b class="${(p.fcPct ?? 0) >= 100 ? "pos" : "neg"}">${pctTxt(p.fcPct)}</b></span>
-    ${revGoal() > 100 && p.target ? "" : `<span class="tiny">${p.gap ? `Thiếu <b>${money(p.gap)}</b> · cần <b class="star">${money(p.perDay)}</b>/ngày` : "✅ Đã đạt target"}</span>`}${revGoal() > 100 && p.target ? `<span class="tiny">🚩 Đích ${revGoal()}%: cần <b class="star">${money(gapTo(p.actual, p.target, revGoal()) / Math.max(1, p.left || 1))}</b>/ngày</span>` : ""}</div>` : "";
+    ${revGoal() > 100 && p.target ? "" : `<span class="tiny">${p.gap ? `Thiếu <b>${money(p.gap)}</b> · cần <b class="star">${money(p.perDay)}</b>/ngày` : "✅ Đã đạt target"}</span>`}${revGoal() > 100 && p.target ? `<span class="tiny">🚩 Đích ${revGoal()}%: cần <b class="star">${money(revDay(p, revGoal())?.need || 0)}</b>/ngày</span>` : ""}</div>` : "";
   return `${secH(2, "td-rev", "💰", "Doanh thu siêu thị", more)}${dayHtml(BI)}
     <div class="card td-revbig">
       <div class="row" style="justify-content:space-between;align-items:baseline"><small class="muted">Toàn siêu thị · DT quy đổi (triệu)</small><span class="tiny muted">số tới hết ${BI.through ? dm(BI.through) : "?"} · ngày ${BI.days.el ?? "?"}/${BI.days.tot ?? "?"}</span></div>

@@ -7,6 +7,7 @@ import { sb, rpc, callFn, errMsg } from "./store.js";
 import { compress } from "./photos.js";
 import { summaryCells } from "./staff-insight.js";
 import { goalRevLine, revGoal, minOf } from "./goal.js";   // D75
+import { revDay } from "./week-lib.js";
 import { bars } from "./so-lieu.js";   // D163
 import { ocrNums, verifyPending } from "./bi-ocr.js";
 
@@ -69,7 +70,7 @@ export async function loadBi(asOf = null, recent = 0) {   // recent: chỉ lấy
   if (chs.length) {
     const a = chs.reduce((s, x) => s + x.actual, 0), t = chs.every((x) => x.target) ? chs.reduce((s, x) => s + x.target, 0) : null;
     const fc = chs.every((x) => x.fc !== null) ? chs.reduce((s, x) => s + x.fc, 0) : null;
-    total = plan(a, t, chs[0].el, chs[0].tot, fc);
+    total = { ...plan(a, t, chs[0].el, chs[0].tot, fc), parts: chs };
   }
   const days = chs[0] ? { el: chs[0].el, tot: chs[0].tot, left: chs[0].left } : (() => { const c = calDays(); return { el: c.el, tot: c.tot, left: c.tot - c.el }; })();
   const isLive = (r) => doneDay(r.data_through, r.captured_at) !== r.data_through;
@@ -166,12 +167,12 @@ export function biStaffHtml(bi, nameOf) {
     return { r, s, p: plan(n(s.revenue_qd) || 0, n(s.revenue_target), el, tot), name: (r.staff_id && nameOf(r.staff_id)) || s.name || "?", c: summaryCells(r) };
   }).sort((a, b) => (b.p.fcPct ?? -1) - (a.p.fcPct ?? -1));
   // D163: thanh dự kiến theo mức min của từng bạn, giống phần Xếp hạng ở Sức khỏe; cột đầy đủ nằm trong mục mở thêm
-  const need = (x) => (x.p.target ? Math.max(0, (x.p.target * x.m) / 100 - x.p.actual) : null), day = (x) => { const g = need(x); return g === null || !g ? g : x.p.left ? g / x.p.left : g; };
+  const need = (x) => (x.p.target ? Math.max(0, (x.p.target * x.m) / 100 - x.p.actual) : null), day = (x) => revDay(x.p, x.m)?.need ?? null;   // D177
   rows.forEach((x) => { x.m = x.r.staff_id ? minOf(x.r.staff_id) : revGoal(); });
   const zn = (x) => (x.p.fcPct === null ? "" : x.p.fcPct >= x.m ? "g" : x.p.fcPct >= 100 ? "y" : "r"), top = Math.max(140, Math.min(220, Math.max(...rows.map((x) => x.p.fcPct || 0))));
   const tag = (r) => `${r.staff_id ? "" : ' · <span class="neg">chưa khớp mã</span>'}${r.data?._check?.hold ? ' · <span class="neg">số nghi sai, chờ QL xem</span>' : ""}`;
   return `<div class="hl-col sl-top"><div class="hs-th"><h3>Nhân viên theo BI</h3><span>${rows.length} bạn, cập nhật ${upd(bi.cardAt) || "—"}. Bấm tên xem phân tích</span></div>
-    ${bars(rows.map((x, i) => ({ pos: i + 1, name: x.name, sub: esc(x.s.dept || "") + tag(x.r), k: zn(x), w: ((x.p.fcPct || 0) * 100) / top, mark: (x.m * 100) / top, pc: x.p.fcPct === null ? "—" : `${Math.round(x.p.fcPct)}%`, nd: day(x) === null ? "—" : day(x) ? `${money(day(x))} tr` : "Đã đạt", md: x.s.contest_total ? `${x.s.contest_passed ?? 0}/${x.s.contest_total} môn` : "—", attr: x.r.staff_id ? `data-insight="${esc(x.r.staff_id)}"` : "" })), ["Dự kiến cuối tháng", "Dự kiến", "Cần/ngày", "Môn đạt"])}
+    ${bars(rows.map((x, i) => ({ pos: i + 1, name: x.name, sub: esc(x.s.dept || "") + tag(x.r), k: zn(x), w: ((x.p.fcPct || 0) * 100) / top, mark: (x.m * 100) / top, pc: x.p.fcPct === null ? "—" : `${Math.round(x.p.fcPct)}%`, nd: day(x) === null ? "—" : `${money(day(x))} tr`, md: x.s.contest_total ? `${x.s.contest_passed ?? 0}/${x.s.contest_total} môn` : "—", attr: x.r.staff_id ? `data-insight="${esc(x.r.staff_id)}"` : "" })), ["Dự kiến cuối tháng", "Dự kiến", "Cần/ngày", "Môn đạt"])}
     <p class="hn-note">Vạch đậm: mức min của từng bạn. Xanh từ mức min, vàng từ 100%, đỏ dưới 100%.</p>
     <details class="hn-det" data-k="staff"><summary>Bảng đầy đủ từng cột</summary><div class="tbl-wrap"><table><thead><tr><th>#</th><th>Nhân viên</th><th class="num">DT QĐ</th><th class="num">MT</th><th>% dự kiến</th><th class="num">Thiếu tới min</th><th class="num">Cần/ngày</th><th>Đang tập trung</th><th class="num">Trả chậm</th><th class="num">Thi đua / TB</th><th class="num">So T. trước</th><th class="num">Bill</th><th class="num">Bán kèm</th><th class="num">Thi đua đạt</th><th class="num">Hạng nhóm</th></tr></thead><tbody>
     ${rows.map((x, i) => { const { r, s, p, name, c } = x; return `<tr class="click" ${r.staff_id ? `data-insight="${esc(r.staff_id)}"` : ""}><td class="muted">${i + 1}</td><td><b>${esc(name)}</b><div class="tiny muted">${esc(r.staff_id || s.code || "")}${s.dept ? " · " + esc(s.dept) : ""}${tag(r)}</div></td>
@@ -293,7 +294,7 @@ export async function myBiHtml(staffId) {
     <div class="row" style="gap:6px;flex-wrap:nowrap"><div class="bar ${barCls(p.fcPct ?? 0)}" style="flex:1"><i style="width:${Math.min(100, p.pct ?? 0)}%"></i></div><b class="small">${pctTxt(p.pct)}</b></div>
     <div class="bi-kv"><span><small>Dự kiến</small><b class="${(p.fcPct ?? 0) >= 100 ? "pos" : "neg"}">${pctTxt(p.fcPct)}</b></span>
       ${need100(p)}
-      <span><small>Thi đua đạt</small><b>${s.contest_total ? `${s.contest_passed ?? 0}/${s.contest_total}` : "—"}</b></span></div>${goalRevLine(p)}
+      <span><small>Thi đua đạt</small><b>${s.contest_total ? `${s.contest_passed ?? 0}/${s.contest_total}` : "—"}</b></span></div>${goalRevLine(p, minOf(staffId))}
     <button class="btn small" type="button" data-insight="${esc(staffId)}" style="align-self:flex-start">Xem phân tích</button>
     ${zero.length ? `<p class="small" style="margin:8px 0 0">⚠️ Chưa bán (0%): ${zero.map((x) => `<span class="pill bad">${esc(x.name)}</span>`).join(" ")}</p>` : ""}
     ${weak.length ? `<p class="small" style="margin:8px 0 0">Cần đẩy: ${weak.map((x) => `<span class="pill ${x.pct < 50 ? "bad" : "warn"}">${esc(x.name)} ${fmt(x.pct, 0)}%</span>`).join(" ")}</p>` : ""}

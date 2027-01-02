@@ -22,6 +22,12 @@ begin
   perform pg_temp.as_user('wk2@x.vn');
   perform pg_temp.fails('select public.staff_power_save(''wk2'', 50)', '%Chưa có target%');
   perform pg_temp.as_user('wkq@x.vn');
+  -- D177: chưa đặt mức min thì sàn = đích siêu thị của tháng
+  update public.settings set value = '{}'::jsonb where key = 'STAFF_MIN';
+  insert into public.settings(key, value) values ('STORE_GOAL', jsonb_build_object('pct', 130, 'rev', null, 'months', jsonb_build_object(to_char(public.vn_today(), 'YYYY-MM'), '{"pct": 105}'::jsonb))) on conflict (key) do update set value = excluded.value;
+  fl := 600 * 1.05 / extract(day from (date_trunc('month', public.vn_today()) + interval '1 month - 1 day'));
+  r := public.staff_power_save('wk1', fl); perform pg_temp.ok(abs((r ->> 'floor')::numeric - fl) < 0.01, 'sàn theo đích tháng');
+  perform pg_temp.fails(format('select public.staff_power_save(''wk1'', %s)', fl - 1), '%Không thấp hơn mức min%');
   r := public.staff_power_save('wk1', null); perform pg_temp.ok((select power is null from public.staff_power where staff_id = 'wk1'), 'QL trả về tự động');
   r := public.week_pick_save('TGD', w, '["A","B",""]'); perform pg_temp.ok(r -> 'items' = '["A", "B"]'::jsonb, 'lưu môn ' || r::text);
   r := public.week_pick_save('TGD', w, '[]'); perform pg_temp.ok((select items = '[]'::jsonb from public.week_picks where branch = 'TGD' and week_end = w), 'về tool chọn');

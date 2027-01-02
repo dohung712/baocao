@@ -7,8 +7,7 @@ import { doneDay } from "./phone-lib.ts";
 import type { PushData } from "./webpush.ts";
 import { blocksOf, daysIn, digestText, enMissText, enWarnText, gradeOf, lateText, minOf, phaseAt, planOf, storeNeeds, toMin, withDry, withWeek } from "./dayplan-lib.ts";
 import { streaks } from "./streak-lib.js";   // D151
-import { goalRev } from "./morning-lib.ts";
-import { monGoal, powerOf, weekAssign, weekCon, weekEnd, weekRev, weekSplit } from "./week-lib.js";   // D132 mục tiêu tuần
+import { monGoal, powerOf, weekAssign, weekCon, weekEnd, weekSplit } from "./week-lib.js";   // D132 mục tiêu tuần
 
 const APP = "https://dohung712.github.io/baocao/v2/";
 const CH: Record<string, string> = { "TGDĐ": "TGD", "Topzone": "AAR" };
@@ -35,7 +34,7 @@ export async function dayPlanTick(cfg: Record<string, any>) {
   const conDay = (ch: string) => { const h = store("store_contest", ch); return h ? doneDay(h.data_through, h.captured_at) : null; };   // D152: ảnh giữa ngày → hôm nay vẫn còn bán
   // có số siêu thị mới, quản lý đổi môn hoặc bạn đổi sức bán sau lần tính trước → tính lại cho bạn chưa nhận
   const stamp = Math.max(0, ...[...picks, ...powers].map((x) => Date.parse(x.updated_at)), ...["TGD", "AAR"].flatMap((c) => [store("store_revenue", c), store("store_contest", c)]).filter(Boolean).map((x) => Date.parse(x.processed_at)));
-  const stale = (r: any) => !!r && !r.accepted_at && Date.parse(r.updated_at) < stamp;
+  const stale = (r: any) => !!r && !r.accepted_at && (Date.parse(r.updated_at) < stamp || Number(r.goal_pct) !== minOf(cfg, String(r.staff_id), ym));   // D177: đổi đích hay mức min thì bạn chưa nhận cũng tính lại
   for (const h of heads) h.month = String(h.month || "").slice(0, 7);   // có thẻ ghi "2026-12-01" → trước đây bị bỏ qua, bạn đó không có đề xuất
   const ok = heads.filter((h) => h.hold !== true && h.data_through), nv = staff.filter((s) => CH[s.dept]);
   const off = new Set(shifts.filter((s) => s.d === today && !s.slots?.length && !s.ranges?.length).map((s) => String(s.staff_id)));
@@ -62,7 +61,7 @@ export async function dayPlanTick(cfg: Record<string, any>) {
     todo.length ? rpc("_streak_data").catch((e) => { console.error("chuỗi 7 ngày:", (e as Error).message); return null; }) : null,   // D151: lỗi thì vẫn đề xuất như cũ
   ]);
   const sc = sc0.filter((r, i) => sc0.findIndex((x) => x.branch === r.branch && x.name === r.name) === i);   // 2 lượt đọc BI ghi chồng nhau làm trùng dòng → 1 môn bị giao 2 lần (23/12)
-  const dry = new Map((dryRaw ? streaks(dryRaw, (id: string, m: string) => minOf(cfg.STAFF_MIN, id, m)) : []).map((p: any) => [p.id, p.flags.map((x: any) => ({ n: x.name, d: x.dry }))]));
+  const dry = new Map((dryRaw ? streaks(dryRaw, (id: string, m: string) => minOf(cfg, id, m)) : []).map((p: any) => [p.id, p.flags.map((x: any) => ({ n: x.name, d: x.dry }))]));
   const split = cfg.CONTEST_BI_SPLIT || {}, deptOf = new Map(staff.map((s) => [String(s.id), String(s.dept || "")]));
   // thẻ BI → { through, el, tot, sold, target, progs } với tên môn và target môn theo bảng thi đua siêu thị (target NV = target siêu thị ÷ số NV, đúng cách BI chia)
   const shape = (c: any) => {
@@ -78,26 +77,25 @@ export async function dayPlanTick(cfg: Record<string, any>) {
     const needs = new Map(["TGD", "AAR"].map((ch) => [ch, storeNeeds(sc.filter((r) => r.branch === ch), conDay(ch) || addDays(today, -1))]));
     const t0 = (id: string) => n(mt.find((x) => String(x.staff_id) === id)?.revenue_target);
     const cardOf = (id: string) => { const h = newest(id), t = t0(id); return h ? byId.get(h.id) : t && Number(today.slice(8)) <= 3 ? { through: null, el: 0, tot: daysIn(today), sold: 0, target: t, progs: [] } : null; };   // đầu tháng chưa có thẻ: chia đều target tháng
-    // D132: phần còn thiếu tới hết chủ nhật của từng siêu thị → chia theo giờ làm × sức bán
-    const week = new Map<string, any>(), defs = Array.isArray(cfg.SHIFT_SLOTS) ? cfg.SHIFT_SLOTS.map(String) : [], goal = goalRev(cfg.STORE_GOAL, ym);
+    // D132: môn còn thiếu tới hết chủ nhật của từng siêu thị → giao theo giờ làm × sức bán (D177: thôi chia doanh thu)
+    const week = new Map<string, any>(), defs = Array.isArray(cfg.SHIFT_SLOTS) ? cfg.SHIFT_SLOTS.map(String) : [];
     if (cfg.WEEK_GOAL !== false) for (const dept of Object.keys(CH)) {
-      const ch = CH[dept], rv = store("store_revenue", ch), k = Number(split[dept]) || 0;
-      const wr: any = rv ? weekRev({ actual: rv.rev.dt_qd, target: rv.rev.target, forecast: rv.rev.forecast }, rv.data_through, today, goal) : null;
+      const ch = CH[dept], k = Number(split[dept]) || 0;
       const wc: any = weekCon(sc.filter((r) => r.branch === ch), conDay(ch), today, picks.find((x) => x.branch === ch)?.items || null, monGoal(cfg.STORE_GOAL, ym, ch));
-      if (!wr && !wc) continue;
+      if (!wc) continue;
       const people = nv.filter((s) => s.dept === dept).map((s) => {
         const id = String(s.id), c: any = cardOf(id); if (!c?.target) return null;
         const hours: Record<string, number> = {}; for (const x of shifts) if (String(x.staff_id) === id) hours[x.d] = blocksOf(x.slots, x.ranges, defs).reduce((a: number, b: any) => a + b[1] - b[0], 0) / 60 || (x.slots?.length || x.ranges?.length ? 9 : 0);
-        const pw: any = powerOf({ t: c.target, a: c.sold, el: c.el, tot: c.tot }, minOf(cfg.STAFF_MIN, id, ym), n(powers.find((x) => String(x.staff_id) === id)?.power));
+        const pw: any = powerOf({ t: c.target, a: c.sold, el: c.el, tot: c.tot }, minOf(cfg, id, ym), n(powers.find((x) => String(x.staff_id) === id)?.power));
         return { id, hours, power: pw?.power || 0, progs: c.progs as any[] };
       }).filter(Boolean) as any[];
-      const sp: any = weekSplit(wr ? wr.per * wr.left : 0, people, today, end);
-      const give: Map<string, any[]> = wc && k ? weekAssign(wc.pick.map((x: any) => ({ name: x.name, sl: x.sl, need: x.per * wc.left * sp.share })), people.map((p) => ({ id: p.id, w: sp.by.get(p.id).w, pct: Object.fromEntries(p.progs.map((x: any) => [x.n, x.p])) }))) : new Map();
-      for (const p of people) week.set(p.id, { end, rev: sp.by.get(p.id).today, power: p.power, items: (give.get(p.id) || []).map((x: any) => { const g = p.progs.find((y: any) => y.n === x.n), t = wc.all.find((y: any) => y.name === x.n)?.target || 0; return { ...x, p: g?.p ?? null, b: g?.b ?? Math.round((t / k) * 1000) / 1000 }; }) });
+      const sp: any = weekSplit(0, people, today, end);
+      const give: Map<string, any[]> = k ? weekAssign(wc.pick.map((x: any) => ({ name: x.name, sl: x.sl, need: x.per * wc.left * sp.share })), people.map((p) => ({ id: p.id, w: sp.by.get(p.id).w, pct: Object.fromEntries(p.progs.map((x: any) => [x.n, x.p])) }))) : new Map();
+      for (const p of people) week.set(p.id, { end, power: p.power, items: (give.get(p.id) || []).map((x: any) => { const g = p.progs.find((y: any) => y.n === x.n), t = wc.all.find((y: any) => y.name === x.n)?.target || 0; return { ...x, p: g?.p ?? null, b: g?.b ?? Math.round((t / k) * 1000) / 1000 }; }) });
     }
     const ups = todo.map(({ s }) => {
       const id = String(s.id), card = cardOf(id);
-      const p = card ? withDry(withWeek(planOf(card, minOf(cfg.STAFF_MIN, id, ym), needs.get(CH[s.dept])), week.get(id)), card, dry.get(id) as any[]) : null;
+      const p = card ? withDry(withWeek(planOf(card, minOf(cfg, id, ym), needs.get(CH[s.dept])), week.get(id)), card, dry.get(id) as any[]) : null;
       return p && (stale(now.get(id)) || p.items.length || !now.has(id) || now.get(id).through !== p.through) ? { d: today, staff_id: id, wk: null, ...p, updated_at: new Date().toISOString() } : null;
     }).filter(Boolean) as any[];
     const fresh = ups.filter((x) => !now.has(x.staff_id));

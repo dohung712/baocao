@@ -7,6 +7,7 @@ import { pushState, enablePush } from "../push.js";
 import { pins, tile, runTool, editPins } from "../tools.js";
 import { openSearch } from "../search.js";
 import { goalCfg, goalOf, revGoal, gapTo, aim, editGoal } from "../goal.js";   // D75
+import { revDay } from "../week-lib.js";
 
 let root, goFn, D = null, tok = 0, ctAll = false, biCard = null, pushSt = null;
 let br = "TỔNG";
@@ -77,11 +78,11 @@ function revHtml() {
   if (isHidden("store")) return "";
   const bi = D.bi, col = (name, p) => {
     if (!p) return `<div class="mh-store"><div class="mh-line"><b>${name}</b></div><small>Chưa có số BI</small></div>`;
-    const fc = p.fcPct ?? 0, g = revGoal(), gap = p.target ? gapTo(p.actual, p.target, g) : 0;
+    const fc = p.fcPct ?? 0, g = revGoal();
     return `<div class="mh-store"><div class="mh-line"><b>${name}</b><span class="mh-tag ${tone(fc, g)}">DK ${pctTxt(p.fcPct)}</span></div>
       <div class="mh-big"><b>${money(p.actual)}</b> <small>/ ${money(p.target)} tr</small></div>
       <div class="mh-bar ${tone(fc, g)}"><i style="width:${Math.min(100, ((p.pct ?? 0) * 100) / g)}%"></i></div>
-      <small>${gap ? `Đạt ${pctTxt(p.pct)} · đích ${g}%: cần <b>${money(gap / Math.max(1, p.left || 1))} tr</b>/ngày` : p.target ? `✅ Đã về đích ${g}%` : "Chưa có target"}</small></div>`;
+      <small>${p.target ? `Đạt ${pctTxt(p.pct)} · đích ${g}%: cần <b>${money(revDay(p, g)?.need || 0)} tr</b>/ngày` : "Chưa có target"}</small></div>`;
   };
   const T = bi?.total;
   return `${head("💰 Doanh thu siêu thị", `<span class="row" style="gap:14px"><button type="button" class="mh-link" data-bi>📤 Tải ảnh BI</button>${link("Chi tiết", "store")}</span>`)}

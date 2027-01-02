@@ -11,6 +11,7 @@ import { CHN, pct, num, hm, storePlan, monOf, lateNote } from "../hn.js";
 import { monBars, monDots } from "../mon-bars.js";
 import { person, rank, split } from "../lib-health.js";
 import { loadWeek, weekHtml, bindWeek } from "../week.js";   // D132
+import { dayGoal } from "../week-lib.js";
 import { S } from "../store.js";
 
 const CHS = ["TGD", "AAR"], DEPT = { TGD: "TGDĐ", AAR: "Topzone" };
@@ -43,7 +44,7 @@ export function storeHero(c, bi, goal, { hist = false, extra = "" } = {}) {   //
   return `<article class="hs-st ${k}"><div class="hs-sh"><b>${name}</b><span>${g.gap ? ZN[k] || "" : "Đã về đích"}</span></div>
     <p class="hs-cap">Dự kiến cuối tháng</p><p class="hs-big">${p.fcPct === null ? "—" : `${Math.round(p.fcPct)}<small>%</small>`}</p>
     <div class="hs-goal" aria-hidden="true"><i style="width:${w(p.fcPct || 0)}%"></i><u style="left:${w(goal)}%"></u><em style="left:${w(goal)}%">Đích ${pct(goal)}</em></div>
-    <div class="hs-need"><p>${g.gap ? `${hist ? "Cần mỗi ngày" : "Hôm nay cần"} <b>${tr(g.need)}</b>` : `Vượt đích <b>${tr(p.actual - g.to)}</b>`}</p><p>${p.pace === null ? "" : `Đang bán ${tr(p.pace)}/ngày`}</p></div>
+    <div class="hs-need"><p>${hist ? "Cần mỗi ngày" : "Hôm nay cần"} <b>${tr(g.need)}</b></p><p>${p.pace === null ? "" : `Đang bán ${tr(p.pace)}/ngày`}</p></div>
     ${sold !== null ? `<p class="hs-day">Hôm nay đã bán <b>${tr(sold)}</b>${day.at ? ` lúc ${hm(day.at)}` : ""}${g.need > sold ? `, còn ${tr(g.need - sold)}` : ", đủ số"}</p>` : ""}
     <p class="hs-day">Cả tháng đã bán ${tr(p.actual)} / đích ${tr(g.to)}</p>${extra ? `<p class="hs-day">${extra}</p>` : ""}</article>`;
 }
@@ -51,7 +52,7 @@ export function storeHero(c, bi, goal, { hist = false, extra = "" } = {}) {   //
 // ---------- D129 Xếp hạng: bục Top, khung Bottom, bảng đủ mọi bạn ----------
 let F = "", BY = "rev";   // lọc siêu thị ("" = cả 2) · xếp theo doanh thu / thi đua
 const ini = (n) => shortName(n).split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
-const needOf = (x) => Math.max(0, (x.t * minOf(x.id)) / 100 - x.a) / x.left;
+const needOf = (x) => dayGoal(x, minOf(x.id))?.need || 0;   // D177
 const val = (x) => (BY === "rev" ? pct(x.fc) : `${x.ok}/${x.total}`);
 const nm = (x, me) => `${esc(shortName(x.name))}${x.id === me ? " (bạn)" : ""}`;
 function podium(l, me) {
@@ -59,7 +60,7 @@ function podium(l, me) {
   return `<section class="hs-top"><h3>Top ${l.length} dẫn đầu</h3><ol class="n${l.length}">${l.map(col).join("")}</ol></section>`;
 }
 function bottom(l, me) {
-  const tip = (x) => { if (BY !== "rev") return x.total - x.ok ? `Còn <b>${x.total - x.ok} môn</b> dưới 100%` : "Đủ hết các môn"; const n = needOf(x); return n ? `Cần <b>${tr(n)}</b> mỗi ngày` : "Đã đủ mức min"; };
+  const tip = (x) => { if (BY !== "rev") return x.total - x.ok ? `Còn <b>${x.total - x.ok} môn</b> dưới 100%` : "Đủ hết các môn"; const n = needOf(x); return n ? `Cần <b>${tr(n)}</b> mỗi ngày` : "Chưa có target"; };
   return `<section class="hs-bot"><h3>Bottom ${l.length} cần kèm</h3>${[...l].reverse().map((x) => `<button type="button" class="hs-br" data-insight="${esc(x.id)}"><span class="hs-av" aria-hidden="true">${esc(ini(x.name))}</span><div><b>${nm(x, me)}</b> <small>${esc(x.dept)}</small><p>${tip(x)}</p></div><strong>${val(x)}</strong></button>`).join("")}</section>`;
 }
 function table(l, me) {
@@ -67,7 +68,7 @@ function table(l, me) {
   const dots = (x) => `<span class="hs-dots" aria-hidden="true">${Array.from({ length: x.total }, (_, i) => `<i${i < x.ok ? ' class="on"' : ""}></i>`).join("")}</span>`;
   const row = (x) => { const k = BY === "rev" ? zone(x.fc, minOf(x.id)) : "", n = needOf(x);
     return `<button type="button" class="hs-row ${k}${x.id === me ? " me" : ""}" data-insight="${esc(x.id)}"><span class="rk">${x.pos}</span><span class="nm"><b>${nm(x, me)}</b><small>${esc(x.dept)}</small></span>${BY === "rev"
-      ? `<span class="ln" aria-hidden="true"><i style="width:${w(x.fc)}%"></i><u style="left:${w(minOf(x.id))}%"></u></span><span class="pc">${pct(x.fc)}</span><span class="nd">${n ? tr(n) : "Đã đạt"}</span><span class="md">${x.total ? `${dots(x)}${x.ok}/${x.total}` : "—"}</span>`
+      ? `<span class="ln" aria-hidden="true"><i style="width:${w(x.fc)}%"></i><u style="left:${w(minOf(x.id))}%"></u></span><span class="pc">${pct(x.fc)}</span><span class="nd">${n ? tr(n) : "—"}</span><span class="md">${x.total ? `${dots(x)}${x.ok}/${x.total}` : "—"}</span>`
       : `<span class="nr">${x.near ? `${esc(x.near.name)} ${pct(x.near.fc)}` : "Đủ hết các môn"}</span><span class="dt">${dots(x)}</span><span class="pc">${x.ok}/${x.total}</span>`}</button>`; };
   const body = BY === "rev" ? ["g", "y", "r"].map((k) => { const z = l.filter((x) => zone(x.fc, minOf(x.id)) === k); if (!z.length) return "";
     return `<h4 class="hs-z ${k}"><span>${ZN[k]}, ${k === "g" ? (one ? `từ ${pct(one)}` : "từ mức min") : k === "y" ? (one ? `100–${Math.ceil(one) - 1}%` : "từ 100% tới mức min") : "dưới 100%"}</span><span>${z.length} bạn</span></h4>${z.map(row).join("")}`; }).join("") : l.map(row).join("");
@@ -142,7 +143,7 @@ export const make = (sec) => ({
       view.querySelector('[data-k="src"]').textContent = bi?.through ? `Số BI tới hết ${dm(bi.through)}${bi.days?.left != null ? `, còn ${bi.days.left} ngày bán` : ""}` : err || "Chưa có số BI tháng này";
       const cols = (f) => `<div class="hn-2">${CHS.map((c) => `<div class="hl-col">${f(c)}</div>`).join("")}</div>`;
       repaintKeep(box, (err ? `<div class="banner bad"><div>${esc(err)}</div></div>` : "") + shell({
-        mgr: true, wk: weekHtml(bi, { mgr: true, people }),
+        mgr: true, wk: weekHtml(bi, { mgr: true }),
         rev: `<div class="hs-two">${CHS.map((c) => storeHero(c, bi || {}, goal)).join("")}</div>` + links([["minset", "Đặt mức min"], ["store", "Số BI đầy đủ, xem lại từng ngày"], ["months", "Doanh thu theo tháng"]]),
         rk: rankHtml(people),
         con: cols((c) => conStore(c, bi || {}) + conPeople(c, people)) + links([["nvtrack", "Bảng nhân viên × môn"]]),
@@ -151,7 +152,7 @@ export const make = (sec) => ({
     };
     const nav = bindNav(view, paint, sec);
     const load = async () => {
-      const [b, p] = await Promise.allSettled([loadBi(today, Number(today.slice(8)) + 1), loadPeople(), loadWeek(true)]); if (!alive()) return;
+      const [b, p] = await Promise.allSettled([loadBi(today, Number(today.slice(8)) + 1), loadPeople(), loadWeek()]); if (!alive()) return;
       if (b.status === "fulfilled") bi = b.value; if (p.status === "fulfilled") people = p.value;
       const bad = [b, p].find((x) => x.status === "rejected"); err = bad ? errMsg(bad.reason) : ""; paint();
     };
